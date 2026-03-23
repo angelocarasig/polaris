@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/parse"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/parse"
 )
 
 func TestProcessSessionClosesEventsAfterDone(t *testing.T) {
@@ -53,7 +53,7 @@ func TestProcessSessionClosesEventsAfterDone(t *testing.T) {
 }
 
 func TestProcessSessionWritesEventLog(t *testing.T) {
-	runtimeDir := filepath.Join(t.TempDir(), ".noodle")
+	runtimeDir := filepath.Join(t.TempDir(), ".polaris")
 	writer, err := event.NewEventWriter(runtimeDir, "session-a")
 	if err != nil {
 		t.Fatalf("new event writer: %v", err)
@@ -354,7 +354,7 @@ func TestProcessSessionCostAccumulation(t *testing.T) {
 }
 
 func TestProcessSessionEmitsPromptOnInit(t *testing.T) {
-	runtimeDir := filepath.Join(t.TempDir(), ".noodle")
+	runtimeDir := filepath.Join(t.TempDir(), ".polaris")
 	writer, err := event.NewEventWriter(runtimeDir, "session-a")
 	if err != nil {
 		t.Fatalf("new event writer: %v", err)
@@ -420,7 +420,7 @@ func TestProcessSessionEmitsPromptOnInit(t *testing.T) {
 }
 
 func TestProcessSessionDoesNotEmitSpawnedOnSubsequentInits(t *testing.T) {
-	runtimeDir := filepath.Join(t.TempDir(), ".noodle")
+	runtimeDir := filepath.Join(t.TempDir(), ".polaris")
 	writer, err := event.NewEventWriter(runtimeDir, "session-a")
 	if err != nil {
 		t.Fatalf("new event writer: %v", err)

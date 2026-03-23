@@ -12,7 +12,7 @@ Promote shared fixture helpers into the `fixturedir` library so new packages can
 
 The loop's fixture runner has reusable patterns that are currently private to `loop/fixture_test.go`. Lifting them into `fixturedir` makes it trivial to add fixtures to new packages.
 
-**`internal/testutil/fixturedir/runtime.go` (new)** — `ApplyRuntimeSnapshot(tb, state, runtimeDir)`. Copies `.noodle/*` files from a fixture state directory into a temp runtime dir. Currently duplicated as `applyStateRuntimeSnapshot` in `loop/fixture_test.go`. The snapshot fixture runner needs the same logic.
+**`internal/testutil/fixturedir/runtime.go` (new)** — `ApplyRuntimeSnapshot(tb, state, runtimeDir)`. Copies `.polaris/*` files from a fixture state directory into a temp runtime dir. Currently duplicated as `applyStateRuntimeSnapshot` in `loop/fixture_test.go`. The snapshot fixture runner needs the same logic.
 
 **`internal/testutil/fixturedir/record.go` (new)** — `WriteSectionToExpected(expectedPath, sectionName, data)`. Reads `expected.md`, replaces (or appends) the named `## Section` with a JSON code block containing `data`, preserves frontmatter and other sections. Currently hand-rolled as `writeRuntimeDumpSection` in `loop/fixture_test.go`. Each new fixture runner needs this exact logic for record mode.
 
@@ -22,7 +22,7 @@ The loop's fixture runner has reusable patterns that are currently private to `l
 
 ### Snapshot fixtures
 
-**`internal/snapshot/testdata/` (new fixtures)** — Each fixture provides a `loop.LoopState` as `input.json` plus the runtime files that `LoadSnapshot` actually reads: `control.ndjson`, `queue-events.ndjson`, and session canonical event files under `.noodle/sessions/`.
+**`internal/snapshot/testdata/` (new fixtures)** — Each fixture provides a `loop.LoopState` as `input.json` plus the runtime files that `LoadSnapshot` actually reads: `control.ndjson`, `queue-events.ndjson`, and session canonical event files under `.polaris/sessions/`.
 
 New fixture cases:
 - `empty-runtime` — Empty LoopState, no runtime files. Verifies zero-value snapshot is well-formed with empty arrays (not nil).
@@ -35,7 +35,7 @@ New fixture cases:
 - `nil-loop-state-fields` — LoopState with nil slices and maps (not empty). Verifies snapshot produces well-formed output with empty arrays, not nil (regression guard for e8b4e66).
 - `steer-events-interleaved-with-queue-events` — Both `control.ndjson` and `queue-events.ndjson` contain events with overlapping timestamps. Verifies merged feed is correctly sorted.
 
-**`internal/snapshot/fixture_test.go` (new)** — `TestSnapshotDirectoryFixtures`. For each fixture state: copy `.noodle/` files into temp runtime dir via `fixturedir.ApplyRuntimeSnapshot`, parse `input.json` as `loop.LoopState`, call `LoadSnapshot`, compare to "Expected Snapshot" section. Record mode via `NOODLE_SNAPSHOT_FIXTURE_MODE` env var uses `fixturedir.WriteSectionToExpected`.
+**`internal/snapshot/fixture_test.go` (new)** — `TestSnapshotDirectoryFixtures`. For each fixture state: copy `.polaris/` files into temp runtime dir via `fixturedir.ApplyRuntimeSnapshot`, parse `input.json` as `loop.LoopState`, call `LoadSnapshot`, compare to "Expected Snapshot" section. Record mode via `POLARIS_SNAPSHOT_FIXTURE_MODE` env var uses `fixturedir.WriteSectionToExpected`.
 
 ### Loop fixtures
 
@@ -67,9 +67,9 @@ Note: `worktree-create-name-collision` already covered by `branch-exists-worktre
 
 ## Data Structures
 
-- `fixturedir.ApplyRuntimeSnapshot` — copies `.noodle/` prefixed files from state to runtime dir
+- `fixturedir.ApplyRuntimeSnapshot` — copies `.polaris/` prefixed files from state to runtime dir
 - `fixturedir.WriteSectionToExpected` — splice JSON section into expected.md preserving other content
-- Snapshot fixture input: `input.json` → `loop.LoopState` + `.noodle/` runtime files
+- Snapshot fixture input: `input.json` → `loop.LoopState` + `.polaris/` runtime files
 - Snapshot fixture output: "Expected Snapshot" markdown section → `snapshot.Snapshot` JSON
 
 ## Routing

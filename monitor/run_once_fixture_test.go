@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/internal/testutil/fixturedir"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
 )
 
 type monitorRunOnceFixtureInput struct {
-	Now          time.Time                    `json:"now"`
-	Observations map[string]Observation       `json:"observations"`
-	Claims       map[string]SessionClaims     `json:"claims"`
-	TicketEvents map[string][]event.Event     `json:"ticket_events"`
+	Now          time.Time                `json:"now"`
+	Observations map[string]Observation   `json:"observations"`
+	Claims       map[string]SessionClaims `json:"claims"`
+	TicketEvents map[string][]event.Event `json:"ticket_events"`
 }
 
 type monitorRunOnceFixtureDump struct {
@@ -26,12 +26,12 @@ type monitorRunOnceFixtureDump struct {
 }
 
 type monitorRunOnceStateDump struct {
-	ReturnedMetaCount   int                               `json:"returned_meta_count"`
-	TicketCount         int                               `json:"ticket_count"`
-	StatusBySession     map[string]SessionStatus          `json:"status_by_session,omitempty"`
-	ActionBySession     map[string]string                 `json:"action_by_session,omitempty"`
-	CostBySession       map[string]float64                `json:"cost_by_session,omitempty"`
-	TicketStatusByTarget map[string]event.TicketStatus    `json:"ticket_status_by_target,omitempty"`
+	ReturnedMetaCount    int                           `json:"returned_meta_count"`
+	TicketCount          int                           `json:"ticket_count"`
+	StatusBySession      map[string]SessionStatus      `json:"status_by_session,omitempty"`
+	ActionBySession      map[string]string             `json:"action_by_session,omitempty"`
+	CostBySession        map[string]float64            `json:"cost_by_session,omitempty"`
+	TicketStatusByTarget map[string]event.TicketStatus `json:"ticket_status_by_target,omitempty"`
 }
 
 func TestRunOnceDirectoryFixtures(t *testing.T) {

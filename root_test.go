@@ -94,7 +94,7 @@ func TestResolveProjectDirFromFlag(t *testing.T) {
 
 func TestResolveProjectDirFromEnv(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("NOODLE_PROJECT_DIR", dir)
+	t.Setenv("POLARIS_PROJECT_DIR", dir)
 	got, err := resolveProjectDir("")
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestResolveProjectDirFromEnv(t *testing.T) {
 func TestResolveProjectDirFlagBeatsEnv(t *testing.T) {
 	flagDir := t.TempDir()
 	envDir := t.TempDir()
-	t.Setenv("NOODLE_PROJECT_DIR", envDir)
+	t.Setenv("POLARIS_PROJECT_DIR", envDir)
 	got, err := resolveProjectDir(flagDir)
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestResolveProjectDirFlagBeatsEnv(t *testing.T) {
 }
 
 func TestResolveProjectDirRejectsNonexistent(t *testing.T) {
-	_, err := resolveProjectDir("/no/such/path/for/noodle")
+	_, err := resolveProjectDir("/no/such/path/for/polaris")
 	if err == nil {
 		t.Fatal("expected error for nonexistent path")
 	}

@@ -31,7 +31,7 @@ status: done
 
 ## Context
 
-Noodle dispatches agent sessions exclusively via local tmux. To support cloud execution (Sprites.dev VMs, Cursor Cloud Agent, future providers), we need two generic dispatcher patterns that any backend can implement:
+Polaris dispatches agent sessions exclusively via local tmux. To support cloud execution (Sprites.dev VMs, Cursor Cloud Agent, future providers), we need two generic dispatcher patterns that any backend can implement:
 
 - **StreamingDispatcher** — for backends that provide real-time stdout/stderr (like Sprites). Full event fidelity, parsed in-process using existing `parse/` adapters.
 - **PollingDispatcher** — for backends that expose status-polling REST APIs (like Cursor). Synthesizes events from status transitions and conversation history.
@@ -52,7 +52,7 @@ Both reuse the existing `Session` interface so the loop, TUI, and monitor work u
 - Provider validation must relax — Cursor uses its own model names
 - `sprites-go` SDK (`github.com/superfly/sprites-go`) mirrors `exec.Cmd` — natural fit
 - Cursor API is simple REST (bearer auth, JSON bodies, polling GET endpoints)
-- **Runtime is a scheduling decision, not a skill property.** Users configure available runtimes in `.noodle.toml`. The prioritize agent picks runtime per queue item, same as it picks provider/model. Runtime flows: config → mise.json (available_runtimes) → prioritize agent → queue.json item → dispatcher.
+- **Runtime is a scheduling decision, not a skill property.** Users configure available runtimes in `.polaris.toml`. The prioritize agent picks runtime per queue item, same as it picks provider/model. Runtime flows: config → mise.json (available_runtimes) → prioritize agent → queue.json item → dispatcher.
 - **Command assembly ownership:** StreamingDispatcher owns prompt composition and command pipeline building. Backends receive a prebuilt command and just run it in their environment (tmux session, Sprites VM). PollingBackend receives prompt text — no command pipeline.
 - **Runtime is a first-class queue field.** Must flow through all layers: `queuex.Item` → `loop.QueueItem` → `toQueueX`/`fromQueueX` conversions → JSON schema → `DispatchRequest.Runtime`.
 
@@ -88,4 +88,4 @@ go test ./... && go vet ./...
 sh scripts/lint-arch.sh
 ```
 
-Manual: configure `.noodle.toml` with `[runtime.sprites]` block, run prioritize, verify queue items get `runtime` field, dispatch via `noodle start --once`, verify events appear in TUI with remote badge.
+Manual: configure `.polaris.toml` with `[runtime.sprites]` block, run prioritize, verify queue items get `runtime` field, dispatch via `polaris start --once`, verify events appear in TUI with remote badge.

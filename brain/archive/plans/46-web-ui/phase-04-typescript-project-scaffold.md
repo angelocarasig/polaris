@@ -13,7 +13,7 @@ Set up the `ui/` directory with TanStack Start in SPA mode, Vite, TypeScript, an
   - `vite.config.ts` — Vite config with proxy to Go server for `/api/*` in dev mode
   - `tsconfig.json` — Strict TypeScript
   - `package.json` — Dependencies: `@tanstack/react-start`, `@tanstack/react-router`, `@tanstack/react-query`, `react`, `react-dom`
-- **Dev workflow** — In dev: run `npm run dev` (Vite on port 5173) + `noodle start` (Go server on port 3000). Vite proxies `/api/*` to Go. In production: `npm run build` outputs to `ui/dist/`, Go embeds it.
+- **Dev workflow** — In dev: run `npm run dev` (Vite on port 5173) + `polaris start` (Go server on port 3000). Vite proxies `/api/*` to Go. In production: `npm run build` outputs to `ui/dist/`, Go embeds it.
 - **Root `.gitignore`** — Add `ui/node_modules/`, `ui/dist/`
 - **Scripts** — `npm run dev`, `npm run build`, `npm run typecheck`
 

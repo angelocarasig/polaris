@@ -5,23 +5,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestStateIncludesBootstrapInFlightInActiveCooks(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	now := time.Date(2026, 3, 3, 5, 35, 0, 0, time.UTC)
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
-		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
-		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
-		Mise:     &fakeMise{},
-		Monitor:  fakeMonitor{},
-		Registry: testLoopRegistry(),
-		Now:      func() time.Time { return now },
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
+		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
+		Worktree:   &fakeWorktree{},
+		Adapter:    &fakeAdapterRunner{},
+		Mise:       &fakeMise{},
+		Monitor:    fakeMonitor{},
+		Registry:   testLoopRegistry(),
+		Now:        func() time.Time { return now },
 		OrdersFile: filepath.Join(runtimeDir, "orders.json"),
 	})
 
@@ -60,4 +60,3 @@ func TestStateIncludesBootstrapInFlightInActiveCooks(t *testing.T) {
 		t.Fatalf("task_key = %q, want %q", got.TaskKey, scheduleOrderID)
 	}
 }
-

@@ -8,7 +8,7 @@ status: completed
 
 ## Context
 
-Noodle's current backend works, but accumulated structural complexity in loop state tracking, mode semantics, and projection paths increases correctness and UX risk as scale and runtime diversity grow. We now have enough operational knowledge (adoption/recovery edge cases, control API drift, projection drift, runtime differences) to redesign the backend from first principles while preserving Noodle's core product vision.
+Polaris's current backend works, but accumulated structural complexity in loop state tracking, mode semantics, and projection paths increases correctness and UX risk as scale and runtime diversity grow. We now have enough operational knowledge (adoption/recovery edge cases, control API drift, projection drift, runtime differences) to redesign the backend from first principles while preserving Polaris's core product vision.
 
 The redesign target is not "new tech"; it is a cleaner structural core:
 
@@ -56,7 +56,7 @@ The redesign target is not "new tech"; it is a cleaner structural core:
 3. Split control-plane service plus separate execution services.
 
 Chosen: **(2)**.  
-Reason: (1) keeps known structural debt alive; (3) adds operational complexity that conflicts with Noodle's simplicity and files-first posture.
+Reason: (1) keeps known structural debt alive; (3) adds operational complexity that conflicts with Polaris's simplicity and files-first posture.
 
 ## Public Interfaces and Contracts (Planned Changes)
 
@@ -66,7 +66,7 @@ Reason: (1) keeps known structural debt alive; (3) adds operational complexity t
 3. Introduce runtime capability contract (`steerable`, `polling`, `remote_sync`, `heartbeat`).
 4. Make canonical backend state explicit (`State`, `OrderNode`, `StageNode`, `AttemptNode`) and project files/UI from it.
 5. Keep `orders-next.json` as scheduler ingress and `orders.json` as projected agent-visible view.
-6. Add read-only canonical file contract: `.noodle/state.json` with `last_applied_event_id`, `projection_hash`, `generated_at`, and schema version.
+6. Add read-only canonical file contract: `.polaris/state.json` with `last_applied_event_id`, `projection_hash`, `generated_at`, and schema version.
 7. Version all projections and websocket deltas with canonical event sequence for convergence and replay.
 
 ## Phase Behavior Matrix
@@ -83,8 +83,8 @@ Reason: (1) keeps known structural debt alive; (3) adds operational complexity t
 
 - `go-best-practices`
 - `testing`
-- `noodle`
-- `skill-creator` (for schedule/noodle skill contract updates)
+- `polaris`
+- `skill-creator` (for schedule/polaris skill contract updates)
 
 ## Phases
 
@@ -119,6 +119,6 @@ Reason: (1) keeps known structural debt alive; (3) adds operational complexity t
 ```bash
 go test ./... && go vet ./...
 sh scripts/lint-arch.sh
-pnpm --filter noodle-ui typecheck
+pnpm --filter polaris-ui typecheck
 pnpm test:smoke
 ```

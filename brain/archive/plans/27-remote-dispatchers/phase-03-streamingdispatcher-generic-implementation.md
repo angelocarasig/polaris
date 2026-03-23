@@ -8,7 +8,7 @@ Back to [[archive/plans/27-remote-dispatchers/overview]]
 - Reason: sprites runtime shipped by reusing the existing tmux dispatcher/session lifecycle through runtime wrappers.
 - Follow-up trigger: revisit when a second streaming runtime needs materially different session lifecycle management.
 
-**Routing:** `claude` / `claude-opus-4-6` — architectural judgment, goroutine lifecycle design
+**Routing:** `claude` / `claude-opus-5-5` — architectural judgment, goroutine lifecycle design
 
 ## Goal
 
@@ -18,7 +18,7 @@ This is the most architecturally significant phase. The existing `tmuxSession` a
 
 ## Data structures
 
-- `StreamingDispatcher` struct — holds `StreamingBackend`, runtime dir, noodle bin path, skill resolver
+- `StreamingDispatcher` struct — holds `StreamingBackend`, runtime dir, polaris bin path, skill resolver
 - `streamingSession` struct — implements `Session` interface. Refactored from `tmuxSession` with backend-agnostic monitoring.
 
 ## Changes

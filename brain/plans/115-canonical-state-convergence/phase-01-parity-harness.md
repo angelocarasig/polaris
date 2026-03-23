@@ -21,7 +21,7 @@ Create the minimum proof layer the migration needs: canonical execution and rest
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Test strategy and migration-boundary judgment |
+| `claude` | `claude-opus-5-5` | Test strategy and migration-boundary judgment |
 
 ## Verification
 

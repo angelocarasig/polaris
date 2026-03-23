@@ -15,8 +15,8 @@ func TestCompactParseSimpleThreeStageOrder(t *testing.T) {
 				"title": "test order",
 				"stages": [
 					{"do": "execute", "with": "codex", "model": "gpt-5.4"},
-					{"do": "quality", "with": "claude", "model": "claude-opus-4-6"},
-					{"do": "reflect", "with": "claude", "model": "claude-opus-4-6"}
+					{"do": "quality", "with": "claude", "model": "claude-opus-5-5"},
+					{"do": "reflect", "with": "claude", "model": "claude-opus-5-5"}
 				]
 			}
 		]
@@ -34,8 +34,8 @@ func TestCompactParseSimpleThreeStageOrder(t *testing.T) {
 				Title: "test order",
 				Stages: []CompactStage{
 					{Do: "execute", With: "codex", Model: "gpt-5.4"},
-					{Do: "quality", With: "claude", Model: "claude-opus-4-6"},
-					{Do: "reflect", With: "claude", Model: "claude-opus-4-6"},
+					{Do: "quality", With: "claude", Model: "claude-opus-5-5"},
+					{Do: "reflect", With: "claude", Model: "claude-opus-5-5"},
 				},
 			},
 		},
@@ -206,7 +206,7 @@ func TestCompactParseAdHocStageIsValid(t *testing.T) {
 			{
 				"id": "adhoc",
 				"stages": [
-					{"with": "claude", "model": "claude-opus-4-6", "prompt": "Investigate bug"}
+					{"with": "claude", "model": "claude-opus-5-5", "prompt": "Investigate bug"}
 				]
 			}
 		]
@@ -254,8 +254,8 @@ func TestCompactExpandSimpleOrderStatuses(t *testing.T) {
 				ID: "49",
 				Stages: []CompactStage{
 					{Do: "execute", With: "codex", Model: "gpt-5.4"},
-					{Do: "quality", With: "claude", Model: "claude-opus-4-6"},
-					{Do: "reflect", With: "claude", Model: "claude-opus-4-6"},
+					{Do: "quality", With: "claude", Model: "claude-opus-5-5"},
+					{Do: "reflect", With: "claude", Model: "claude-opus-5-5"},
 				},
 			},
 		},
@@ -367,7 +367,7 @@ func TestCompactExpandAdHocStageLeavesTaskKeyAndSkillEmpty(t *testing.T) {
 			{
 				ID: "adhoc",
 				Stages: []CompactStage{
-					{With: "claude", Model: "claude-opus-4-6", Prompt: "Investigate"},
+					{With: "claude", Model: "claude-opus-5-5", Prompt: "Investigate"},
 				},
 			},
 		},

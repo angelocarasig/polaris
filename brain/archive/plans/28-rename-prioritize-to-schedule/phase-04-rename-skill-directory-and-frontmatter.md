@@ -27,7 +27,7 @@ No code struct changes. The skill frontmatter `name` field drives task registry 
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | Skill prose requires reading comprehension to update references without changing meaning |
+| `claude` | `claude-opus-5-5` | Skill prose requires reading comprehension to update references without changing meaning |
 
 ## Verification
 

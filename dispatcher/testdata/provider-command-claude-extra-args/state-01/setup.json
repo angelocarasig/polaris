@@ -3,7 +3,7 @@
     "name": "cook-c",
     "prompt": "Say ok",
     "provider": "claude",
-    "model": "claude-sonnet-4-6",
+    "model": "claude-sonnet-5-5",
     "worktreepath": ".worktrees/phase-06-spawner"
   },
   "prompt_file": "/tmp/prompt.txt",

@@ -33,7 +33,7 @@ Reuse the existing actor feed instead of building a second chat surface: when a 
 
 ## Routing
 
-Provider: `claude`, Model: `claude-opus-4-6` -- UI interaction design inside the existing feed architecture. Use `react-best-practices` and `interaction-design`.
+Provider: `claude`, Model: `claude-opus-5-5` -- UI interaction design inside the existing feed architecture. Use `react-best-practices` and `interaction-design`.
 
 ## Verification
 

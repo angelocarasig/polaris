@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestHasNonScheduleOrders(t *testing.T) {
@@ -68,7 +68,7 @@ func TestHasNonScheduleOrders(t *testing.T) {
 func TestBootstrapScheduleOrderCreatesSingleStageOrder(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Routing.Defaults.Provider = "claude"
-	cfg.Routing.Defaults.Model = "claude-opus-4-6"
+	cfg.Routing.Defaults.Model = "claude-opus-5-5"
 
 	of := bootstrapScheduleOrder(cfg)
 	if len(of.Orders) != 1 {
@@ -94,8 +94,8 @@ func TestBootstrapScheduleOrderCreatesSingleStageOrder(t *testing.T) {
 	if stage.Provider != "claude" {
 		t.Fatalf("stage provider = %q, want %q", stage.Provider, "claude")
 	}
-	if stage.Model != "claude-opus-4-6" {
-		t.Fatalf("stage model = %q, want %q", stage.Model, "claude-opus-4-6")
+	if stage.Model != "claude-opus-5-5" {
+		t.Fatalf("stage model = %q, want %q", stage.Model, "claude-opus-5-5")
 	}
 }
 
@@ -120,12 +120,12 @@ func TestBuildSchedulePromptIncludesOrdersSchema(t *testing.T) {
 	taskTypes := buildOrderTaskTypesPrompt([]TaskType{
 		{Key: "execute", Schedule: "When ready"},
 	})
-	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.noodle", "", nil, nil)
+	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", nil, nil)
 
-	if !strings.Contains(prompt, "/tmp/test/.noodle/orders-next.json") {
+	if !strings.Contains(prompt, "/tmp/test/.polaris/orders-next.json") {
 		t.Fatal("prompt should reference absolute path to orders-next.json")
 	}
-	if !strings.Contains(prompt, "/tmp/test/.noodle/mise.json") {
+	if !strings.Contains(prompt, "/tmp/test/.polaris/mise.json") {
 		t.Fatal("prompt should reference absolute path to mise.json")
 	}
 	if strings.Contains(prompt, "recovery pipeline") {
@@ -143,7 +143,7 @@ func TestBuildSchedulePromptIncludesPromotionError(t *testing.T) {
 		Stages: []Stage{{TaskKey: "schedule", Skill: "schedule", Status: StageStatusPending}},
 	}
 	taskTypes := buildOrderTaskTypesPrompt(nil)
-	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.noodle", "unknown field on_failure", nil, nil)
+	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "unknown field on_failure", nil, nil)
 
 	if !strings.Contains(prompt, "PREVIOUS ORDERS ISSUE") {
 		t.Fatal("prompt should include rejection header when promotion error is set")
@@ -153,7 +153,7 @@ func TestBuildSchedulePromptIncludesPromotionError(t *testing.T) {
 	}
 
 	// No error — should not include rejection header.
-	promptClean := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.noodle", "", nil, nil)
+	promptClean := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", nil, nil)
 	if strings.Contains(promptClean, "PREVIOUS ORDERS ISSUE") {
 		t.Fatal("prompt should not include rejection header when no promotion error")
 	}
@@ -170,7 +170,7 @@ func TestBuildSchedulePromptIncludesReconciledFailures(t *testing.T) {
 		{OrderID: "abc-123", Title: "fix auth bug", TaskKey: "execute", Reason: "stage execute failed"},
 		{OrderID: "def-456", Title: "add logging", TaskKey: "quality", Reason: "stage quality failed"},
 	}
-	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.noodle", "", failures, nil)
+	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", failures, nil)
 
 	if !strings.Contains(prompt, "Orders failed in a previous session") {
 		t.Fatal("prompt should mention archived failures")
@@ -186,7 +186,7 @@ func TestBuildSchedulePromptIncludesReconciledFailures(t *testing.T) {
 	}
 
 	// No failures — specific failures section should be absent.
-	promptClean := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.noodle", "", nil, nil)
+	promptClean := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", nil, nil)
 	if strings.Contains(promptClean, "Orders failed in a previous session") {
 		t.Fatal("prompt should not include failures section when none exist")
 	}
@@ -202,7 +202,7 @@ func TestScheduleOrderWithChefGuidance(t *testing.T) {
 
 func TestSpawnSchedulePersistsActiveStageStatus(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestSpawnSchedulePersistsActiveStageStatus(t *testing.T) {
 	}
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -250,7 +250,7 @@ func TestSpawnSchedulePersistsActiveStageStatus(t *testing.T) {
 
 func TestSpawnScheduleDispatchFailureMarksStageFailed(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -266,7 +266,7 @@ func TestSpawnScheduleDispatchFailureMarksStageFailed(t *testing.T) {
 	spritesRT := newMockRuntime()
 	spritesRT.dispatchErr = errors.New("sprites runtime temporarily unavailable")
 
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"sprites": spritesRT},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -310,7 +310,7 @@ func TestBuildSchedulePromptIncludesMiseWarnings(t *testing.T) {
 		"backlog sync line 3: invalid JSON: unexpected end of JSON input",
 		"backlog sync line 5: missing required field title",
 	}
-	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.noodle", "", nil, warnings)
+	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", nil, warnings)
 
 	if !strings.Contains(prompt, "ADAPTER WARNINGS") {
 		t.Fatal("prompt should contain ADAPTER WARNINGS header when warnings present")
@@ -323,7 +323,7 @@ func TestBuildSchedulePromptIncludesMiseWarnings(t *testing.T) {
 	}
 
 	// No warnings — section should be absent.
-	promptClean := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.noodle", "", nil, nil)
+	promptClean := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", nil, nil)
 	if strings.Contains(promptClean, "ADAPTER WARNINGS") {
 		t.Fatal("prompt should not contain ADAPTER WARNINGS when no warnings")
 	}
@@ -340,7 +340,7 @@ func TestBuildSchedulePromptCapsWarningsAt20(t *testing.T) {
 	for i := range warnings {
 		warnings[i] = fmt.Sprintf("backlog sync line %d: missing required field id", i+1)
 	}
-	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.noodle", "", nil, warnings)
+	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", nil, warnings)
 
 	if !strings.Contains(prompt, "ADAPTER WARNINGS") {
 		t.Fatal("prompt should contain ADAPTER WARNINGS header")

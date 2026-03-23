@@ -2,7 +2,7 @@ Back to [[archive/plans/38-resilient-skill-resolution/overview]]
 
 # Phase 4: fsnotify skill watcher with debounce
 
-**Routing:** `claude` / `claude-opus-4-6` — goroutine lifecycle, channel patterns, shutdown coordination
+**Routing:** `claude` / `claude-opus-5-5` — goroutine lifecycle, channel patterns, shutdown coordination
 
 ## Goal
 

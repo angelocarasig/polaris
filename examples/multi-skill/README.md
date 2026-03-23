@@ -5,7 +5,7 @@ Extends the minimal example with custom task types. Demonstrates multi-stage ord
 ## What's Here
 
 ```
-.noodle.toml                      # Config with routing defaults and concurrency
+.polaris.toml                      # Config with routing defaults and concurrency
 .agents/skills/schedule/SKILL.md  # Builds multi-stage orders (execute -> test -> deploy)
 .agents/skills/execute/SKILL.md   # Implements a task and commits
 .agents/skills/test/SKILL.md      # Runs the test suite (custom task type)
@@ -31,7 +31,7 @@ The config sets project-wide routing defaults and concurrency for multi-stage ex
 ## Running
 
 ```sh
-noodle start
+polaris start
 ```
 
 Watch the web UI at `localhost:3000` to see multi-stage orders progress through their pipelines.

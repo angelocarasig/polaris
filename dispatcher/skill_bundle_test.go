@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 func TestLoadSkillBundleCodexTruncatesReferences(t *testing.T) {
@@ -78,14 +78,14 @@ func TestLoadSkillBundleClaudeIncludesReferences(t *testing.T) {
 func TestResolveTemplateVars(t *testing.T) {
 	tmpl := "run --session={{session}} --repo={{repo}} --prompt={{prompt}} --skill={{skill}} --brief={{brief}}"
 	vars := map[string]string{
-		"session": "noodle-exec-abc",
+		"session": "polaris-exec-abc",
 		"repo":    "/path/to/repo",
 		"prompt":  "/tmp/prompt.txt",
 		"skill":   "execute",
-		"brief":   "/path/.noodle/mise.json",
+		"brief":   "/path/.polaris/mise.json",
 	}
 	result := resolveTemplateVars(tmpl, vars)
-	expected := "run --session=noodle-exec-abc --repo=/path/to/repo --prompt=/tmp/prompt.txt --skill=execute --brief=/path/.noodle/mise.json"
+	expected := "run --session=polaris-exec-abc --repo=/path/to/repo --prompt=/tmp/prompt.txt --skill=execute --brief=/path/.polaris/mise.json"
 	if result != expected {
 		t.Fatalf("resolved = %q, want %q", result, expected)
 	}
@@ -105,7 +105,7 @@ func TestLoadSkillBundleStripsFrontmatter(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	content := "---\nname: fm-skill\nnoodle:\n  schedule: \"always\"\n---\n\n# FM Skill\nBody here"
+	content := "---\nname: fm-skill\npolaris:\n  schedule: \"always\"\n---\n\n# FM Skill\nBody here"
 	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(content), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}

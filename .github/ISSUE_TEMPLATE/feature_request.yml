@@ -1,12 +1,12 @@
 name: Feature Request
-description: Suggest something Noodle should do.
+description: Suggest something Polaris should do.
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
       label: Problem
-      description: What are you trying to do that Noodle doesn't support?
+      description: What are you trying to do that Polaris doesn't support?
       placeholder: |
         I want to route mechanical refactoring tasks to a cheaper model
         but there's no way to override routing per-skill.

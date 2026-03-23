@@ -6,7 +6,7 @@ Back to [[plans/69-cursor-dispatcher/overview]]
 
 ## Goal
 
-Replace the `CursorBackend` stub with a real `PollingBackend` implementation backed by `CursorClient` from phase 2. Maps between Noodle's backend-agnostic types (`PollLaunchConfig`, `PollResult`, `ConversationMessage`) and Cursor's API types.
+Replace the `CursorBackend` stub with a real `PollingBackend` implementation backed by `CursorClient` from phase 2. Maps between Polaris's backend-agnostic types (`PollLaunchConfig`, `PollResult`, `ConversationMessage`) and Cursor's API types.
 
 ## Data structures
 

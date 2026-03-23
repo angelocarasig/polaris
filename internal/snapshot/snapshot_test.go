@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/internal/projection"
-	"github.com/poteto/noodle/loop"
-	"github.com/poteto/noodle/mise"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/loop"
+	"github.com/angelocarasig/polaris/mise"
 )
 
 func TestMapEventLinesPromptAction(t *testing.T) {
@@ -328,7 +328,7 @@ func TestSnapshotSerializationIncludesOrders(t *testing.T) {
 						Prompt:   "do it",
 						Skill:    "execute",
 						Provider: "claude",
-						Model:    "claude-sonnet-4-6",
+						Model:    "claude-sonnet-5-5",
 						Runtime:  "claude-code",
 						Status:   "active",
 						Extra:    map[string]json.RawMessage{"key": json.RawMessage(`"val"`)},
@@ -467,7 +467,7 @@ func TestLoadSnapshotFromLoopState(t *testing.T) {
 				TaskKey:      "execute",
 				Runtime:      "claude-code",
 				Provider:     "claude",
-				Model:        "claude-sonnet-4-6",
+				Model:        "claude-sonnet-5-5",
 				WorktreeName: "order-1-0-execute",
 				DisplayName:  "Cook Alpha",
 				Status:       "running",
@@ -496,8 +496,8 @@ func TestLoadSnapshotFromLoopState(t *testing.T) {
 			ActionNeeded:   []string{"check order-1"},
 			Mode:           "auto",
 		},
-		TotalCostUSD:       1.23,
-		MaxConcurrency:     4,
+		TotalCostUSD:   1.23,
+		MaxConcurrency: 4,
 	}
 
 	snap, err := LoadSnapshot(dir, now, state)
@@ -590,7 +590,7 @@ func TestLoadSnapshotClearsCurrentActionAfterResultCost(t *testing.T) {
 				TaskKey:     "schedule",
 				Runtime:     "claude-code",
 				Provider:    "claude",
-				Model:       "claude-sonnet-4-6",
+				Model:       "claude-sonnet-5-5",
 				DisplayName: "Scheduler",
 				Status:      "running",
 			},

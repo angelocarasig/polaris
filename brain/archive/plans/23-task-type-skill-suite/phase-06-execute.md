@@ -28,7 +28,7 @@ From **Manager**: parallel by default, minimal-context workers, verify artifacts
 ## Changes
 
 - Create `.agents/skills/execute/SKILL.md` — **use the `skill-creator` skill**
-- Add `noodle:` frontmatter: `blocking = false`
+- Add `polaris:` frontmatter: `blocking = false`
 - Execution flow:
   1. Read the plan phase (if one exists)
   2. Decompose into sub-tasks if large enough
@@ -48,7 +48,7 @@ From **Manager**: parallel by default, minimal-context workers, verify artifacts
 ## Verification
 
 - Static: SKILL.md has frontmatter, principles, execution flow, delegation heuristics, scope discipline
-- Static: `noodle:` frontmatter exists
+- Static: `polaris:` frontmatter exists
 - Runtime: Spawn an execute session for a plan phase. Verify:
   - Agent reads the plan phase file
   - Agent works in a worktree

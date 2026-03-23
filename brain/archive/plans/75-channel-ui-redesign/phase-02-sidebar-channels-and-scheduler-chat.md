@@ -12,14 +12,14 @@ Invoke `react-best-practices`, `ts-best-practices`, `interaction-design` before 
 
 ## Routing
 
-- **Provider:** `claude` | **Model:** `claude-opus-4-6`
+- **Provider:** `claude` | **Model:** `claude-opus-5-5`
 - UX decisions on channel grouping and interaction model
 
 ## Changes
 
 ### Modify
 - `ui/src/components/Sidebar.tsx` — full implementation:
-  - Header: logo mark + "NOODLE" + running status dot
+  - Header: logo mark + "POLARIS" + running status dot
   - Nav: Dashboard, Live Feed (active), Tree, Reviews — with SVG icons, uppercase, accent left-border on active
   - Scheduler section: manager item with model name badge
   - Orders section: collapsible order list with stage sub-items (■/□/✓ icons)

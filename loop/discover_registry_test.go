@@ -5,14 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/poteto/noodle/config"
+	"github.com/angelocarasig/polaris/config"
 )
 
 func TestDiscoverRegistryExpandsHomeSkillPath(t *testing.T) {
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
 
-	skillDir := filepath.Join(homeDir, ".noodle", "skills", "deploy")
+	skillDir := filepath.Join(homeDir, ".polaris", "skills", "deploy")
 	if err := os.MkdirAll(skillDir, 0o755); err != nil {
 		t.Fatalf("create skill directory: %v", err)
 	}
@@ -28,13 +28,13 @@ schedule: "After execute succeeds"
 	}
 
 	cfg := config.DefaultConfig()
-	cfg.Skills.Paths = []string{"~/.noodle/skills"}
+	cfg.Skills.Paths = []string{"~/.polaris/skills"}
 
 	registry, err := discoverRegistry(t.TempDir(), cfg)
 	if err != nil {
 		t.Fatalf("discover registry: %v", err)
 	}
 	if _, ok := registry.ByKey("deploy"); !ok {
-		t.Fatal("expected deploy task type from ~/.noodle/skills")
+		t.Fatal("expected deploy task type from ~/.polaris/skills")
 	}
 }

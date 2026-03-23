@@ -26,7 +26,7 @@ Build the main board view — a kanban layout with Queued → Cooking → Review
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — invoke `frontend-design` and `interaction-design` skills.
+Provider: `claude` | Model: `claude-opus-5-5` — invoke `frontend-design` and `interaction-design` skills.
 
 ## Verification
 

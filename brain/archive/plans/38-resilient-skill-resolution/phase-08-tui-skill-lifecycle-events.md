@@ -11,7 +11,7 @@ Surface skill lifecycle events (dropped queue items, registry rebuilds, bootstra
 ## Changes
 
 **Read queue events in TUI snapshot:**
-- `tui/model_snapshot.go` — new `readQueueEvents()` function (modeled on `readSteerEvents()` at line 627). Reads `.noodle/queue-events.ndjson`, converts each line to a `FeedEvent`.
+- `tui/model_snapshot.go` — new `readQueueEvents()` function (modeled on `readSteerEvents()` at line 627). Reads `.polaris/queue-events.ndjson`, converts each line to a `FeedEvent`.
 - `tui/model_snapshot.go` — call `readQueueEvents()` from `buildFeedEvents()` to merge queue events into the feed timeline.
 
 **Feed event rendering:**
@@ -41,7 +41,7 @@ reviewed while wiring skill-lifecycle feed visibility:
 
 Phase acceptance for this inventory:
 - User-facing text should reflect the post-merge semantics (review flow) while
-  still preserving `.noodle/quality/` verdict data contracts where required.
+  still preserving `.polaris/quality/` verdict data contracts where required.
 
 ## Data structures
 

@@ -46,30 +46,30 @@ func preflight(t *testing.T) {
 func TestSmokeAgentLoop(t *testing.T) {
 	preflight(t)
 
-	noodleBin := buildNoodle(t)
-	projectDir := scaffoldProject(t, noodleBin)
+	polarisBin := buildPolaris(t)
+	projectDir := scaffoldProject(t, polarisBin)
 
-	t.Logf("noodle binary: %s", noodleBin)
+	t.Logf("polaris binary: %s", polarisBin)
 	t.Logf("project dir:   %s", projectDir)
 
-	// Start noodle as a background process.
-	cmd := exec.Command(noodleBin, "start")
+	// Start polaris as a background process.
+	cmd := exec.Command(polarisBin, "start")
 	configureProcessGroup(cmd)
 	cmd.Dir = projectDir
 	cmd.Env = append(os.Environ(),
-		"NOODLE_NO_BROWSER=1",
+		"POLARIS_NO_BROWSER=1",
 	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
 	t.Cleanup(func() {
-		cleanupNoodle(t, cmd, projectDir)
+		cleanupPolaris(t, cmd, projectDir)
 	})
 
 	if err := cmd.Start(); err != nil {
-		t.Fatalf("start noodle: %v", err)
+		t.Fatalf("start polaris: %v", err)
 	}
-	t.Logf("noodle started (pid %d)", cmd.Process.Pid)
+	t.Logf("polaris started (pid %d)", cmd.Process.Pid)
 
 	// Phased milestone polling.
 	preUISmokeMilestones := []milestone{
@@ -121,29 +121,29 @@ func TestSmokeAgentLoop(t *testing.T) {
 		dumpSessionDiagnostics(t, projectDir)
 		// One retry for transient failures.
 		t.Logf("first attempt failed: %v — retrying once", err)
-		cleanupNoodle(t, cmd, projectDir)
+		cleanupPolaris(t, cmd, projectDir)
 
 		// Re-scaffold and restart.
-		projectDir = scaffoldProject(t, noodleBin)
+		projectDir = scaffoldProject(t, polarisBin)
 		t.Logf("retry project dir: %s", projectDir)
 
-		cmd = exec.Command(noodleBin, "start")
+		cmd = exec.Command(polarisBin, "start")
 		configureProcessGroup(cmd)
 		cmd.Dir = projectDir
 		cmd.Env = append(os.Environ(),
-			"NOODLE_NO_BROWSER=1",
+			"POLARIS_NO_BROWSER=1",
 		)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 
 		t.Cleanup(func() {
-			cleanupNoodle(t, cmd, projectDir)
+			cleanupPolaris(t, cmd, projectDir)
 		})
 
 		if startErr := cmd.Start(); startErr != nil {
-			t.Fatalf("start noodle (retry): %v", startErr)
+			t.Fatalf("start polaris (retry): %v", startErr)
 		}
-		t.Logf("noodle restarted (pid %d)", cmd.Process.Pid)
+		t.Logf("polaris restarted (pid %d)", cmd.Process.Pid)
 
 		if retryErr := runSmokePhases(); retryErr != nil {
 			t.Fatalf("smoke flow not reached after retry: %v", retryErr)
@@ -158,13 +158,13 @@ func TestSmokeAgentLoop(t *testing.T) {
 func TestSmokeProcessRuntimeDefault(t *testing.T) {
 	preflight(t)
 
-	noodleBin := buildNoodle(t)
+	polarisBin := buildPolaris(t)
 	dir := newProjectTempDir(t)
 
 	// Scaffold a minimal project with explicit runtime.default.
 	run(t, dir, "git", "init", "-b", "main")
-	run(t, dir, "git", "config", "user.email", "test@noodle.dev")
-	run(t, dir, "git", "config", "user.name", "Noodle Test")
+	run(t, dir, "git", "config", "user.email", "test@polaris.dev")
+	run(t, dir, "git", "config", "user.name", "Polaris Test")
 	run(t, dir, "git", "commit", "--allow-empty", "-m", "initial commit")
 
 	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/e2e\n\ngo 1.23\n")
@@ -197,7 +197,7 @@ func TestSmokeProcessRuntimeDefault(t *testing.T) {
 	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
 
 	// Config with runtime.default = "process".
-	writeFile(t, filepath.Join(dir, ".noodle.toml"), `mode = "auto"
+	writeFile(t, filepath.Join(dir, ".polaris.toml"), `mode = "auto"
 
 [routing.defaults]
 provider = "codex"
@@ -229,24 +229,24 @@ enabled = true
 port = 13738
 `)
 
-	mkdirAll(t, filepath.Join(dir, ".noodle"))
+	mkdirAll(t, filepath.Join(dir, ".polaris"))
 	run(t, dir, "git", "add", "-A")
 	run(t, dir, "git", "commit", "-m", "scaffolding")
 
-	// Start noodle.
-	cmd := exec.Command(noodleBin, "start")
+	// Start polaris.
+	cmd := exec.Command(polarisBin, "start")
 	configureProcessGroup(cmd)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "NOODLE_NO_BROWSER=1")
+	cmd.Env = append(os.Environ(), "POLARIS_NO_BROWSER=1")
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
-	t.Cleanup(func() { cleanupNoodle(t, cmd, dir) })
+	t.Cleanup(func() { cleanupPolaris(t, cmd, dir) })
 
 	if err := cmd.Start(); err != nil {
-		t.Fatalf("start noodle: %v", err)
+		t.Fatalf("start polaris: %v", err)
 	}
-	t.Logf("noodle started (pid %d)", cmd.Process.Pid)
+	t.Logf("polaris started (pid %d)", cmd.Process.Pid)
 
 	const baseURL = "http://127.0.0.1:13738"
 	if err := waitForServer(t, baseURL, 15*time.Second); err != nil {
@@ -279,13 +279,13 @@ func TestSmokeStartOnceWithoutSkillsInEmptyRepo(t *testing.T) {
 		t.Skipf("skipping: git not found on PATH")
 	}
 
-	noodleBin := buildNoodle(t)
+	polarisBin := buildPolaris(t)
 	dir := newProjectTempDir(t)
 
 	// Empty repo: no project files, no skills, no config.
 	run(t, dir, "git", "init", "-b", "main")
-	run(t, dir, "git", "config", "user.email", "test@noodle.dev")
-	run(t, dir, "git", "config", "user.name", "Noodle Test")
+	run(t, dir, "git", "config", "user.email", "test@polaris.dev")
+	run(t, dir, "git", "config", "user.name", "Polaris Test")
 	run(t, dir, "git", "commit", "--allow-empty", "-m", "initial commit")
 
 	skillsDir := filepath.Join(dir, ".agents", "skills")
@@ -295,9 +295,9 @@ func TestSmokeStartOnceWithoutSkillsInEmptyRepo(t *testing.T) {
 
 	startOnce := func() string {
 		t.Helper()
-		cmd := exec.Command(noodleBin, "start", "--once")
+		cmd := exec.Command(polarisBin, "start", "--once")
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "NOODLE_NO_BROWSER=1")
+		cmd.Env = append(os.Environ(), "POLARIS_NO_BROWSER=1")
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("start --once in empty repo: %v\noutput:\n%s", err, string(out))
@@ -311,23 +311,23 @@ func TestSmokeStartOnceWithoutSkillsInEmptyRepo(t *testing.T) {
 	t.Logf("second start --once output:\n%s", strings.TrimSpace(secondOut))
 
 	for _, rel := range []string{
-		".noodle/status.json",
-		".noodle/mise.json",
-		".noodle/tickets.json",
-		".noodle/control.lock",
-		".noodle.toml",
+		".polaris/status.json",
+		".polaris/mise.json",
+		".polaris/tickets.json",
+		".polaris/control.lock",
+		".polaris.toml",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, rel)); err != nil {
 			t.Fatalf("expected %s to exist after startup: %v", rel, err)
 		}
 	}
 
-	statusCmd := exec.Command(noodleBin, "status")
+	statusCmd := exec.Command(polarisBin, "status")
 	statusCmd.Dir = dir
-	statusCmd.Env = append(os.Environ(), "NOODLE_NO_BROWSER=1")
+	statusCmd.Env = append(os.Environ(), "POLARIS_NO_BROWSER=1")
 	statusOut, err := statusCmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("noodle status in empty repo: %v\noutput:\n%s", err, string(statusOut))
+		t.Fatalf("polaris status in empty repo: %v\noutput:\n%s", err, string(statusOut))
 	}
 	t.Logf("status output:\n%s", strings.TrimSpace(string(statusOut)))
 	if !strings.Contains(string(statusOut), "loop=") {
@@ -350,12 +350,12 @@ func TestSmokeStartOnceWorktreeCreateFailureShowsGitError(t *testing.T) {
 		t.Skipf("skipping: git not found on PATH")
 	}
 
-	noodleBin := buildNoodle(t)
+	polarisBin := buildPolaris(t)
 	dir := newProjectTempDir(t)
 
 	run(t, dir, "git", "init", "-b", "main")
-	run(t, dir, "git", "config", "user.email", "test@noodle.dev")
-	run(t, dir, "git", "config", "user.name", "Noodle Test")
+	run(t, dir, "git", "config", "user.email", "test@polaris.dev")
+	run(t, dir, "git", "config", "user.name", "Polaris Test")
 	run(t, dir, "git", "commit", "--allow-empty", "-m", "initial commit")
 
 	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/e2e\n\ngo 1.23\n")
@@ -366,8 +366,8 @@ func TestSmokeStartOnceWorktreeCreateFailureShowsGitError(t *testing.T) {
 	dstSkills := filepath.Join(dir, ".agents", "skills")
 	copyDir(t, filepath.Join(srcSkills, "execute"), filepath.Join(dstSkills, "execute"))
 
-	mkdirAll(t, filepath.Join(dir, ".noodle"))
-	writeFile(t, filepath.Join(dir, ".noodle", "orders.json"), `{
+	mkdirAll(t, filepath.Join(dir, ".polaris"))
+	writeFile(t, filepath.Join(dir, ".polaris", "orders.json"), `{
   "orders": [
     {
       "id": "11",
@@ -391,9 +391,9 @@ func TestSmokeStartOnceWorktreeCreateFailureShowsGitError(t *testing.T) {
 	branchInUsePath := filepath.Join(newProjectTempDir(t), "branch-in-use")
 	run(t, dir, "git", "worktree", "add", "-b", "11-0-execute", branchInUsePath)
 
-	cmd := exec.Command(noodleBin, "start", "--once")
+	cmd := exec.Command(polarisBin, "start", "--once")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "NOODLE_NO_BROWSER=1")
+	cmd.Env = append(os.Environ(), "POLARIS_NO_BROWSER=1")
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("expected start --once to fail when worktree creation fails\noutput:\n%s", string(out))
@@ -417,12 +417,12 @@ func TestSmokeStartOnceBacklogParseWarningIsRecoverable(t *testing.T) {
 		t.Skipf("skipping: git not found on PATH")
 	}
 
-	noodleBin := buildNoodle(t)
+	polarisBin := buildPolaris(t)
 	dir := newProjectTempDir(t)
 
 	run(t, dir, "git", "init", "-b", "main")
-	run(t, dir, "git", "config", "user.email", "test@noodle.dev")
-	run(t, dir, "git", "config", "user.name", "Noodle Test")
+	run(t, dir, "git", "config", "user.email", "test@polaris.dev")
+	run(t, dir, "git", "config", "user.name", "Polaris Test")
 	run(t, dir, "git", "commit", "--allow-empty", "-m", "initial commit")
 
 	writeFile(t, filepath.Join(dir, "brain", "index.md"), "# Brain\n")
@@ -441,7 +441,7 @@ func TestSmokeStartOnceBacklogParseWarningIsRecoverable(t *testing.T) {
 	chmodExec(t, filepath.Join(adapterDir, "backlog-add"))
 	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
 
-	writeFile(t, filepath.Join(dir, ".noodle.toml"), `mode = "auto"
+	writeFile(t, filepath.Join(dir, ".polaris.toml"), `mode = "auto"
 
 [routing.defaults]
 provider = "codex"
@@ -466,9 +466,9 @@ default = "process"
 enabled = false
 `)
 
-	cmd := exec.Command(noodleBin, "start", "--once")
+	cmd := exec.Command(polarisBin, "start", "--once")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "NOODLE_NO_BROWSER=1")
+	cmd.Env = append(os.Environ(), "POLARIS_NO_BROWSER=1")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("expected malformed backlog line to be recoverable\nerr: %v\noutput:\n%s", err, string(out))
@@ -477,7 +477,7 @@ enabled = false
 	var mise struct {
 		Warnings []string `json:"warnings"`
 	}
-	miseData, readErr := os.ReadFile(filepath.Join(dir, ".noodle", "mise.json"))
+	miseData, readErr := os.ReadFile(filepath.Join(dir, ".polaris", "mise.json"))
 	if readErr != nil {
 		t.Fatalf("read mise.json: %v", readErr)
 	}
@@ -490,20 +490,20 @@ enabled = false
 	}
 }
 
-// TestSmokeScheduleOnlyNoTaskTypes verifies that noodle starts and the scheduler
+// TestSmokeScheduleOnlyNoTaskTypes verifies that polaris starts and the scheduler
 // produces orders when no non-schedule task types are registered. With only the
 // schedule skill present, the scheduler should create prompt-only (ad-hoc)
 // orders for backlog items since there are no task types to bind to.
 func TestSmokeScheduleOnlyNoTaskTypes(t *testing.T) {
 	preflight(t)
 
-	noodleBin := buildNoodle(t)
+	polarisBin := buildPolaris(t)
 	dir := newProjectTempDir(t)
 
 	// Scaffold a minimal project with ONLY the schedule skill.
 	run(t, dir, "git", "init", "-b", "main")
-	run(t, dir, "git", "config", "user.email", "test@noodle.dev")
-	run(t, dir, "git", "config", "user.name", "Noodle Test")
+	run(t, dir, "git", "config", "user.email", "test@polaris.dev")
+	run(t, dir, "git", "config", "user.name", "Polaris Test")
 	run(t, dir, "git", "commit", "--allow-empty", "-m", "initial commit")
 
 	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/e2e\n\ngo 1.23\n")
@@ -533,7 +533,7 @@ func TestSmokeScheduleOnlyNoTaskTypes(t *testing.T) {
 	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
 
 	// Config: schedule-only, codex-spark for speed.
-	writeFile(t, filepath.Join(dir, ".noodle.toml"), `mode = "auto"
+	writeFile(t, filepath.Join(dir, ".polaris.toml"), `mode = "auto"
 
 [routing.defaults]
 provider = "codex"
@@ -565,24 +565,24 @@ enabled = true
 port = 13739
 `)
 
-	mkdirAll(t, filepath.Join(dir, ".noodle"))
+	mkdirAll(t, filepath.Join(dir, ".polaris"))
 	run(t, dir, "git", "add", "-A")
 	run(t, dir, "git", "commit", "-m", "scaffolding")
 
-	// Start noodle.
-	cmd := exec.Command(noodleBin, "start")
+	// Start polaris.
+	cmd := exec.Command(polarisBin, "start")
 	configureProcessGroup(cmd)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "NOODLE_NO_BROWSER=1")
+	cmd.Env = append(os.Environ(), "POLARIS_NO_BROWSER=1")
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
-	t.Cleanup(func() { cleanupNoodle(t, cmd, dir) })
+	t.Cleanup(func() { cleanupPolaris(t, cmd, dir) })
 
 	if err := cmd.Start(); err != nil {
-		t.Fatalf("start noodle: %v", err)
+		t.Fatalf("start polaris: %v", err)
 	}
-	t.Logf("noodle started (pid %d)", cmd.Process.Pid)
+	t.Logf("polaris started (pid %d)", cmd.Process.Pid)
 
 	// The scheduler should produce orders even with no non-schedule task types.
 	milestones := []milestone{
@@ -598,7 +598,7 @@ port = 13739
 	}
 
 	// Read orders and log structure for debugging.
-	ordersPath := filepath.Join(dir, ".noodle", "orders.json")
+	ordersPath := filepath.Join(dir, ".polaris", "orders.json")
 	data, err := os.ReadFile(ordersPath)
 	if err != nil {
 		t.Fatalf("read orders.json: %v", err)
@@ -632,7 +632,7 @@ port = 13739
 // assertOrdersExist verifies orders.json exists and has valid structure.
 func assertOrdersExist(t *testing.T, projectDir string) {
 	t.Helper()
-	path := filepath.Join(projectDir, ".noodle", "orders.json")
+	path := filepath.Join(projectDir, ".polaris", "orders.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Errorf("read orders.json: %v", err)
@@ -648,18 +648,18 @@ func assertOrdersExist(t *testing.T, projectDir string) {
 }
 
 // TestSmokeInstallMd validates the INSTALL.md onboarding flow end-to-end:
-// codex reads INSTALL.md, scaffolds the project, then noodle start --once
+// codex reads INSTALL.md, scaffolds the project, then polaris start --once
 // succeeds with a populated mise.json.
 func TestSmokeInstallMd(t *testing.T) {
 	preflight(t)
 
-	noodleBin := buildNoodle(t)
+	polarisBin := buildPolaris(t)
 	dir := newProjectTempDir(t)
 
-	// Bare git repo with dummy Go project files — codex does all noodle scaffolding.
+	// Bare git repo with dummy Go project files — codex does all polaris scaffolding.
 	run(t, dir, "git", "init", "-b", "main")
-	run(t, dir, "git", "config", "user.email", "test@noodle.dev")
-	run(t, dir, "git", "config", "user.name", "Noodle Test")
+	run(t, dir, "git", "config", "user.email", "test@polaris.dev")
+	run(t, dir, "git", "config", "user.name", "Polaris Test")
 	run(t, dir, "git", "commit", "--allow-empty", "-m", "initial commit")
 
 	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/e2e\n\ngo 1.23\n")
@@ -670,7 +670,7 @@ func TestSmokeInstallMd(t *testing.T) {
 	// Run codex to follow INSTALL.md — the actual onboarding flow.
 	root := repoRoot(t)
 	installMd := filepath.Join(root, "INSTALL.md")
-	prompt := fmt.Sprintf(`Install Noodle and set up this project. Follow %s.
+	prompt := fmt.Sprintf(`Install Polaris and set up this project. Follow %s.
 
 This run is non-interactive. Do not ask follow-up questions.
 If INSTALL.md says to ask the user, choose these defaults and continue:
@@ -692,7 +692,7 @@ Complete the setup end-to-end and then report completion.`, installMd)
 		prompt,
 	)
 	codexCmd.Dir = dir
-	codexCmd.Env = append(os.Environ(), "NOODLE_NO_BROWSER=1")
+	codexCmd.Env = append(os.Environ(), "POLARIS_NO_BROWSER=1")
 
 	codexOutput, codexErr := codexCmd.CombinedOutput()
 	t.Logf("codex output:\n%s", string(codexOutput))
@@ -703,23 +703,23 @@ Complete the setup end-to-end and then report completion.`, installMd)
 		t.Fatalf("codex exec failed: %v", codexErr)
 	}
 
-	// Commit everything codex wrote so noodle has clean git state.
+	// Commit everything codex wrote so polaris has clean git state.
 	run(t, dir, "git", "add", "-A")
 	run(t, dir, "git", "commit", "--allow-empty", "-m", "codex install scaffolding")
 
-	// Run noodle start --once — validates the install produced a working setup.
-	startCmd := exec.Command(noodleBin, "start", "--once")
+	// Run polaris start --once — validates the install produced a working setup.
+	startCmd := exec.Command(polarisBin, "start", "--once")
 	startCmd.Dir = dir
-	startCmd.Env = append(os.Environ(), "NOODLE_NO_BROWSER=1")
+	startCmd.Env = append(os.Environ(), "POLARIS_NO_BROWSER=1")
 
 	startOut, startErr := startCmd.CombinedOutput()
-	t.Logf("noodle start --once output:\n%s", string(startOut))
+	t.Logf("polaris start --once output:\n%s", string(startOut))
 	if startErr != nil {
-		t.Fatalf("noodle start --once failed: %v\noutput:\n%s", startErr, string(startOut))
+		t.Fatalf("polaris start --once failed: %v\noutput:\n%s", startErr, string(startOut))
 	}
 
-	// Assertion: .noodle/mise.json exists and parses as valid JSON.
-	misePath := filepath.Join(dir, ".noodle", "mise.json")
+	// Assertion: .polaris/mise.json exists and parses as valid JSON.
+	misePath := filepath.Join(dir, ".polaris", "mise.json")
 	miseData, err := os.ReadFile(misePath)
 	if err != nil {
 		t.Fatalf("mise.json not found: %v", err)

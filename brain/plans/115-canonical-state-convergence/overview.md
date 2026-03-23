@@ -10,7 +10,7 @@ Back to [[plans/index]]
 
 ## Context
 
-Noodle now has two architectures at once. The cleaner one lives in `internal/{ingest,reducer,dispatch,projection,snapshot}` and is deterministic, typed, and heavily tested. The production execution path still runs mostly through imperative `loop/` state mutation, with canonical events acting as a shadow model rather than the source of truth.
+Polaris now has two architectures at once. The cleaner one lives in `internal/{ingest,reducer,dispatch,projection,snapshot}` and is deterministic, typed, and heavily tested. The production execution path still runs mostly through imperative `loop/` state mutation, with canonical events acting as a shadow model rather than the source of truth.
 
 Todo `115` exists to finish that migration. The goal is not to add a third hybrid. The goal is to make canonical state plus projection authoritative for dispatch planning, completion routing, merge advancement, recovery, and snapshots, then delete the duplicated lifecycle logic that still lives in `loop/`.
 

@@ -21,7 +21,7 @@ Finish the convergence by deleting any remaining superseded lifecycle and snapsh
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Final deletion sequencing and architectural hardening |
+| `claude` | `claude-opus-5-5` | Final deletion sequencing and architectural hardening |
 
 ## Verification
 

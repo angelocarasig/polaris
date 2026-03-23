@@ -22,7 +22,7 @@ const (
 	LoopEventOrderRequeued      LoopEventType = "order.requeued"
 	LoopEventWorktreeMerged     LoopEventType = "worktree.merged"
 	LoopEventMergeConflict      LoopEventType = "merge.conflict"
-	LoopEventScheduleCompleted LoopEventType = "schedule.completed"
+	LoopEventScheduleCompleted  LoopEventType = "schedule.completed"
 	LoopEventRegistryRebuilt    LoopEventType = "registry.rebuilt"
 	LoopEventSyncDegraded       LoopEventType = "sync.degraded"
 	LoopEventBootstrapCompleted LoopEventType = "bootstrap.completed"

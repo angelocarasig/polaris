@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
-	"github.com/poteto/noodle/adapter"
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/testutil/fixturedir"
-	"github.com/poteto/noodle/mise"
-	loopruntime "github.com/poteto/noodle/runtime"
-	"github.com/poteto/noodle/worktree"
+	"github.com/angelocarasig/polaris/adapter"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
+	"github.com/angelocarasig/polaris/mise"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/worktree"
 )
 
 type loopFixtureSetup struct {
@@ -112,12 +112,12 @@ func TestLoopDirectoryFixtures(t *testing.T) {
 	inventory := fixturedir.LoadInventory(t, "testdata")
 	fixturedir.AssertValidFixtureRoot(t, "testdata")
 
-	mode := strings.ToLower(strings.TrimSpace(os.Getenv("NOODLE_LOOP_FIXTURE_MODE")))
+	mode := strings.ToLower(strings.TrimSpace(os.Getenv("POLARIS_LOOP_FIXTURE_MODE")))
 	if mode == "" {
 		mode = "check"
 	}
 	if mode != "check" && mode != "record" {
-		t.Fatalf("invalid NOODLE_LOOP_FIXTURE_MODE %q (expected check|record)", mode)
+		t.Fatalf("invalid POLARIS_LOOP_FIXTURE_MODE %q (expected check|record)", mode)
 	}
 
 	for _, fixtureCase := range inventory.Cases {
@@ -142,7 +142,7 @@ func TestLoopDirectoryFixtures(t *testing.T) {
 			}
 
 			projectDir := t.TempDir()
-			runtimeDir := filepath.Join(projectDir, ".noodle")
+			runtimeDir := filepath.Join(projectDir, ".polaris")
 			if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 				t.Fatalf("mkdir runtime: %v", err)
 			}
@@ -181,7 +181,7 @@ func TestLoopDirectoryFixtures(t *testing.T) {
 				applyConfigOverride(t, &baseCfg, path)
 			}
 
-			l := New(projectDir, "noodle", baseCfg, Dependencies{
+			l := New(projectDir, "polaris", baseCfg, Dependencies{
 				Runtimes: map[string]loopruntime.Runtime{"process": rt},
 				Worktree: wt,
 				Adapter:  &fakeAdapterRunner{},

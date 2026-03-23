@@ -4,7 +4,7 @@ Back to [[plans/34-failed-target-reset-runtime/overview]]
 
 ## Goal
 
-Make runtime failed-target state reflect disk truth during loop execution, including deletions from `.noodle/failed.json`.
+Make runtime failed-target state reflect disk truth during loop execution, including deletions from `.polaris/failed.json`.
 
 ## Changes
 
@@ -35,6 +35,6 @@ Static:
 - `go vet ./loop`
 
 Runtime:
-- Start loop with one failed order in `.noodle/failed.json`.
+- Start loop with one failed order in `.polaris/failed.json`.
 - While loop runs, remove that key from file.
 - Confirm next cycle dispatches the previously blocked order without restart.

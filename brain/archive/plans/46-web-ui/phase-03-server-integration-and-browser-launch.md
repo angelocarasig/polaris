@@ -4,7 +4,7 @@ Back to [[archive/plans/46-web-ui/overview]]
 
 ## Goal
 
-Wire the server into `noodle start` so it runs alongside the loop and opens the browser.
+Wire the server into `polaris start` so it runs alongside the loop and opens the browser.
 
 ## Changes
 
@@ -28,7 +28,7 @@ Provider: `codex` | Model: `gpt-5.4`
 - `go vet ./...` clean
 
 ### Runtime
-- `noodle start` opens browser (serves placeholder or embedded SPA)
-- `noodle start --headless` does not start the server
+- `polaris start` opens browser (serves placeholder or embedded SPA)
+- `polaris start --headless` does not start the server
 - Server shuts down cleanly on Ctrl+C
 - Port collision handled gracefully

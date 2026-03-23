@@ -4,7 +4,7 @@ Back to [[plans/48-live-agent-steering/overview]]
 
 ## Goal
 
-Replace tmux as the process host with direct child process management. This is the foundation — every subsequent phase depends on Noodle owning the provider process and its stdin/stdout pipes.
+Replace tmux as the process host with direct child process management. This is the foundation — every subsequent phase depends on Polaris owning the provider process and its stdin/stdout pipes.
 
 ## Changes
 
@@ -48,7 +48,7 @@ A `processSession` implementing `Session`:
 
 ## Routing
 
-Provider: `claude`, Model: `claude-opus-4-6` — architectural foundation, concurrency design.
+Provider: `claude`, Model: `claude-opus-5-5` — architectural foundation, concurrency design.
 
 ## Verification
 

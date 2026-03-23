@@ -29,7 +29,7 @@ Update the 3 existing callers (`cook_merge.go:71`, `state_orders.go:60`) to retu
 ### Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - API contract change requires judgment.
 
 ### Verification

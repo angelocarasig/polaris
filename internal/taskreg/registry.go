@@ -1,8 +1,8 @@
 package taskreg
 
 import (
-	"github.com/poteto/noodle/internal/stringx"
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 // TaskType is one schedulable task kind, discovered from skill frontmatter.

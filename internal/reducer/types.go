@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/poteto/noodle/internal/ingest"
-	"github.com/poteto/noodle/internal/state"
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/state"
 )
 
 // Reducer is a pure state-transition function.

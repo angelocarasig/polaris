@@ -6,7 +6,9 @@ Check installed skills (`.claude/skills/`) for any that match the plan's domain.
 
 | Domain | Skill | When |
 |--------|-------|------|
-| Codex delegation | `codex` | Tasks delegated to Codex workers |
+| Go | `go-best-practices` | Go packages, concurrency, lifecycle, testing |
+| React / TypeScript | `react-best-practices`, `ts-best-practices` | UI components, hooks, type design |
+| Frontend UI | `frontend-design` | Web UI components, layouts, visual design |
 
 **Invoke matched skills now** — read their output and incorporate domain guidance into the plan.
 

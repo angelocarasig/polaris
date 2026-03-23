@@ -8,12 +8,12 @@ status: done
 
 ## Context
 
-Noodle has decent Go unit tests and a sophisticated fixture framework, but significant gaps remain:
+Polaris has decent Go unit tests and a sophisticated fixture framework, but significant gaps remain:
 
 - **UI has zero test coverage.** 29+ React components, SSE data flow, optimistic updates, drag-and-drop — all untested. Agents modifying the UI have no way to verify their changes work.
 - **Go↔TS types are manually mirrored.** `internal/snapshot/types.go` and `ui/src/client/types.ts` are hand-synced. Drift causes runtime crashes (see fix e8b4e66 for nil slices vs empty arrays). This is the class of bug that testing alone can't prevent — it needs structural elimination.
 - **Fixture coverage has gaps.** The fixture framework is well-designed but only covers a subset of loop states. The snapshot builder has no fixtures at all.
-- **No E2E tests spawn real agents.** The sandbox script creates test projects but doesn't verify Noodle actually works end-to-end. No test proves the full cycle: mise → schedule → dispatch → cook → complete.
+- **No E2E tests spawn real agents.** The sandbox script creates test projects but doesn't verify Polaris actually works end-to-end. No test proves the full cycle: mise → schedule → dispatch → cook → complete.
 
 ## Scope
 

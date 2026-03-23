@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/adapter"
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/mise"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/adapter"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/mise"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 // logEntry is a captured slog record for test assertions.
@@ -101,7 +101,7 @@ func newTestLoop(t *testing.T, logger *slog.Logger, opts ...func(*testLoopOpts))
 	}
 
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -120,7 +120,7 @@ func newTestLoop(t *testing.T, logger *slog.Logger, opts ...func(*testLoopOpts))
 		cfg.Mode = mode
 	}
 
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
 		Adapter:    ar,
@@ -163,7 +163,7 @@ func TestLogDispatchCook(t *testing.T) {
 	logger, handler := newTestLogger()
 	tc := newTestLoop(t, logger)
 
-	orders := OrdersFile{Orders: []Order{testOrder("item-1", "execute", "execute", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("item-1", "execute", "execute", "claude", "claude-opus-5-5")}}
 	if err := writeOrdersAtomic(tc.ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
@@ -209,7 +209,7 @@ func TestLogCompletionMerge(t *testing.T) {
 		o.mode = "auto"
 	})
 
-	orders := OrdersFile{Orders: []Order{testOrder("item-1", "execute", "execute", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("item-1", "execute", "execute", "claude", "claude-opus-5-5")}}
 	if err := writeOrdersAtomic(tc.ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
@@ -384,7 +384,7 @@ func TestLogBootstrapScheduleDoesNotLoopWhenScheduleOrderExists(t *testing.T) {
 						TaskKey:  ScheduleTaskKey(),
 						Skill:    "schedule",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Status:   StageStatusPending,
 					},
 				},
@@ -411,7 +411,7 @@ func TestLogOrderRemoved(t *testing.T) {
 	logger, handler := newTestLogger()
 	tc := newTestLoop(t, logger)
 
-	orders := OrdersFile{Orders: []Order{testOrder("item-1", "execute", "execute", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("item-1", "execute", "execute", "claude", "claude-opus-5-5")}}
 	if err := tc.loop.writeOrdersState(orders); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
@@ -456,7 +456,7 @@ func TestLogOrdersNextPromoted(t *testing.T) {
 
 	// Write a valid orders-next.json in compact wire format.
 	ordersNextPath := filepath.Join(tc.runtimeDir, "orders-next.json")
-	compactJSON := []byte(`{"orders":[{"id":"from-schedule","title":"from schedule","stages":[{"do":"execute","with":"claude","model":"claude-opus-4-6"}]}]}`)
+	compactJSON := []byte(`{"orders":[{"id":"from-schedule","title":"from schedule","stages":[{"do":"execute","with":"claude","model":"claude-opus-5-5"}]}]}`)
 	if err := os.WriteFile(ordersNextPath, compactJSON, 0o644); err != nil {
 		t.Fatalf("write orders-next: %v", err)
 	}

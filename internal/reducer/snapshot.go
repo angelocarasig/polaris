@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/poteto/noodle/internal/filex"
-	"github.com/poteto/noodle/internal/state"
+	"github.com/angelocarasig/polaris/internal/filex"
+	"github.com/angelocarasig/polaris/internal/state"
 )
 
 // DurableSnapshot is the canonical persisted form used by the reducer loop

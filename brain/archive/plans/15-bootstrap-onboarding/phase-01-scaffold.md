@@ -4,12 +4,12 @@ Back to [[archive/plans/15-bootstrap-onboarding/overview]]
 
 ## Goal
 
-Remove the stale Plan 1 Phase 14 bootstrap plan artifact. That design (bootstrap-as-skill) was superseded by the `noodle start` first-run approach in this plan.
+Remove the stale Plan 1 Phase 14 bootstrap plan artifact. That design (bootstrap-as-skill) was superseded by the `polaris start` first-run approach in this plan.
 
 ## Changes
 
-- **`brain/plans/01-noodle-extensible-skill-layering/phase-14-bootstrap-readme.md`** — delete this file. The bootstrap design is now Plan 15.
-- **`brain/plans/01-noodle-extensible-skill-layering/overview.md`** — remove the Phase 14 link if present.
+- **`brain/plans/01-polaris-extensible-skill-layering/phase-14-bootstrap-readme.md`** — delete this file. The bootstrap design is now Plan 15.
+- **`brain/plans/01-polaris-extensible-skill-layering/overview.md`** — remove the Phase 14 link if present.
 
 ## Routing
 

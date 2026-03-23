@@ -10,7 +10,7 @@ Build the WebSocket hub that replaces `sseHub`. Manages connected clients, broad
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| claude | claude-opus-4-6 | Architecture decision, gorilla/websocket lifecycle |
+| claude | claude-opus-5-5 | Architecture decision, gorilla/websocket lifecycle |
 
 ## Changes
 

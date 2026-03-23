@@ -20,7 +20,7 @@ Build the review workflow — merge/reject/request-changes actions on review car
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — invoke `frontend-design` and `interaction-design` skills.
+Provider: `claude` | Model: `claude-opus-5-5` — invoke `frontend-design` and `interaction-design` skills.
 
 ## Verification
 

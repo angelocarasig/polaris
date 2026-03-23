@@ -37,7 +37,7 @@ No new types. Sub-functions are private methods on `*Loop`.
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - Decomposition requires understanding the function's control flow and choosing good split points.
 
 ## Verification

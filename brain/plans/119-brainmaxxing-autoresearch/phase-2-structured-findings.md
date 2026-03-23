@@ -59,7 +59,7 @@ Update step 2 (Scan the conversation) to add structured findings as a source:
 
 ## Dependency
 
-Full structured output from quality requires a noodle-side change (quality skill emitting tagged structured findings in its stage_message). This is a separate PR. The brainmaxxing-side work (this phase) lands first — reflect processes structured findings when present, falls back to narrative when not.
+Full structured output from quality requires a polaris-side change (quality skill emitting tagged structured findings in its stage_message). This is a separate PR. The brainmaxxing-side work (this phase) lands first — reflect processes structured findings when present, falls back to narrative when not.
 
 ## Test Cases
 

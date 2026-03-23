@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>noodle — error state</title>
+  <title>polaris — error state</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     /* ============================================================
-       NOODLE — Error / Recovery State
+       POLARIS — Error / Recovery State
        Monochromatic dark, three-column orchestrator layout
        ============================================================ */
 
@@ -785,7 +785,7 @@
   <aside class="sidebar">
     <div class="sidebar-header">
       <div class="logo-mark"></div>
-      <span>NOODLE</span>
+      <span>POLARIS</span>
       <span class="header-status"><span class="status-dot active"></span> running</span>
     </div>
 
@@ -916,13 +916,13 @@
 [signal SIGSEGV: segmentation violation]
 
 goroutine 1 [running]:
-<span class="error-highlight">noodle/internal/skill.(*Resolver).Lookup(0x0, {0xc0001a2f00, 0x12})</span>
+<span class="error-highlight">polaris/internal/skill.(*Resolver).Lookup(0x0, {0xc0001a2f00, 0x12})</span>
 <span class="dim">    /src/internal/skill/resolver.go:47 +0x1e</span>
-noodle/internal/pipeline.(*ExecuteStage).Run(0xc0001b8000, {0x1049ae0, 0xc00022c1e0})
+polaris/internal/pipeline.(*ExecuteStage).Run(0xc0001b8000, {0x1049ae0, 0xc00022c1e0})
 <span class="dim">    /src/internal/pipeline/execute.go:83 +0x2af</span>
-noodle/internal/pipeline.(*Order).Advance(0xc0001c4000)
+polaris/internal/pipeline.(*Order).Advance(0xc0001c4000)
 <span class="dim">    /src/internal/pipeline/order.go:156 +0x18c</span>
-noodle/internal/agent.(*Runner).tick(0xc000194000)
+polaris/internal/agent.(*Runner).tick(0xc000194000)
 <span class="dim">    /src/internal/agent/runner.go:92 +0xf4</span>
 <span class="dim">exit status 2</span>
           </div>

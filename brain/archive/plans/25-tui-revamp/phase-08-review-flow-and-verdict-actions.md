@@ -16,7 +16,7 @@ Buttons only render when `autonomy != "full"`. Full mode shows informational car
 
 ### `tui/verdict.go` — Verdict data and actions
 
-Reads `.noodle/quality/` verdict files. Each contains: session ID, verdict, comment, file stats, tests.
+Reads `.polaris/quality/` verdict files. Each contains: session ID, verdict, comment, file stats, tests.
 
 Key type: `Verdict` struct, `LoadVerdicts(runtimeDir) ([]Verdict, error)`.
 
@@ -32,12 +32,12 @@ Show `N pending review` in rail when unactioned verdicts exist.
 
 ### `tui/model_snapshot.go` — Load verdict state
 
-Add `Verdicts []Verdict` and `PendingReviewCount int` to Snapshot. Load from `.noodle/quality/`.
+Add `Verdicts []Verdict` and `PendingReviewCount int` to Snapshot. Load from `.polaris/quality/`.
 
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 
 ## Verification
 

@@ -43,7 +43,7 @@ where `logger` is the `*slog.Logger` parameter added to `defaultDependencies()`.
 
 ## Data structures
 
-No new types. Signature change: `defaultDependencies(projectDir, runtimeDir, noodleBin string, cfg config.Config, logger *slog.Logger)`.
+No new types. Signature change: `defaultDependencies(projectDir, runtimeDir, polarisBin string, cfg config.Config, logger *slog.Logger)`.
 
 ## Routing
 

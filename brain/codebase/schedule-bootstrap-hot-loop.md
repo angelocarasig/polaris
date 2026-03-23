@@ -4,7 +4,7 @@
 - This caused `orders.json` rewrites every cycle → fsnotify triggers → rapid log spam.
 - Fix: only bootstrap when a schedule order is absent (`!hasScheduleOrder(orders)`).
 - Schedule must be exempt from sticky failure semantics — dispatch planning ignores failure blocks for the schedule order.
-- Startup invariant: scheduler must be dispatchable immediately after `noodle start`.
+- Startup invariant: scheduler must be dispatchable immediately after `polaris start`.
   - Reconcile injects a schedule order if missing.
   - Reconcile resets stale schedule stage status `active -> pending` when no live session was recovered.
 

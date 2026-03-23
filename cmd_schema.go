@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/poteto/noodle/cmdmeta"
-	"github.com/poteto/noodle/internal/schemadoc"
+	"github.com/angelocarasig/polaris/cmdmeta"
+	"github.com/angelocarasig/polaris/internal/schemadoc"
 	"github.com/spf13/cobra"
 )
 
@@ -52,7 +52,7 @@ func runSchema(target string) error {
 	}
 	out, err := schemadoc.RenderMarkdown(target)
 	if err != nil {
-		return fmt.Errorf("%w. Run `noodle schema list` to see supported targets", err)
+		return fmt.Errorf("%w. Run `polaris schema list` to see supported targets", err)
 	}
 	fmt.Fprint(os.Stdout, out)
 	return nil

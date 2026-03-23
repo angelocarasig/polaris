@@ -49,7 +49,7 @@ Refactor `flushState()` to delegate its orders write through `writeOrdersState` 
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Architectural change, needs judgment on mutation path audit |
+| `claude` | `claude-opus-5-5` | Architectural change, needs judgment on mutation path audit |
 
 ## Verification
 

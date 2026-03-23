@@ -1,14 +1,14 @@
 ---
 name: ruminate
 description: >-
-  Mine past Claude Code and Codex conversations for uncaptured patterns, corrections, and knowledge.
+  Mine past Claude Code conversations for uncaptured patterns, corrections, and knowledge.
   Cross-references with existing brain content. Triggers: "ruminate", "mine my history",
   "what have I been working on", "review past sessions", "extract learnings".
 ---
 
 # Ruminate
 
-Mine conversation history for brain-worthy knowledge that was never captured. Complements `reflect` (current session) and `meditate` (brain vault audit) by looking at the full archive of past conversations across both providers.
+Mine conversation history for brain-worthy knowledge that was never captured. Complements `reflect` (current session) and `meditate` (brain vault audit) by looking at the full archive of past conversations.
 
 ## Process
 
@@ -20,34 +20,28 @@ Build a brain snapshot: `sh .claude/skills/meditate/scripts/snapshot.sh brain/ /
 
 ### 2. Locate conversations
 
-Find both provider roots:
+Find the Claude project directory:
+`~/.claude/projects/-<cwd-with-dashes-replacing-slashes>/`
 
-1. Claude project directory:
-   `~/.claude/projects/-<cwd-with-dashes-replacing-slashes>/`
-2. Codex sessions root:
-   `~/.codex/sessions/`
-
-For example, `/Users/lauren/code/noodle` maps to
-`~/.claude/projects/-Users-lauren-code-noodle/` for Claude and uses `~/.codex/sessions/` for Codex.
+For example, `/Users/admin/Repositories/polaris` maps to
+`~/.claude/projects/-Users-admin-Repositories-polaris/`.
 
 ### 3. Extract conversations
 
-Run the extraction script to parse both JSONL formats into readable text and split into batches:
+Run the extraction script to parse the JSONL transcripts into readable text and split into batches:
 
 ```bash
 SKILL_DIR="$(dirname "$(realpath "$0")")/.."  # adjust path as needed
 CLAUDE_DIR="$HOME/.claude/projects/-<project-slug>"
-CODEX_DIR="$HOME/.codex/sessions"
 OUT_DIR="/tmp/ruminate-$(date +%s)"
 
 python3 "$SKILL_DIR/scripts/extract-conversations.py" "$OUT_DIR" \
   --claude-dir "$CLAUDE_DIR" \
-  --codex-dir "$CODEX_DIR" \
   --cwd "$PWD" \
   --batches N
 ```
 
-Choose N based on total extracted conversations (Claude + Codex): ~1 batch per 20 conversations, minimum 2, maximum 10.
+Choose N based on total extracted conversations: ~1 batch per 20 conversations, minimum 2, maximum 10.
 
 ### 4. Spawn analysis team
 

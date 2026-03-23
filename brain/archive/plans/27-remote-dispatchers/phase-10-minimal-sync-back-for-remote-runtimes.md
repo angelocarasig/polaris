@@ -2,7 +2,7 @@ Back to [[archive/plans/27-remote-dispatchers/overview]]
 
 # Phase 10: Minimal sync-back for remote runtimes
 
-**Routing:** `claude` / `claude-opus-4-6` — judgment needed for cook loop integration and error handling
+**Routing:** `claude` / `claude-opus-5-5` — judgment needed for cook loop integration and error handling
 
 ## Goal
 
@@ -28,7 +28,7 @@ type StreamingSyncBacker interface {
 Not all backends need this — `TmuxBackend` doesn't (local diffs merge via worktree). Check with a type assertion. `PollingSyncBacker` for polling backends is deferred to the Cursor follow-up plan.
 
 **`dispatcher/sprites_backend.go`**
-Implement `StreamingSyncBacker`. After the agent session completes, the Sprite VM has local git changes. The agent should commit and push to a branch named `noodle/<session-id>`. `SyncBack` returns the branch name. The agent prompt (composed by StreamingDispatcher) should include instructions to commit and push before exiting.
+Implement `StreamingSyncBacker`. After the agent session completes, the Sprite VM has local git changes. The agent should commit and push to a branch named `polaris/<session-id>`. `SyncBack` returns the branch name. The agent prompt (composed by StreamingDispatcher) should include instructions to commit and push before exiting.
 
 **`dispatcher/streaming_session.go`**
 After session completes (EOF on stream, backend not alive), check if backend implements `StreamingSyncBacker`. If so, call `SyncBack(ctx, sessionID)` and store the `SyncResult` in session metadata (`spawn.json`). This happens before the session signals done.

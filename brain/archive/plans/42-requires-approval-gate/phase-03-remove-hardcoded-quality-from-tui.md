@@ -4,7 +4,7 @@ Back to [[archive/plans/42-requires-approval-gate/overview]]
 
 ## Goal
 
-Replace all hardcoded `"quality"` string literals in the TUI with `"review"`, remove the named `Quality` theme color, and delete verdict rendering entirely. Verdicts are a userland concept — noodle's TUI doesn't render them. Remove all approval workflow from the Feed tab (m/x/a keybindings, verdict cards) — approval moves exclusively to the Reviews tab in Phase 6.
+Replace all hardcoded `"quality"` string literals in the TUI with `"review"`, remove the named `Quality` theme color, and delete verdict rendering entirely. Verdicts are a userland concept — polaris's TUI doesn't render them. Remove all approval workflow from the Feed tab (m/x/a keybindings, verdict cards) — approval moves exclusively to the Reviews tab in Phase 6.
 
 ## Changes
 
@@ -33,7 +33,7 @@ Replace all hardcoded `"quality"` string literals in the TUI with `"review"`, re
 
 ### Delete `tui/verdict.go`
 
-Delete entirely: `Verdict` struct, `loadVerdicts`, `renderVerdictCard`. Verdicts are a userland concept — noodle's TUI no longer renders them. The approval flow (Phase 6) renders from `pendingReview` loop state, not verdict files.
+Delete entirely: `Verdict` struct, `loadVerdicts`, `renderVerdictCard`. Verdicts are a userland concept — polaris's TUI no longer renders them. The approval flow (Phase 6) renders from `pendingReview` loop state, not verdict files.
 
 ### `tui/model_snapshot.go` — Remove verdict loading
 

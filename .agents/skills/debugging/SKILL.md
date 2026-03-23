@@ -16,9 +16,9 @@ Read [[principles/fix-root-causes]] before starting. Every debugging session fol
 2. **Read the error.** The error message, stack trace, and line numbers are data. Read all of it before forming hypotheses. Most bugs tell you exactly where they are.
 
 3. **Suspect state before code.** Before debugging code, check persistent state — especially on restart bugs or environment drift. See [[principles/fix-root-causes]].
-   - **Noodle state**: `.noodle/orders.json` (stale items?), `.noodle/sessions/` (orphaned?), `.noodle.toml` (valid?)
+   - **Polaris state**: `.polaris/orders.json` (stale items?), `.polaris/sessions/` (orphaned?), `.polaris.toml` (valid?)
    - **Environment**: tmux sessions (`tmux ls`), lock files, cached artifacts
-   - **Config**: `.noodle.toml` validation (`noodle start` reports diagnostics), skill frontmatter parse errors
+   - **Config**: `.polaris.toml` validation (`polaris start` reports diagnostics), skill frontmatter parse errors
    - **Persistent files**: brain/ notes, plan files, todos — check for corruption or stale references
 
 4. **Isolate.** Narrow the scope. Which file? Which function? Which line? Use binary search: comment out half, see if it still fails, repeat.
@@ -32,17 +32,17 @@ Read [[principles/fix-root-causes]] before starting. Every debugging session fol
 
 7. **Check for the pattern.** If the bug existed in one place, grep for the same pattern elsewhere. Fix all instances, or make it structurally impossible.
 
-## Noodle-Specific Diagnostics
+## Polaris-Specific Diagnostics
 
-When debugging Noodle infrastructure failures:
+When debugging Polaris infrastructure failures:
 
 | Symptom | Check first |
 |---------|-------------|
-| Cook won't start | `tmux ls`, `.noodle/orders.json` validity, skill resolver paths |
-| Orders stuck | `.noodle/orders.json` for stale items, `.noodle.toml` adapter config |
-| Missing skill | `.noodle.toml` `[skills]` paths, `.agents/skills/<name>/SKILL.md` exists |
-| Stale mise | `.noodle/mise.json` `generated_at` timestamp, backlog sync script |
-| Session orphaned | `.noodle/sessions/<id>/meta.json` status, `tmux ls` for zombie sessions |
+| Cook won't start | `tmux ls`, `.polaris/orders.json` validity, skill resolver paths |
+| Orders stuck | `.polaris/orders.json` for stale items, `.polaris.toml` adapter config |
+| Missing skill | `.polaris.toml` `[skills]` paths, `.agents/skills/<name>/SKILL.md` exists |
+| Stale mise | `.polaris/mise.json` `generated_at` timestamp, backlog sync script |
+| Session orphaned | `.polaris/sessions/<id>/meta.json` status, `tmux ls` for zombie sessions |
 
 ## When Stuck
 

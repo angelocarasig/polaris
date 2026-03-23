@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/internal/filex"
-	"github.com/poteto/noodle/internal/statever"
+	"github.com/angelocarasig/polaris/internal/filex"
+	"github.com/angelocarasig/polaris/internal/statever"
 )
 
 // OrderLifecycleStatus is the lifecycle status of an order.

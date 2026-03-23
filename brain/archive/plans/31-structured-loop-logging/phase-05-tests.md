@@ -67,7 +67,7 @@ Set up an empty queue with plans present. Run a cycle. Assert "queue empty, boot
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | Test design requires judgment about what to assert and how to structure the capturing handler |
+| `claude` | `claude-opus-5-5` | Test design requires judgment about what to assert and how to structure the capturing handler |
 
 ## Verification
 

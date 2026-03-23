@@ -11,17 +11,17 @@ import (
 	"sync"
 	"time"
 
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/internal/taskreg"
+	"github.com/angelocarasig/polaris/mise"
+	"github.com/angelocarasig/polaris/monitor"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/skill"
 	"github.com/fsnotify/fsnotify"
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/internal/ingest"
-	"github.com/poteto/noodle/internal/reducer"
-	"github.com/poteto/noodle/internal/state"
-	"github.com/poteto/noodle/internal/taskreg"
-	"github.com/poteto/noodle/mise"
-	"github.com/poteto/noodle/monitor"
-	loopruntime "github.com/poteto/noodle/runtime"
-	"github.com/poteto/noodle/skill"
 )
 
 const (
@@ -29,14 +29,14 @@ const (
 	shutdownDeadline     = 10 * time.Second
 )
 
-func New(projectDir, noodleBin string, cfg config.Config, deps Dependencies) *Loop {
+func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *Loop {
 	projectDir = strings.TrimSpace(projectDir)
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if deps.Logger == nil {
 		deps.Logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
 	if deps.Runtimes == nil || deps.Worktree == nil || deps.Adapter == nil || deps.Mise == nil || deps.Monitor == nil {
-		defaults := defaultDependencies(projectDir, runtimeDir, noodleBin, cfg, deps.Logger, deps.EventSink)
+		defaults := defaultDependencies(projectDir, runtimeDir, polarisBin, cfg, deps.Logger, deps.EventSink)
 		if deps.Runtimes == nil {
 			deps.Runtimes = defaults.Runtimes
 		}

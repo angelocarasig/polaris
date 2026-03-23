@@ -26,7 +26,7 @@ The `auto` mode is the new default. Skills with `permissions: { merge: false }` 
 
 ### `startup/firstrun.go`
 
-Update the scaffolded `.noodle.toml` template — currently writes `autonomy = "review"`. Change to `autonomy = "auto"`.
+Update the scaffolded `.polaris.toml` template — currently writes `autonomy = "review"`. Change to `autonomy = "auto"`.
 
 ### `tui/model_snapshot.go`
 
@@ -40,7 +40,7 @@ Update the autonomy special-casing (around line 133) that checks for `full` mode
 
 Update the autonomy field documentation (around line 122) — currently describes three modes, update to two.
 
-### `generate/skill_noodle.go`
+### `generate/skill_polaris.go`
 
 Update the `fieldDescriptions` entry for `"autonomy"` — currently says `"full, review, or approve"`, change to `"auto or approve"` (around line 35).
 
@@ -70,7 +70,7 @@ Update autonomy-related tests (around line 1008) that reference old mode values.
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — config and behavioral changes need judgment.
+Provider: `claude` | Model: `claude-opus-5-5` — config and behavioral changes need judgment.
 
 ## Verification
 

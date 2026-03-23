@@ -32,7 +32,7 @@ The UI derives kanban columns client-side from the flat snapshot:
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — designing the hook API and SSE reconnection logic requires judgment.
+Provider: `claude` | Model: `claude-opus-5-5` — designing the hook API and SSE reconnection logic requires judgment.
 
 ## Verification
 
@@ -41,4 +41,4 @@ Provider: `claude` | Model: `claude-opus-4-6` — designing the hook API and SSE
 - Types match Go server JSON output (manually compare a `curl /api/snapshot` response against the TypeScript interface)
 
 ### Runtime
-- Write a minimal test component that renders `useSnapshot()` data as JSON. Verify it updates live when `.noodle/` files change.
+- Write a minimal test component that renders `useSnapshot()` data as JSON. Verify it updates live when `.polaris/` files change.

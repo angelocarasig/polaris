@@ -32,11 +32,11 @@ Static:
 - `sh scripts/lint-arch.sh`
 
 Runtime:
-- Before making code changes in this phase, create the baseline capture at `/tmp/noodle-v2-capture/baseline.txt` using the overview protocol.
-- At end of phase, capture `/tmp/noodle-v2-capture/phase-01.txt` with the same scripted tmux interaction.
+- Before making code changes in this phase, create the baseline capture at `/tmp/polaris-v2-capture/baseline.txt` using the overview protocol.
+- At end of phase, capture `/tmp/polaris-v2-capture/phase-01.txt` with the same scripted tmux interaction.
 - Compare normalized invariant markers with baseline (`Feed|Queue|Brain|Config|New Task`) and require no marker diffs.
 - Verify transcript has no crash/fatal text (`panic:`, `fatal error`).
 - Run interaction-test gate:
   - `go test ./tui -run 'TestTabSwitching|TestSteerMentionSelectionInsertsTarget|TestTaskEditorTabCyclesFields|TestTaskEditorSubmitWritesEnqueue|TestDoubleCtrlCQuits|TestQueueTabKeyNavigationMovesCursor|TestQueueTabSelectedSessionIDTracksCursor'`
 - Capture performance telemetry baseline and validate latency budgets:
-  - `go test ./tui -run 'TestModelViewRenderLatencyBudget|TestQueueTabRenderLatencyBudget' -count=1 -v | tee /tmp/noodle-v2-capture/perf-baseline.txt`
+  - `go test ./tui -run 'TestModelViewRenderLatencyBudget|TestQueueTabRenderLatencyBudget' -count=1 -v | tee /tmp/polaris-v2-capture/perf-baseline.txt`

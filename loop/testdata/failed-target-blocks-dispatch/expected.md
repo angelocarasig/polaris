@@ -2,7 +2,7 @@
 schema_version: 1
 expected_failure: false
 bug: false
-source_hash: 35717051ebdc40f44b08c8d62ba1748f18055e6a58eb1bd1b67f19fe7748bf87
+source_hash: ca3e04ace6e0460836d112376ae1391ec41b1f834939c72ab7546f1f4caa2c96
 ---
 
 ## Runtime Dump
@@ -20,7 +20,7 @@ source_hash: 35717051ebdc40f44b08c8d62ba1748f18055e6a58eb1bd1b67f19fe7748bf87
       "first_spawn": {
         "name": "blocked-1-0-execute",
         "provider": "claude",
-        "model": "claude-opus-4-6"
+        "model": "claude-opus-5-5"
       }
     }
   }

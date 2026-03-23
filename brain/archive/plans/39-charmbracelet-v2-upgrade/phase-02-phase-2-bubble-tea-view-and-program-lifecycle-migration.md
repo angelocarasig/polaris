@@ -2,7 +2,7 @@ Back to [[archive/plans/39-charmbracelet-v2-upgrade/overview]]
 
 # Phase 2: Phase 2 - Bubble Tea view and program lifecycle migration
 
-**Routing:** `claude` / `claude-opus-4-6` — architecture-sensitive migration of core TUI contract
+**Routing:** `claude` / `claude-opus-5-5` — architecture-sensitive migration of core TUI contract
 
 ## Goal
 
@@ -33,10 +33,10 @@ Static:
 - `sh scripts/lint-arch.sh`
 
 Runtime:
-- Capture `/tmp/noodle-v2-capture/phase-02.txt` using the same tmux script as baseline.
+- Capture `/tmp/polaris-v2-capture/phase-02.txt` using the same tmux script as baseline.
 - Compare normalized invariant markers with baseline (`Feed|Queue|Brain|Config|New Task`) and require no marker diffs.
 - Verify transcript has no crash/fatal text (`panic:`, `fatal error`).
 - Run interaction-test gate:
   - `go test ./tui -run 'TestTabSwitching|TestSteerMentionSelectionInsertsTarget|TestTaskEditorTabCyclesFields|TestTaskEditorSubmitWritesEnqueue|TestDoubleCtrlCQuits|TestQueueTabKeyNavigationMovesCursor|TestQueueTabSelectedSessionIDTracksCursor'`
-- Run performance telemetry gate and compare against `/tmp/noodle-v2-capture/perf-baseline.txt` thresholds:
-  - `go test ./tui -run 'TestModelViewRenderLatencyBudget|TestQueueTabRenderLatencyBudget' -count=1 -v | tee /tmp/noodle-v2-capture/perf-phase-02.txt`
+- Run performance telemetry gate and compare against `/tmp/polaris-v2-capture/perf-baseline.txt` thresholds:
+  - `go test ./tui -run 'TestModelViewRenderLatencyBudget|TestQueueTabRenderLatencyBudget' -count=1 -v | tee /tmp/polaris-v2-capture/perf-phase-02.txt`

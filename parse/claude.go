@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/poteto/noodle/internal/stringx"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 type ClaudeAdapter struct{}
@@ -19,9 +19,12 @@ type claudeLine struct {
 	IsErrorV2 json.RawMessage `json:"isError"`
 	Error     json.RawMessage `json:"error"`
 	Result    json.RawMessage `json:"result"`
-	Usage     json.RawMessage `json:"usage"`
-	Message   json.RawMessage `json:"message"`
-	Event     json.RawMessage `json:"event"`
+	// TerminalReason explains why a result line ended the turn
+	// (e.g. "aborted_streaming" after an interrupt).
+	TerminalReason string          `json:"terminal_reason"`
+	Usage          json.RawMessage `json:"usage"`
+	Message        json.RawMessage `json:"message"`
+	Event          json.RawMessage `json:"event"`
 }
 
 type claudeStreamEvent struct {
@@ -124,6 +127,13 @@ func (ClaudeAdapter) Parse(line []byte) ([]CanonicalEvent, error) {
 		subType := stringx.Normalize(payload.SubType)
 		if subType == "" {
 			subType = stringx.Normalize(payload.Subtype)
+		}
+
+		// A steer interrupt ends the turn with is_error=true and
+		// terminal_reason=aborted_*. That is a normal turn end, not a failure.
+		if strings.HasPrefix(stringx.Normalize(payload.TerminalReason), "aborted") {
+			event.Message = "turn interrupted"
+			return []CanonicalEvent{event}, nil
 		}
 
 		isError := parseFlexibleBool(payload.IsError) || parseFlexibleBool(payload.IsErrorV2)

@@ -9,7 +9,7 @@ Update brain docs to reflect the simplified frontmatter and runtime merge detect
 ## Changes
 
 **`brain/vision.md`**:
-- Update frontmatter examples from `noodle: schedule:` / `merge: false` to top-level `schedule:`
+- Update frontmatter examples from `polaris: schedule:` / `merge: false` to top-level `schedule:`
 
 **`brain/architecture.md`**:
 - Update frontmatter examples
@@ -31,11 +31,11 @@ Update brain docs to reflect the simplified frontmatter and runtime merge detect
 
 | Provider | Model |
 |----------|-------|
-| `claude` | `claude-opus-4-6` |
+| `claude` | `claude-opus-5-5` |
 
 ## Verification
 
 - Brain files render correctly as Obsidian notes
 - No broken wikilinks
-- Grep for `noodle:` in brain/ (non-archive) — should reference the old format only in historical context
+- Grep for `polaris:` in brain/ (non-archive) — should reference the old format only in historical context
 - Grep for `permissions.*merge` in brain/ — only archive files should match

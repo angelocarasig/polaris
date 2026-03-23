@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/startup"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/startup"
 	"github.com/spf13/cobra"
 )
 
@@ -24,7 +24,7 @@ func NewRootCmd() *cobra.Command {
 	var showVersion bool
 
 	root := &cobra.Command{
-		Use:           "noodle",
+		Use:           "polaris",
 		Short:         "Open-source AI coding framework",
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -63,8 +63,8 @@ func NewRootCmd() *cobra.Command {
 			)
 		},
 	}
-	root.PersistentFlags().StringVar(&projectDirFlag, "project-dir", "", "project directory (default: current directory, env: NOODLE_PROJECT_DIR)")
-	root.Flags().BoolVar(&showVersion, "version", false, "Print noodle version")
+	root.PersistentFlags().StringVar(&projectDirFlag, "project-dir", "", "project directory (default: current directory, env: POLARIS_PROJECT_DIR)")
+	root.Flags().BoolVar(&showVersion, "version", false, "Print polaris version")
 
 	root.AddCommand(
 		newStartCmd(&app),
@@ -84,7 +84,7 @@ func NewRootCmd() *cobra.Command {
 func resolveProjectDir(flag string) (string, error) {
 	dir := flag
 	if dir == "" {
-		dir = os.Getenv("NOODLE_PROJECT_DIR")
+		dir = os.Getenv("POLARIS_PROJECT_DIR")
 	}
 	if dir == "" {
 		cwd, err := os.Getwd()

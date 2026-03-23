@@ -16,7 +16,7 @@ Migrate all test fixtures from queue format to orders format, delete old types a
 
 ## Changes
 
-**`loop/testdata/*/state-*/.noodle/queue.json`** → rename to `orders.json`:
+**`loop/testdata/*/state-*/.polaris/queue.json`** → rename to `orders.json`:
 - Convert fixture queue files from `{items: [...]}` to `{orders: [{stages: [...]}]}` format
 - Each old queue item becomes either a stage within an order or a single-stage order, depending on the fixture's intent
 - Update `expected.md` assertions to match new runtime dump shape (spawn calls reference order IDs, not item IDs)
@@ -54,12 +54,12 @@ Migrate all test fixtures from queue format to orders format, delete old types a
 - `dispatcher/preamble.go` — verify already updated in phase 5 (moved there because agents need correct file paths immediately).
 - `internal/schemadoc/specs.go` — uses `queuex.Queue{}` for schema docs. Update to `queuex.OrdersFile{}` with new field documentation.
 - `loop/defaults.go` — references queue constants/paths. Update to orders paths.
-- `generate/skill_noodle.go` — generates noodle skill text referencing queue concepts. Update to orders terminology.
+- `generate/skill_polaris.go` — generates polaris skill text referencing queue concepts. Update to orders terminology.
 
 **Rename package** (optional): `internal/queuex/` → `internal/orderx/` if the package now exclusively handles orders. This is a clean rename — update all imports.
 
 **File cleanup:**
-- Delete any `.noodle/queue.json` and `.noodle/queue-next.json` references in `.gitignore`, docs, scripts
+- Delete any `.polaris/queue.json` and `.polaris/queue-next.json` references in `.gitignore`, docs, scripts
 - Verify `brain/plans/59-subtract-go-logic-and-resilience/` is already deleted (folded into this plan during planning)
 
 ## Data structures
@@ -108,6 +108,6 @@ Mechanical migration and deletion. Clear spec from prior phases.
 
 ### Runtime
 - `go test ./...` — full suite passes
-- `NOODLE_LOOP_FIXTURE_MODE=check go test ./loop/...` — all fixtures pass with orders format
+- `POLARIS_LOOP_FIXTURE_MODE=check go test ./loop/...` — all fixtures pass with orders format
 - Cross-phase integration tests pass (success pipeline, OnFailure pipeline)
-- Manual: start noodle fresh, verify full cycle works (schedule creates orders, cook dispatches, stages advance, completion cleans up)
+- Manual: start polaris fresh, verify full cycle works (schedule creates orders, cook dispatches, stages advance, completion cleans up)

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/internal/state"
+	"github.com/angelocarasig/polaris/internal/state"
 )
 
 func TestGateBehaviorMatrix(t *testing.T) {

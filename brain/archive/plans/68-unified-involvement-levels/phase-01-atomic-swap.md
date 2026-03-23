@@ -43,8 +43,8 @@ In a single phase, define the `Mode` type and constants, delete `autonomy` / `sc
 - **internal/snapshot/snapshot_builder.go**: `state.Autonomy` → `state.Mode`
 - **server/server.go**: `handleConfig()` (line 270) — `"autonomy": s.config.Autonomy` → `"mode": s.config.Mode`
 - **server/ws_hub.go**: Replace `"autonomy"` with `"mode"` in `validActions` map (line 329)
-- **startup/firstrun.go**: `.noodle.toml` template — `autonomy = "auto"` → `mode = "auto"`, remove `[schedule]` section
-- **generate/skill_noodle.go**: Replace `"autonomy"` and `"schedule.run"` rows with `"mode"` row. Update any prose. Run `go generate ./generate/...` to regenerate `.agents/skills/noodle/SKILL.md`.
+- **startup/firstrun.go**: `.polaris.toml` template — `autonomy = "auto"` → `mode = "auto"`, remove `[schedule]` section
+- **generate/skill_polaris.go**: Replace `"autonomy"` and `"schedule.run"` rows with `"mode"` row. Update any prose. Run `go generate ./generate/...` to regenerate `.agents/skills/polaris/SKILL.md`.
 - **scripts/sandbox.sh**: Update config example
 
 ### Test migration
@@ -58,10 +58,10 @@ In a single phase, define the `Mode` type and constants, delete `autonomy` / `sc
 - **internal/snapshot/testdata/*/expected.md**: Update golden files — `"autonomy"` → `"mode"` in all 9 expected.md files
 - **startup/firstrun_test.go**: Expected config content
 - **e2e/helpers_test.go**, **e2e/smoke_test.go**: Config snippets
-- **generate/skill_noodle_test.go**: `requiredFields` — replace `"autonomy"` and `"schedule.run"` with `"mode"`
+- **generate/skill_polaris_test.go**: `requiredFields` — replace `"autonomy"` and `"schedule.run"` with `"mode"`
 
 ### Project config
-- **.noodle.toml**: Replace `autonomy = "approve"` and `[schedule]` section with `mode = "supervised"`
+- **.polaris.toml**: Replace `autonomy = "approve"` and `[schedule]` section with `mode = "supervised"`
 
 ## Data Structures
 

@@ -8,7 +8,7 @@ status: ready
 
 ## Context
 
-Noodle dispatches agent sessions via local processes (ProcessDispatcher) and remote Sprites VMs (SpritesDispatcher). Both use streaming backends — real-time stdout parsed into events. Cursor Cloud Agent exposes a REST polling API instead: launch an agent, poll for status, fetch results. Plan 27 laid the groundwork with `PollingBackend` interface and a `CursorBackend` stub, but deferred the actual implementation (phase 4) until the backend became real.
+Polaris dispatches agent sessions via local processes (ProcessDispatcher) and remote Sprites VMs (SpritesDispatcher). Both use streaming backends — real-time stdout parsed into events. Cursor Cloud Agent exposes a REST polling API instead: launch an agent, poll for status, fetch results. Plan 27 laid the groundwork with `PollingBackend` interface and a `CursorBackend` stub, but deferred the actual implementation (phase 4) until the backend became real.
 
 Cursor's Cloud Agent API (v0, beta) supports: launching agents against GitHub repos, polling status (CREATING → RUNNING → FINISHED/ERROR/EXPIRED), fetching conversation history, and webhook notifications on status changes.
 
@@ -18,7 +18,7 @@ Cursor's Cloud Agent API (v0, beta) supports: launching agents against GitHub re
 - Real `CursorBackend` HTTP client replacing the stub (all `PollingBackend` methods)
 - `PollingDispatcher` + `pollingSession` — generic dispatcher for any `PollingBackend`
 - `CursorRuntime` + factory wiring in `defaults.go`
-- Webhook receiver endpoint on Noodle's HTTP server for status change notifications
+- Webhook receiver endpoint on Polaris's HTTP server for status change notifications
 - Config: `AvailableRuntimes()` includes cursor when API key is set
 
 **Out:**
@@ -34,7 +34,7 @@ Cursor's Cloud Agent API (v0, beta) supports: launching agents against GitHub re
 - `PollLaunchConfig` already has `Prompt`, `Repository`, `Model`, `Branch` — maps directly to Cursor's POST body
 - `Launch` must return structured metadata (`LaunchResult{RemoteID, TargetBranch}`) — branch is immutable launch-time data, not just poll-time data. Persist `remote_id` and `target_branch` in `spawn.json` immediately at launch for crash recovery.
 - `writeSyncResult` uses non-atomic read-modify-write on `spawn.json`. Use `filex.WriteFileAtomic` for atomic rewrite of `spawn.json` (not a separate `sync.json`) — loop merge readers already consume `sync` from `spawn.json` (`cook_merge.go:110`), so a separate file would require updating all consumers. Atomic rewrite avoids crash-window corruption while keeping a single source of truth. (Note: concurrent-writer TOCTOU is not a concern — the pollingSession poll loop is single-owner.)
-- Webhooks require a publicly accessible URL — Noodle runs on localhost by default. Polling is the primary completion mechanism; webhooks are an optimization for users who expose their server.
+- Webhooks require a publicly accessible URL — Polaris runs on localhost by default. Polling is the primary completion mechanism; webhooks are an optimization for users who expose their server.
 - HTTP errors from Cursor must be classified as retryable (429, 5xx, transient network) vs terminal (401, 403, 404, 410). Terminal errors fail the session immediately; retryable errors use exponential backoff with jitter and `Retry-After` support.
 
 ## Alternatives considered
@@ -111,4 +111,4 @@ go test ./... && go vet ./...
 sh scripts/lint-arch.sh
 ```
 
-Manual: configure `.noodle.toml` with `[runtime.cursor]` block (api_key_env, repository), set `runtime.default = "cursor"`, dispatch a session, verify polling detects completion and branch is merged.
+Manual: configure `.polaris.toml` with `[runtime.cursor]` block (api_key_env, repository), set `runtime.default = "cursor"`, dispatch a session, verify polling detects completion and branch is merged.

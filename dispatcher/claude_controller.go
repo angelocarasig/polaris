@@ -19,8 +19,8 @@ type turnState int
 
 const (
 	turnIdle         turnState = iota
-	turnActive                         // agent is processing a turn
-	turnInterrupting                   // interrupt sent, waiting for result
+	turnActive                 // agent is processing a turn
+	turnInterrupting           // interrupt sent, waiting for result
 )
 
 // claudeController implements AgentController for Claude Code sessions using
@@ -231,9 +231,9 @@ type streamJSONMessageContent struct {
 }
 
 type streamJSONControlRequest struct {
-	Type      string                      `json:"type"`
-	RequestID string                      `json:"request_id"`
-	Request   streamJSONInterruptRequest  `json:"request"`
+	Type      string                     `json:"type"`
+	RequestID string                     `json:"request_id"`
+	Request   streamJSONInterruptRequest `json:"request"`
 }
 
 type streamJSONInterruptRequest struct {

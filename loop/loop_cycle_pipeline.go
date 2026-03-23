@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/internal/dispatch"
-	"github.com/poteto/noodle/mise"
+	"github.com/angelocarasig/polaris/internal/dispatch"
+	"github.com/angelocarasig/polaris/mise"
 )
 
 const mergeBackpressureLimit = 128

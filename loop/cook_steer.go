@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/internal/stringx"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 func (l *Loop) killCook(name string) error {

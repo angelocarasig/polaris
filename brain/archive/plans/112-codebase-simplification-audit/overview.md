@@ -80,7 +80,7 @@ Everything else is deferred — fix individually as files are touched, not as co
 ## Rollback Strategy
 
 - Every phase lands as independently revertible commits.
-- Phases `01` and `02` require a `.noodle/` state snapshot before rollout (both change serialized formats).
+- Phases `01` and `02` require a `.polaris/` state snapshot before rollout (both change serialized formats).
 - State reset (if migration is infeasible) requires explicit lead approval.
 - If a phase fails runtime gates, rollback fully before proceeding.
 
@@ -100,7 +100,7 @@ Phase-local verification commands defined in each phase file.
 
 - `pnpm check`
 - `go test ./... && go vet ./...`
-- `pnpm --filter noodle-ui test`
+- `pnpm --filter polaris-ui test`
 - `pnpm test:smoke`
 - CI matrix must pass on `linux`, `macos`, and `windows`.
 
@@ -247,7 +247,7 @@ Complete inventory from the original audit, preserved for traceability. Findings
 
 ### Skills / hooks / instruction set
 
-105. Noodle authoring examples conflict with current scheduler contract (`do`/`with`, runtime `process`).
+105. Polaris authoring examples conflict with current scheduler contract (`do`/`with`, runtime `process`).
 106. `skill-creator` validator contract conflicts with existing scheduled skills (`schedule` frontmatter).
 107. `brain/index.md` ownership conflicts (manual edits vs auto-index hook single-writer intent).
 108. Workspace isolation policy conflicts between commit/execute/worktree guidance.

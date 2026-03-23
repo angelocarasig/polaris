@@ -64,4 +64,4 @@ Provider: `codex`, Model: `gpt-5.4` — implementation against well-documented N
 - Integration test: send interrupt mid-turn, verify turn stops within timeout, new message can be sent
 - Integration test: send two steers rapidly, verify serialization (second waits for first)
 - Integration test: interrupt timeout → verify error returned (caller can Kill)
-- Manual: `noodle start`, dispatch a Claude cook, verify events stream correctly in web UI
+- Manual: `polaris start`, dispatch a Claude cook, verify events stream correctly in web UI

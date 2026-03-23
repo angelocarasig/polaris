@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/poteto/noodle/internal/mode"
-	"github.com/poteto/noodle/internal/orderx"
-	"github.com/poteto/noodle/internal/projection"
-	"github.com/poteto/noodle/internal/reducer"
-	"github.com/poteto/noodle/internal/state"
+	"github.com/angelocarasig/polaris/internal/mode"
+	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/internal/state"
 )
 
 func (l *Loop) loadOrdersState() error {

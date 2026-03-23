@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestHandleCompletionFailureForwardsToScheduler(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -33,7 +33,7 @@ func TestHandleCompletionFailureForwardsToScheduler(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -129,7 +129,7 @@ func TestHandleCompletionFailureForwardsToScheduler(t *testing.T) {
 
 func TestHandleCompletionCancelledClassifiesAsStageTerminal(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestHandleCompletionCancelledClassifiesAsStageTerminal(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},

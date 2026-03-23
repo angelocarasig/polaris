@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/internal/testutil/fixturedir"
-	"github.com/poteto/noodle/parse"
+	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
+	"github.com/angelocarasig/polaris/parse"
 )
 
 func TestProcessorDirectoryFixtures(t *testing.T) {

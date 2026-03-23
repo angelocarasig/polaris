@@ -40,7 +40,7 @@ Event streaming is not a separate RPC — after `dispatch` returns, the plugin w
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Protocol design is architectural — get the interface right before anything builds on it |
+| `claude` | `claude-opus-5-5` | Protocol design is architectural — get the interface right before anything builds on it |
 
 ## Verification
 

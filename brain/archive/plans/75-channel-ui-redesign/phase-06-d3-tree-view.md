@@ -12,7 +12,7 @@ Invoke `react-best-practices`, `ts-best-practices`, `interaction-design` before 
 
 ## Routing
 
-- **Provider:** `claude` | **Model:** `claude-opus-4-6`
+- **Provider:** `claude` | **Model:** `claude-opus-5-5`
 - D3 integration with React requires architectural judgment
 
 ## Changes

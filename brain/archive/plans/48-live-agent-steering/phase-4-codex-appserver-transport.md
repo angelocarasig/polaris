@@ -82,4 +82,4 @@ Provider: `codex`, Model: `gpt-5.4` — implementation with conformance spike fi
 - Integration test: send `turn/interrupt`, verify turn aborts and `turn/completed` notification received
 - Integration test: rollout file discovery — verify correct file found within timeout
 - Integration test: concurrent sessions — verify rollout files don't cross-bind
-- Manual: `noodle start` with Codex provider, dispatch cook, verify events in web UI
+- Manual: `polaris start` with Codex provider, dispatch cook, verify events in web UI

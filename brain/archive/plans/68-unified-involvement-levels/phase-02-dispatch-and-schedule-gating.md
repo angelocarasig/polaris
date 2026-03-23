@@ -22,7 +22,7 @@ No new types — `dispatch` uses existing `ControlCommand`.
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — dispatch semantics and integration test design need judgment
+Provider: `claude` | Model: `claude-opus-5-5` — dispatch semantics and integration test design need judgment
 
 ## Verification
 

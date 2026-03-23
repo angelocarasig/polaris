@@ -8,14 +8,14 @@ You add more skills and tell the scheduler to create orders with multiple stages
 
 ## Configuration
 
-`.noodle.toml`:
+`.polaris.toml`:
 
 ```toml
 mode = "auto"
 
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 
 [skills]
 paths = [".agents/skills"]
@@ -29,7 +29,7 @@ This cookbook pins `mode = "auto"` so the pipeline can run end-to-end unattended
 
 ## Additional skills
 
-The schedule and execute skills are the same as the [minimal loop](minimal-noodle-loop). You add two more.
+The schedule and execute skills are the same as the [minimal loop](minimal-polaris-loop). You add two more.
 
 ### Test
 
@@ -118,7 +118,7 @@ The brain isn't just for backlog items. Principles give the agent context about 
 ## How the pipeline runs
 
 ```sh
-noodle start
+polaris start
 ```
 
 1. The scheduler reads the backlog and creates multi-stage orders.

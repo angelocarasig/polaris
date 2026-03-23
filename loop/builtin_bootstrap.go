@@ -3,14 +3,14 @@ package loop
 import (
 	"strings"
 
-	"github.com/poteto/noodle/internal/stringx"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 const bootstrapSessionPrefix = "bootstrap-"
 
 const bootstrapPrompt = `# Bootstrap: Create Schedule Skill
 
-You are a bootstrap agent. Your only job is to create a schedule skill for this Noodle project, then exit.
+You are a bootstrap agent. Your only job is to create a schedule skill for this Polaris project, then exit.
 
 Use Skill(skill-creator) to help write the skill file.
 
@@ -21,7 +21,7 @@ Use Skill(skill-creator) to help write the skill file.
 2. Inspect the project to understand its shape:
    - Read ` + "`todos.md`" + ` if it exists (backlog items)
    - Read conversation history from {{history_dirs}} to understand what the project does
-   - Read ` + "`.noodle.toml`" + ` for project configuration
+   - Read ` + "`.polaris.toml`" + ` for project configuration
    - Skim the top-level directory structure
 
 3. Create ` + "`.agents/skills/schedule/SKILL.md`" + ` with appropriate content. Use the example below as a starting template, but customize the scheduling rules and scheduling criteria to match this specific project's backlog shape and conventions you discovered.
@@ -35,15 +35,15 @@ Use Skill(skill-creator) to help write the skill file.
 ` + "```" + `markdown
 ---
 name: schedule
-description: Work order scheduler. Reads .noodle/mise.json, writes .noodle/orders-next.json.
+description: Work order scheduler. Reads .polaris/mise.json, writes .polaris/orders-next.json.
 schedule: "When no active orders exist, after backlog changes, or when session history suggests re-evaluation"
 ---
 
 # Schedule
 
-Read ` + "`.noodle/mise.json`" + `, write ` + "`.noodle/orders-next.json`" + `.
+Read ` + "`.polaris/mise.json`" + `, write ` + "`.polaris/orders-next.json`" + `.
 The loop atomically promotes orders-next.json into orders.json — never write orders.json directly.
-Use ` + "`noodle schema mise`" + ` and ` + "`noodle schema orders`" + ` as the schema source of truth.
+Use ` + "`polaris schema mise`" + ` and ` + "`polaris schema orders`" + ` as the schema source of truth.
 
 Operate fully autonomously. Only ask the user when backlog is empty and there is no actionable work; ask whether they want a backlog-adapter setup order scheduled.
 
@@ -67,7 +67,7 @@ After scheduling an execute stage, add follow-up stages to the same order:
 ## Constraints
 
 - Do NOT modify any existing files except to create the new skill
-- Do NOT run ` + "`noodle`" + ` commands
+- Do NOT run ` + "`polaris`" + ` commands
 - Do NOT perform scheduling — just create the skill file
 - Keep the skill concise but complete enough to schedule work effectively`
 

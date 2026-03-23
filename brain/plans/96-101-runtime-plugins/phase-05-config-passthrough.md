@@ -36,7 +36,7 @@ Replace hardcoded plugin-specific config types (`SpritesConfig`, `CursorConfig`)
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Config architecture redesign — judgment on backward compat, TOML parsing edge cases |
+| `claude` | `claude-opus-5-5` | Config architecture redesign — judgment on backward compat, TOML parsing edge cases |
 
 ## Verification
 
@@ -46,7 +46,7 @@ Replace hardcoded plugin-specific config types (`SpritesConfig`, `CursorConfig`)
 - Existing config tests updated and passing
 
 ### Runtime
-- Parse a `.noodle.toml` with `[runtime.sprites]` section → verify JSON bytes captured in `Plugins["sprites"]` (not TOML)
-- Parse a `.noodle.toml` with `[runtime.myvm]` custom section → verify TOML→JSON conversion preserves all fields
+- Parse a `.polaris.toml` with `[runtime.sprites]` section → verify JSON bytes captured in `Plugins["sprites"]` (not TOML)
+- Parse a `.polaris.toml` with `[runtime.myvm]` custom section → verify TOML→JSON conversion preserves all fields
 - Parse without any plugin sections → verify empty `Plugins` map, no errors
 - Diagnostics warn on `[runtime.sprites]` without a discovered sprites plugin

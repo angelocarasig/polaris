@@ -3,7 +3,7 @@ package taskreg
 import (
 	"testing"
 
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 func testSkills() []skill.SkillMeta {

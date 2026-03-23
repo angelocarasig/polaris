@@ -12,7 +12,7 @@ Write the skills concept page for the docs site. Cover what skills are, how they
   - What a skill is (directory with SKILL.md)
   - Frontmatter fields (name, description, model, schedule)
   - The `schedule` field — how it turns a skill into a task type
-  - Skill path discovery: `.agents/skills` (default), `.claude/skills`, custom paths via `[skills.paths]` in `.noodle.toml`
+  - Skill path discovery: `.agents/skills` (default), `.claude/skills`, custom paths via `[skills.paths]` in `.polaris.toml`
   - First-match-wins resolution order
   - Task-type skills (with `schedule` field) vs general skills (invoked directly)
   - Creating your first skill (minimal example)
@@ -26,7 +26,7 @@ Write the skills concept page for the docs site. Cover what skills are, how they
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Needs accurate technical writing with good examples |
+| `claude` | `claude-opus-5-5` | Needs accurate technical writing with good examples |
 
 Apply `unslop` skill.
 
@@ -39,4 +39,4 @@ Apply `unslop` skill.
 
 ### Runtime
 - A new user can follow the "creating your first skill" section and it works
-- Skill path documentation matches actual resolver behavior (test with `noodle skills list`)
+- Skill path documentation matches actual resolver behavior (test with `polaris skills list`)

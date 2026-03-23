@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/poteto/noodle/internal/filex"
+	"github.com/angelocarasig/polaris/internal/filex"
 )
 
 // ErrNotFound is returned when a skill cannot be found in any search path.
@@ -179,7 +179,7 @@ func (r Resolver) ListWithMeta() ([]SkillMeta, error) {
 	return metas, nil
 }
 
-// DiscoverTaskTypes returns only skills with noodle: frontmatter.
+// DiscoverTaskTypes returns only skills with polaris: frontmatter.
 func (r Resolver) DiscoverTaskTypes() ([]SkillMeta, error) {
 	all, err := r.ListWithMeta()
 	if err != nil {

@@ -36,7 +36,7 @@ Prove the redesign works at scale with integration tests that simulate 100+ conc
 
 ## Routing
 
-- Provider: `claude` | Model: `claude-opus-4-6` — test design requires understanding the full system to write meaningful assertions
+- Provider: `claude` | Model: `claude-opus-5-5` — test design requires understanding the full system to write meaningful assertions
 
 ## Verification
 

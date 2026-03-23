@@ -8,7 +8,7 @@ status: done
 
 ## Context
 
-Every fresh `noodle start` with an empty queue triggers a schedule bootstrap that takes 60-120s before any work dispatches. If a previous run left a populated queue.json with real work items, the loop ignores them because `prepareQueueForCycle()` only checks `len(queue.Items) == 0`. It never considers the case where items already exist and could be dispatched immediately.
+Every fresh `polaris start` with an empty queue triggers a schedule bootstrap that takes 60-120s before any work dispatches. If a previous run left a populated queue.json with real work items, the loop ignores them because `prepareQueueForCycle()` only checks `len(queue.Items) == 0`. It never considers the case where items already exist and could be dispatched immediately.
 
 The bootstrap decision lives in `loop/loop.go:273-284`:
 

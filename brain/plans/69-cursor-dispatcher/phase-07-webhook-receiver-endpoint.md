@@ -2,13 +2,13 @@ Back to [[plans/69-cursor-dispatcher/overview]]
 
 # Phase 7: Webhook Receiver Endpoint
 
-**Routing:** `claude` / `claude-opus-4-6` — security (HMAC verification), integration with polling lifecycle
+**Routing:** `claude` / `claude-opus-5-5` — security (HMAC verification), integration with polling lifecycle
 
 ## Goal
 
-Add an HTTP endpoint to Noodle's server that receives webhook POST requests from Cursor when an agent's status changes. Verifies the HMAC-SHA256 signature, identifies the matching polling session via the `SessionNotifier` (wired in phase 6), and nudges it to re-poll immediately.
+Add an HTTP endpoint to Polaris's server that receives webhook POST requests from Cursor when an agent's status changes. Verifies the HMAC-SHA256 signature, identifies the matching polling session via the `SessionNotifier` (wired in phase 6), and nudges it to re-poll immediately.
 
-**Prerequisite:** Noodle must be accessible from the internet for Cursor to deliver webhooks. This works out of the box if Noodle runs on a machine with a public IP or behind a reverse proxy. For localhost users, a tunnel (ngrok, cloudflare tunnel, etc.) is required. Polling (phases 4-5) remains the primary mechanism regardless.
+**Prerequisite:** Polaris must be accessible from the internet for Cursor to deliver webhooks. This works out of the box if Polaris runs on a machine with a public IP or behind a reverse proxy. For localhost users, a tunnel (ngrok, cloudflare tunnel, etc.) is required. Polling (phases 4-5) remains the primary mechanism regardless.
 
 ## Data structures
 
@@ -32,7 +32,7 @@ Add an HTTP endpoint to Noodle's server that receives webhook POST requests from
 
 **`config/config.go`** (already updated in phase 6)
 - `WebhookSecretEnv` follows env-key pattern (reads from env var, defaults to `CURSOR_WEBHOOK_SECRET`)
-- Add `WebhookURL string` to `CursorConfig` — the public URL of the Noodle server, passed to Cursor at launch time
+- Add `WebhookURL string` to `CursorConfig` — the public URL of the Polaris server, passed to Cursor at launch time
 
 **`server/server_test.go`**
 - Test: valid webhook with correct HMAC → 200, notifier.Nudge called with correct agent ID

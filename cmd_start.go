@@ -16,13 +16,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/angelocarasig/polaris/cmdmeta"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/lockfile"
+	"github.com/angelocarasig/polaris/internal/statever"
+	"github.com/angelocarasig/polaris/loop"
+	"github.com/angelocarasig/polaris/server"
 	charmlog "github.com/charmbracelet/log"
-	"github.com/poteto/noodle/cmdmeta"
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/lockfile"
-	"github.com/poteto/noodle/internal/statever"
-	"github.com/poteto/noodle/loop"
-	"github.com/poteto/noodle/server"
 	"github.com/spf13/cobra"
 )
 
@@ -33,8 +33,8 @@ type startRuntimeLoop interface {
 	State() loop.LoopState
 }
 
-var newStartRuntimeLoop = func(projectDir, noodleBin string, cfg config.Config, deps loop.Dependencies) startRuntimeLoop {
-	return loop.New(projectDir, noodleBin, cfg, deps)
+var newStartRuntimeLoop = func(projectDir, polarisBin string, cfg config.Config, deps loop.Dependencies) startRuntimeLoop {
+	return loop.New(projectDir, polarisBin, cfg, deps)
 }
 
 var openBrowserFunc = openBrowser
@@ -63,7 +63,7 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 	if err != nil {
 		return err
 	}
-	noodleBin, err := app.NoodleBinaryPath()
+	polarisBin, err := app.PolarisBinaryPath()
 	if err != nil {
 		return err
 	}
@@ -72,11 +72,11 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 		return err
 	}
 
-	lock, err := lockfile.TryLock(filepath.Join(runtimeDir, "noodle.lock"))
+	lock, err := lockfile.TryLock(filepath.Join(runtimeDir, "polaris.lock"))
 	if err != nil {
 		var locked *lockfile.AlreadyLockedError
 		if errors.As(err, &locked) {
-			return fmt.Errorf("another noodle instance is running on this project (PID %d)", locked.HolderPID)
+			return fmt.Errorf("another polaris instance is running on this project (PID %d)", locked.HolderPID)
 		}
 		return err
 	}
@@ -90,7 +90,7 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 	broker := server.NewSessionEventBroker()
 	apiLogger := newAPILogger(os.Stderr)
 
-	runtimeLoop := newStartRuntimeLoop(cwd, noodleBin, app.Config, loop.Dependencies{
+	runtimeLoop := newStartRuntimeLoop(cwd, polarisBin, app.Config, loop.Dependencies{
 		EventSink: broker,
 		Logger:    slog.New(apiLogger),
 	})
@@ -174,14 +174,14 @@ func runWebServer(
 	logger.Info("listening", "addr", displayAddr)
 
 	url := "http://" + displayAddr
-	if devURL := os.Getenv("NOODLE_BROWSER_URL"); devURL != "" {
+	if devURL := os.Getenv("POLARIS_BROWSER_URL"); devURL != "" {
 		url = devURL
 	}
-	if os.Getenv("NOODLE_NO_BROWSER") != "1" {
+	if os.Getenv("POLARIS_NO_BROWSER") != "1" {
 		logger.Info("opening browser", "url", url)
 		_ = openBrowserFunc(url)
 	} else {
-		logger.Info("browser launch skipped", "reason", "NOODLE_NO_BROWSER=1", "url", url)
+		logger.Info("browser launch skipped", "reason", "POLARIS_NO_BROWSER=1", "url", url)
 	}
 
 	return <-errCh

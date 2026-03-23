@@ -50,10 +50,10 @@ Individual NDJSON lines can be very large — multi-MB — especially when:
 - Context compaction produces large system messages
 - Subagent output is embedded in tool_result blocks
 
-**The noodle `stamp` sidecar uses `bufio.Scanner` with a 64MB buffer** (`64<<20`). The original 1MB buffer caused `token too long` errors that killed the pipe and crashed manager sessions. Any code processing Claude stream-json output must handle arbitrarily large lines.
+**The polaris `stamp` sidecar uses `bufio.Scanner` with a 64MB buffer** (`64<<20`). The original 1MB buffer caused `token too long` errors that killed the pipe and crashed manager sessions. Any code processing Claude stream-json output must handle arbitrarily large lines.
 
-## Noodle Uses
+## Polaris Uses
 
-Noodle uses stdin/stdout pipes to spawn and communicate with Claude sessions. The `stamp` sidecar monitors the NDJSON stream for cost, tool use, and outcome data.
+Polaris uses stdin/stdout pipes to spawn and communicate with Claude sessions. The `stamp` sidecar monitors the NDJSON stream for cost, tool use, and outcome data.
 
 See also [[principles/boundary-discipline]], [[codebase/claude-print-flag-gotchas]]

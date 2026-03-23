@@ -1,10 +1,10 @@
 # Key Terms
 
-Quick reference for terms used throughout the Noodle docs.
+Quick reference for terms used throughout the Polaris docs.
 
 ## Adapter
 
-A bridge between an external system (GitHub Issues, Linear, Jira) and Noodle's backlog. Adapters are commands configured in `.noodle.toml` that sync, add, complete, and edit items. Can be any executable: shell scripts, Python, Node, Go binaries. See [Adapters](/concepts/adapters).
+A bridge between an external system (GitHub Issues, Linear, Jira) and Polaris's backlog. Adapters are commands configured in `.polaris.toml` that sync, add, complete, and edit items. Can be any executable: shell scripts, Python, Node, Go binaries. See [Adapters](/concepts/adapters).
 
 ## Brain
 
@@ -20,19 +20,19 @@ The queue of completed work waiting to be merged back into the main branch. In a
 
 ## Mise
 
-Short for _mise en place_. The project snapshot the scheduler reads before scheduling: current state of the backlog, active orders, recent session history, and project context. Stored at `.noodle/mise.json`.
+Short for _mise en place_. The project snapshot the scheduler reads before scheduling: current state of the backlog, active orders, recent session history, and project context. Stored at `.polaris/mise.json`.
 
 ## Orders
 
-Work assignments written by the scheduler. Each order has one or more stages that execute sequentially. Stored at `.noodle/orders-next.json`. See [Scheduling](/concepts/scheduling#orders).
+Work assignments written by the scheduler. Each order has one or more stages that execute sequentially. Stored at `.polaris/orders-next.json`. See [Scheduling](/concepts/scheduling#orders).
 
 ## Routing
 
-The system that decides which agent provider and model handle each task. The scheduler assigns routing per stage when writing orders. Default provider and model are configured in `.noodle.toml`. See [Configuration](/reference/configuration#routing).
+The system that decides which agent provider and model handle each task. The scheduler assigns routing per stage when writing orders. Default provider and model are configured in `.polaris.toml`. See [Configuration](/reference/configuration#routing).
 
 ## Schedule field
 
-The `schedule:` field in a skill's YAML frontmatter. A natural-language description of when the skill should fire. The scheduler reads it and decides when conditions are met. Skills with a `schedule:` field run autonomously in the noodle loop. Skills without one are [general skills](#general-skill).
+The `schedule:` field in a skill's YAML frontmatter. A natural-language description of when the skill should fire. The scheduler reads it and decides when conditions are met. Skills with a `schedule:` field run autonomously in the polaris loop. Skills without one are [general skills](#general-skill).
 
 ## Scheduler
 
@@ -40,7 +40,7 @@ The agent that reads the [mise](#mise), evaluates the backlog, and writes [order
 
 ## Skill
 
-A markdown file (`SKILL.md`) that teaches an agent how to do something. The body is a prompt. The frontmatter is metadata. Skills are all you need to extend Noodle. See [Skills](/concepts/skills).
+A markdown file (`SKILL.md`) that teaches an agent how to do something. The body is a prompt. The frontmatter is metadata. Skills are all you need to extend Polaris. See [Skills](/concepts/skills).
 
 ## Stages
 

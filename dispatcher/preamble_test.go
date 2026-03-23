@@ -7,12 +7,12 @@ import (
 
 func TestBuildSessionPreamble(t *testing.T) {
 	preamble := buildSessionPreamble()
-	if !strings.HasPrefix(preamble, "# Noodle Context") {
-		t.Fatal("preamble should start with # Noodle Context")
+	if !strings.HasPrefix(preamble, "# Polaris Context") {
+		t.Fatal("preamble should start with # Polaris Context")
 	}
 	for _, expected := range []string{
 		"todos.md",
-		".noodle/",
+		".polaris/",
 		"conventional commit",
 	} {
 		if !strings.Contains(preamble, expected) {

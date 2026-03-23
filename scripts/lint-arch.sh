@@ -40,10 +40,10 @@ find . \
     -path "./.git" -o \
     -path "./.claude/worktrees" -o \
     -path "./.worktrees" -o \
-    -path "./.noodle" -o \
+    -path "./.polaris" -o \
     -path "./bin" -o \
     -path "./brain" -o \
-    -path "./old_noodle" \
+    -path "./old_polaris" \
   \) -prune -o \
   -type f -name "*.go" -print | sed 's#^\./##' | sort >"$GO_FILES"
 
@@ -102,7 +102,7 @@ find . \
     -path "./.git" -o \
     -path "./.claude/worktrees" -o \
     -path "./.worktrees" -o \
-    -path "./.noodle" -o \
+    -path "./.polaris" -o \
     -path "./bin" \
   \) -prune -o \
   -type f \( -name "*.fixture.md" -o -name "expected.src.md" \) -print | \

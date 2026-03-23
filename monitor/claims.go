@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/poteto/noodle/internal/jsonx"
-	"github.com/poteto/noodle/parse"
+	"github.com/angelocarasig/polaris/internal/jsonx"
+	"github.com/angelocarasig/polaris/parse"
 )
 
 type spawnPayload struct {

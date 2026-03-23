@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/poteto/noodle/cmdmeta"
-	"github.com/poteto/noodle/worktree"
+	"github.com/angelocarasig/polaris/cmdmeta"
+	"github.com/angelocarasig/polaris/worktree"
 	"github.com/spf13/cobra"
 )
 
@@ -24,7 +24,7 @@ var newWorktreeCommandApp = func() (worktreeCommandApp, error) {
 	if err != nil {
 		return nil, err
 	}
-	app.CmdPrefix = "noodle worktree"
+	app.CmdPrefix = "polaris worktree"
 	return app, nil
 }
 

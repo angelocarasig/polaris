@@ -10,7 +10,7 @@ Replace SSE tests with WebSocket tests. Delete `server/sse.go`. Per migrate-call
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| claude | claude-opus-4-6 | Test design, judgment on coverage |
+| claude | claude-opus-5-5 | Test design, judgment on coverage |
 
 ## Changes
 

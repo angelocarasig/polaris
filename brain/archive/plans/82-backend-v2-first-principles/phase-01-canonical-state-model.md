@@ -37,7 +37,7 @@ Define one canonical backend state model that all loop decisions use, replacing 
 
 | Phase type | Provider | Model | Why |
 |------------|----------|-------|-----|
-| Architecture / judgment | `claude` | `claude-opus-4-6` | Canonical type boundaries and invariants |
+| Architecture / judgment | `claude` | `claude-opus-5-5` | Canonical type boundaries and invariants |
 
 ## Verification
 

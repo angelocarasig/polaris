@@ -5,20 +5,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestCancelSupersededActiveCooksCancelsChangedStage(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
 	worktree := &fakeWorktree{}
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   worktree,
 		Adapter:    &fakeAdapterRunner{},
@@ -53,7 +53,7 @@ func TestCancelSupersededActiveCooksCancelsChangedStage(t *testing.T) {
 			Status: OrderStatusActive,
 			Stages: []Stage{
 				{TaskKey: "execute", Prompt: "new prompt", Provider: "codex", Model: "gpt-5.4", Status: StageStatusPending},
-				{TaskKey: "adversarial-review", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
+				{TaskKey: "adversarial-review", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
 			},
 		}},
 	}
@@ -73,14 +73,14 @@ func TestCancelSupersededActiveCooksCancelsChangedStage(t *testing.T) {
 
 func TestCancelSupersededActiveCooksKeepsMatchingStage(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
 	worktree := &fakeWorktree{}
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   worktree,
 		Adapter:    &fakeAdapterRunner{},
@@ -115,7 +115,7 @@ func TestCancelSupersededActiveCooksKeepsMatchingStage(t *testing.T) {
 			Status: OrderStatusActive,
 			Stages: []Stage{
 				{TaskKey: "execute", Prompt: "steady prompt", Provider: "codex", Model: "gpt-5.4", Status: StageStatusPending},
-				{TaskKey: "adversarial-review", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
+				{TaskKey: "adversarial-review", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
 			},
 		}},
 	}

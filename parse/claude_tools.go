@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/internal/stringx"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 func decodeClaudeMessage(raw json.RawMessage) (claudeMessage, bool) {

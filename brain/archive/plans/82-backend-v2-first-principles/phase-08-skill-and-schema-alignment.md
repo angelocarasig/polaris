@@ -10,7 +10,7 @@ Align skill guidance and schema docs with the new backend contracts so scheduler
 
 - Update generated schema docs for config, status, snapshot, and orders contracts
 - Update schedule skill references for mode semantics and runtime vocabulary
-- Update noodle skill config/control command tables
+- Update polaris skill config/control command tables
 - Remove old-contract references from skill docs
 - Add before/after examples for mode/control/file contracts to reduce operator ambiguity
 
@@ -23,7 +23,7 @@ Align skill guidance and schema docs with the new backend contracts so scheduler
 
 | Phase type | Provider | Model | Why |
 |------------|----------|-------|-----|
-| Skill creation | `claude` | `claude-opus-4-6` | Contract wording and behavior clarity |
+| Skill creation | `claude` | `claude-opus-5-5` | Contract wording and behavior clarity |
 
 ## Verification
 

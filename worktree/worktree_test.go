@@ -30,7 +30,7 @@ func TestMain(m *testing.M) {
 
 func ensureTestRepoFixture() (string, error) {
 	testRepoFixtureOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "noodle-worktree-fixture-*")
+		dir, err := os.MkdirTemp("", "polaris-worktree-fixture-*")
 		if err != nil {
 			testRepoFixtureErr = fmt.Errorf("create fixture dir: %w", err)
 			return
@@ -518,21 +518,21 @@ func TestMergeRemoteBranch(t *testing.T) {
 	runGitIn(t, dir, "config", "merge.ff", "false")
 	runGitIn(t, dir, "push", "-u", "origin", "main")
 
-	runGitIn(t, dir, "checkout", "-b", "noodle/remote-merge")
+	runGitIn(t, dir, "checkout", "-b", "polaris/remote-merge")
 	writeFile(t, filepath.Join(dir, "remote-branch.txt"), "from remote branch\n")
 	runGitIn(t, dir, "add", "remote-branch.txt")
 	runGitIn(t, dir, "commit", "-m", "add remote-branch.txt")
-	runGitIn(t, dir, "push", "-u", "origin", "noodle/remote-merge")
+	runGitIn(t, dir, "push", "-u", "origin", "polaris/remote-merge")
 	runGitIn(t, dir, "checkout", "main")
 
-	if err := app.MergeRemoteBranch("noodle/remote-merge"); err != nil {
+	if err := app.MergeRemoteBranch("polaris/remote-merge"); err != nil {
 		t.Fatalf("MergeRemoteBranch failed: %v", err)
 	}
 
 	if !fileExists(filepath.Join(dir, "remote-branch.txt")) {
 		t.Fatal("merged file not found on main")
 	}
-	cmd := exec.Command("git", "--git-dir", remoteDir, "branch", "--list", "noodle/remote-merge")
+	cmd := exec.Command("git", "--git-dir", remoteDir, "branch", "--list", "polaris/remote-merge")
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("list remote branches: %v", err)
@@ -567,18 +567,18 @@ func TestMergeRemoteBranchConflictReturnsTypedError(t *testing.T) {
 	runGitIn(t, dir, "config", "merge.ff", "false")
 	runGitIn(t, dir, "push", "-u", "origin", "main")
 
-	runGitIn(t, dir, "checkout", "-b", "noodle/conflict")
+	runGitIn(t, dir, "checkout", "-b", "polaris/conflict")
 	writeFile(t, filepath.Join(dir, "README.md"), "remote change\n")
 	runGitIn(t, dir, "add", "README.md")
 	runGitIn(t, dir, "commit", "-m", "remote update")
-	runGitIn(t, dir, "push", "-u", "origin", "noodle/conflict")
+	runGitIn(t, dir, "push", "-u", "origin", "polaris/conflict")
 	runGitIn(t, dir, "checkout", "main")
 
 	writeFile(t, filepath.Join(dir, "README.md"), "local change\n")
 	runGitIn(t, dir, "add", "README.md")
 	runGitIn(t, dir, "commit", "-m", "local update")
 
-	err := app.MergeRemoteBranch("noodle/conflict")
+	err := app.MergeRemoteBranch("polaris/conflict")
 	if err == nil {
 		t.Fatal("expected merge conflict error")
 	}
@@ -586,7 +586,7 @@ func TestMergeRemoteBranchConflictReturnsTypedError(t *testing.T) {
 	if !errors.As(err, &conflictErr) {
 		t.Fatalf("expected MergeConflictError, got %T: %v", err, err)
 	}
-	if conflictErr.Branch != "origin/noodle/conflict" {
+	if conflictErr.Branch != "origin/polaris/conflict" {
 		t.Fatalf("conflict branch = %q", conflictErr.Branch)
 	}
 }
@@ -1008,14 +1008,14 @@ func TestCleanup(t *testing.T) {
 	}
 }
 
-func TestCleanupDeletesNoodlePrefixedBranch(t *testing.T) {
+func TestCleanupDeletesPolarisPrefixedBranch(t *testing.T) {
 	t.Parallel()
 	skipWorktreeIntegrationShort(t)
 
 	dir := setupTestRepo(t)
 	app := &App{Root: dir}
 	name := "cleanup-prefixed"
-	branch := "noodle/" + name
+	branch := "polaris/" + name
 
 	wtPath := createWorktreeWithBranch(t, dir, name, branch)
 	if !fileExists(wtPath) {

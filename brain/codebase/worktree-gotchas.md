@@ -6,7 +6,7 @@ If the shell's cwd is inside a worktree when it gets removed, the shell dies per
 
 The Bash tool maintains a **persistent shell** across calls. `cd` in one call drifts the CWD for ALL future calls.
 
-**Prevention:** Never `cd` into a worktree. Use `noodle worktree exec`, subshells `(cd /path && cmd)`, tool flags (`git -C`, `go -C`), or absolute paths.
+**Prevention:** Never `cd` into a worktree. Use `polaris worktree exec`, subshells `(cd /path && cmd)`, tool flags (`git -C`, `go -C`), or absolute paths.
 
 ## `git -C` does NOT protect the shell
 
@@ -16,7 +16,7 @@ The Bash tool maintains a **persistent shell** across calls. `cd` in one call dr
 
 Running `pnpm run lint:arch` from the main checkout can report duplicate size warnings from `.claude/worktrees/*`.
 
-To get warnings for just your active branch, run lint inside the target worktree (`noodle worktree exec <name> pnpm run lint:arch`).
+To get warnings for just your active branch, run lint inside the target worktree (`polaris worktree exec <name> pnpm run lint:arch`).
 
 ## Rebase from outside a worktree = fatal error
 

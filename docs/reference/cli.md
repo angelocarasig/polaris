@@ -1,23 +1,23 @@
 # CLI Reference
 
-All commands accept the global `--project-dir` flag. When omitted, Noodle uses the current directory (or the `NOODLE_PROJECT_DIR` environment variable).
+All commands accept the global `--project-dir` flag. When omitted, Polaris uses the current directory (or the `POLARIS_PROJECT_DIR` environment variable).
 
 ## Global flags
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--project-dir` | string | current directory | Project directory. Also settable via `NOODLE_PROJECT_DIR` |
+| `--project-dir` | string | current directory | Project directory. Also settable via `POLARIS_PROJECT_DIR` |
 
 ---
 
-## `noodle start`
+## `polaris start`
 
-Start the noodle loop. Spawns agent sessions and manages the full lifecycle.
+Start the polaris loop. Spawns agent sessions and manages the full lifecycle.
 
-Auto-starts a web server on port 3000 (configurable via `[server]`). Opens a browser unless `NOODLE_NO_BROWSER=1` is set.
+Auto-starts a web server on port 3000 (configurable via `[server]`). Opens a browser unless `POLARIS_NO_BROWSER=1` is set.
 
 ```
-noodle start [flags]
+polaris start [flags]
 ```
 
 | Flag | Type | Default | Description |
@@ -26,151 +26,151 @@ noodle start [flags]
 
 ---
 
-## `noodle status`
+## `polaris status`
 
-Show compact runtime status. Prints active agent count, orders queue depth, and noodle loop state (running, paused, draining, or idle).
+Show compact runtime status. Prints active agent count, orders queue depth, and polaris loop state (running, paused, draining, or idle).
 
 ```
-noodle status
+polaris status
 ```
 
 ---
 
-## `noodle skills`
+## `polaris skills`
 
 List resolved skills.
 
 ```
-noodle skills
+polaris skills
 ```
 
-### `noodle skills list`
+### `polaris skills list`
 
 List all resolved skills.
 
 ```
-noodle skills list
+polaris skills list
 ```
 
 ---
 
-## `noodle schema`
+## `polaris schema`
 
-Print generated schema docs for Noodle runtime contracts. Takes an optional target argument.
+Print generated schema docs for Polaris runtime contracts. Takes an optional target argument.
 
 ```
-noodle schema [target]
+polaris schema [target]
 ```
 
-### `noodle schema list`
+### `polaris schema list`
 
 List available schema targets.
 
 ```
-noodle schema list
+polaris schema list
 ```
 
 ---
 
-## `noodle worktree`
+## `polaris worktree`
 
-Manage linked git worktrees. Noodle uses worktrees to isolate concurrent agent sessions so they don't conflict on the working tree.
+Manage linked git worktrees. Polaris uses worktrees to isolate concurrent agent sessions so they don't conflict on the working tree.
 
-### `noodle worktree create`
+### `polaris worktree create`
 
 Create a new linked worktree.
 
 ```
-noodle worktree create <name> [flags]
+polaris worktree create <name> [flags]
 ```
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--from` | string | `HEAD` | Branch or commit to base the new worktree on |
 
-### `noodle worktree exec`
+### `polaris worktree exec`
 
 Run a command inside a worktree. Sets the working directory to the worktree path before executing.
 
 ```
-noodle worktree exec <name> <command...>
+polaris worktree exec <name> <command...>
 ```
 
-### `noodle worktree merge`
+### `polaris worktree merge`
 
 Merge a worktree branch into a target branch.
 
 ```
-noodle worktree merge <name> [flags]
+polaris worktree merge <name> [flags]
 ```
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--into` | string | integration branch | Target branch to merge into |
 
-### `noodle worktree cleanup`
+### `polaris worktree cleanup`
 
 Remove a worktree without merging.
 
 ```
-noodle worktree cleanup <name> [flags]
+polaris worktree cleanup <name> [flags]
 ```
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--force` | bool | `false` | Remove even when unmerged commits exist |
 
-### `noodle worktree list`
+### `polaris worktree list`
 
 List all worktrees with merge status.
 
 ```
-noodle worktree list
+polaris worktree list
 ```
 
-### `noodle worktree prune`
+### `polaris worktree prune`
 
 Remove merged and patch-equivalent worktrees.
 
 ```
-noodle worktree prune
+polaris worktree prune
 ```
 
-### `noodle worktree hook`
+### `polaris worktree hook`
 
 Run worktree session hook. Used internally by agent sessions.
 
 ```
-noodle worktree hook
+polaris worktree hook
 ```
 
 ---
 
-## `noodle event`
+## `polaris event`
 
-Manage noodle loop events.
+Manage polaris loop events.
 
-### `noodle event emit`
+### `polaris event emit`
 
-Emit an external event into the noodle loop or a specific session.
+Emit an external event into the polaris loop or a specific session.
 
 ```
-noodle event emit <type> [flags]
+polaris event emit <type> [flags]
 ```
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--payload` | string | — | Event payload as JSON |
-| `--session` | string | — | Session ID. When set, writes to the session event log instead of the noodle loop event log |
+| `--session` | string | — | Session ID. When set, writes to the session event log instead of the polaris loop event log |
 
 ---
 
-## `noodle reset`
+## `polaris reset`
 
 Clear all runtime state. Removes and recreates the runtime directory.
 
-Refuses to run if Noodle is currently running (checks the lock file).
+Refuses to run if Polaris is currently running (checks the lock file).
 
 ```
-noodle reset
+polaris reset
 ```

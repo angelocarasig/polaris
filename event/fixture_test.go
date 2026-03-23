@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/internal/testutil/fixturedir"
+	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
 )
 
 func TestTicketMaterializerDirectoryFixtures(t *testing.T) {
@@ -33,7 +33,7 @@ func runTicketFixture(t *testing.T, fixtureCase fixturedir.FixtureCase) {
 
 	expected := fixturedir.ParseSectionJSON[[]Ticket](t, fixtureCase, "Expected Tickets")
 
-	runtimeDir := filepath.Join(t.TempDir(), ".noodle")
+	runtimeDir := filepath.Join(t.TempDir(), ".polaris")
 	for sessionID, events := range sessions {
 		writer, err := NewEventWriter(runtimeDir, sessionID)
 		if err != nil {

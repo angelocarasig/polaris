@@ -1,8 +1,8 @@
 package dispatcher
 
-const noodlePreamble = `# Noodle Context
+const polarisPreamble = `# Polaris Context
 
-You are running inside a Noodle cook session — an autonomous coding agent managed by the Noodle framework.
+You are running inside a Polaris cook session — an autonomous coding agent managed by the Polaris framework.
 
 ## Available Files
 
@@ -10,7 +10,7 @@ Your working directory is a git worktree (an isolated checkout). It contains com
 
 - ` + "`" + `todos.md` + "`" + ` — Project backlog items
 
-The ` + "`" + `.noodle/` + "`" + ` directory (mise.json, orders.json, tickets.json) is in the main checkout, not in your worktree. Your task context is provided in the prompt — do not try to read .noodle state files.
+The ` + "`" + `.polaris/` + "`" + ` directory (mise.json, orders.json, tickets.json) is in the main checkout, not in your worktree. Your task context is provided in the prompt — do not try to read .polaris state files.
 
 ## Conventions
 
@@ -20,4 +20,4 @@ The ` + "`" + `.noodle/` + "`" + ` directory (mise.json, orders.json, tickets.js
 - Write learnings to brain/ files when you discover something notable
 `
 
-func buildSessionPreamble() string { return noodlePreamble }
+func buildSessionPreamble() string { return polarisPreamble }

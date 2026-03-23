@@ -7,7 +7,7 @@ func TestDispatchRequestValidate(t *testing.T) {
 		Name:         "cook-a",
 		Prompt:       "Say ok",
 		Provider:     "claude",
-		Model:        "claude-sonnet-4-6",
+		Model:        "claude-sonnet-5-5",
 		WorktreePath: ".worktrees/phase-06-dispatcher",
 	}
 	if err := valid.Validate(); err != nil {

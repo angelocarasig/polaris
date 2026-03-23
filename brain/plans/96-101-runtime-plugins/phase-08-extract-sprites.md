@@ -4,16 +4,16 @@ Back to [[plans/96-101-runtime-plugins/overview]]
 
 ## Goal
 
-Move the Sprites runtime implementation out of the Noodle core into `noodle-runtime-sprites` — a separate Go module that implements the plugin protocol using the SDK from phase 7.
+Move the Sprites runtime implementation out of the Polaris core into `polaris-runtime-sprites` — a separate Go module that implements the plugin protocol using the SDK from phase 7.
 
 ## Changes
 
-**New repo/module: `noodle-runtime-sprites`**
+**New repo/module: `polaris-runtime-sprites`**
 
 Structure:
 ```
-noodle-runtime-sprites/
-├── go.mod          # depends on noodle/sdk/runtime + sprites-go
+polaris-runtime-sprites/
+├── go.mod          # depends on polaris/sdk/runtime + sprites-go
 ├── main.go         # sdk.Serve(&SpritesPlugin{})
 ├── plugin.go       # SpritesPlugin implementing sdk/runtime.Plugin
 ├── dispatch.go     # dispatch logic (from dispatcher/sprites_dispatcher.go)
@@ -48,7 +48,7 @@ The plugin reads skill bundles via the dispatch request params (skill content is
 `git_test.go` — git sync operations:
 - Push worktree branch to remote
 - Clone on sprite with authenticated URL
-- Sync back changes to `noodle/SESSION_ID` branch
+- Sync back changes to `polaris/SESSION_ID` branch
 - Handle remote URL parsing (HTTPS, SSH)
 - Handle auth token injection edge cases
 
@@ -79,4 +79,4 @@ The plugin reads skill bundles via the dispatch request params (skill content is
 - Verify initialize handshake returns capabilities (steerable: true)
 - Mock sprites-go SDK calls, verify dispatch→events→done lifecycle
 - Verify git sync-back writes correct branch
-- Integration: `noodle plugin install` the built binary, configure `[runtime.sprites]`, dispatch a stage
+- Integration: `polaris plugin install` the built binary, configure `[runtime.sprites]`, dispatch a stage

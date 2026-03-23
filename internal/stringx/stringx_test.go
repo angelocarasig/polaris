@@ -43,17 +43,17 @@ func TestMiddleTruncatePlain(t *testing.T) {
 }
 
 func TestMiddleTruncatePathPreservesEnds(t *testing.T) {
-	// /Users/lauren/code/noodle/.noodle/orders.json -> fits more end segments
-	got := MiddleTruncate("/Users/lauren/code/noodle/.noodle/orders.json", 30)
-	if got != "/…/noodle/.noodle/orders.json" {
-		t.Fatalf("got %q, want %q", got, "/…/noodle/.noodle/orders.json")
+	// /Users/lauren/code/polaris/.polaris/orders.json -> fits more end segments
+	got := MiddleTruncate("/Users/lauren/code/polaris/.polaris/orders.json", 31)
+	if got != "/…/polaris/.polaris/orders.json" {
+		t.Fatalf("got %q, want %q", got, "/…/polaris/.polaris/orders.json")
 	}
 }
 
 func TestMiddleTruncatePathTight(t *testing.T) {
-	got := MiddleTruncate("/Users/lauren/code/noodle/.noodle/orders.json", 22)
-	if got != "/…/.noodle/orders.json" {
-		t.Fatalf("got %q, want %q", got, "/…/.noodle/orders.json")
+	got := MiddleTruncate("/Users/lauren/code/polaris/.polaris/orders.json", 23)
+	if got != "/…/.polaris/orders.json" {
+		t.Fatalf("got %q, want %q", got, "/…/.polaris/orders.json")
 	}
 }
 

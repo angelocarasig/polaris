@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/poteto/noodle/internal/procx"
+	"github.com/angelocarasig/polaris/internal/procx"
 )
 
 func terminateSessionByPID(runtimeDir, sessionID string) {

@@ -8,10 +8,10 @@ import (
 
 func TestResetRemovesRuntimeState(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 
 	// Scaffold some files and subdirectories.
-	for _, name := range []string{"orders.json", "mise.json", "noodle.lock"} {
+	for _, name := range []string{"orders.json", "mise.json", "polaris.lock"} {
 		path := filepath.Join(runtimeDir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatalf("mkdir: %v", err)
@@ -42,19 +42,19 @@ func TestResetRemovesRuntimeState(t *testing.T) {
 		t.Fatalf("runReset: %v", err)
 	}
 
-	// .noodle/ should exist but be empty.
+	// .polaris/ should exist but be empty.
 	entries, err := os.ReadDir(runtimeDir)
 	if err != nil {
-		t.Fatalf(".noodle directory should still exist: %v", err)
+		t.Fatalf(".polaris directory should still exist: %v", err)
 	}
 	if len(entries) != 0 {
-		t.Errorf(".noodle should be empty, got %d entries", len(entries))
+		t.Errorf(".polaris should be empty, got %d entries", len(entries))
 	}
 }
 
 func TestResetToleratesMissingDir(t *testing.T) {
 	projectDir := t.TempDir()
-	// Don't create .noodle/ at all.
+	// Don't create .polaris/ at all.
 
 	originalDir, err := os.Getwd()
 	if err != nil {
@@ -67,11 +67,11 @@ func TestResetToleratesMissingDir(t *testing.T) {
 
 	app := &App{projectDir: projectDir}
 	if err := runReset(app); err != nil {
-		t.Fatalf("runReset should not error when .noodle does not exist: %v", err)
+		t.Fatalf("runReset should not error when .polaris does not exist: %v", err)
 	}
 
 	// Should create the empty directory.
-	if _, err := os.Stat(filepath.Join(projectDir, ".noodle")); err != nil {
-		t.Errorf(".noodle should exist after reset: %v", err)
+	if _, err := os.Stat(filepath.Join(projectDir, ".polaris")); err != nil {
+		t.Errorf(".polaris should exist after reset: %v", err)
 	}
 }

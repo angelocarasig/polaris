@@ -43,7 +43,7 @@ Migrate schedule handling to use orders, simplify mise.json by removing pre-filt
 
 **`.agents/skills/schedule/SKILL.md`** — Update both input and output contracts. Use the `skill-creator` skill. Key changes:
 - **Input:** Remove references to `needs_scheduling` (~lines 22, 26, 38). The skill reads `plans` array directly, cross-references with `backlog` to determine which plans have open work, and decides what to schedule.
-- **Output:** File is `.noodle/orders-next.json` (replaces `queue-next.json`). Schema changes from `{items: [...]}` to `{orders: [...]}` where each order has `stages: [...]`.
+- **Output:** File is `.polaris/orders-next.json` (replaces `queue-next.json`). Schema changes from `{items: [...]}` to `{orders: [...]}` where each order has `stages: [...]`.
 - Document that execute → quality → reflect should be stages within ONE order, not separate items.
 - Document that any task type can be a stage. The scheduler should prepend a debate stage when a plan item has an unresolved design question.
 - Document `on_failure` stages: scheduler can specify a secondary pipeline that runs when any main stage fails.
@@ -61,7 +61,7 @@ Migrate schedule handling to use orders, simplify mise.json by removing pre-filt
 
 | Provider | Model |
 |----------|-------|
-| `claude` | `claude-opus-4-6` |
+| `claude` | `claude-opus-5-5` |
 
 Skill contract changes require judgment. Use `skill-creator` skill when editing SKILL.md.
 

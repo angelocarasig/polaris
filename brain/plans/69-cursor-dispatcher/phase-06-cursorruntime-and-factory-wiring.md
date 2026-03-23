@@ -6,7 +6,7 @@ Back to [[plans/69-cursor-dispatcher/overview]]
 
 ## Goal
 
-Wire the Cursor dispatcher into Noodle's runtime system. Add `CursorRuntime` with polling-based recovery (re-attach to live Cursor agents after restart), update `AvailableRuntimes()` to include cursor when configured, wire into `defaultDependencies()`, and validate cursor config at the boundary.
+Wire the Cursor dispatcher into Polaris's runtime system. Add `CursorRuntime` with polling-based recovery (re-attach to live Cursor agents after restart), update `AvailableRuntimes()` to include cursor when configured, wire into `defaultDependencies()`, and validate cursor config at the boundary.
 
 ## Data structures
 

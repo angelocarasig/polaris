@@ -37,7 +37,7 @@ Category includes `"steer"` — sourced from control commands. When a steer comm
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 
 ## Verification
 

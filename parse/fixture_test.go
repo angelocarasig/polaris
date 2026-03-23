@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/poteto/noodle/internal/testutil/fixturedir"
+	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
 )
 
 func TestDirectoryFixtures(t *testing.T) {

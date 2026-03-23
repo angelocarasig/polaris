@@ -36,6 +36,6 @@ Add `GET /api/reviews/{id}/diff` to the server. This endpoint resolves the revie
 - `go test ./server/...` (if server has tests)
 
 ### Runtime
-- Start noodle, park a review item, `curl localhost:<port>/api/reviews/<id>/diff` — verify JSON response with diff and stat fields
+- Start polaris, park a review item, `curl localhost:<port>/api/reviews/<id>/diff` — verify JSON response with diff and stat fields
 - Test 404: request diff for nonexistent review ID
 - Test error: request diff for item whose worktree was already cleaned up

@@ -1,6 +1,6 @@
 # Archived Plans
 
-- [x] [[archive/plans/01-noodle-extensible-skill-layering/overview]]
+- [x] [[archive/plans/01-polaris-extensible-skill-layering/overview]]
 - [x] [[archive/plans/15-bootstrap-onboarding/overview]]
 - [x] [[archive/plans/21-fixture-directory-redesign/overview]]
 - [x] [[archive/plans/23-task-type-skill-suite/overview]]

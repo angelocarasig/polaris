@@ -37,7 +37,7 @@ Migrate only sites where the helper is a clean drop-in. Leave sites with post-pr
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - Generic API design requires judgment on error handling semantics (what does "not found" return?).
 
 ## Verification

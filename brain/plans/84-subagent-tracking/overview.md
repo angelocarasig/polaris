@@ -10,7 +10,7 @@ Back to [[plans/index]]
 
 ## Context
 
-Claude Code and Codex both spawn sub-agents, but Noodle currently has no visibility into them. A single Noodle "session" may spawn dozens of sub-agents (Claude's Agent tool, Claude teams, Codex collab threads) with no way to see what they're doing, how they relate to each other, or to steer them.
+Claude Code and Codex both spawn sub-agents, but Polaris currently has no visibility into them. A single Polaris "session" may spawn dozens of sub-agents (Claude's Agent tool, Claude teams, Codex collab threads) with no way to see what they're doing, how they relate to each other, or to steer them.
 
 The goal: parse sub-agent lifecycle into canonical events, track agent trees in session state, stream activity to the UI, and let users send messages to steerable agents without leaving the existing actor view.
 
@@ -28,10 +28,10 @@ The goal: parse sub-agent lifecycle into canonical events, track agent trees in 
 **Out of scope:**
 - Out-of-band ingestion for Codex child session files and Claude team inbox files (deferred to [[plans/88-subagent-tracking-v2/overview]])
 - A dedicated per-agent page or second chat surface if the existing `/actor/$id` view can host selection and steering cleanly
-- Changing how Noodle dispatches sessions (that's backend v2 territory)
+- Changing how Polaris dispatches sessions (that's backend v2 territory)
 - Claude Code SDK integration (we read NDJSON logs, not the SDK API)
 - Codex TypeScript SDK integration
-- Multi-session orchestration (team lead coordinating across Noodle sessions)
+- Multi-session orchestration (team lead coordinating across Polaris sessions)
 
 ## Constraints
 
@@ -51,7 +51,7 @@ The goal: parse sub-agent lifecycle into canonical events, track agent trees in 
 
 2. **Separate AgentEvent type** -- Create a parallel event type with its own pipeline. More isolated but doubles the plumbing (writer, reader, broker, WebSocket message type, React Query cache). Not worth it for what amounts to a few extra fields.
 
-3. **Watch filesystem for Codex/Claude sub-agent files** -- Instead of parsing NDJSON, watch `~/.codex/sessions/` and `~/.claude/projects/` for new files. Simpler but loses real-time streaming and requires polling. Also couples Noodle to provider-specific file layouts rather than NDJSON protocol.
+3. **Watch filesystem for Codex/Claude sub-agent files** -- Instead of parsing NDJSON, watch `~/.codex/sessions/` and `~/.claude/projects/` for new files. Simpler but loses real-time streaming and requires polling. Also couples Polaris to provider-specific file layouts rather than NDJSON protocol.
 
 ## Applicable Skills
 

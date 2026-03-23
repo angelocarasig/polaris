@@ -25,7 +25,7 @@ Eliminate the manually-mirrored `ui/src/client/types.ts` by generating TypeScrip
 ## Known Limitations
 
 - **Union/enum types** — tygo generates `string` for Go string constants, not narrow unions. `enums.ts` compensates for this. If we later adopt a schema-first approach (protobuf/ConnectRPC), this problem goes away entirely.
-- **Cross-package types** — `Snapshot` references `loop.PendingReviewItem`. Tygo config must list both packages with fully-qualified module paths: `github.com/poteto/noodle/internal/snapshot` and `github.com/poteto/noodle/loop`.
+- **Cross-package types** — `Snapshot` references `loop.PendingReviewItem`. Tygo config must list both packages with fully-qualified module paths: `github.com/angelocarasig/polaris/internal/snapshot` and `github.com/angelocarasig/polaris/loop`.
 - **ControlCommand/ControlAck/ConfigDefaults** — These mirror Go types in `server/` but aren't part of the snapshot package. They stay hand-maintained for now. They change infrequently and the plan acknowledges this as a remaining drift risk.
 
 ## Data Structures

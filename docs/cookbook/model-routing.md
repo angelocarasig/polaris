@@ -1,15 +1,15 @@
 # Model Routing
 
-Not every task needs the same model. Formatting a file is a waste of Opus. Designing an architecture is a bad fit for a small, fast model. Noodle's routing system lets you match models to tasks.
+Not every task needs the same model. Formatting a file is a waste of Opus. Designing an architecture is a bad fit for a small, fast model. Polaris's routing system lets you match models to tasks.
 
 ## Defaults
 
-Set your default model in `.noodle.toml`:
+Set your default model in `.polaris.toml`:
 
 ```toml
 [routing.defaults]
 provider = "claude"
-model = "claude-opus-4-6"
+model = "claude-opus-5-5"
 ```
 
 Every stage inherits this unless the stage explicitly sets `provider` and `model` in `orders.json`.
@@ -36,13 +36,13 @@ The scheduler can set `provider` and `model` directly per stage:
           "skill": "test",
           "status": "pending",
           "provider": "claude",
-          "model": "claude-sonnet-4-6"
+          "model": "claude-sonnet-5-5"
         },
         {
           "skill": "review",
           "status": "pending",
           "provider": "claude",
-          "model": "claude-opus-4-6",
+          "model": "claude-opus-5-5",
           "prompt": "Review the refactor for correctness and edge cases"
         }
       ]

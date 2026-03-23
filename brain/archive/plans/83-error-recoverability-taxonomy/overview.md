@@ -82,8 +82,8 @@ sh scripts/lint-arch.sh
 
 Runtime verification:
 
-- Run `noodle start --once` with valid config and confirm no regression in cycle behavior
-- Run `noodle start` with induced failures (bad config, lock contention, invalid control line)
+- Run `polaris start --once` with valid config and confirm no regression in cycle behavior
+- Run `polaris start` with induced failures (bad config, lock contention, invalid control line)
   and confirm expected classification bucket appears
 - Trigger scheduler `orders-next` rejection and confirm classification is agent-owned + recoverable
 - Trigger agent-start failure (invalid runtime/provider path) and confirm correct

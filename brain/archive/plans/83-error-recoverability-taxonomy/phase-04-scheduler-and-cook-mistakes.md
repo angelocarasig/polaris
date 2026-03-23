@@ -23,7 +23,7 @@ from backend invariants and runtime failures.
 
 | Phase type | Provider | Model | Why |
 |------------|----------|-------|-----|
-| Architecture / judgment | `claude` | `claude-opus-4-6` | Ownership boundaries and semantic taxonomy |
+| Architecture / judgment | `claude` | `claude-opus-5-5` | Ownership boundaries and semantic taxonomy |
 
 ## Verification
 

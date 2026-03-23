@@ -125,7 +125,7 @@ sh scripts/lint-arch.sh
 # Build
 pnpm build
 
-# E2E smoke tests (requires running noodle instance)
+# E2E smoke tests (requires running polaris instance)
 pnpm test:smoke
 
 # Visual: load localhost:5173, verify channel layout, switch between agents, check tree view

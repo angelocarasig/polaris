@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/internal/ingest"
-	"github.com/poteto/noodle/internal/state"
-	"github.com/poteto/noodle/internal/statever"
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/internal/statever"
 )
 
 func TestReducerPureDeterministic(t *testing.T) {

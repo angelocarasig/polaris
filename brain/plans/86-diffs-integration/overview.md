@@ -10,12 +10,12 @@ Back to [[plans/index]]
 
 ## Context
 
-Code changes are the primary output of Noodle sessions, but the web UI currently shows them as one-line summaries ("Edit src/foo.go") or collapsed groups ("Edit (x5)"). Users can't review what changed without leaving the UI. The `@pierre/diffs` library provides production-grade diff rendering with React components, syntax highlighting via Shiki, and Shadow DOM style isolation.
+Code changes are the primary output of Polaris sessions, but the web UI currently shows them as one-line summaries ("Edit src/foo.go") or collapsed groups ("Edit (x5)"). Users can't review what changed without leaving the UI. The `@pierre/diffs` library provides production-grade diff rendering with React components, syntax highlighting via Shiki, and Shadow DOM style isolation.
 
 ## Scope
 
 **In scope:**
-- Install `@pierre/diffs` and configure theming to match Noodle's dark UI
+- Install `@pierre/diffs` and configure theming to match Polaris's dark UI
 - Enrich the event pipeline to carry diff metadata (file path + line stats) from both Claude and Codex adapters, through `CanonicalEvent` → `eventFromCanonical()` → `EventLine`
 - Add a REST endpoint for lazy-loading full diff content on demand
 - Build a collapsible `InlineDiff` component for the activity feed — collapsed by default, showing filename + `+N/-M` stat badge, click to expand fetches and renders the full diff

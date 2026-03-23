@@ -19,8 +19,8 @@ var (
 	reTodoLine       = regexp.MustCompile(`^([0-9]+)\. \[([ xX])\] (.*)$`)
 	reTag            = regexp.MustCompile(`#[A-Za-z0-9_-]+`)
 	reEstimate       = regexp.MustCompile(`~(small|medium|large)`)
-	rePlanRef = regexp.MustCompile(`\[\[plans/([0-9]+-[^/]+)/overview\]\]`)
-	reSpaces  = regexp.MustCompile(`\s+`)
+	rePlanRef        = regexp.MustCompile(`\[\[plans/([0-9]+-[^/]+)/overview\]\]`)
+	reSpaces         = regexp.MustCompile(`\s+`)
 )
 
 type backlogPayload struct {
@@ -64,7 +64,7 @@ func die(message string) {
 }
 
 func backlogSync() error {
-	todosFile := envOrDefault("NOODLE_TODOS_FILE", "brain/todos.md")
+	todosFile := envOrDefault("POLARIS_TODOS_FILE", "brain/todos.md")
 	file, err := os.Open(todosFile)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -144,7 +144,7 @@ func backlogSync() error {
 }
 
 func backlogAdd() error {
-	todosFile := envOrDefault("NOODLE_TODOS_FILE", "brain/todos.md")
+	todosFile := envOrDefault("POLARIS_TODOS_FILE", "brain/todos.md")
 	if err := ensureTodosFile(todosFile); err != nil {
 		return err
 	}
@@ -187,7 +187,7 @@ func backlogDone(id string) error {
 	if id == "" {
 		return fmt.Errorf("id required")
 	}
-	todosFile := envOrDefault("NOODLE_TODOS_FILE", "brain/todos.md")
+	todosFile := envOrDefault("POLARIS_TODOS_FILE", "brain/todos.md")
 	lines, err := readLines(todosFile)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -219,7 +219,7 @@ func backlogEdit(id string) error {
 		return fmt.Errorf("title required")
 	}
 
-	todosFile := envOrDefault("NOODLE_TODOS_FILE", "brain/todos.md")
+	todosFile := envOrDefault("POLARIS_TODOS_FILE", "brain/todos.md")
 	lines, err := readLines(todosFile)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -365,4 +365,3 @@ func envOrDefault(key, fallback string) string {
 	}
 	return value
 }
-

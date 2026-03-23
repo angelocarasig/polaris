@@ -22,7 +22,7 @@ Prove the full end-to-end behavior and prevent regressions across boundaries.
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - Why: verification phase may require judgment on test breadth and edge-case completeness.
 
 ## Verification

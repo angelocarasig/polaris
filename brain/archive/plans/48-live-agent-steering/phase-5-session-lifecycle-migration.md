@@ -56,7 +56,7 @@ Provider: `codex`, Model: `gpt-5.4` — mechanical migration with clear before/a
 - All existing tests pass (interface contracts unchanged)
 
 ### Runtime
-- Integration test: start noodle, spawn cook, kill noodle process, restart → verify cook is detected as dead (not adopted as orphan)
+- Integration test: start polaris, spawn cook, kill polaris process, restart → verify cook is detected as dead (not adopted as orphan)
 - Integration test: spawn cook, verify `PidObserver` reports liveness correctly
 - Integration test: `Shutdown()` terminates all child processes within timeout
-- Manual: `noodle start`, spawn multiple cooks, `Ctrl-C`, verify all child processes cleaned up (no orphans in `ps`)
+- Manual: `polaris start`, spawn multiple cooks, `Ctrl-C`, verify all child processes cleaned up (no orphans in `ps`)

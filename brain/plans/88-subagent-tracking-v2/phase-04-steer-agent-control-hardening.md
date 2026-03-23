@@ -20,7 +20,7 @@ Harden agent steering behavior while keeping a single control path (`/api/contro
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - Error semantics and control-path design judgment.
 
 ## Verification

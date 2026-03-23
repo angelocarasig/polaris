@@ -6,7 +6,7 @@ schedule: "When orders are empty or after backlog changes"
 
 # Schedule
 
-Read `brain/todos.md` for backlog items. Write `.noodle/orders-next.json` with orders for each unchecked item.
+Read `brain/todos.md` for backlog items. Write `.polaris/orders-next.json` with orders for each unchecked item.
 
 Each order has a single execute stage:
 
@@ -23,7 +23,7 @@ Each order has a single execute stage:
           "task_key": "execute",
           "skill": "execute",
           "provider": "claude",
-          "model": "claude-sonnet-4-6",
+          "model": "claude-sonnet-5-5",
           "runtime": "process",
           "status": "pending"
         }

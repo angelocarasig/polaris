@@ -1,7 +1,7 @@
 ---
 name: quality
 description: Post-cook quality gate. Reviews completed cook work for correctness, scope discipline, and principle compliance. Emits stage_message events with findings. Triggers after execute stages, on '/quality', 'review this', 'check the work', 'assess quality'.
-schedule: "Follow-up stage after execute. Cross-provider review preferred — if codex executed, schedule quality on claude; if claude executed, schedule on codex."
+schedule: "Follow-up stage after execute."
 ---
 
 # Quality
@@ -51,7 +51,7 @@ Run in order. Stop early and reject on any high-severity finding.
 Emit a `stage_message` event with your assessment:
 
 ```sh
-noodle event emit --session $NOODLE_SESSION_ID stage_message --payload '<json>'
+polaris event emit --session $POLARIS_SESSION_ID stage_message --payload '<json>'
 ```
 
 **Accept**: Emit with `blocking: false`. The pipeline continues and the scheduler sees the green light.

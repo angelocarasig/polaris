@@ -62,7 +62,7 @@ Each case maps to exactly one action — no ambiguity.
 
 ## Routing
 
-- Provider: `claude` | Model: `claude-opus-4-6` — merge queue goroutine lifecycle, context-aware locking, crash recovery for "merging" state, stage state machine changes
+- Provider: `claude` | Model: `claude-opus-5-5` — merge queue goroutine lifecycle, context-aware locking, crash recovery for "merging" state, stage state machine changes
 
 ## Verification
 

@@ -8,7 +8,7 @@ status: done
 
 ## Context
 
-Noodle tracks cost (USD) per session but doesn't track context window efficiency — how much of the finite context budget each skill, prompt, and agent consumes, or whether sessions hit compression (a signal of waste). Cost tells you *that* something was expensive; context usage tells you *why* and what to fix.
+Polaris tracks cost (USD) per session but doesn't track context window efficiency — how much of the finite context budget each skill, prompt, and agent consumes, or whether sessions hit compression (a signal of waste). Cost tells you *that* something was expensive; context usage tells you *why* and what to fix.
 
 We manually audited skill descriptions this session and saved ~550 tokens/session. That audit should be automated and data-driven.
 
@@ -35,13 +35,13 @@ We manually audited skill descriptions this session and saved ~550 tokens/sessio
 
 ## Alternatives considered
 
-1. **Separate metrics store** (`.noodle/metrics/`) — rejected per subtract-before-you-add. Session metadata already exists and is read by all consumers. Adding a second data source creates sync issues.
+1. **Separate metrics store** (`.polaris/metrics/`) — rejected per subtract-before-you-add. Session metadata already exists and is read by all consumers. Adding a second data source creates sync issues.
 2. **Real-time context budget enforcement** — deferred. Useful but separate concern. This plan instruments; enforcement can build on it.
 3. **Per-tool-call token tracking** — too granular. Per-turn is the right level: it maps to model API calls and is what providers report.
 
 ## Applicable skills
 
-- `noodle` — CLI and config conventions
+- `polaris` — CLI and config conventions
 - `bubbletea-tui` — TUI component patterns for the metrics display phase
 - `skill-creator` — for updating quality and meditate skill specs
 

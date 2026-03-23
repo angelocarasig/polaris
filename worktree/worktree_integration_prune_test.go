@@ -272,14 +272,14 @@ func TestPruneRemovesPatchEquivalentWorktrees(t *testing.T) {
 	}
 }
 
-func TestPruneRemovesPatchEquivalentNoodlePrefixedWorktrees(t *testing.T) {
+func TestPruneRemovesPatchEquivalentPolarisPrefixedWorktrees(t *testing.T) {
 	t.Parallel()
 	skipWorktreeIntegrationShort(t)
 
 	dir := setupTestRepo(t)
 	app := &App{Root: dir}
 	name := "prune-prefixed-eq"
-	branch := "noodle/" + name
+	branch := "polaris/" + name
 
 	wtPath := createWorktreeWithBranch(t, dir, name, branch)
 	writeFile(t, filepath.Join(wtPath, "equivalent-prefixed.txt"), "equivalent prefixed content")

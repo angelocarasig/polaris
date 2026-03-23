@@ -1,0 +1,10 @@
+{
+  "orders": [
+    {
+      "id": "order-existing",
+      "title": "Already running",
+      "stages": [{"task_key":"execute","provider":"claude","model":"claude-opus-5-5","status":"active"}],
+      "status": "active"
+    }
+  ]
+}

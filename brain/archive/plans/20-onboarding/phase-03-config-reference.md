@@ -4,11 +4,11 @@ Back to [[plans/20-onboarding/overview]]
 
 ## Goal
 
-Write the `.noodle.toml` configuration reference page. This ships early because concept docs (phases 4-6) and the getting-started tutorial (phase 8) all link to it.
+Write the `.polaris.toml` configuration reference page. This ships early because concept docs (phases 4-6) and the getting-started tutorial (phase 8) all link to it.
 
 ## Changes
 
-- **`docs/reference/configuration.md`** — Full `.noodle.toml` field reference:
+- **`docs/reference/configuration.md`** — Full `.polaris.toml` field reference:
   - Every section and field, generated from `config/types_defaults.go`
   - Default values
   - Common configurations (routing, concurrency, runtimes, skill paths)
@@ -33,4 +33,4 @@ Write the `.noodle.toml` configuration reference page. This ships early because 
 - Page builds in VitePress without errors
 
 ### Runtime
-- Cross-reference documented fields against a generated `.noodle.toml` from first run
+- Cross-reference documented fields against a generated `.polaris.toml` from first run

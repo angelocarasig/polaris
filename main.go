@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/dispatcher"
-	"github.com/poteto/noodle/internal/failure"
-	"github.com/poteto/noodle/loop"
-	"github.com/poteto/noodle/worktree"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/dispatcher"
+	"github.com/angelocarasig/polaris/internal/failure"
+	"github.com/angelocarasig/polaris/loop"
+	"github.com/angelocarasig/polaris/worktree"
 )
 
 type repairLaunchResult struct {
@@ -100,7 +100,7 @@ func reportConfigDiagnostics(
 					result.WorktreePath,
 				)
 				return newStartRepairPromptEnvelope(
-					"repair session started; rerun `noodle start` after repair completes",
+					"repair session started; rerun `polaris start` after repair completes",
 					RepairPromptOutcome{
 						Kind:         RepairPromptKindMissingScripts,
 						Provider:     provider,
@@ -206,8 +206,8 @@ func writeRepairPromptBlock(w io.Writer, prompt string) {
 
 func buildRepairPrompt(missing []missingScriptDiagnostic) string {
 	var builder strings.Builder
-	builder.WriteString("Repair Noodle adapter script configuration so `noodle start` no longer reports missing script paths.\n")
-	builder.WriteString("Fix each missing entry by either creating an executable script at that path or updating .noodle.toml to a valid executable path.\n")
+	builder.WriteString("Repair Polaris adapter script configuration so `polaris start` no longer reports missing script paths.\n")
+	builder.WriteString("Fix each missing entry by either creating an executable script at that path or updating .polaris.toml to a valid executable path.\n")
 	builder.WriteString("Keep the fix minimal and avoid broad refactors.\n\n")
 	builder.WriteString("Missing adapter scripts:\n")
 	for _, item := range missing {
@@ -220,7 +220,7 @@ func buildRepairPrompt(missing []missingScriptDiagnostic) string {
 		)
 	}
 	builder.WriteString("\nRequired verification:\n")
-	builder.WriteString("- Re-run `noodle start` and confirm these repairable diagnostics are gone.\n")
+	builder.WriteString("- Re-run `polaris start` and confirm these repairable diagnostics are gone.\n")
 	builder.WriteString("- If Go files changed, run `go test ./...`.\n")
 	builder.WriteString("\nReturn a short summary of files changed and the verification results.")
 	return builder.String()
@@ -283,18 +283,18 @@ func startRepairSession(
 	}
 	worktreePath := filepath.Join(worktreeApp.Root, ".worktrees", name)
 
-	noodleBin, err := app.NoodleBinaryPath()
+	polarisBin, err := app.PolarisBinaryPath()
 	if err != nil {
 		_ = worktreeApp.Cleanup(name, worktree.CleanupOpts{Force: true})
 		return repairLaunchResult{}, err
 	}
-	runtimeDir := filepath.Join(worktreeApp.Root, ".noodle")
+	runtimeDir := filepath.Join(worktreeApp.Root, ".polaris")
 	resolver := app.SkillResolver()
 	providerConfigs := app.ProviderConfigs()
 	d := dispatcher.NewProcessDispatcher(dispatcher.ProcessDispatcherConfig{
 		ProjectDir:      worktreeApp.Root,
 		RuntimeDir:      runtimeDir,
-		NoodleBin:       noodleBin,
+		PolarisBin:      polarisBin,
 		SkillResolver:   resolver,
 		ProviderConfigs: providerConfigs,
 	})
@@ -326,7 +326,7 @@ func repairModelForProvider(provider string, loaded config.Config) string {
 	case "codex":
 		return "gpt-5.4"
 	default:
-		return "claude-opus-4-6"
+		return "claude-opus-5-5"
 	}
 }
 

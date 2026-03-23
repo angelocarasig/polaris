@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/angelocarasig/polaris/internal/snapshot"
+	"github.com/angelocarasig/polaris/loop"
 	"github.com/fsnotify/fsnotify"
 	"github.com/gorilla/websocket"
-	"github.com/poteto/noodle/internal/snapshot"
-	"github.com/poteto/noodle/loop"
 )
 
 // wsClient is a connected WebSocket consumer. Implements Subscriber.

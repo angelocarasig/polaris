@@ -31,7 +31,7 @@ From **CEO**:
 ## Changes
 
 - Rewrite `.agents/skills/prioritize/SKILL.md` — **use the `skill-creator` skill**
-- Add `noodle:` frontmatter: `blocking = true`
+- Add `polaris:` frontmatter: `blocking = true`
 - Include `references/mise-schema.md` and `references/queue-schema.md`
 - Add scheduling judgment framework from CEO patterns
 - Rationale must cite the ordering principle that drove placement
@@ -59,13 +59,13 @@ The agent infers context from the mise brief — no explicit reason from Go:
 
 ## Data Structures
 
-- Input: `.noodle/mise.json` — backlog, plans, task types, sessions, history, quality verdicts
-- Output: `.noodle/queue.json` — `{ generated_at, items: [{ id, task_key, title, provider, model, skill, review, rationale }] }`
+- Input: `.polaris/mise.json` — backlog, plans, task types, sessions, history, quality verdicts
+- Output: `.polaris/queue.json` — `{ generated_at, items: [{ id, task_key, title, provider, model, skill, review, rationale }] }`
 
 ## Verification
 
 - Static: SKILL.md has frontmatter, principles, contract, process with rationale requirements
-- Static: `noodle:` frontmatter exists with `blocking: true`
+- Static: `polaris:` frontmatter exists with `blocking: true`
 - Static: `references/` includes mise and queue schemas
 - Runtime: Spawn a prioritize session with mixed priorities, quality rejections, and unplanned items. Verify:
   - Foundation items precede feature items

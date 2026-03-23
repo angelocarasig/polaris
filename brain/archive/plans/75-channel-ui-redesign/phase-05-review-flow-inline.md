@@ -12,7 +12,7 @@ Invoke `react-best-practices`, `ts-best-practices`, `interaction-design` before 
 
 ## Routing
 
-- **Provider:** `claude` | **Model:** `claude-opus-4-6`
+- **Provider:** `claude` | **Model:** `claude-opus-5-5`
 - UX decisions on how review integrates with conversation flow
 
 ## Changes

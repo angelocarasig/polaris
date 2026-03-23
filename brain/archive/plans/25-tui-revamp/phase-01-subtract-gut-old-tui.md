@@ -29,7 +29,7 @@ Remove tests for deleted surfaces. Keep snapshot loading tests and control comma
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 
 ## Verification
 
@@ -39,6 +39,6 @@ Remove tests for deleted surfaces. Keep snapshot loading tests and control comma
 - `go test ./tui/...` passes (fewer tests, all green)
 
 ### Runtime
-- `noodle start` launches TUI showing placeholder text (no crash)
+- `polaris start` launches TUI showing placeholder text (no crash)
 - Ctrl+c exits cleanly
 - Steer (`s`) still opens and submits commands

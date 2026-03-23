@@ -12,7 +12,7 @@ Two problems, one solution:
 
 **1. No context passthrough.** The schedule agent can't pass supplemental instructions to cooks. If it knows from `recent_history` that a previous attempt failed because tests weren't run, it has no way to tell the next cook "run tests this time." The `prompt` field is for *what* to do, `rationale` is for *why* it was scheduled — neither is for *how*.
 
-**2. Brittle plan integration.** Noodle's Go code cross-references backlog IDs with plan IDs via `needs_scheduling` to decide what's ready. This means plans are mandatory for scheduling, the plan format is baked into Go, and the coupling between backlog/plans/mise is fragile. The plan step is also too opinionated for most users.
+**2. Brittle plan integration.** Polaris's Go code cross-references backlog IDs with plan IDs via `needs_scheduling` to decide what's ready. This means plans are mandatory for scheduling, the plan format is baked into Go, and the coupling between backlog/plans/mise is fragile. The plan step is also too opinionated for most users.
 
 The fix: add an `extra_prompt` field for context passthrough (phases 1-4), then simplify to backlog-only scheduling where the backlog adapter is the single integration point and plans are optional context surfaced through backlog items (phases 5-7).
 
@@ -31,14 +31,14 @@ The fix: add an `extra_prompt` field for context passthrough (phases 1-4), then 
 - Schedule skill reads plan files from backlog items and injects phase context via `extra_prompt`
 - Update loop idle gate, bootstrap scheduler instructions, schemadoc
 - First-run bootstrap: no adapter → prompt user to create one with context about their work source
-- Delete plans-sync from adapter; `plan` package stays (used by `noodle plan` CLI)
+- Delete plans-sync from adapter; `plan` package stays (used by `polaris plan` CLI)
 
 **Out:**
 - Structured context fields (tags, key-value pairs) — free-form string is sufficient
 - Hard validation rejection (truncation is enough)
 - Changes to the `rationale` field's semantics
-- Changing Noodle's own `brain/plans/` format — it stays, just becomes the adapter's concern
-- Deleting the plan skill (`.claude/skills/plan/`) — it's an interactive Claude skill, not a Noodle adapter
+- Changing Polaris's own `brain/plans/` format — it stays, just becomes the adapter's concern
+- Deleting the plan skill (`.claude/skills/plan/`) — it's an interactive Claude skill, not a Polaris adapter
 
 ## Constraints
 
@@ -49,7 +49,7 @@ The fix: add an `extra_prompt` field for context passthrough (phases 1-4), then 
 - Phases 5-7 are sequential. Phase 5 is internally atomic (plan reader removal + skill rewrite ship together). Phase 6 (bootstrap) should ship soon after — without it, first-run projects with no adapter can idle with no path forward.
 - The loop idle gate (`loop/loop.go`) currently idles when `plans` are empty. After removal, it must idle on empty backlog instead — see "Schedule-nothing hot loop" below.
 - Bootstrap scheduler instructions (`loop/builtin_bootstrap.go`) reference plan concepts — must be updated.
-- The backlog adapter is the *only* integration point after this. A user who uses Linear writes a Linear adapter. A user who uses markdown writes a markdown adapter. Noodle core doesn't know or care.
+- The backlog adapter is the *only* integration point after this. A user who uses Linear writes a Linear adapter. A user who uses markdown writes a markdown adapter. Polaris core doesn't know or care.
 
 ## Known gaps
 
@@ -71,7 +71,7 @@ The cooldown approach is simpler and doesn't change the orders protocol. Phase 5
 
 ### 3. Adapter emits plan ID, not path
 
-The current adapter regex at `.noodle/adapters/main.go:23` captures only the numeric ID from `[[plans/15-bootstrap-onboarding/overview]]` → `"15"`. Phase 5 wants full relative paths like `"brain/plans/29-queue-item-context-passthrough/overview.md"`. The regex needs to capture the full slug, and the adapter needs to reconstruct the path. Phase 5's adapter section should specify the new regex and output format.
+The current adapter regex at `.polaris/adapters/main.go:23` captures only the numeric ID from `[[plans/15-bootstrap-onboarding/overview]]` → `"15"`. Phase 5 wants full relative paths like `"brain/plans/29-queue-item-context-passthrough/overview.md"`. The regex needs to capture the full slug, and the adapter needs to reconstruct the path. Phase 5's adapter section should specify the new regex and output format.
 
 ### 4. Web UI impact
 
@@ -79,7 +79,7 @@ If the web UI renders anything from `mise.json`'s `plans[]` array, removing it b
 
 ### 5. Phase 3 stale naming
 
-Phase 3 references `noodle schema queue` and `queue-next.json` — should be `noodle schema orders` and `orders-next.json` post-Plan 49.
+Phase 3 references `polaris schema queue` and `queue-next.json` — should be `polaris schema orders` and `orders-next.json` post-Plan 49.
 
 ## Architecture note (post-Plan 49)
 
@@ -118,4 +118,4 @@ sh scripts/lint-arch.sh
 
 After phases 1-4: schedule agent can write `extra_prompt`, cooks receive it as `Scheduling context:`.
 
-After phases 5-7: `mise.json` has no `plans` or `needs_scheduling`, backlog items optionally carry full plan paths (not just IDs), schedule skill reads plans itself and populates `order.Plan` for cook prompt headers, schedule-nothing produces empty orders file and triggers cooldown (no hot loop), `noodle start` without a backlog adapter prompts to create one, `noodle plan` CLI still works, web UI has no broken plan references.
+After phases 5-7: `mise.json` has no `plans` or `needs_scheduling`, backlog items optionally carry full plan paths (not just IDs), schedule skill reads plans itself and populates `order.Plan` for cook prompt headers, schedule-nothing produces empty orders file and triggers cooldown (no hot loop), `polaris start` without a backlog adapter prompts to create one, `polaris plan` CLI still works, web UI has no broken plan references.

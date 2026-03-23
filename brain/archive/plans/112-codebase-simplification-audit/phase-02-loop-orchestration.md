@@ -64,5 +64,5 @@ This phase changes persisted control and pending-review structures.
 
 ## Rollback
 
-- Snapshot `.noodle/` state before rollout.
+- Snapshot `.polaris/` state before rollout.
 - Keep orchestration consolidation, dedupe, and shutdown changes in separable commits.

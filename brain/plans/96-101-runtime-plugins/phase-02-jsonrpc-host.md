@@ -42,7 +42,7 @@ Key methods:
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Architectural judgment — concurrency, demux design, error handling |
+| `claude` | `claude-opus-5-5` | Architectural judgment — concurrency, demux design, error handling |
 
 ## Verification
 

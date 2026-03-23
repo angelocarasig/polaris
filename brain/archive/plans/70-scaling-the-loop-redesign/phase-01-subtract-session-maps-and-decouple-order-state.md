@@ -46,7 +46,7 @@ The `cookHandle` carries all fields from the current `activeCook` that retry log
 
 ## Routing
 
-- Provider: `claude` | Model: `claude-opus-4-6` — judgment-heavy refactoring, need to understand the interplay between maps, adoption, and retry state
+- Provider: `claude` | Model: `claude-opus-5-5` — judgment-heavy refactoring, need to understand the interplay between maps, adoption, and retry state
 
 ## Verification
 
@@ -58,7 +58,7 @@ The `cookHandle` carries all fields from the current `activeCook` that retry log
 - `pendingRetry` entries correctly block re-dispatch (regression test at `loop_test.go:1629`)
 
 ### Runtime
-- Run `noodle start` with 2-3 orders, verify dispatch/completion/advancement works
+- Run `polaris start` with 2-3 orders, verify dispatch/completion/advancement works
 - Integration test: multi-stage order dispatches first stage, completes, advances to next
 - Test: schedule order dispatches once, stays busy until schedule session completes (no redispatch storm)
 - Kill and restart loop — verify adopted-session recovery still works

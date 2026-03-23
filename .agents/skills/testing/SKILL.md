@@ -1,7 +1,7 @@
 ---
 name: testing
 description: >
-  Test-driven development workflow for Noodle. Use when testing changes, writing
+  Test-driven development workflow for Polaris. Use when testing changes, writing
   tests, fixing bugs, creating fixtures, or running the test suite. Triggers:
   "test", "write a test", "fix this bug", "add a fixture", "run tests", "TDD",
   or any task involving verification of code changes.
@@ -24,7 +24,7 @@ This applies to all bug fixes. The failing test proves the bug exists and preven
 
 ## Fixture Tests
 
-Noodle uses directory-based fixtures in `testdata/`. Read [references/fixtures.md](references/fixtures.md) for full format, helper API, and code patterns.
+Polaris uses directory-based fixtures in `testdata/`. Read [references/fixtures.md](references/fixtures.md) for full format, helper API, and code patterns.
 
 ### Creating a New Fixture
 

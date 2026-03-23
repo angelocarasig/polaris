@@ -8,10 +8,10 @@ status: active
 
 ## Context
 
-Task type skills declare scheduling and execution metadata under a `noodle:` frontmatter block with three fields:
+Task type skills declare scheduling and execution metadata under a `polaris:` frontmatter block with three fields:
 
 ```yaml
-noodle:
+polaris:
   schedule: "When to schedule this"
   permissions:
     merge: false
@@ -22,7 +22,7 @@ All three can be eliminated or replaced:
 
 - **`permissions.merge`** — static declaration of "does this skill produce mergeable code." The mode system handles merge *approval*; whether there are changes to merge is a question the worktree answers at runtime via `countUnmergedCommits` (already exists internally).
 - **`domain_skill`** — pass-through used by one skill (execute → backlog). The dispatcher mechanically bundles two skill prompts. The executing agent can invoke `Skill(backlog)` directly instead.
-- **`schedule`** — the only field that matters. Once the other two are gone, the `noodle:` wrapper holds a single string. Promote to top-level.
+- **`schedule`** — the only field that matters. Once the other two are gone, the `polaris:` wrapper holds a single string. Promote to top-level.
 
 End state:
 
@@ -34,7 +34,7 @@ schedule: "When backlog items with linked plans are ready"
 ---
 ```
 
-`IsTaskType()` becomes `return f.Schedule != ""`. `NoodleMeta` is deleted.
+`IsTaskType()` becomes `return f.Schedule != ""`. `PolarisMeta` is deleted.
 
 ## Scope
 
@@ -42,7 +42,7 @@ schedule: "When backlog items with linked plans are ready"
 - Add `HasUnmergedCommits(name string) (bool, error)` to `WorktreeManager` interface
 - Replace `canMergeStage()` with runtime `worktreeHasChanges()` (three-path: persisted merge metadata for crash recovery, sync result for remote branches, local worktree)
 - Remove `DomainSkill` from dispatch pipeline (registry, loop, dispatcher)
-- Delete `NoodleMeta` struct entirely — promote `Schedule` to `Frontmatter`, delete `Permissions`, `CanMerge`, `DomainSkill`
+- Delete `PolarisMeta` struct entirely — promote `Schedule` to `Frontmatter`, delete `Permissions`, `CanMerge`, `DomainSkill`
 - Update all skill frontmatter files to top-level `schedule:`
 - Update execute skill body to reference backlog directly
 - Update skill documentation template and brain vault
@@ -63,7 +63,7 @@ schedule: "When backlog items with linked plans are ready"
 
 1. **Keep `permissions.merge` alongside mode** — rejected. Static declaration adds no information that runtime detection doesn't provide.
 2. **Keep `domain_skill` but promote `schedule`** — rejected. Half-measure. `DomainSkill` is dispatch-time infrastructure for something an agent can do itself.
-3. **Keep `noodle:` wrapper with just `schedule:`** — rejected. A wrapper for a single field is pure overhead.
+3. **Keep `polaris:` wrapper with just `schedule:`** — rejected. A wrapper for a single field is pure overhead.
 4. **Check for changes inside `mergeCookWorktree`** — rejected. By then we've already set stage status to "merging" and enqueued a merge request.
 
 ## Applicable skills
@@ -77,7 +77,7 @@ schedule: "When backlog items with linked plans are ready"
 1. [[plans/89-simplify-task-type-frontmatter/phase-01-worktree-interface]]
 2. [[plans/89-simplify-task-type-frontmatter/phase-02-runtime-merge-detection]]
 3. [[plans/89-simplify-task-type-frontmatter/phase-03-remove-domain-skill]]
-4. [[plans/89-simplify-task-type-frontmatter/phase-04-delete-noodle-meta]]
+4. [[plans/89-simplify-task-type-frontmatter/phase-04-delete-polaris-meta]]
 5. [[plans/89-simplify-task-type-frontmatter/phase-05-update-skills-and-docs]]
 6. [[plans/89-simplify-task-type-frontmatter/phase-06-update-brain]]
 

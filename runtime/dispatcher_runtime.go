@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/poteto/noodle/dispatcher"
-	"github.com/poteto/noodle/internal/stringx"
+	"github.com/angelocarasig/polaris/dispatcher"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 type DispatcherRuntime struct {

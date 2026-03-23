@@ -10,10 +10,10 @@ status: done
 
 The loop hardcodes a `runQuality` step that spawns a quality review agent after each cook, reads a verdict JSON, and gates merging. The quality skill was merged into the review skill but the Go code still has special-case quality handling everywhere: `loop/quality.go`, TUI string literals, config autonomy modes, and the `reviewEnabled` / `QueueItem.Review` flow.
 
-This plan replaces all of that with a declarative `permissions` object in the skill's noodle frontmatter:
+This plan replaces all of that with a declarative `permissions` object in the skill's polaris frontmatter:
 
 ```yaml
-noodle:
+polaris:
   permissions:
     merge: false  # human must approve merge
   schedule: "..."
@@ -33,7 +33,7 @@ noodle:
 - Reviews tab shows pending review count in tab title: `Reviews (2)` or just `Reviews` when empty
 
 **Also in scope:**
-- Remove verdicts as a noodle-managed concept — delete `mise.QualityVerdict`, `tui/verdict.go`, verdict loading/rendering. Verdicts are entirely implementable in userland (skills write state files, prioritize reads them)
+- Remove verdicts as a polaris-managed concept — delete `mise.QualityVerdict`, `tui/verdict.go`, verdict loading/rendering. Verdicts are entirely implementable in userland (skills write state files, prioritize reads them)
 
 **Out of scope:**
 - Automated review scheduling (the prioritize skill handles this via `schedule` field)
@@ -53,7 +53,7 @@ noodle:
 
 ## Alternatives Considered
 
-**A. Flat `requires_approval` bool** — Simpler but doesn't namespace well. Adding future permissions (branch, backlog) would clutter the top-level noodle frontmatter. Rejected in favor of the `permissions` object.
+**A. Flat `requires_approval` bool** — Simpler but doesn't namespace well. Adding future permissions (branch, backlog) would clutter the top-level polaris frontmatter. Rejected in favor of the `permissions` object.
 
 **B. Keep 3-mode autonomy + per-skill permissions** — Complex interaction matrix (3 modes x N permissions). Rejected: too many states.
 
@@ -67,7 +67,7 @@ noodle:
 - [[archive/plans/42-requires-approval-gate/phase-04-simplify-autonomy-config]]
 - [[archive/plans/42-requires-approval-gate/phase-05-request-changes-control-command]]
 - [[archive/plans/42-requires-approval-gate/phase-06-reviews-tab-and-approval-flow]]
-- [[archive/plans/42-requires-approval-gate/phase-07-update-noodle-skill-with-permissions-docs]]
+- [[archive/plans/42-requires-approval-gate/phase-07-update-polaris-skill-with-permissions-docs]]
 
 ## Verification
 

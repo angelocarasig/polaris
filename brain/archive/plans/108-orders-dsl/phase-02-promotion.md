@@ -42,8 +42,8 @@ Convert all `orders-next.json` fixtures to compact format:
 - Keep `model`, `runtime`, `group`, `prompt`, `extra_prompt`, `extra` as-is
 
 Known fixtures:
-- `orders-next-promotion-with-inflight-cook/state-01/.noodle/orders-next.json`
-- `orders-next-promoted-after-schedule-completes/state-01/.noodle/orders-next.json`
+- `orders-next-promotion-with-inflight-cook/state-01/.polaris/orders-next.json`
+- `orders-next-promoted-after-schedule-completes/state-01/.polaris/orders-next.json`
 - Any others found during implementation
 
 ### Verify: `loop/testdata/**/orders.json` and `internal/snapshot/testdata/**/orders.json`

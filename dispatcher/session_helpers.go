@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/parse"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/parse"
 )
 
 func nowUTC() time.Time {

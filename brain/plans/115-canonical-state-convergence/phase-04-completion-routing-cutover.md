@@ -25,7 +25,7 @@ Route live and adopted session completions, pending-review parking, and review c
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | High-risk lifecycle cutover with scheduler/review semantics |
+| `claude` | `claude-opus-5-5` | High-risk lifecycle cutover with scheduler/review semantics |
 
 ## Verification
 

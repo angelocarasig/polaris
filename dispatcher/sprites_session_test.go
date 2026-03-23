@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/parse"
+	"github.com/angelocarasig/polaris/parse"
 )
 
 func TestSpritesSessionResolveAndMarkDoneCompletedFromResult(t *testing.T) {

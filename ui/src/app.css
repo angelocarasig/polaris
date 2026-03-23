@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "./starry-night-theme.css";
-@import "./noodle.css";
+@import "./polaris.css";
 
 @theme {
   --color-bg-depth: #0a0a0a;

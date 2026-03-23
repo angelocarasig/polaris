@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$CLAUDE_PROJECT_DIR/bin/noodle worktree hook"
+            "command": "$CLAUDE_PROJECT_DIR/bin/polaris worktree hook"
           },
           {
             "type": "command",

@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/poteto/noodle/dispatcher"
-	"github.com/poteto/noodle/internal/procx"
+	"github.com/angelocarasig/polaris/dispatcher"
+	"github.com/angelocarasig/polaris/internal/procx"
 )
 
 // processRuntime adds PID-based session recovery to the base DispatcherRuntime.
@@ -89,9 +89,9 @@ func (s *recoveredSessionHandle) ID() string              { return s.id }
 func (s *recoveredSessionHandle) Status() string          { return s.status }
 func (s *recoveredSessionHandle) Outcome() SessionOutcome { return SessionOutcome{} }
 func (s *recoveredSessionHandle) TotalCost() float64      { return 0 }
-func (s *recoveredSessionHandle) Terminate() error    { return nil }
-func (s *recoveredSessionHandle) ForceKill() error    { return nil }
-func (s *recoveredSessionHandle) VerdictPath() string { return "" }
+func (s *recoveredSessionHandle) Terminate() error        { return nil }
+func (s *recoveredSessionHandle) ForceKill() error        { return nil }
+func (s *recoveredSessionHandle) VerdictPath() string     { return "" }
 func (s *recoveredSessionHandle) Controller() AgentController {
 	return dispatcher.NoopController()
 }
@@ -108,7 +108,7 @@ const scheduleOrderID = "schedule"
 // Prompt parsing patterns for extracting order IDs from session prompts.
 var (
 	promptOrderRegexp    = regexp.MustCompile(`(?im)^\[order:([^\]]+)\]`)
-	schedulePromptRegexp = regexp.MustCompile(`(?im)^\s*use skill\([^)]+\)\s+to refresh .+from \.noodle/mise\.json\.`)
+	schedulePromptRegexp = regexp.MustCompile(`(?im)^\s*use skill\([^)]+\)\s+to refresh .+from \.polaris/mise\.json\.`)
 )
 
 // ReadSessionTarget extracts the order ID from a session's prompt file.

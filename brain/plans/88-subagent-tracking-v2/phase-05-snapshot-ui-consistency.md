@@ -26,7 +26,7 @@ Determinism rules:
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - Interaction and state consistency judgment.
 
 ## Verification

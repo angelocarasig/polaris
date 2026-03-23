@@ -9,7 +9,7 @@ status: done
 
 ## Context
 
-Our current fixtures are single markdown files with ad-hoc fenced sections. That format cannot model full runtime state cleanly (for example, per-state `noodle.toml`), and it caused real routing regressions to be hard to encode.
+Our current fixtures are single markdown files with ad-hoc fenced sections. That format cannot model full runtime state cleanly (for example, per-state `polaris.toml`), and it caused real routing regressions to be hard to encode.
 
 We are redesigning from first principles: a fixture should be a small project directory with explicit state snapshots and explicit expectations. This treats fixture state as a real filesystem boundary, not synthetic inline JSON.
 
@@ -35,15 +35,15 @@ Target fixture shape:
 ```text
 <pkg>/testdata/
   <fixture-name>/
-    noodle.toml                 # optional base config for the fixture
+    polaris.toml                 # optional base config for the fixture
     state-01/
-      .noodle/...               # runtime/project state snapshot
-      noodle.toml               # optional state override
+      .polaris/...               # runtime/project state snapshot
+      polaris.toml               # optional state override
     state-02/
-      .noodle/...
+      .polaris/...
     state-03/
-      .noodle/...
-      noodle.toml
+      .polaris/...
+      polaris.toml
     expected.md                 # metadata frontmatter + expectations
 ```
 
@@ -110,4 +110,4 @@ Project-level static verification:
 Project-level runtime verification:
 - Run targeted loop fixture suites that encode known bug behavior and expected-failure behavior.
 - Validate at least one full multi-state fixture transition sequence end-to-end.
-- Validate one fixture with per-state `noodle.toml` override to prove routing/config state is respected.
+- Validate one fixture with per-state `polaris.toml` override to prove routing/config state is respected.

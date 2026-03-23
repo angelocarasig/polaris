@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/internal/shellx"
-	"github.com/poteto/noodle/internal/stringx"
+	"github.com/angelocarasig/polaris/internal/shellx"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 const codexSkillRefsLimitBytes = 50 * 1024
@@ -100,11 +100,11 @@ func buildDispatchEnv(req DispatchRequest) []string {
 		env = append(env, entry)
 	}
 
-	env = append(env, "NOODLE_WORKTREE="+req.WorktreePath)
-	env = append(env, "NOODLE_PROVIDER="+req.Provider)
-	env = append(env, "NOODLE_MODEL="+req.Model)
+	env = append(env, "POLARIS_WORKTREE="+req.WorktreePath)
+	env = append(env, "POLARIS_PROVIDER="+req.Provider)
+	env = append(env, "POLARIS_MODEL="+req.Model)
 	if req.ReasoningLevel != "" {
-		env = append(env, "NOODLE_REASONING_LEVEL="+req.ReasoningLevel)
+		env = append(env, "POLARIS_REASONING_LEVEL="+req.ReasoningLevel)
 	}
 	for key, value := range req.EnvVars {
 		key = strings.TrimSpace(key)
@@ -129,4 +129,3 @@ func composePrompts(provider, requestPrompt, preamble, skillSystemPrompt string)
 	}
 	return systemPrompt, finalPrompt
 }
-

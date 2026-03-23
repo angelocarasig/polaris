@@ -13,7 +13,7 @@ Implement a shared directory-fixture loader that replaces `*.fixture.md` discove
 ## Changes
 - Design and implement a clean-slate directory fixture utility (do not preserve old markdown-section parsing architecture).
 - Add a shared directory walker in fixture test utilities that discovers fixture directories deterministically.
-- Load required fixture artifacts (`expected.md`, ordered `state-*` directories, optional fixture-level `noodle.toml`).
+- Load required fixture artifacts (`expected.md`, ordered `state-*` directories, optional fixture-level `polaris.toml`).
 - Normalize cross-platform paths and stable ordering for deterministic CI behavior.
 - Keep current assertion helper call sites stable by returning typed fixture payloads from the new loader.
 - Define a migration mapping artifact (or test table) that tracks old fixture cases to new directory fixture paths.

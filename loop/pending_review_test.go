@@ -7,25 +7,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/mise"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/mise"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestParkPendingReviewWritesFile(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{
-		{ID: "42", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusActive}}},
+		{ID: "42", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusActive}}},
 	}}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},
@@ -62,7 +62,7 @@ func TestParkPendingReviewWritesFile(t *testing.T) {
 
 func TestLoadPendingReviewHydratesLoopState(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -86,12 +86,12 @@ func TestLoadPendingReviewHydratesLoopState(t *testing.T) {
 	// Write an order matching the pending review so reconciliation doesn't prune it.
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{
-		{ID: "42", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusActive}}},
+		{ID: "42", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusActive}}},
 	}}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},
@@ -130,7 +130,7 @@ func TestReadPendingReviewFailsOnCorruptFile(t *testing.T) {
 
 func TestLoadPendingReviewPreservesEntryWithoutWorktreeName(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -149,12 +149,12 @@ func TestLoadPendingReviewPreservesEntryWithoutWorktreeName(t *testing.T) {
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{
-		{ID: "42", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusActive}}},
+		{ID: "42", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusActive}}},
 	}}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},
@@ -177,14 +177,14 @@ func TestLoadPendingReviewPreservesEntryWithoutWorktreeName(t *testing.T) {
 
 func TestPlanCycleSpawnsSkipsPendingReviewTargets(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	orders := OrdersFile{Orders: []Order{
-		{ID: "42", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending}}},
-		{ID: "43", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending}}},
+		{ID: "42", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending}}},
+		{ID: "43", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending}}},
 	}}
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -192,7 +192,7 @@ func TestPlanCycleSpawnsSkipsPendingReviewTargets(t *testing.T) {
 
 	cfg := config.DefaultConfig()
 	cfg.Concurrency.MaxConcurrency = 2
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},

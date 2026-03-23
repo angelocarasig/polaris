@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestControlAdvanceAdvancesBlockedStage(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{{
 		ID: "42", Title: "test", Status: OrderStatusActive,
@@ -23,7 +23,7 @@ func TestControlAdvanceAdvancesBlockedStage(t *testing.T) {
 	}}}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -52,12 +52,12 @@ func TestControlAdvanceAdvancesBlockedStage(t *testing.T) {
 
 func TestControlAdvanceMissingOrder(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{}}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -79,7 +79,7 @@ func TestControlAdvanceMissingOrder(t *testing.T) {
 
 func TestControlAddStageInsertsAfterLastCompleted(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{{
 		ID: "42", Title: "test", Status: OrderStatusActive,
@@ -90,7 +90,7 @@ func TestControlAddStageInsertsAfterLastCompleted(t *testing.T) {
 	}}}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -107,7 +107,7 @@ func TestControlAddStageInsertsAfterLastCompleted(t *testing.T) {
 		TaskKey:  "oops",
 		Prompt:   "Fix test failures",
 		Provider: "claude",
-		Model:    "claude-opus-4-6",
+		Model:    "claude-opus-5-5",
 		Skill:    "oops",
 	}
 	if err := l.controlAddStage(cmd); err != nil {
@@ -143,7 +143,7 @@ func TestControlAddStageInsertsAfterLastCompleted(t *testing.T) {
 
 func TestControlParkReviewCreatesReview(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{{
 		ID: "42", Title: "test", Status: OrderStatusActive,
@@ -151,7 +151,7 @@ func TestControlParkReviewCreatesReview(t *testing.T) {
 	}}}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},

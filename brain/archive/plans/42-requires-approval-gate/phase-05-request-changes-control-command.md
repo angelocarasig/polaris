@@ -42,7 +42,7 @@ Already has `Prompt string` field — use it for the feedback text. No struct ch
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — new behavior with edge cases.
+Provider: `claude` | Model: `claude-opus-5-5` — new behavior with edge cases.
 
 ## Verification
 

@@ -39,11 +39,11 @@ Rename the concurrency limit from the internal term "max_cooks" to the user-faci
 - Rename `resources.max_cooks` to `resources.max_concurrency`
 - Update `max_cooks` in status.json docs
 
-### `generate/skill_noodle.go`
+### `generate/skill_polaris.go`
 - Update field description key from `concurrency.max_cooks` to `concurrency.max_concurrency`
 - Update control command table entry from `set-max-cooks` to `set-max-concurrency`
 
-### `generate/skill_noodle_test.go`
+### `generate/skill_polaris_test.go`
 - Update generated field-key assertions from `concurrency.max_cooks` to `concurrency.max_concurrency`
 
 ### `loop/state_snapshot.go`
@@ -83,21 +83,21 @@ Rename the concurrency limit from the internal term "max_cooks" to the user-faci
 ### `docs/concepts/runtimes.md`
 - Update `max_cooks` references
 
-### `examples/multi-skill/.noodle.toml`
+### `examples/multi-skill/.polaris.toml`
 - Rename `max_cooks = 2` to `max_concurrency = 2`
 
-### `.noodle.toml` (root project config)
+### `.polaris.toml` (root project config)
 - Rename if present
 
-### `.agents/skills/noodle/references/config-schema.md`
+### `.agents/skills/polaris/references/config-schema.md`
 - Update field name
 
-### `.agents/skills/noodle/SKILL.md`
+### `.agents/skills/polaris/SKILL.md`
 - Rename `concurrency.max_cooks` entry to `concurrency.max_concurrency`
 - Rename control command docs from `set-max-cooks` to `set-max-concurrency`
 
 ### Test fixtures
-- Update any `max_cooks` in `loop/testdata/*/.noodle.toml`
+- Update any `max_cooks` in `loop/testdata/*/.polaris.toml`
 
 ### Repo-wide closure sweep
 - Run repo-wide grep for `max_cooks|MaxCooks|set-max-cooks` and migrate remaining hits in tests, fixtures, e2e helpers, scripts, and docs until zero references remain.
@@ -121,5 +121,5 @@ Rename the concurrency limit from the internal term "max_cooks" to the user-faci
 
 ### Runtime
 - `go test ./...` — all tests pass with renamed field
-- Parse `.noodle.toml` with `max_concurrency = 4` — works
-- Parse `.noodle.toml` with invalid `max_concurrency` — warns and falls back to default
+- Parse `.polaris.toml` with `max_concurrency = 4` — works
+- Parse `.polaris.toml` with invalid `max_concurrency` — warns and falls back to default

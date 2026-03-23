@@ -8,7 +8,7 @@ status: ready
 
 ## Context
 
-Todo #34 calls out a real runtime gap: failed targets are loaded at startup and cached in memory, so editing `.noodle/failed.json` during a running loop does not take effect until restart. We also found a related correctness issue: the web retry action currently sends session ID as `order_id`, but failed-target keys are order IDs.
+Todo #34 calls out a real runtime gap: failed targets are loaded at startup and cached in memory, so editing `.polaris/failed.json` during a running loop does not take effect until restart. We also found a related correctness issue: the web retry action currently sends session ID as `order_id`, but failed-target keys are order IDs.
 
 ## Scope
 
@@ -61,4 +61,4 @@ Chosen: **(2)** for correctness and future-proofing.
 - `go test ./loop ./server ./dispatcher ./internal/snapshot`
 - `go test ./...`
 - `pnpm test:short`
-- Runtime check: start loop, mark an order failed, edit/clear `.noodle/failed.json` while loop is running, verify dispatch unblocks without restart.
+- Runtime check: start loop, mark an order failed, edit/clear `.polaris/failed.json` while loop is running, verify dispatch unblocks without restart.

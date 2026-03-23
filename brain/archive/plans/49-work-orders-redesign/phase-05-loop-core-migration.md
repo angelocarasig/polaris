@@ -41,7 +41,7 @@ Swap the loop from reading `queue.json` (flat items) to reading `orders.json` (o
 - On failure: call `failStage()` if retries exhausted (which triggers OnFailure stages if present), or retry the same stage
 - Merge path: check `canMerge` from the task type registry (same as current code). Mergeable stages merge their worktree, then advance. Non-mergeable stages (debate, schedule) skip merge and just advance. Only call `Adapter.Run("backlog", "done", orderID)` when the final stage of a **non-failing** order completes — not per-stage. For `"failing"` orders, when the last OnFailure stage completes, `advanceOrder` removes the order and the caller calls `markFailed` (the OnFailure pipeline is remediation, not recovery — the original failure stands). Do NOT fire adapter "done" for failing orders.
 - Schedule special case: schedule stages have no worktree (run in project dir). handleCompletion must detect schedule and skip merge/worktree cleanup, same as current `isScheduleItem` check.
-- **Quality verdict check (#65):** After a stage completes successfully but before merging, read `.noodle/quality/<session-id>.json`. If a verdict file exists and `accept == false`, treat the stage as failed (call `failStage()` instead of advancing). This makes quality verdicts enforceable. Add a `QualityVerdict` struct to `loop/types.go`: `{Accept bool, Feedback string}` (only read the fields the loop needs). Verdict reading is at the boundary — validate at read time, trust internally.
+- **Quality verdict check (#65):** After a stage completes successfully but before merging, read `.polaris/quality/<session-id>.json`. If a verdict file exists and `accept == false`, treat the stage as failed (call `failStage()` instead of advancing). This makes quality verdicts enforceable. Add a `QualityVerdict` struct to `loop/types.go`: `{Accept bool, Feedback string}` (only read the fields the loop needs). Verdict reading is at the boundary — validate at read time, trust internally.
 - **Merge conflict handling (#63):** Rewrite `handleMergeConflict()`: instead of calling `markFailed()` + `skipQueueItem()`, call `parkPendingReview()` with `Reason: "merge conflict: <details>"`. Keep the schedule item exemption (schedule merge conflicts still propagate as errors). The human resolves via the web UI, then controlMerge or controlRequestChanges handles the outcome (phase 6). If the order has OnFailure stages and the user rejects, failStage routes to OnFailure naturally.
 - **Pending approval interaction:** If `config.PendingApproval()` is true, park for review as before (human sees the verdict in the review UI). Verdict check only applies in `auto` autonomy mode where the loop would otherwise merge without human review.
 
@@ -84,7 +84,7 @@ Swap the loop from reading `queue.json` (flat items) to reading `orders.json` (o
 - Update all callers (queuex, loop, audit)
 
 **`dispatcher/preamble.go`** — Update file references:
-- Replace `.noodle/queue.json — Scheduled work queue` with `.noodle/orders.json — Work orders` (and `queue-next.json` → `orders-next.json`). This must happen in the same phase as the loop migration — agents dispatched after phase 5 must see the correct file paths.
+- Replace `.polaris/queue.json — Scheduled work queue` with `.polaris/orders.json — Work orders` (and `queue-next.json` → `orders-next.json`). This must happen in the same phase as the loop migration — agents dispatched after phase 5 must see the correct file paths.
 
 **`internal/snapshot/snapshot.go`** — Update `InferTaskType()`:
 - `InferTaskType()` (~line 686) infers task type from session ID prefix using known types (`"execute"`, `"schedule"`, etc.). After this phase, session IDs follow the pattern `orderID:stageIndex:taskKey` (e.g., `29:0:execute`). Update `InferTaskType` to split on `:` and extract taskKey from the third segment. Fallback to prefix matching for sessions created before the migration (no `:` in ID).
@@ -93,7 +93,7 @@ Swap the loop from reading `queue.json` (flat items) to reading `orders.json` (o
 
 **`loop/control.go`** — Minimal compilation stubs:
 - Control commands must compile against the new types. Add stub implementations that read/write `orders.json` instead of `queue.json`. Full logic refinement happens in phase 6. **Critically: stub `controlReject()` must call `cancelOrder()` (not the old `skipQueueItem()`).** The old code calls `markFailed()` + `skipQueueItem()` which writes to `queue.json` — a dead file after this phase.
-- **Stub `controlMerge()` must include quality verdict check** — even as a stub, the merge path must read `.noodle/quality/<session-id>.json` and reject if `accept == false`. This ensures the quality gate is never bypassable, even between phase 5 and phase 6.
+- **Stub `controlMerge()` must include quality verdict check** — even as a stub, the merge path must read `.polaris/quality/<session-id>.json` and reject if `accept == false`. This ensures the quality gate is never bypassable, even between phase 5 and phase 6.
 - **Phase 5+6 atomicity:** Phase 5 introduces `parkPendingReview()` for merge conflicts, but the full resolution commands (`controlMerge`, `controlRequestChanges`) are stubs until phase 6. If phase 5 lands before phase 6, parked orders have no real resolution path. The stubs must be functional enough to resolve parked orders (merge worktree + advance, or reject + failStage) — they just don't need the full UX polish that phase 6 adds.
 
 **`internal/snapshot/snapshot.go`** — **Mandatory `LoadSnapshot` patch:** Add a minimal read of `orders.json` (in addition to the existing `queue.json` read) so the web UI doesn't show an empty queue column between phases 5-7. Convert orders to the existing `snapshot.QueueItem` shape temporarily — phase 8 replaces this with proper order types. This prevents a broken UI window without requiring phases to land atomically.
@@ -114,7 +114,7 @@ Swap the loop from reading `queue.json` (flat items) to reading `orders.json` (o
 
 | Provider | Model |
 |----------|-------|
-| `claude` | `claude-opus-4-6` |
+| `claude` | `claude-opus-5-5` |
 
 Complex migration with judgment calls about edge cases and state transitions.
 

@@ -10,25 +10,25 @@ body:
         Copy this prompt into Claude, Codex, or whatever agent you use. It will gather the right files and open the issue for you.
 
         ````
-        File a bug report on poteto/noodle for the issue I just hit.
+        File a bug report on angelocarasig/polaris for the issue I just hit.
 
         1. Describe what I was trying to do and what went wrong. Be specific.
            State the failure, not what you expected. No filler, no hedging.
         2. Write exact reproduction steps. Someone with zero context should be
            able to follow them and hit the same bug.
         3. Attach these files (omit any that don't exist):
-           - .noodle/status.json
-           - .noodle/orders.json
-           - .noodle/orders-next.json (or orders-next.json.bad)
-           - .noodle/loop-events.ndjson (last 50 lines)
-           - .noodle/sessions/<relevant-session-id>/events.ndjson (last 50 lines)
-           - .noodle/sessions/<relevant-session-id>/spawn.json
-           - .noodle.toml (redact any tokens or secrets)
-        4. Include: Noodle version (noodle --version), OS, provider and model.
+           - .polaris/status.json
+           - .polaris/orders.json
+           - .polaris/orders-next.json (or orders-next.json.bad)
+           - .polaris/loop-events.ndjson (last 50 lines)
+           - .polaris/sessions/<relevant-session-id>/events.ndjson (last 50 lines)
+           - .polaris/sessions/<relevant-session-id>/spawn.json
+           - .polaris.toml (redact any tokens or secrets)
+        4. Include: Polaris version (polaris --version), OS, provider and model.
         5. Do not write "I hope this helps", "Let me know if you need more info",
            or any other filler. Just state what happened.
 
-        Use `gh issue create` on poteto/noodle with the bug label.
+        Use `gh issue create` on angelocarasig/polaris with the bug label.
         ````
 
         ---
@@ -54,18 +54,18 @@ body:
       placeholder: |
         1. Create a project with a schedule and execute skill
         2. Add a backlog item to brain/todos.md
-        3. Run `noodle start`
+        3. Run `polaris start`
         4. Wait for the scheduler to write orders-next.json
         5. Observe that orders.json never updates
     validations:
       required: true
 
   - type: textarea
-    id: noodle-state
+    id: polaris-state
     attributes:
-      label: .noodle state files
+      label: .polaris state files
       description: |
-        Attach relevant files from your .noodle/ directory. Helpful files:
+        Attach relevant files from your .polaris/ directory. Helpful files:
         `status.json`, `orders.json`, `orders-next.json`, last 50 lines of `loop-events.ndjson`,
         and for session bugs: `sessions/<id>/events.ndjson`, `sessions/<id>/spawn.json`.
       render: json
@@ -73,15 +73,15 @@ body:
   - type: textarea
     id: config
     attributes:
-      label: .noodle.toml
+      label: .polaris.toml
       description: Your config file. Redact tokens and secrets.
       render: toml
 
   - type: input
     id: version
     attributes:
-      label: Noodle version
-      description: Output of `noodle --version`
+      label: Polaris version
+      description: Output of `polaris --version`
       placeholder: "0.1.0"
     validations:
       required: true
@@ -98,4 +98,4 @@ body:
     id: provider
     attributes:
       label: Provider and model
-      placeholder: "claude / claude-opus-4-6"
+      placeholder: "claude / claude-opus-5-5"

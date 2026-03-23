@@ -4,11 +4,11 @@ Back to [[plans/29-queue-item-context-passthrough/overview]]
 
 ## Goal
 
-Remove the plans adapter infrastructure from Noodle's own adapter and clean up stale references. The `plan` Go package stays — it's used by the `noodle plan` CLI (`cmd_plan.go`).
+Remove the plans adapter infrastructure from Polaris's own adapter and clean up stale references. The `plan` Go package stays — it's used by the `polaris plan` CLI (`cmd_plan.go`).
 
 ## Changes
 
-**Noodle's own adapter (`.noodle/adapters/main.go`):**
+**Polaris's own adapter (`.polaris/adapters/main.go`):**
 - Delete `plans-sync` command handler — plans are now surfaced through backlog items' `plan` field
 - Remove `plans-sync` from the command router
 
@@ -18,12 +18,12 @@ Remove the plans adapter infrastructure from Noodle's own adapter and clean up s
 
 **Config:**
 - The plans adapter is not in the default config (`config/config.go` defaults to `backlog` only), so no config change is needed
-- If `.noodle.toml` has a plans adapter entry, it becomes a no-op — document this in migration notes
+- If `.polaris.toml` has a plans adapter entry, it becomes a no-op — document this in migration notes
 
 **Documentation:**
-- Update `.agents/skills/noodle/SKILL.md` — remove references to the plans adapter, document that plans are surfaced through backlog items
-- Update `.agents/skills/noodle/references/adapters.md` — remove `PlanItem` references from sync output description (line 24), update to reflect that plans are optional on backlog items
-- Update `generate/skill_noodle.go` if it references plans adapter (run `go generate` after)
+- Update `.agents/skills/polaris/SKILL.md` — remove references to the plans adapter, document that plans are surfaced through backlog items
+- Update `.agents/skills/polaris/references/adapters.md` — remove `PlanItem` references from sync output description (line 24), update to reflect that plans are optional on backlog items
+- Update `generate/skill_polaris.go` if it references plans adapter (run `go generate` after)
 
 **Tests/fixtures/docs:**
 - Update adapter fixtures and tests that reference plans-sync
@@ -40,8 +40,8 @@ Remove the plans adapter infrastructure from Noodle's own adapter and clean up s
 ### Static
 - `go build ./...` and `go test ./...` pass
 - `grep -rn "plans-sync" --include="*.go"` returns no hits outside archived/test fixtures
-- `plan` package is still importable and `noodle plan` CLI works
+- `plan` package is still importable and `polaris plan` CLI works
 
 ### Runtime
-- `noodle start` works end-to-end with only a backlog adapter
-- `noodle plan create` / `noodle plan phase-add` still work
+- `polaris start` works end-to-end with only a backlog adapter
+- `polaris plan create` / `polaris plan phase-add` still work

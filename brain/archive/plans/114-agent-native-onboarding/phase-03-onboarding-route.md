@@ -4,7 +4,7 @@ Back to [[plans/114-agent-native-onboarding/overview]]
 
 ## Goal
 
-Create a dedicated `/onboarding` route in the web UI that explains what Noodle is, how the loop works, and what to do next. Shown to brand-new installs.
+Create a dedicated `/onboarding` route in the web UI that explains what Polaris is, how the loop works, and what to do next. Shown to brand-new installs.
 
 ## Changes
 
@@ -12,7 +12,7 @@ Create a dedicated `/onboarding` route in the web UI that explains what Noodle i
 - TanStack Router route at `/onboarding`
 - Standalone page (no sidebar, no feed layout — this is a first-contact experience)
 - Content sections:
-  1. **What is Noodle** — one paragraph: skill-based agent orchestration, kitchen brigade model
+  1. **What is Polaris** — one paragraph: skill-based agent orchestration, kitchen brigade model
   2. **How the loop works** — visual diagram or step list: schedule → execute → quality → reflect → merge
   3. **What you need** — checklist: skills (schedule + execute minimum), a backlog (`todos.md`), at least one agent CLI (claude or codex)
   4. **Next steps** — actionable links: "Go to dashboard" (→ /dashboard), "View the live feed" (→ /)
@@ -40,13 +40,13 @@ Use the `frontend-design` skill for implementation — this is a first-impressio
 
 ## Routing
 
-- Provider: `claude`, Model: `claude-opus-4-6` (UI design requires judgment)
+- Provider: `claude`, Model: `claude-opus-5-5` (UI design requires judgment)
 
 ## Verification
 
 ### Static
-- `pnpm --filter noodle-ui build` — compiles without errors
-- `pnpm --filter noodle-ui test` — existing tests pass
+- `pnpm --filter polaris-ui build` — compiles without errors
+- `pnpm --filter polaris-ui test` — existing tests pass
 - Route exists: navigating to `/onboarding` renders the page
 - Verify no Sidebar renders on `/onboarding`
 

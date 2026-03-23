@@ -10,7 +10,7 @@ Update the schedule skill prompt to read `recent_events` from the mise brief and
 
 - **`.agents/skills/schedule/SKILL.md`** — add a section explaining `recent_events`:
   - What internal events mean (stage completed/failed, merge, quality verdict, etc.)
-  - What external events look like (arbitrary types from `noodle event emit` — e.g., `ci.failed`, `deploy.completed`)
+  - What external events look like (arbitrary types from `polaris event emit` — e.g., `ci.failed`, `deploy.completed`)
   - How to interpret them for scheduling decisions
   - Example reactions: after `stage.failed` → consider creating an oops/debugging order; after `order.completed` → consider follow-up work; after `worktree.merged` → consider post-merge tasks; after `ci.failed` → consider a fix or investigation order
   - Emphasize: events are context, not commands. The agent decides what matters. External event types are user-defined and may be unfamiliar — interpret them from context.
@@ -23,7 +23,7 @@ None — skill prompt only.
 
 ## Routing
 
-Provider: `claude`, Model: `claude-opus-4-6` (skill writing requires judgment)
+Provider: `claude`, Model: `claude-opus-5-5` (skill writing requires judgment)
 
 ## Verification
 

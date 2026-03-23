@@ -14,7 +14,7 @@ import (
 // App holds the resolved git root and provides worktree operations.
 type App struct {
 	Root              string
-	CmdPrefix         string        // command prefix for user-facing messages (e.g., "noodle worktree")
+	CmdPrefix         string        // command prefix for user-facing messages (e.g., "polaris worktree")
 	MergeLockTimeout  time.Duration // 0 uses defaultMergeLockTimeout
 	IntegrationBranch string        // override for the integration branch; auto-discovered when empty
 	Quiet             bool          // suppress stdout/stderr chatter for programmatic callers
@@ -214,8 +214,8 @@ func (a *App) resolveBranchName(name string) string {
 		return name
 	}
 
-	// Cook-created worktrees use "noodle/<worktree-name>" branches.
-	prefixed := "noodle/" + name
+	// Cook-created worktrees use "polaris/<worktree-name>" branches.
+	prefixed := "polaris/" + name
 	if a.branchExists(prefixed) {
 		return prefixed
 	}
@@ -238,7 +238,7 @@ type WorktreeEntry struct {
 	Name   string // display name (last path component or relative path under .worktrees/)
 	Path   string // absolute on-disk path
 	Branch string // branch name (empty for detached HEAD)
-	Source string // "noodle", "claude", "cursor", or "other"
+	Source string // "polaris", "claude", "cursor", or "other"
 }
 
 // allWorktreeEntries returns all non-main worktrees from git metadata,
@@ -250,7 +250,7 @@ func (a *App) allWorktreeEntries() ([]WorktreeEntry, error) {
 	}
 
 	mainRoot := canonicalPath(a.Root)
-	noodleRoot := canonicalPath(filepath.Join(a.Root, ".worktrees"))
+	polarisRoot := canonicalPath(filepath.Join(a.Root, ".worktrees"))
 	claudeRoot := canonicalPath(filepath.Join(a.Root, ".claude", "worktrees"))
 
 	home, _ := os.UserHomeDir()
@@ -273,9 +273,9 @@ func (a *App) allWorktreeEntries() ([]WorktreeEntry, error) {
 		entry := WorktreeEntry{Path: wtPath}
 
 		// Classify by location.
-		if rel, err := filepath.Rel(noodleRoot, wtPath); err == nil && !strings.HasPrefix(rel, "..") {
+		if rel, err := filepath.Rel(polarisRoot, wtPath); err == nil && !strings.HasPrefix(rel, "..") {
 			entry.Name = filepath.ToSlash(rel)
-			entry.Source = "noodle"
+			entry.Source = "polaris"
 		} else if rel, err := filepath.Rel(claudeRoot, wtPath); err == nil && !strings.HasPrefix(rel, "..") {
 			entry.Name = filepath.ToSlash(rel)
 			entry.Source = "claude"
@@ -314,7 +314,7 @@ func (a *App) managedWorktreeNames() ([]string, error) {
 	}
 	var names []string
 	for _, e := range entries {
-		if e.Source == "noodle" {
+		if e.Source == "polaris" {
 			names = append(names, e.Name)
 		}
 	}
@@ -325,7 +325,7 @@ func (a *App) managedWorktreeNames() ([]string, error) {
 // resolveWorktreePath returns the on-disk path for a worktree by name.
 // Checks .worktrees/<name> first, then searches all git worktree entries.
 func (a *App) resolveWorktreePath(name string) string {
-	// Fast path: standard noodle worktree.
+	// Fast path: standard polaris worktree.
 	standard := WorktreePath(a.Root, name)
 	if _, err := os.Stat(standard); err == nil {
 		return standard

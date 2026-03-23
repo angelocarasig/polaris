@@ -6,15 +6,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/adapter"
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/dispatcher"
-	"github.com/poteto/noodle/internal/stringx"
-	"github.com/poteto/noodle/mise"
-	"github.com/poteto/noodle/monitor"
-	loopruntime "github.com/poteto/noodle/runtime"
-	"github.com/poteto/noodle/skill"
-	"github.com/poteto/noodle/worktree"
+	"github.com/angelocarasig/polaris/adapter"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/dispatcher"
+	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/mise"
+	"github.com/angelocarasig/polaris/monitor"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/skill"
+	"github.com/angelocarasig/polaris/worktree"
 )
 
 type noOpWorktree struct{}
@@ -25,12 +25,12 @@ func (noOpWorktree) MergeRemoteBranch(string) error                { return nil 
 func (noOpWorktree) Cleanup(string, ...worktree.CleanupOpts) error { return nil }
 func (noOpWorktree) HasUnmergedCommits(string) (bool, error)       { return false, nil }
 
-func defaultDependencies(projectDir, runtimeDir, noodleBin string, cfg config.Config, logger *slog.Logger, sink dispatcher.SessionEventSink) Dependencies {
+func defaultDependencies(projectDir, runtimeDir, polarisBin string, cfg config.Config, logger *slog.Logger, sink dispatcher.SessionEventSink) Dependencies {
 	resolver := skill.Resolver{SearchPaths: cfg.Skills.Paths}
 	local := dispatcher.NewProcessDispatcher(dispatcher.ProcessDispatcherConfig{
 		ProjectDir:    projectDir,
 		RuntimeDir:    runtimeDir,
-		NoodleBin:     noodleBin,
+		PolarisBin:    polarisBin,
 		SkillResolver: resolver,
 		RuntimeKind:   "process",
 		Sink:          sink,
@@ -56,7 +56,7 @@ func defaultDependencies(projectDir, runtimeDir, noodleBin string, cfg config.Co
 			sd := dispatcher.NewSpritesDispatcher(dispatcher.SpritesDispatcherConfig{
 				ProjectDir:    projectDir,
 				RuntimeDir:    runtimeDir,
-				NoodleBin:     noodleBin,
+				PolarisBin:    polarisBin,
 				SkillResolver: resolver,
 				SpriteName:    spriteName,
 				Token:         cfg.Runtime.Sprites.Token(),
@@ -72,7 +72,7 @@ func defaultDependencies(projectDir, runtimeDir, noodleBin string, cfg config.Co
 	wtApp, _ := worktree.NewApp()
 	var wt WorktreeManager
 	if wtApp != nil {
-		wtApp.CmdPrefix = "noodle worktree"
+		wtApp.CmdPrefix = "polaris worktree"
 		wtApp.Quiet = true
 		wt = wtApp
 	} else {

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/mise"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/mise"
 )
 
 // readNDJSON reads loop-events.ndjson and returns parsed events.
@@ -58,8 +58,8 @@ func TestEventIntegrationStageCompleted(t *testing.T) {
 				Title:  "event test",
 				Status: OrderStatusActive,
 				Stages: []Stage{
-					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
-					{TaskKey: "review", Skill: "review", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
+					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
+					{TaskKey: "review", Skill: "review", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
 				},
 			},
 		},
@@ -132,7 +132,7 @@ func TestEventIntegrationFailurePath(t *testing.T) {
 				Title:  "failure test",
 				Status: OrderStatusActive,
 				Stages: []Stage{
-					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
+					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
 				},
 			},
 		},
@@ -172,7 +172,7 @@ func TestEventIntegrationRequeueEmitsEvent(t *testing.T) {
 				Title:  "requeue test",
 				Status: OrderStatusActive,
 				Stages: []Stage{
-					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusFailed},
+					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusFailed},
 				},
 			},
 		},
@@ -203,7 +203,7 @@ func TestEventIntegrationRequeueEmitsEvent(t *testing.T) {
 
 func TestEventIntegrationWatermarkAdvances(t *testing.T) {
 	// After schedule.completed, only newer events appear in the brief.
-	eventsPath := filepath.Join(t.TempDir(), ".noodle", "loop-events.ndjson")
+	eventsPath := filepath.Join(t.TempDir(), ".polaris", "loop-events.ndjson")
 	if err := os.MkdirAll(filepath.Dir(eventsPath), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -239,7 +239,7 @@ func TestEventIntegrationWatermarkAdvances(t *testing.T) {
 
 func TestEventIntegrationExternalEvent(t *testing.T) {
 	// External event emitted via EventWriter appears alongside internal events.
-	eventsPath := filepath.Join(t.TempDir(), ".noodle", "loop-events.ndjson")
+	eventsPath := filepath.Join(t.TempDir(), ".polaris", "loop-events.ndjson")
 	if err := os.MkdirAll(filepath.Dir(eventsPath), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}

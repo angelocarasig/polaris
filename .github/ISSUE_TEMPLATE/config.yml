@@ -2,7 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: Discord
     url: https://discord.gg/RmJqTgkMz9
-    about: Ask questions and chat with other Noodle users.
+    about: Ask questions and chat with other Polaris users.
   - name: Documentation
-    url: https://poteto.github.io/noodle/getting-started
+    url: https://poteto.github.io/polaris/getting-started
     about: Read the docs before filing an issue.

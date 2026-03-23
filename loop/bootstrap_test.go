@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/adapter"
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/taskreg"
-	"github.com/poteto/noodle/mise"
-	loopruntime "github.com/poteto/noodle/runtime"
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/adapter"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/taskreg"
+	"github.com/angelocarasig/polaris/mise"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 // testRegistryWithoutSchedule returns a registry that has execute but no
@@ -21,8 +21,8 @@ import (
 func testRegistryWithoutSchedule() taskreg.Registry {
 	return taskreg.NewFromSkills([]skill.SkillMeta{
 		{
-			Name: "execute",
-			Path: "/skills/execute",
+			Name:        "execute",
+			Path:        "/skills/execute",
 			Frontmatter: skill.Frontmatter{Schedule: "When a planned item is ready"},
 		},
 	})
@@ -70,21 +70,21 @@ func bootstrapConfig(skillSearchPath string) config.Config {
 
 func TestMissingScheduleSkillTriggersBootstrap(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	skillPath := createBootstrapSkillFixture(t, projectDir)
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", bootstrapConfig(skillPath), Dependencies{
-		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
-		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
-		Mise:       bootstrapMise(),
-		Monitor:    fakeMonitor{},
-		Registry:   testRegistryWithoutSchedule(),
-		Now:        time.Now,
+	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
+		Runtimes: map[string]loopruntime.Runtime{"process": rt},
+		Worktree: &fakeWorktree{},
+		Adapter:  &fakeAdapterRunner{},
+		Mise:     bootstrapMise(),
+		Monitor:  fakeMonitor{},
+		Registry: testRegistryWithoutSchedule(),
+		Now:      time.Now,
 	})
 
 	if err := l.Cycle(context.Background()); err != nil {
@@ -126,21 +126,21 @@ func TestMissingScheduleSkillTriggersBootstrap(t *testing.T) {
 
 func TestBootstrapSessionUsesSystemPromptNotSkill(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	skillPath := createBootstrapSkillFixture(t, projectDir)
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", bootstrapConfig(skillPath), Dependencies{
-		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
-		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
-		Mise:       bootstrapMise(),
-		Monitor:    fakeMonitor{},
-		Registry:   testRegistryWithoutSchedule(),
-		Now:        time.Now,
+	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
+		Runtimes: map[string]loopruntime.Runtime{"process": rt},
+		Worktree: &fakeWorktree{},
+		Adapter:  &fakeAdapterRunner{},
+		Mise:     bootstrapMise(),
+		Monitor:  fakeMonitor{},
+		Registry: testRegistryWithoutSchedule(),
+		Now:      time.Now,
 	})
 
 	if err := l.Cycle(context.Background()); err != nil {
@@ -165,21 +165,21 @@ func TestBootstrapSessionUsesSystemPromptNotSkill(t *testing.T) {
 
 func TestFailedBootstrapIncrements(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	skillPath := createBootstrapSkillFixture(t, projectDir)
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", bootstrapConfig(skillPath), Dependencies{
-		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
-		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
-		Mise:       bootstrapMise(),
-		Monitor:    fakeMonitor{},
-		Registry:   testRegistryWithoutSchedule(),
-		Now:        time.Now,
+	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
+		Runtimes: map[string]loopruntime.Runtime{"process": rt},
+		Worktree: &fakeWorktree{},
+		Adapter:  &fakeAdapterRunner{},
+		Mise:     bootstrapMise(),
+		Monitor:  fakeMonitor{},
+		Registry: testRegistryWithoutSchedule(),
+		Now:      time.Now,
 	})
 
 	// First cycle: bootstrap dispatched.
@@ -213,21 +213,21 @@ func TestFailedBootstrapIncrements(t *testing.T) {
 
 func TestBootstrapExhaustedAfterThreeFailures(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	skillPath := createBootstrapSkillFixture(t, projectDir)
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", bootstrapConfig(skillPath), Dependencies{
-		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
-		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
-		Mise:       bootstrapMise(),
-		Monitor:    fakeMonitor{},
-		Registry:   testRegistryWithoutSchedule(),
-		Now:        time.Now,
+	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
+		Runtimes: map[string]loopruntime.Runtime{"process": rt},
+		Worktree: &fakeWorktree{},
+		Adapter:  &fakeAdapterRunner{},
+		Mise:     bootstrapMise(),
+		Monitor:  fakeMonitor{},
+		Registry: testRegistryWithoutSchedule(),
+		Now:      time.Now,
 	})
 
 	for i := 0; i < 3; i++ {
@@ -262,21 +262,21 @@ func TestBootstrapExhaustedAfterThreeFailures(t *testing.T) {
 
 func TestBootstrapExhaustionEmitsFeedEvent(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	skillPath := createBootstrapSkillFixture(t, projectDir)
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", bootstrapConfig(skillPath), Dependencies{
-		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
-		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
-		Mise:       bootstrapMise(),
-		Monitor:    fakeMonitor{},
-		Registry:   testRegistryWithoutSchedule(),
-		Now:        time.Now,
+	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
+		Runtimes: map[string]loopruntime.Runtime{"process": rt},
+		Worktree: &fakeWorktree{},
+		Adapter:  &fakeAdapterRunner{},
+		Mise:     bootstrapMise(),
+		Monitor:  fakeMonitor{},
+		Registry: testRegistryWithoutSchedule(),
+		Now:      time.Now,
 	})
 
 	// Exhaust bootstrap attempts.
@@ -321,21 +321,21 @@ func TestBootstrapExhaustionEmitsFeedEvent(t *testing.T) {
 
 func TestSuccessfulBootstrapTriggersRebuild(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	skillPath := createBootstrapSkillFixture(t, projectDir)
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", bootstrapConfig(skillPath), Dependencies{
-		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
-		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
-		Mise:       bootstrapMise(),
-		Monitor:    fakeMonitor{},
-		Registry:   testRegistryWithoutSchedule(),
-		Now:        time.Now,
+	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
+		Runtimes: map[string]loopruntime.Runtime{"process": rt},
+		Worktree: &fakeWorktree{},
+		Adapter:  &fakeAdapterRunner{},
+		Mise:     bootstrapMise(),
+		Monitor:  fakeMonitor{},
+		Registry: testRegistryWithoutSchedule(),
+		Now:      time.Now,
 	})
 
 	// Dispatch bootstrap.
@@ -377,7 +377,7 @@ func TestSuccessfulBootstrapTriggersRebuild(t *testing.T) {
 
 func TestLoopContinuesWithExhaustedBootstrap(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -388,21 +388,21 @@ func TestLoopContinuesWithExhaustedBootstrap(t *testing.T) {
 	if err := os.MkdirAll(executeSkillDir, 0o755); err != nil {
 		t.Fatalf("mkdir execute skill: %v", err)
 	}
-	executeContent := "---\nname: execute\ndescription: Execute tasks\nnoodle:\n  schedule: \"When ready\"\n---\n# Execute\n"
+	executeContent := "---\nname: execute\ndescription: Execute tasks\npolaris:\n  schedule: \"When ready\"\n---\n# Execute\n"
 	if err := os.WriteFile(filepath.Join(executeSkillDir, "SKILL.md"), []byte(executeContent), 0o644); err != nil {
 		t.Fatalf("write execute SKILL.md: %v", err)
 	}
 	// Orders has both schedule and a normal execute order.
 	orders := OrdersFile{Orders: []Order{
-		{ID: "schedule", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "schedule", Skill: "schedule", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending}}},
-		{ID: "42", Title: "fix bug", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending}}},
+		{ID: "schedule", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "schedule", Skill: "schedule", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending}}},
+		{ID: "42", Title: "fix bug", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending}}},
 	}}
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", bootstrapConfig(skillPath), Dependencies{
+	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -477,7 +477,7 @@ func TestSystemPromptFieldOnDispatchRequest(t *testing.T) {
 		Name:         "bootstrap-test",
 		Prompt:       "test prompt",
 		Provider:     "claude",
-		Model:        "claude-opus-4-6",
+		Model:        "claude-opus-5-5",
 		WorktreePath: "/tmp/test",
 		SystemPrompt: "You are a bootstrap agent.",
 	}
@@ -488,14 +488,14 @@ func TestSystemPromptFieldOnDispatchRequest(t *testing.T) {
 
 func TestBootstrapInFlightDoesNotRebuildRegistryEveryCycle(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	skillPath := createBootstrapSkillFixture(t, projectDir)
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", bootstrapConfig(skillPath), Dependencies{
+	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},

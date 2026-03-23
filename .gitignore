@@ -22,8 +22,8 @@ Thumbs.db
 # Git worktrees
 .worktrees/
 
-# Noodle runtime state (not tracked)
-.noodle/*
+# Polaris runtime state (not tracked)
+.polaris/*
 
 # Obsidian
 brain/.obsidian/
@@ -45,3 +45,4 @@ __pycache__/
 
 # Test artifacts
 e2e/ui/test-results/
+.worktrees/

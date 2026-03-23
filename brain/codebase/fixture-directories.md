@@ -8,12 +8,12 @@ This repository uses directory-native test fixtures.
 <package>/testdata/
   <fixture-name>/
     expected.md                  # source-of-truth + metadata
-    .noodle.toml                  # optional fixture-level base config
+    .polaris.toml                  # optional fixture-level base config
     state-01/
       input.ndjson               # package-specific state input (optional)
       input.json                 # package-specific state input (optional)
-      .noodle/...                # optional runtime snapshot files
-      .noodle.toml                # optional state override config
+      .polaris/...                # optional runtime snapshot files
+      .polaris.toml                # optional state override config
     state-02/
     state-03/
 ```
@@ -27,7 +27,7 @@ Rules:
 - `bug` is a boolean intent flag (`true` means this expected failure is a known bug tracked for future fix; `false` means it is not a tracked bug).
 - `expected.md` frontmatter `schema_version` must match `fixturedir.FixtureSchemaVersion`.
 - `source_hash` is derived from fixture input files (all files under the fixture except `expected.md`).
-- Fixture dev commands are not exposed in `noodle` CLI; use pnpm scripts.
+- Fixture dev commands are not exposed in `polaris` CLI; use pnpm scripts.
 
 ## Dev Commands
 
@@ -35,15 +35,15 @@ Rules:
 - `pnpm fixtures:hash`: fail when any fixture `source_hash` is out of date.
 - `pnpm fixtures:loop:record`: regenerate `loop` fixture `Runtime Dump` sections and sync hashes.
 - `pnpm fixtures:loop`: verify `loop` runtime dumps and hashes are up to date.
-- Some older test failures still print `noodle fixtures sync`; the correct command is `pnpm fixtures:hash:sync`.
+- Some older test failures still print `polaris fixtures sync`; the correct command is `pnpm fixtures:hash:sync`.
 
 ## Config Precedence
 
 Config is resolved with strict precedence:
 
 1. `config.DefaultConfig()`
-2. optional fixture-level `.noodle.toml`
-3. optional state-level `state-XX/.noodle.toml`
+2. optional fixture-level `.polaris.toml`
+3. optional state-level `state-XX/.polaris.toml`
 
 State-level config always wins over fixture-level config for that state.
 
@@ -64,7 +64,7 @@ assertions without affecting legacy fixtures:
 - `capture_pending_review`: includes `pending_review` order->reason in runtime dump
 - `capture_orders`: includes normalized `orders` snapshot (order + stage statuses)
 
-Loop fixture `.noodle.toml` can also set top-level `mode` (for example,
+Loop fixture `.polaris.toml` can also set top-level `mode` (for example,
 `mode = "supervised"`), and the fixture harness applies it to loop config.
 
 See also [[principles/prove-it-works]]

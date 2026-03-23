@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/internal/orderx"
-	"github.com/poteto/noodle/internal/projection"
-	"github.com/poteto/noodle/internal/testutil/fixturedir"
-	"github.com/poteto/noodle/loop"
-	"github.com/poteto/noodle/mise"
+	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
+	"github.com/angelocarasig/polaris/loop"
+	"github.com/angelocarasig/polaris/mise"
 )
 
 type snapshotFixtureInput struct {
@@ -25,12 +25,12 @@ func TestSnapshotDirectoryFixtures(t *testing.T) {
 	inventory := fixturedir.LoadInventory(t, "testdata")
 	fixturedir.AssertValidFixtureRoot(t, "testdata")
 
-	mode := strings.ToLower(strings.TrimSpace(os.Getenv("NOODLE_SNAPSHOT_FIXTURE_MODE")))
+	mode := strings.ToLower(strings.TrimSpace(os.Getenv("POLARIS_SNAPSHOT_FIXTURE_MODE")))
 	if mode == "" {
 		mode = "check"
 	}
 	if mode != "check" && mode != "record" {
-		t.Fatalf("invalid NOODLE_SNAPSHOT_FIXTURE_MODE %q (expected check|record)", mode)
+		t.Fatalf("invalid POLARIS_SNAPSHOT_FIXTURE_MODE %q (expected check|record)", mode)
 	}
 
 	for _, fixtureCase := range inventory.Cases {
@@ -45,7 +45,7 @@ func TestSnapshotDirectoryFixtures(t *testing.T) {
 			}
 
 			projectDir := t.TempDir()
-			runtimeDir := filepath.Join(projectDir, ".noodle")
+			runtimeDir := filepath.Join(projectDir, ".polaris")
 			if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 				t.Fatalf("mkdir runtime: %v", err)
 			}
@@ -80,7 +80,7 @@ func TestSnapshotDirectoryFixtures(t *testing.T) {
 	}
 }
 
-// loadFixtureLoopState builds a LoopState from a fixture's .noodle/ directory.
+// loadFixtureLoopState builds a LoopState from a fixture's .polaris/ directory.
 // This bridges the old fixture format (filesystem-based session/order data) to
 // the current LoadSnapshot API which takes LoopState as input.
 func loadFixtureLoopState(t *testing.T, runtimeDir string) loop.LoopState {

@@ -2,7 +2,7 @@ Back to [[plans/81-stage-groups/overview]]
 
 # Phase 4 — Group-aware advancement and failure
 
-**Routing:** claude / claude-opus-4-6
+**Routing:** claude / claude-opus-5-5
 
 ## Goal
 
@@ -67,4 +67,4 @@ When a group completes but order continues, cancel the cook's active status — 
 - Unit tests for `failStage` with groups:
   - Stage in group fails → other pending stages in group cancelled, order removed
 - `go test ./loop/...`
-- Integration: run noodle with a multi-group order, verify stages dispatch in group order
+- Integration: run polaris with a multi-group order, verify stages dispatch in group order

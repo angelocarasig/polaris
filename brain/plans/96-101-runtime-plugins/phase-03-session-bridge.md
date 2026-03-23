@@ -4,7 +4,7 @@ Back to [[plans/96-101-runtime-plugins/overview]]
 
 ## Goal
 
-Bridge a plugin's JSON-RPC dispatch + NDJSON event stream into Noodle's internal `runtime.Runtime` interface. After this phase, a plugin runtime is indistinguishable from a built-in runtime to the rest of the system.
+Bridge a plugin's JSON-RPC dispatch + NDJSON event stream into Polaris's internal `runtime.Runtime` interface. After this phase, a plugin runtime is indistinguishable from a built-in runtime to the rest of the system.
 
 ## Changes
 

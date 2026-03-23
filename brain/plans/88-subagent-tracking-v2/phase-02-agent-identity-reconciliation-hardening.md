@@ -24,7 +24,7 @@ Relationship to Plan 84:
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - Architecture/judgment-heavy identity and reconciliation rules.
 
 ## Verification

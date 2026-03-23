@@ -68,4 +68,3 @@ func (b BacklogItem) MarshalJSON() ([]byte, error) {
 	base[len(base)-1] = ','
 	return append(base, extra[1:]...), nil
 }
-

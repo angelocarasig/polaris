@@ -46,7 +46,7 @@ This phase combines the concerns of the old phases 5, 6, and 7 into a single ato
 **`loop/builtin_bootstrap.go`:**
 - Update bootstrap scheduler instructions that hardcode `needs_scheduling`
 
-**Noodle's own backlog adapter (`.noodle/adapters/main.go`):**
+**Polaris's own backlog adapter (`.polaris/adapters/main.go`):**
 - `backlog-sync` already parses `[[plans/...]]` wikilinks from todo items, but the current regex only captures the numeric ID (e.g., `"15"`), not the full slug
 - Update regex to capture the full plan slug (e.g., `29-queue-item-context-passthrough`) and reconstruct the relative path
 - Emit as the `plan` field with the full relative path
@@ -79,7 +79,7 @@ This phase combines the concerns of the old phases 5, 6, and 7 into a single ato
 
 | Provider | Model |
 |----------|-------|
-| `claude` | `claude-opus-4-6` |
+| `claude` | `claude-opus-5-5` |
 
 Judgment needed for untangling the plan reader from the builder, updating the skill, and ensuring nothing breaks.
 
@@ -88,11 +88,11 @@ Judgment needed for untangling the plan reader from the builder, updating the sk
 ### Static
 - `go build ./...` and `go test ./...` pass
 - `go vet ./...` clean
-- `noodle schema mise` no longer lists plan fields but does list `backlog[].plan`
+- `polaris schema mise` no longer lists plan fields but does list `backlog[].plan`
 - `grep -rn "needs_scheduling\|schedulablePlanIDs\|PlanSummary" --include="*.go"` returns no hits outside archived/test fixtures
 
 ### Runtime
-- `noodle start --once` generates a `mise.json` without `plans` or `needs_scheduling`
+- `polaris start --once` generates a `mise.json` without `plans` or `needs_scheduling`
 - Backlog items with `[[plans/...]]` links have `plan` field in mise output with full relative path (not just numeric ID)
 - Schedule agent reads plan files from backlog items and produces orders with `order.Plan` populated and `extra_prompt` containing phase context
 - Schedule agent handles backlog items without plans as simple tasks

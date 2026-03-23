@@ -38,7 +38,7 @@ The tracker's `Resolve()` method encodes the decision logic that currently lives
 
 ## Routing
 
-- Provider: `claude`, Model: `claude-opus-4-6` (state machine design requires judgment)
+- Provider: `claude`, Model: `claude-opus-5-5` (state machine design requires judgment)
 
 ## Verification
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Create a temporary Noodle sandbox project at various stages.
+# Create a temporary Polaris sandbox project at various stages.
 # Prints the sandbox path to stdout (all other output goes to stderr).
 #
 # Usage:
@@ -15,13 +15,13 @@ set -e
 
 STAGE="${1:-bare}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-NOODLE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+POLARIS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 log() { printf '%s\n' "$@" >&2; }
 
 # --- Create sandbox ---
 
-DIR=$(mktemp -d /tmp/noodle-sandbox.XXXXXX)
+DIR=$(mktemp -d /tmp/polaris-sandbox.XXXXXX)
 cd "$DIR"
 git init -q
 git commit -q --allow-empty -m "initial commit"
@@ -33,7 +33,7 @@ package main
 import "fmt"
 
 func main() {
-	fmt.Println("hello from noodle sandbox")
+	fmt.Println("hello from polaris sandbox")
 }
 GOEOF
 git add main.go
@@ -48,7 +48,7 @@ fi
 
 # --- Stage: init (first-run scaffolding) ---
 
-mkdir -p brain/plans .noodle .agents/skills
+mkdir -p brain/plans .polaris .agents/skills
 
 cat > brain/index.md <<'EOF'
 # Brain
@@ -68,7 +68,7 @@ cat > brain/plans/index.md <<'EOF'
 # Plans
 EOF
 
-cat > .noodle.toml <<'EOF'
+cat > .polaris.toml <<'EOF'
 autonomy = "auto"
 
 [routing.defaults]
@@ -80,7 +80,7 @@ paths = [".agents/skills"]
 EOF
 
 git add -A
-git commit -q -m "noodle init scaffolding"
+git commit -q -m "polaris init scaffolding"
 
 if [ "$STAGE" = "init" ]; then
 	echo "$DIR"
@@ -215,9 +215,9 @@ cat > brain/plans/index.md <<'EOF'
 - [ ] [[plans/01-user-auth/overview]]
 EOF
 
-# Copy core skills from the noodle repo
+# Copy core skills from the polaris repo
 for skill in schedule execute quality; do
-	cp -R "$NOODLE_ROOT/.agents/skills/$skill" ".agents/skills/$skill"
+	cp -R "$POLARIS_ROOT/.agents/skills/$skill" ".agents/skills/$skill"
 done
 
 git add -A
@@ -277,7 +277,7 @@ make ci
 EOF
 
 # Runtime state
-cat > .noodle/mise.json <<'EOF'
+cat > .polaris/mise.json <<'EOF'
 {
   "project_dir": ".",
   "todos": [
@@ -292,7 +292,7 @@ cat > .noodle/mise.json <<'EOF'
 }
 EOF
 
-cat > .noodle/orders.json <<'EOF'
+cat > .polaris/orders.json <<'EOF'
 {
   "orders": [
     {
@@ -314,7 +314,7 @@ cat > .noodle/orders.json <<'EOF'
 }
 EOF
 
-cat > .noodle/status.json <<'EOF'
+cat > .polaris/status.json <<'EOF'
 {
   "active": [],
   "loop_state": "running",

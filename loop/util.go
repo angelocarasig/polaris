@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/internal/shellx"
-	"github.com/poteto/noodle/internal/stringx"
-	"github.com/poteto/noodle/mise"
+	"github.com/angelocarasig/polaris/internal/shellx"
+	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/mise"
 )
 
 func buildCookPrompt(orderID string, stage Stage, plan []string, title string, rationale string, resumePrompt string) string {

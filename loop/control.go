@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/internal/filex"
-	"github.com/poteto/noodle/internal/stringx"
+	"github.com/angelocarasig/polaris/internal/filex"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 func (l *Loop) controlPaths() (controlPath string, ackPath string, lockPath string) {

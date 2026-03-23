@@ -4,7 +4,7 @@ Back to [[plans/96-101-runtime-plugins/overview]]
 
 ## Goal
 
-Delete all Sprites-specific code from the Noodle core binary. After this phase, Noodle's core has no knowledge of Sprites — it's just another plugin.
+Delete all Sprites-specific code from the Polaris core binary. After this phase, Polaris's core has no knowledge of Sprites — it's just another plugin.
 
 ## Changes
 

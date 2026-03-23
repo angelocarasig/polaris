@@ -4,7 +4,7 @@ Back to [[archive/plans/95-orders-json-ownership/overview]]
 
 ## Goal
 
-Detect when orders.json was modified while the loop was stopped (user killed and restarted noodle). Warn on restart so the scheduler can self-correct.
+Detect when orders.json was modified while the loop was stopped (user killed and restarted polaris). Warn on restart so the scheduler can self-correct.
 
 ## Changes
 

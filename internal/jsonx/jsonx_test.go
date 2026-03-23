@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/poteto/noodle/internal/jsonx"
+	"github.com/angelocarasig/polaris/internal/jsonx"
 )
 
 type sample struct {

@@ -4,7 +4,7 @@ Back to [[plans/84-subagent-tracking/overview]]
 
 ## Goal
 
-Parse Claude's `agent_progress` NDJSON events and Agent `tool_use` blocks into canonical agent events so Noodle can track Claude sub-agents in real-time.
+Parse Claude's `agent_progress` NDJSON events and Agent `tool_use` blocks into canonical agent events so Polaris can track Claude sub-agents in real-time.
 
 ## Changes
 
@@ -67,7 +67,7 @@ All Claude sub-agents are non-steerable (`Steerable: false`) — they run to com
 
 ## Routing
 
-Provider: `claude`, Model: `claude-opus-4-6` -- parsing nested message structures requires judgment about what to extract vs skip.
+Provider: `claude`, Model: `claude-opus-5-5` -- parsing nested message structures requires judgment about what to extract vs skip.
 
 ## Verification
 

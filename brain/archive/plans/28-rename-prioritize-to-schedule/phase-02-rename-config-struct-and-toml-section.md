@@ -4,7 +4,7 @@ Back to [[archive/plans/28-rename-prioritize-to-schedule/overview]]
 
 ## Goal
 
-Rename the config type, struct field, TOML section, and all metadata/validation references from "prioritize" to "schedule". After this phase, `.noodle.toml` uses `[schedule]` and Go code uses `ScheduleConfig`.
+Rename the config type, struct field, TOML section, and all metadata/validation references from "prioritize" to "schedule". After this phase, `.polaris.toml` uses `[schedule]` and Go code uses `ScheduleConfig`.
 
 ## Changes
 
@@ -16,7 +16,7 @@ Rename the config type, struct field, TOML section, and all metadata/validation 
 - `applyDefaultsFromMetadata()`: all `metadata.IsDefined("prioritize", ...)` calls become `metadata.IsDefined("schedule", ...)`, all `config.Prioritize` references become `config.Schedule`, default skill value `"prioritize"` becomes `"schedule"`
 - `validateParsedValues()`: `config.Prioritize` references become `config.Schedule`, error messages change from `"prioritize.run"` / `"prioritize.skill"` to `"schedule.run"` / `"schedule.skill"`
 
-### `.noodle.toml`
+### `.polaris.toml`
 
 - `[prioritize]` section header renamed to `[schedule]`
 - `skill = "prioritize"` becomes `skill = "schedule"`
@@ -40,6 +40,6 @@ sh scripts/lint-arch.sh
 ```
 
 ### Runtime
-- `config.Load(".noodle.toml")` parses the `[schedule]` section into `Config.Schedule`
+- `config.Load(".polaris.toml")` parses the `[schedule]` section into `Config.Schedule`
 - `DefaultConfig().Schedule.Skill` equals `"schedule"`
 - Validation rejects `schedule.run = "bogus"` with error mentioning `schedule.run`

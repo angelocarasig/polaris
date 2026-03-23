@@ -2,7 +2,7 @@ Back to [[archive/plans/38-resilient-skill-resolution/overview]]
 
 # Phase 3: Remove runtime repair
 
-**Routing:** `claude` / `claude-opus-4-6` — state machine simplification, race condition fix, affects all error paths
+**Routing:** `claude` / `claude-opus-5-5` — state machine simplification, race condition fix, affects all error paths
 
 ## Goal
 

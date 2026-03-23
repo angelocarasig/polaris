@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/adapter"
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/mode"
-	"github.com/poteto/noodle/internal/projection"
-	"github.com/poteto/noodle/internal/state"
-	"github.com/poteto/noodle/internal/statever"
-	"github.com/poteto/noodle/mise"
-	loopruntime "github.com/poteto/noodle/runtime"
-	"github.com/poteto/noodle/worktree"
+	"github.com/angelocarasig/polaris/adapter"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/mode"
+	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/internal/statever"
+	"github.com/angelocarasig/polaris/mise"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/worktree"
 )
 
 // Integration tests verify multi-cycle state continuity across disk I/O boundaries.
@@ -267,7 +267,7 @@ func newIntegrationEnv(t *testing.T, orders OrdersFile, opts ...integrationOpt) 
 	}
 
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -284,7 +284,7 @@ func newIntegrationEnv(t *testing.T, orders OrdersFile, opts ...integrationOpt) 
 	ar := &fakeAdapterRunner{}
 	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
 
-	l := New(projectDir, "noodle", ic.cfg, Dependencies{
+	l := New(projectDir, "polaris", ic.cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
 		Adapter:    ar,
@@ -319,9 +319,9 @@ func TestIntegrationSuccessPipeline(t *testing.T) {
 				Title:  "multi-stage success",
 				Status: OrderStatusActive,
 				Stages: []Stage{
-					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
-					{TaskKey: "review", Skill: "review", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
-					{TaskKey: "reflect", Skill: "reflect", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
+					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
+					{TaskKey: "review", Skill: "review", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
+					{TaskKey: "reflect", Skill: "reflect", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
 				},
 			},
 		},
@@ -430,8 +430,8 @@ func TestIntegrationMergeConflictResolution(t *testing.T) {
 				Title:  "order with merge conflict",
 				Status: OrderStatusActive,
 				Stages: []Stage{
-					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
-					{TaskKey: "reflect", Skill: "reflect", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
+					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
+					{TaskKey: "reflect", Skill: "reflect", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
 				},
 			},
 		},
@@ -439,7 +439,7 @@ func TestIntegrationMergeConflictResolution(t *testing.T) {
 
 	env := newIntegrationEnv(t, orders, func(ic *integrationCfg) {
 		ic.cfg.Mode = "auto"
-		ic.mergeErr = &worktree.MergeConflictError{Branch: "noodle/conflict-session"}
+		ic.mergeErr = &worktree.MergeConflictError{Branch: "polaris/conflict-session"}
 	})
 	l := env.loop
 	seedCanonicalFromOrders(l, orders)
@@ -527,7 +527,7 @@ func TestIntegrationLoopFilesReadableForSnapshot(t *testing.T) {
 				Title:  "order in queue",
 				Status: OrderStatusActive,
 				Stages: []Stage{
-					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
+					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
 				},
 			},
 			{
@@ -535,7 +535,7 @@ func TestIntegrationLoopFilesReadableForSnapshot(t *testing.T) {
 				Title:  "second order in queue",
 				Status: OrderStatusActive,
 				Stages: []Stage{
-					{TaskKey: "reflect", Skill: "reflect", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
+					{TaskKey: "reflect", Skill: "reflect", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
 				},
 			},
 		},
@@ -544,7 +544,7 @@ func TestIntegrationLoopFilesReadableForSnapshot(t *testing.T) {
 	env := newIntegrationEnv(t, orders)
 
 	// Write pending-review.json to simulate a parked merge conflict.
-	pendingPayload := `{"items":[{"order_id":"snap-3","stage_index":0,"task_key":"execute","worktree_name":"snap-3-0-execute","worktree_path":"/tmp/wt","reason":"merge conflict on branch noodle/snap-3"}]}`
+	pendingPayload := `{"items":[{"order_id":"snap-3","stage_index":0,"task_key":"execute","worktree_name":"snap-3-0-execute","worktree_path":"/tmp/wt","reason":"merge conflict on branch polaris/snap-3"}]}`
 	if err := os.WriteFile(filepath.Join(env.runtimeDir, "pending-review.json"), []byte(pendingPayload), 0o644); err != nil {
 		t.Fatalf("write pending-review: %v", err)
 	}

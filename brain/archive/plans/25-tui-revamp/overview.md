@@ -8,7 +8,7 @@ status: done
 
 ## Context
 
-The current TUI (`tui/`) is functional but basic — single-pane dashboard, string-builder rendering, no split layout, no tabs. The old Scrawl-era TUI (`~/code/scrawl/noodle/cook/tui/`) had 11k lines with rich interactivity but was tightly coupled to the old architecture.
+The current TUI (`tui/`) is functional but basic — single-pane dashboard, string-builder rendering, no split layout, no tabs. The old Scrawl-era TUI (`~/code/scrawl/polaris/cook/tui/`) had 11k lines with rich interactivity but was tightly coupled to the old architecture.
 
 This plan redesigns the TUI as a **command center**: persistent left rail (agents + stats) with a tabbed right pane (Feed, Queue, Brain, Config). The design was brainstormed interactively with the human, who chose this layout from 5 alternatives.
 
@@ -39,7 +39,7 @@ This plan redesigns the TUI as a **command center**: persistent left rail (agent
 
 - **Subtract first.** Phase 1 guts the old rendering code before building new. Per subtract-before-you-add.
 - **Redesign, not bolt-on.** The current `tui/` package gets rewritten. Don't preserve the existing surface/overlay model — replace with the rail+tab architecture.
-- **File-based state.** The TUI reads `.noodle/` files (queue.json, sessions/*/meta.json, events.ndjson). No new state protocols — everything the new tabs need must come from existing file state or natural extensions to it.
+- **File-based state.** The TUI reads `.polaris/` files (queue.json, sessions/*/meta.json, events.ndjson). No new state protocols — everything the new tabs need must come from existing file state or natural extensions to it.
 - **Components are dumb.** Per the bubbletea-tui skill: components expose methods + Render(width), main model owns message routing.
 - **Width flows down.** Every render method takes `width int`. Parent calculates available width after borders/padding.
 - **Cache rendered output.** Cards, table rows, and list items cache their rendered string keyed by width.
@@ -69,7 +69,7 @@ The human chose **4B: Command Center with Tabs** for the balance of overview (ra
 ### Feed Tab (default)
 
 ```
-  noodle cooking                                          stable · $1.24
+  polaris cooking                                          stable · $1.24
 
  ┌─ Agents ─────────┐   Feed   Queue   Brain   Config
  │                   │   ────
@@ -107,7 +107,7 @@ The human chose **4B: Command Center with Tabs** for the balance of overview (ra
 ### Queue Tab
 
 ```
-  noodle cooking                                          stable · $4.82
+  polaris cooking                                          stable · $4.82
 
  ┌─ Agents ─────────┐   Feed  Queue   Brain   Config
  │                   │         ─────
@@ -136,7 +136,7 @@ The human chose **4B: Command Center with Tabs** for the balance of overview (ra
 ### Brain Tab
 
 ```
-  noodle cooking                                          stable · $1.24
+  polaris cooking                                          stable · $1.24
 
  ┌─ Agents ─────────┐   Feed   Queue  Brain   Config
  │                   │                 ─────
@@ -171,7 +171,7 @@ The human chose **4B: Command Center with Tabs** for the balance of overview (ra
 ### Config Tab
 
 ```
-  noodle cooking                                          stable · $1.24
+  polaris cooking                                          stable · $1.24
 
  ┌─ Agents ─────────┐   Feed   Queue   Brain  Config
  │                   │                         ──────
@@ -185,7 +185,7 @@ The human chose **4B: Command Center with Tabs** for the balance of overview (ra
  │    done · 42s     │
  │                   │   Routing
  │                   │   ╌╌╌╌╌╌╌
- ├───────────────────┤   Default model      claude-opus-4-6
+ ├───────────────────┤   Default model      claude-opus-5-5
  │  3 active         │   Provider            anthropic
  │  59 queued        │   Max agents          5
  │  $1.24 / $50      │
@@ -207,7 +207,7 @@ The human chose **4B: Command Center with Tabs** for the balance of overview (ra
 ### Steer Overlay (bottom drawer, from any tab)
 
 ```
-  noodle cooking                                          stable · $1.24
+  polaris cooking                                          stable · $1.24
 
  ┌─ Agents ─────────┐   Feed   Queue   Brain   Config
  │                   │   ────
@@ -233,7 +233,7 @@ The human chose **4B: Command Center with Tabs** for the balance of overview (ra
 ### Task Editor Overlay (bottom drawer — create or edit)
 
 ```
-  noodle cooking                                          stable · $1.24
+  polaris cooking                                          stable · $1.24
 
  ┌─ Agents ─────────┐   Feed  Queue   Brain   Config
  │                   │        ─────
@@ -250,7 +250,7 @@ The human chose **4B: Command Center with Tabs** for the balance of overview (ra
  ├───────────────────┤   ╌╌╌╌╌╌╌╌╌╌╌╌╌
  │  3 active         │   Title     Arrow key bindings for canvas|
  │  59 queued        │   Type      ◀ Execute  ▶
- │  $1.24 / $50      │   Model     ◀ claude-opus-4-6  ▶
+ │  $1.24 / $50      │   Model     ◀ claude-opus-5-5  ▶
  │  $0.82/hr         │   Provider  ◀ claude  ▶
  └───────────────────┘   Skill     execute
                          Priority  ◀ high  ▶
@@ -371,7 +371,7 @@ The queue never stops. In `review` mode, completed work sits in worktrees awaiti
 - `go test ./tui/...` — all TUI tests pass
 - `go vet ./...` — no issues
 - `go build ./...` — compiles
-- Visual verification: launch `noodle start` in a terminal, confirm layout renders correctly at 80-col and 120-col widths
+- Visual verification: launch `polaris start` in a terminal, confirm layout renders correctly at 80-col and 120-col widths
 - Each tab renders with test data (snapshot fixtures)
 - Keyboard navigation works across all tabs
 - Autonomy dial changes feed behavior in real-time

@@ -34,4 +34,4 @@ Provider: `codex` | Model: `gpt-5.4`
 - No import cycles between `internal/snapshot/` and `tui/`
 
 ### Runtime
-- `noodle start` renders same data as before
+- `polaris start` renders same data as before

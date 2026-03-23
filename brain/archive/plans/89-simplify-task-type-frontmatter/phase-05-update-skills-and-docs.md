@@ -4,27 +4,27 @@ Back to [[plans/89-simplify-task-type-frontmatter/overview]]
 
 ## Goal
 
-Migrate all skill frontmatter from nested `noodle: schedule:` to top-level `schedule:` and update documentation.
+Migrate all skill frontmatter from nested `polaris: schedule:` to top-level `schedule:` and update documentation.
 
 ## Changes
 
 **All task type skills** (`.agents/skills/*/SKILL.md`):
-- Replace `noodle:\n  schedule: "..."` with top-level `schedule: "..."`
+- Replace `polaris:\n  schedule: "..."` with top-level `schedule: "..."`
 - Remove any remaining `permissions:` or `domain_skill:` lines
-- Grep for `noodle:` in all skill files to confirm none remain
+- Grep for `polaris:` in all skill files to confirm none remain
 
 **`loop/builtin_bootstrap.go`**:
-- Update the bootstrap template to emit top-level `schedule:` instead of `noodle: schedule:`
+- Update the bootstrap template to emit top-level `schedule:` instead of `polaris: schedule:`
 
-**`generate/skill_noodle.go`**:
+**`generate/skill_polaris.go`**:
 - Update example frontmatter to show top-level `schedule:`
-- Remove `noodle.permissions.merge` from field table
+- Remove `polaris.permissions.merge` from field table
 - Remove `domain_skill` documentation
-- Remove the `noodle:` wrapper from all examples
+- Remove the `polaris:` wrapper from all examples
 - Use `skill-creator` skill to validate template changes
 
-**`.agents/skills/noodle/SKILL.md`** (generated):
-- Regenerate from template after updating `generate/skill_noodle.go`
+**`.agents/skills/polaris/SKILL.md`** (generated):
+- Regenerate from template after updating `generate/skill_polaris.go`
 
 ## Principles
 
@@ -34,7 +34,7 @@ Migrate all skill frontmatter from nested `noodle: schedule:` to top-level `sche
 
 | Provider | Model |
 |----------|-------|
-| `claude` | `claude-opus-4-6` |
+| `claude` | `claude-opus-5-5` |
 
 Use `skill-creator` skill when updating skill files.
 
@@ -44,7 +44,7 @@ Use `skill-creator` skill when updating skill files.
 go generate ./generate/...
 ```
 
-- Grep for `noodle:` in all skill frontmatter — should match zero files
+- Grep for `polaris:` in all skill frontmatter — should match zero files
 - Grep for `permissions:` in skill frontmatter — zero
 - Grep for `domain_skill:` in skill frontmatter — zero
-- Confirm generated noodle skill doc matches template output
+- Confirm generated polaris skill doc matches template output

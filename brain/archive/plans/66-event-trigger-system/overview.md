@@ -16,7 +16,7 @@ The loop already has natural event points (cook completion, merge, order advance
 
 The vision says agents are the orchestrator. Skills are the extension point. The schedule agent already decides what to work on — it just needs better information.
 
-**The design:** Go emits lifecycle events to an append-only NDJSON file (mechanics). Events flow into the mise brief (mechanics). The schedule agent sees what happened and decides how to react (judgment). No trigger matching in Go. No event→skill dispatch mechanism. No new frontmatter. The LLM decides, because that's what noodle does.
+**The design:** Go emits lifecycle events to an append-only NDJSON file (mechanics). Events flow into the mise brief (mechanics). The schedule agent sees what happened and decides how to react (judgment). No trigger matching in Go. No event→skill dispatch mechanism. No new frontmatter. The LLM decides, because that's what polaris does.
 
 This means:
 - Deploy-after-merge is a line in the schedule skill prompt, not a Go feature
@@ -40,7 +40,7 @@ This means:
 - Lifecycle event emission at every state-transition point (including control commands and crash recovery)
 - Events surfaced in mise brief as `recent_events`, watermarked by sequence number
 - NDJSON file truncation (cap at last N events)
-- `noodle event emit` CLI command for external event injection
+- `polaris event emit` CLI command for external event injection
 - Schedule skill updated to react to events (internal and external)
 
 **Out of scope:**
@@ -65,7 +65,7 @@ This means:
 
 1. **Mechanical triggers in Go.** Skills declare `triggers: ["stage.completed"]` in frontmatter; Go matcher dispatches. Rejected: Go code doing orchestration contradicts the vision. Skills are the extension point, agents are the orchestrator.
 2. **In-memory event channel + drain.** Buffered channel with non-blocking send. Rejected: introduces backpressure/drop risk, the channel has no consumer in the schedule-agent design, and the NDJSON file already provides persistence. Subtract the channel.
-3. **Separate cursor file for consumer offset.** A `.noodle/event-cursor.json` file tracking the schedule agent's read position. Rejected for now: adds a file and coordination complexity. The in-stream `schedule.completed` watermark is simpler and sufficient — the schedule agent already writes this event. If multiple consumers ever need independent cursors, add cursor files then.
+3. **Separate cursor file for consumer offset.** A `.polaris/event-cursor.json` file tracking the schedule agent's read position. Rejected for now: adds a file and coordination complexity. The in-stream `schedule.completed` watermark is simpler and sufficient — the schedule agent already writes this event. If multiple consumers ever need independent cursors, add cursor files then.
 4. **File-watch triggers (fsnotify per skill).** Rejected: couples skills to filesystem layout, doesn't handle non-file events.
 5. **Inline handlers (hardcoded event→action in loop).** Rejected: defeats skills as the only extension point.
 

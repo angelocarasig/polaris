@@ -1,6 +1,6 @@
 # Configuration
 
-Noodle is configured through a `.noodle.toml` file at the root of your project. When no config file exists, Noodle uses sensible defaults for all values.
+Polaris is configured through a `.polaris.toml` file at the root of your project. When no config file exists, Polaris uses sensible defaults for all values.
 
 ## Minimal config
 
@@ -9,7 +9,7 @@ Most projects only need routing defaults and a skills path:
 ```toml
 [routing.defaults]
 provider = "claude"
-model = "claude-opus-4-6"
+model = "claude-opus-5-5"
 
 [skills]
 paths = [".agents/skills"]
@@ -40,17 +40,17 @@ Controls which Agent provider and model are used for skill execution.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `provider` | string | `"claude"` | Agent provider name (e.g. `"claude"`, `"codex"`) |
-| `model` | string | `"claude-opus-4-6"` | Model identifier passed to the provider |
+| `model` | string | `"claude-opus-5-5"` | Model identifier passed to the provider |
 
 ```toml
 [routing.defaults]
 provider = "claude"
-model = "claude-opus-4-6"
+model = "claude-opus-5-5"
 ```
 
 ### `[skills]`
 
-Configures where Noodle discovers skill definitions.
+Configures where Polaris discovers skill definitions.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -156,7 +156,7 @@ Cloud runtime using [Sprites](https://sprites.dev) sandboxed environments.
 [runtime.sprites]
 token_env = "SPRITES_TOKEN"
 base_url = ""
-sprite_name = "noodle-dev"
+sprite_name = "polaris-dev"
 git_token_env = "GITHUB_TOKEN"
 max_concurrent = 50
 ```
@@ -182,7 +182,7 @@ enabled = true
 
 ### `[adapters.<name>]`
 
-Adapters bridge external systems (issue trackers, project boards) into Noodle's backlog. Each adapter is a named table mapping a skill to a set of shell scripts.
+Adapters bridge external systems (issue trackers, project boards) into Polaris's backlog. Each adapter is a named table mapping a skill to a set of shell scripts.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -213,7 +213,7 @@ mode = "supervised"
 
 [routing.defaults]
 provider = "claude"
-model = "claude-opus-4-6"
+model = "claude-opus-5-5"
 
 [skills]
 paths = [".agents/skills"]
@@ -232,7 +232,7 @@ Scale out with cloud sandboxes while keeping a local fallback:
 ```toml
 [routing.defaults]
 provider = "claude"
-model = "claude-opus-4-6"
+model = "claude-opus-5-5"
 
 [runtime]
 default = "sprites"
@@ -252,5 +252,5 @@ Set a single project-wide default provider and model:
 ```toml
 [routing.defaults]
 provider = "claude"
-model = "claude-opus-4-6"
+model = "claude-opus-5-5"
 ```

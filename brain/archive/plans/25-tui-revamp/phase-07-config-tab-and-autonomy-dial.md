@@ -38,12 +38,12 @@ Key type: `Dial` with `positions []string`, `selected int`, `Render(width) strin
 
 ### `tui/model.go` — Wire autonomy changes
 
-When dial changes, write `autonomy` control command to `.noodle/control.ndjson`. Controls section: Pause writes `pause`, Stop All writes `stop-all` (new), Re-Queue writes `requeue` (new). All go through existing `sendControlCmd`.
+When dial changes, write `autonomy` control command to `.polaris/control.ndjson`. Controls section: Pause writes `pause`, Stop All writes `stop-all` (new), Re-Queue writes `requeue` (new). All go through existing `sendControlCmd`.
 
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 
 ## Verification
 

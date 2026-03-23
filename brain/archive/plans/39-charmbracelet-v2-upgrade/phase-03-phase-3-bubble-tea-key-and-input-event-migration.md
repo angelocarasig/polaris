@@ -41,10 +41,10 @@ Static:
 - `sh scripts/lint-arch.sh`
 
 Runtime:
-- Capture `/tmp/noodle-v2-capture/phase-03.txt` using the same tmux script as baseline.
+- Capture `/tmp/polaris-v2-capture/phase-03.txt` using the same tmux script as baseline.
 - Compare normalized invariant markers with baseline (`Feed|Queue|Brain|Config|New Task`) and require no marker diffs.
 - Verify transcript has no crash/fatal text (`panic:`, `fatal error`).
 - Run required interaction tests explicitly:
   - `go test ./tui -run 'TestTabSwitching|TestSteerMentionSelectionInsertsTarget|TestTaskEditorTabCyclesFields|TestTaskEditorSubmitWritesEnqueue|TestDoubleCtrlCQuits|TestQueueTabKeyNavigationMovesCursor|TestQueueTabSelectedSessionIDTracksCursor'`
-- Run performance telemetry gate and compare against `/tmp/noodle-v2-capture/perf-baseline.txt` thresholds:
-  - `go test ./tui -run 'TestModelViewRenderLatencyBudget|TestQueueTabRenderLatencyBudget' -count=1 -v | tee /tmp/noodle-v2-capture/perf-phase-03.txt`
+- Run performance telemetry gate and compare against `/tmp/polaris-v2-capture/perf-baseline.txt` thresholds:
+  - `go test ./tui -run 'TestModelViewRenderLatencyBudget|TestQueueTabRenderLatencyBudget' -count=1 -v | tee /tmp/polaris-v2-capture/perf-phase-03.txt`

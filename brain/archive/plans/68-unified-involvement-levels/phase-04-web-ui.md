@@ -25,7 +25,7 @@ Update the web UI to display current mode and let users change it. Add a dispatc
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — UI design judgment
+Provider: `claude` | Model: `claude-opus-5-5` — UI design judgment
 
 ## Verification
 

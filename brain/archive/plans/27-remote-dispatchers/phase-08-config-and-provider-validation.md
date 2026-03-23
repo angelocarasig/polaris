@@ -2,7 +2,7 @@ Back to [[archive/plans/27-remote-dispatchers/overview]]
 
 # Phase 8: Config, schemas, and prioritize skill
 
-**Routing:** `claude` / `claude-opus-4-6` — judgment needed for schema design and skill update
+**Routing:** `claude` / `claude-opus-5-5` — judgment needed for schema design and skill update
 
 ## Goal
 
@@ -28,7 +28,7 @@ default = "tmux"
 # Token read from $SPRITES_TOKEN (well-known default)
 # token_env = "SPRITES_TOKEN"  # optional override if user uses a different env var
 base_url = "https://api.sprites.dev/v1"
-sprite_name = "noodle-worker"
+sprite_name = "polaris-worker"
 
 [runtime.cursor]
 # API key read from $CURSOR_API_KEY (well-known default)
@@ -53,7 +53,7 @@ Add `routing.available_runtimes: ["tmux", "sprites"]` to mise.json output. Popul
 **Queue schema (`loop/types.go`)**
 Add `Runtime string` field to `QueueItem` (already done in Phase 2).
 
-**`noodle schema queue` and `noodle schema mise`**
+**`polaris schema queue` and `polaris schema mise`**
 Update schema docs to include the new fields.
 
 **`.agents/skills/prioritize/SKILL.md`**

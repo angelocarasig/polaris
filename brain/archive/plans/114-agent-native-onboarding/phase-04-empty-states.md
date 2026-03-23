@@ -10,11 +10,11 @@ Replace the generic "No sessions" / "No events yet" empty states across the UI w
 
 **`ui/src/components/Dashboard.tsx`:**
 - Replace the "No sessions" table body with a proper empty state component.
-- Content: "No sessions yet. Noodle runs sessions when the scheduler creates orders from your backlog." + link to /onboarding ("Learn how the loop works").
+- Content: "No sessions yet. Polaris runs sessions when the scheduler creates orders from your backlog." + link to /onboarding ("Learn how the loop works").
 
 **`ui/src/components/SchedulerFeed.tsx`:**
 - Improve the existing empty states:
-  - "No scheduler session found" → add context: "The scheduler starts when you run `noodle start` and have skills installed." + link to /onboarding (this is the actual first-run landing view)
+  - "No scheduler session found" → add context: "The scheduler starts when you run `polaris start` and have skills installed." + link to /onboarding (this is the actual first-run landing view)
   - "Bootstrapping schedule skill" → add: "This usually takes a few seconds."
 
 **`ui/src/components/Sidebar.tsx`:**
@@ -42,16 +42,16 @@ Keep messages short — 1-2 sentences max. Link to `/onboarding` from both the s
 
 ## Routing
 
-- Provider: `claude`, Model: `claude-opus-4-6` (UX writing requires judgment)
+- Provider: `claude`, Model: `claude-opus-5-5` (UX writing requires judgment)
 
 ## Verification
 
 ### Static
-- `pnpm --filter noodle-ui build`
-- `pnpm --filter noodle-ui test`
+- `pnpm --filter polaris-ui build`
+- `pnpm --filter polaris-ui test`
 
 ### Runtime
-- Start Noodle with no sessions, verify each empty state shows the new message:
+- Start Polaris with no sessions, verify each empty state shows the new message:
   - Dashboard: "No sessions yet..." with link
   - Scheduler feed: contextual message with link
   - Sidebar: "No orders yet..."

@@ -8,7 +8,7 @@ The web UI reads from in-memory state maintained by the HTTP server, not from se
 
 ## Changes
 
-**`internal/snapshot/snapshot.go`** — `LoadSnapshot()` (currently at `snapshot.go:26`) accepts a `LoopState` argument rather than scanning `.noodle/sessions/` via `sessionmeta.ReadAll()` (`snapshot.go:128`). The session list comes from the loop's active cook tracking + recent history. Canonical event reading for the chat panel is done lazily per-session on demand (when the user opens a specific session). Note: `LoadSnapshot()` currently also reads all session events (`snapshot.go:40-52`) — this bulk read is eliminated; events are fetched per-session on demand.
+**`internal/snapshot/snapshot.go`** — `LoadSnapshot()` (currently at `snapshot.go:26`) accepts a `LoopState` argument rather than scanning `.polaris/sessions/` via `sessionmeta.ReadAll()` (`snapshot.go:128`). The session list comes from the loop's active cook tracking + recent history. Canonical event reading for the chat panel is done lazily per-session on demand (when the user opens a specific session). Note: `LoadSnapshot()` currently also reads all session events (`snapshot.go:40-52`) — this bulk read is eliminated; events are fetched per-session on demand.
 
 **`server/server.go` and `server/sse.go`** — The HTTP server holds a reference to the loop via its `State()` method. The `/api/snapshot` endpoint calls `loop.State()` and returns the result. The `/api/sessions/{id}/events` endpoint already exists (`server.go:77`, handler at `:159-191`) — refactor it to lazy per-session read from `LoopState` + on-demand canonical file read, instead of loading the full snapshot. Update all `snapshot.LoadSnapshot()` call sites (find via grep for `LoadSnapshot`).
 
@@ -46,7 +46,7 @@ Each dot is clickable — clicking a stage dot opens that stage's session in the
 
 Implementation: a `StageRail` component that receives the order's stages array and the active stage index. Each dot is a button with `onClick` → `openSession(stage.sessionId)`. Uses the existing poster aesthetic (black/yellow/white palette, 4px card shadows). The rail sits in a narrow left column (~16px) with the existing card content in the right column.
 
-**Session files** (`.noodle/sessions/{id}/`) — Still written by runtimes (meta.json, canonical.ndjson, spawn.json). After this phase, session files are not read on the `/api/snapshot` hot path. They are still read: (a) on demand by `/api/sessions/{id}/events` for the chat panel, (b) by the runtime observation layer (phase 6) for health monitoring. They're write-mostly artifacts — hot-path reads are eliminated but they're not purely debugging artifacts.
+**Session files** (`.polaris/sessions/{id}/`) — Still written by runtimes (meta.json, canonical.ndjson, spawn.json). After this phase, session files are not read on the `/api/snapshot` hot path. They are still read: (a) on demand by `/api/sessions/{id}/events` for the chat panel, (b) by the runtime observation layer (phase 6) for health monitoring. They're write-mostly artifacts — hot-path reads are eliminated but they're not purely debugging artifacts.
 
 **Internal sequencing**: (a) Add `LoopStateProvider` interface + implement immutable `State()` publication via `atomic.Pointer`; (b) add per-stage session ID linkage (Go + TS types); (c) wire server to `LoopStateProvider`, update lifecycle ordering; (d) update `snapshot.LoadSnapshot()` to accept `LoopState`, refactor server endpoints; (e) publish old→new API field mapping; (f) update TypeScript types to match new shape; (g) update all consuming components (Board, BoardHeader, DoneCard, ChatPanel, reducers); (h) add `StageRail` component.
 
@@ -58,14 +58,14 @@ Implementation: a `StageRail` component that receives the order's stages array a
 
 ## Routing
 
-- Provider: `claude` | Model: `claude-opus-4-6` — coordinated server + UI change requires judgment about the snapshot contract and what the UI actually needs
+- Provider: `claude` | Model: `claude-opus-5-5` — coordinated server + UI change requires judgment about the snapshot contract and what the UI actually needs
 
 ## Verification
 
 ### Static
 - `go test ./...` — all tests pass
 - `sessionmeta.ReadAll()` not called from snapshot `LoadSnapshot()` path
-- `ReadDir` of `.noodle/sessions/` only happens in runtime observation (phase 6) and on-demand event loading, not in `/api/snapshot`
+- `ReadDir` of `.polaris/sessions/` only happens in runtime observation (phase 6) and on-demand event loading, not in `/api/snapshot`
 - TypeScript types compile cleanly (`pnpm -C ui typecheck`)
 - All current `Snapshot` fields (`types.ts:8-24`) are present or derivable in new `LoopState`
 - `LoopStateProvider` interface wired in server with correct lifecycle ordering

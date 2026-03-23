@@ -23,7 +23,7 @@ Move merge success/failure and restart-time recovery onto canonical authority af
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Merge, review, and restart semantics are tightly coupled architectural work |
+| `claude` | `claude-opus-5-5` | Merge, review, and restart semantics are tightly coupled architectural work |
 
 ## Verification
 

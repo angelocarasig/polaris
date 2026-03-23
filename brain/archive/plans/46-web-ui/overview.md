@@ -6,7 +6,7 @@ status: done
 
 # Web UI
 
-Replace the Bubble Tea TUI with a React/TypeScript web UI served from the Go binary. `noodle start` launches a local HTTP server, opens the browser, and streams state updates via SSE. The design direction is established in the `ui_prototype/` — a kanban board with Slack-style agent chat, not a port of the TUI's tab layout.
+Replace the Bubble Tea TUI with a React/TypeScript web UI served from the Go binary. `polaris start` launches a local HTTP server, opens the browser, and streams state updates via SSE. The design direction is established in the `ui_prototype/` — a kanban board with Slack-style agent chat, not a port of the TUI's tab layout.
 
 ## Prototype
 
@@ -34,7 +34,7 @@ Not yet prototyped (design during implementation):
 - Task editor, pause/resume, new task creation
 - Remote agent indicator (cloud icon with host)
 - Go embeds built SPA output via `embed.FS`
-- `noodle start` opens browser by default, `--headless` skips both TUI and server
+- `polaris start` opens browser by default, `--headless` skips both TUI and server
 
 **Out of scope:**
 - Deleting the Go TUI (deferred)
@@ -65,7 +65,7 @@ Not yet prototyped (design during implementation):
 
 1. [[archive/plans/46-web-ui/phase-01-extract-snapshot-package]] — Extract snapshot types + add RemoteHost, WorktreePath, document enums
 2. [[archive/plans/46-web-ui/phase-02-go-http-server-with-sse]] — HTTP server, SSE, control POST with ack, config endpoint
-3. [[archive/plans/46-web-ui/phase-03-server-integration-and-browser-launch]] — Wire into `noodle start`, browser launch, embed.FS
+3. [[archive/plans/46-web-ui/phase-03-server-integration-and-browser-launch]] — Wire into `polaris start`, browser launch, embed.FS
 4. [[archive/plans/46-web-ui/phase-04-typescript-project-scaffold]] — TanStack Start SPA scaffold (can parallel with 1-3)
 5. [[archive/plans/46-web-ui/phase-05-shared-client-package-types-and-sse-hook]] — TS types, SSE hook, React Query, kanban column derivation (blocks 6-10)
 6. [[archive/plans/46-web-ui/phase-06-feed-view]] — Kanban board with four columns + agent/queue/review cards (parallel with 7)
@@ -78,5 +78,5 @@ Not yet prototyped (design during implementation):
 
 - `go test ./...` and `go vet ./...` after Go phases
 - `npm run build` and `npm run typecheck` in `ui/` after TypeScript phases
-- Manual: `noodle start` opens browser, shows live session data, controls work
+- Manual: `polaris start` opens browser, shows live session data, controls work
 - Integration: Go server starts, SSE stream delivers snapshots, POST `/api/control` affects loop state

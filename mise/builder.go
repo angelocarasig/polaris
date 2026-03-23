@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/adapter"
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/event"
+	"github.com/angelocarasig/polaris/adapter"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/event"
 )
 
 type Builder struct {
@@ -30,7 +30,7 @@ func NewBuilder(projectDir string, cfg config.Config) *Builder {
 	projectDir = strings.TrimSpace(projectDir)
 	return &Builder{
 		projectDir: projectDir,
-		runtimeDir: filepath.Join(projectDir, ".noodle"),
+		runtimeDir: filepath.Join(projectDir, ".polaris"),
 		config:     cfg,
 		runner:     adapter.NewRunner(projectDir, cfg),
 		now:        time.Now,

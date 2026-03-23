@@ -36,6 +36,6 @@ Static:
 - `go vet ./loop ./server`
 
 Runtime:
-- Seed `.noodle/failed.json` with multiple entries.
+- Seed `.polaris/failed.json` with multiple entries.
 - Send `{"action":"clear-failed"}` to `/api/control`.
 - Confirm blocked orders become dispatchable on next cycle and file is emptied.

@@ -2,7 +2,7 @@ Back to [[archive/plans/38-resilient-skill-resolution/overview]]
 
 # Phase 5: Registry rebuild and queue audit
 
-**Routing:** `claude` / `claude-opus-4-6` — queue state mutation, event generation, correctness matters
+**Routing:** `claude` / `claude-opus-5-5` — queue state mutation, event generation, correctness matters
 
 ## Goal
 
@@ -20,7 +20,7 @@ Also fix the registry error path: currently `runCycleMaintenance()` hard-returns
 
 **Queue audit after rebuild:**
 - `loop/queue_audit.go` (new file) — `auditQueue()` reads `queue.json`, validates each item against the new registry. Items with unknown task types are removed. Returns list of dropped items with reasons.
-- Write audit events to a `queue-events.ndjson` file in `.noodle/` so the TUI can surface them (phase 8).
+- Write audit events to a `queue-events.ndjson` file in `.polaris/` so the TUI can surface them (phase 8).
 - Retention: truncate `queue-events.ndjson` to last 200 lines on each write to prevent unbounded growth.
 
 **Audit event format:**
@@ -40,9 +40,9 @@ classified during queue audit work as either intentional (verdict domain) or
 obsolete (skill-name coupling):
 
 - Runtime verdict flow: `loop/quality.go`, `mise/quality.go`, `mise/builder.go`
-- Runtime verdict storage contract: `dispatcher/preamble.go` (`.noodle/quality/`)
+- Runtime verdict storage contract: `dispatcher/preamble.go` (`.polaris/quality/`)
 - Autonomy/review behavior docs in code: `config/config.go`
-- Generated product model text: `generate/skill_noodle.go`
+- Generated product model text: `generate/skill_polaris.go`
 - Regression coverage for verdict handling: `loop/loop_test.go`, `mise/quality_test.go`
 
 Phase acceptance for this inventory:

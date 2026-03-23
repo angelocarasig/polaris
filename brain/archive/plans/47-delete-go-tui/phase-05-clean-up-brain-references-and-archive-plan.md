@@ -15,9 +15,9 @@ Update brain files, skills, and Go comments to reflect that the TUI is gone. Mar
 - Set frontmatter `status: done`
 
 **Stale TUI references in skills:**
-- `.agents/skills/noodle/SKILL.md` line 31 — "TUI Reviews tab" → update to reference web UI
+- `.agents/skills/polaris/SKILL.md` line 31 — "TUI Reviews tab" → update to reference web UI
 - `.agents/skills/testing/SKILL.md` lines 56-73 — "TUI Testing with tmux" section. Delete the entire section (no TUI to test).
-- `generate/skill_noodle.go` line 242 — same "TUI Reviews tab" text. Update to match `.agents/skills/noodle/SKILL.md` change. Then run `go generate ./generate/...` or the equivalent regeneration command to sync the committed skill output.
+- `generate/skill_polaris.go` line 242 — same "TUI Reviews tab" text. Update to match `.agents/skills/polaris/SKILL.md` change. Then run `go generate ./generate/...` or the equivalent regeneration command to sync the committed skill output.
 
 **Stale TUI references in Go comments:**
 - `loop/queue.go:112` — comment says "so the TUI can derive cooking status". Update to "so the web UI and log streamer can derive cooking status" or similar.

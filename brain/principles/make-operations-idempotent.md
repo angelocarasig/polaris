@@ -8,8 +8,8 @@ CLI commands, lifecycle operations, and scheduling loops run in environments whe
 
 ## The Pattern
 
-- **Convergent startup:** `noodle start` scans tmux, cleans stale state, adopts live sessions — converging to the correct state regardless of what the previous run left behind.
-- **Content-based cleanup:** `noodle worktree prune` uses patch equivalence (`git cherry`), not commit ancestry, to determine safety. Re-running converges to the same state.
+- **Convergent startup:** `polaris start` scans tmux, cleans stale state, adopts live sessions — converging to the correct state regardless of what the previous run left behind.
+- **Content-based cleanup:** `polaris worktree prune` uses patch equivalence (`git cherry`), not commit ancestry, to determine safety. Re-running converges to the same state.
 - **Self-healing locks:** Merge lockfile with PID-based stale lock detection ensures orphaned locks from crashed processes are automatically recovered.
 - **Idempotent scheduling:** Failed cooks respawn as `task-1-recover-1` (up to max retries). Mise regeneration after each cook ensures fresh input, preventing stale state accumulation.
 

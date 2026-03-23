@@ -36,7 +36,7 @@ Remove tag-based routing overrides from the config. The scheduler skill decides 
 ### `internal/schemadoc/specs.go`
 - Remove `routing.tags{}.provider` and `routing.tags{}.model` entries
 
-### `generate/skill_noodle.go`
+### `generate/skill_polaris.go`
 - Remove `routing.tags` field description
 
 ### `docs/reference/configuration.md`
@@ -54,17 +54,17 @@ Remove tag-based routing overrides from the config. The scheduler skill decides 
 ### `examples/multi-skill/README.md`
 - Remove `routing.tags.*` examples and narrative
 
-### `examples/multi-skill/.noodle.toml`
+### `examples/multi-skill/.polaris.toml`
 - Remove `[routing.tags.review]` section
 
-### `.agents/skills/noodle/SKILL.md`
+### `.agents/skills/polaris/SKILL.md`
 - Remove `routing.tags` entry from the config field table
 
-### `.agents/skills/noodle/references/config-schema.md`
+### `.agents/skills/polaris/references/config-schema.md`
 - Remove routing.tags documentation
 
 ### Test fixtures
-- Remove routing.tags from any `loop/testdata/*/.noodle.toml` files
+- Remove routing.tags from any `loop/testdata/*/.polaris.toml` files
 
 ## Data Structures
 
@@ -74,7 +74,7 @@ Remove tag-based routing overrides from the config. The scheduler skill decides 
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | Touches many files across packages; needs judgment for doc updates |
+| `claude` | `claude-opus-5-5` | Touches many files across packages; needs judgment for doc updates |
 
 ## Verification
 

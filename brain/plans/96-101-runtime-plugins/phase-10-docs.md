@@ -16,9 +16,9 @@ Plugin authoring guide covering:
 - Using the Go SDK (`sdk/runtime`) — implement interface, call `Serve()`
 - Writing a plugin in other languages (protocol-only, no SDK)
 - Config: how `[runtime.NAME]` TOML sections are passed to the plugin
-- Discovery: naming convention (`noodle-runtime-{name}`), install locations
+- Discovery: naming convention (`polaris-runtime-{name}`), install locations
 - Testing: how to test a plugin against the host
-- Publishing: GitHub Releases conventions for `noodle plugin install`
+- Publishing: GitHub Releases conventions for `polaris plugin install`
 
 **Modified file: `docs/concepts/runtimes.md`**
 - Remove "coming soon" placeholder for custom runtimes
@@ -38,7 +38,7 @@ Plugin authoring guide covering:
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Writing, technical communication, developer UX |
+| `claude` | `claude-opus-5-5` | Writing, technical communication, developer UX |
 
 ## Verification
 

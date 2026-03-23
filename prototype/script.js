@@ -1,5 +1,5 @@
 // ============================================================
-// NOODLE — Agent Conversations UI Prototype
+// POLARIS — Agent Conversations UI Prototype
 // Monochromatic dark, three-column orchestrator
 // ============================================================
 
@@ -29,7 +29,7 @@ const CHANNELS = {
         label: "SCHEDULER",
         time: "2:58 PM",
         badge: "PLANNING",
-        body: "Reading backlog from .noodle/mise.json to determine what to schedule next. Let me check the current orders state and backlog priorities.",
+        body: "Reading backlog from .polaris/mise.json to determine what to schedule next. Let me check the current orders state and backlog priorities.",
       },
       {
         from: "schedule",
@@ -39,7 +39,7 @@ const CHANNELS = {
         label: "SCHEDULER",
         time: "2:58 PM",
         toolName: "Read",
-        toolTarget: ".noodle/mise.json",
+        toolTarget: ".polaris/mise.json",
       },
       {
         from: "schedule",
@@ -49,7 +49,7 @@ const CHANNELS = {
         label: "SCHEDULER",
         time: "2:58 PM",
         toolName: "Read",
-        toolTarget: ".noodle/orders.json",
+        toolTarget: ".polaris/orders.json",
       },
       {
         from: "schedule",

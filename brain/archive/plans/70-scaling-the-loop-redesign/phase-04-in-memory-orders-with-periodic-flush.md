@@ -59,7 +59,7 @@ Each command mutates `l.orders` in memory. Note: `steer` and `rescheduleForChefP
 
 ## Routing
 
-- Provider: `claude` | Model: `claude-opus-4-6` — crash safety reasoning, control command migration, and side-effect ordering require careful analysis
+- Provider: `claude` | Model: `claude-opus-5-5` — crash safety reasoning, control command migration, and side-effect ordering require careful analysis
 
 ## Verification
 

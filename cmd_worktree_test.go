@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/poteto/noodle/worktree"
+	"github.com/angelocarasig/polaris/worktree"
 )
 
 func TestWorktreeCreateDispatches(t *testing.T) {

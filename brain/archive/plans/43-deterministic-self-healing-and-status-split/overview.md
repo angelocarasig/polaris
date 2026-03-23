@@ -8,7 +8,7 @@ status: done
 
 ## Context
 
-Loop runtime state (`active`, `loop_state`, `autonomy`) lives in queue.json — the same file the prioritize agent writes. This mixes scheduling intent (agent-owned) with runtime status (noodle-owned), creating a potential write race and muddying the file's purpose.
+Loop runtime state (`active`, `loop_state`, `autonomy`) lives in queue.json — the same file the prioritize agent writes. This mixes scheduling intent (agent-owned) with runtime status (polaris-owned), creating a potential write race and muddying the file's purpose.
 
 The original plan also included deterministic self-healing (fixer interface, triage layer, simplified agent escalation). Those phases were scrapped when we decided to remove runtime repair entirely (plan 38 phase 3). What remains is the status file split — a clean separation of concerns.
 

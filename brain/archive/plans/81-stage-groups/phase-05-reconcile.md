@@ -41,4 +41,4 @@ The adopted check at line 118 uses `adoptedTargets[ms.order.ID]` (bare orderID).
   - Both stages should be reconciled (adopted or reset)
   - Neither should block the other
 - `go test ./loop/...`
-- Manual test: start noodle with a multi-group order, kill the process mid-execution, restart and verify recovery
+- Manual test: start polaris with a multi-group order, kill the process mid-execution, restart and verify recovery

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/poteto/noodle/internal/testutil/fixturedir"
+	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
 )
 
 func TestClaimsDirectoryFixtures(t *testing.T) {
@@ -81,7 +81,7 @@ func TestReadSessionUsesSpawnMetadataForModel(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(sessionPath, "canonical.ndjson"), []byte(canonical+"\n"), 0o644); err != nil {
 		t.Fatalf("write canonical events: %v", err)
 	}
-	spawn := `{"runtime":"sprites","provider":"claude","model":"claude-opus-4-6"}`
+	spawn := `{"runtime":"sprites","provider":"claude","model":"claude-opus-5-5"}`
 	if err := os.WriteFile(filepath.Join(sessionPath, "spawn.json"), []byte(spawn), 0o644); err != nil {
 		t.Fatalf("write spawn metadata: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestReadSessionUsesSpawnMetadataForModel(t *testing.T) {
 	if claims.Runtime != "sprites" {
 		t.Fatalf("runtime = %q", claims.Runtime)
 	}
-	if claims.Model != "claude-opus-4-6" {
+	if claims.Model != "claude-opus-5-5" {
 		t.Fatalf("model = %q", claims.Model)
 	}
 }

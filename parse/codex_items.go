@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/internal/stringx"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 func parseCodexResponseItem(payload json.RawMessage, ts time.Time) ([]CanonicalEvent, error) {

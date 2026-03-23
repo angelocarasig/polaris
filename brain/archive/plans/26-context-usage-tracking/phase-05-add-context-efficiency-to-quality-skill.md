@@ -15,7 +15,7 @@ Teach the quality gate to flag sessions that hit compression or used disproporti
   - Include context metrics in the verdict output
 
 - **`loop/quality.go`** — `runQuality` currently sends only a text prompt (`"Review completed cook work for item <id>"`); it does NOT pass structured session metadata. Add plumbing to:
-  - Read `meta.json` for the completed session (`.noodle/sessions/<cook-session-id>/meta.json`)
+  - Read `meta.json` for the completed session (`.polaris/sessions/<cook-session-id>/meta.json`)
   - Include `PeakContextTokens`, `CompressionCount`, `ContextWindowUsagePct`, and `Skill` in the quality prompt
   - If `meta.json` is missing/unreadable, continue quality review with default/empty context metrics (no fail-open for verdict file behavior; only context enrichment is best-effort)
   - This is new infrastructure, not just extending existing fields
@@ -24,13 +24,13 @@ Use the `skill-creator` skill when editing the quality skill spec.
 
 ## Data structures
 
-- Quality verdict schema (`.noodle/quality/<id>.json`) may gain an optional `context_flags []string` field for structured context feedback
+- Quality verdict schema (`.polaris/quality/<id>.json`) may gain an optional `context_flags []string` field for structured context feedback
 
 ## Routing
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | Skill design requires judgment about thresholds and wording |
+| `claude` | `claude-opus-5-5` | Skill design requires judgment about thresholds and wording |
 
 ## Verification
 

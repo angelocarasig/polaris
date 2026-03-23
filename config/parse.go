@@ -7,13 +7,13 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
-	"github.com/poteto/noodle/internal/state"
-	"github.com/poteto/noodle/internal/stringx"
+	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 const (
 	defaultRoutingProvider = "claude"
-	defaultRoutingModel    = "claude-opus-4-6"
+	defaultRoutingModel    = "claude-opus-5-5"
 	defaultMode            = string(state.RunModeSupervised)
 	defaultMaxConcurrency  = 4
 	defaultRuntimeName     = "process"
@@ -40,7 +40,7 @@ func Load(path string) (Config, ValidationResult, error) {
 	return config, validation, nil
 }
 
-// Parse parses a .noodle.toml payload and applies omitted-field defaults.
+// Parse parses a .polaris.toml payload and applies omitted-field defaults.
 func Parse(data []byte) (Config, error) {
 	config, _, err := parseWithDiagnostics(data)
 	return config, err
@@ -50,7 +50,7 @@ func parseWithDiagnostics(data []byte) (Config, []ConfigDiagnostic, error) {
 	var config Config
 	metadata, err := toml.Decode(string(data), &config)
 	if err != nil {
-		return Config{}, nil, fmt.Errorf("parse .noodle.toml: %w", err)
+		return Config{}, nil, fmt.Errorf("parse .polaris.toml: %w", err)
 	}
 
 	diagnostics := make([]ConfigDiagnostic, 0)

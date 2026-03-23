@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/poteto/noodle/config"
+	"github.com/angelocarasig/polaris/config"
 )
 
 func TestEnsureProjectStructureFreshDirectory(t *testing.T) {
@@ -18,13 +18,13 @@ func TestEnsureProjectStructureFreshDirectory(t *testing.T) {
 		t.Fatalf("EnsureProjectStructure: %v", err)
 	}
 
-	// Verify .noodle directory exists
-	info, err := os.Stat(filepath.Join(dir, ".noodle"))
+	// Verify .polaris directory exists
+	info, err := os.Stat(filepath.Join(dir, ".polaris"))
 	if err != nil {
-		t.Fatalf("directory .noodle not created: %v", err)
+		t.Fatalf("directory .polaris not created: %v", err)
 	}
 	if !info.IsDir() {
-		t.Fatal(".noodle is not a directory")
+		t.Fatal(".polaris is not a directory")
 	}
 
 	// Verify brain/ is NOT created
@@ -32,13 +32,13 @@ func TestEnsureProjectStructureFreshDirectory(t *testing.T) {
 		t.Fatal("brain/ should not be created by EnsureProjectStructure")
 	}
 
-	// Verify .noodle.toml exists with expected content
-	data, err := os.ReadFile(filepath.Join(dir, ".noodle.toml"))
+	// Verify .polaris.toml exists with expected content
+	data, err := os.ReadFile(filepath.Join(dir, ".polaris.toml"))
 	if err != nil {
-		t.Fatalf("file .noodle.toml not created: %v", err)
+		t.Fatalf("file .polaris.toml not created: %v", err)
 	}
 	if !strings.Contains(string(data), `mode = "supervised"`) {
-		t.Fatalf(".noodle.toml missing expected content, got:\n%s", data)
+		t.Fatalf(".polaris.toml missing expected content, got:\n%s", data)
 	}
 
 	// Verify generated config is parseable
@@ -46,13 +46,13 @@ func TestEnsureProjectStructureFreshDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generated config did not parse: %v", err)
 	}
-	if parsed.Routing.Defaults.Model != "claude-opus-4-6" {
-		t.Fatalf("routing.defaults.model = %q, want claude-opus-4-6", parsed.Routing.Defaults.Model)
+	if parsed.Routing.Defaults.Model != "claude-opus-5-5" {
+		t.Fatalf("routing.defaults.model = %q, want claude-opus-5-5", parsed.Routing.Defaults.Model)
 	}
 
 	// Verify welcome message was printed
 	output := buf.String()
-	if !strings.Contains(output, "Noodle initialized") {
+	if !strings.Contains(output, "Polaris initialized") {
 		t.Fatalf("expected welcome message on first run, got:\n%s", output)
 	}
 	if !strings.Contains(output, "INSTALL.md") {
@@ -68,7 +68,7 @@ func TestEnsureProjectStructureIdempotent(t *testing.T) {
 	if err := EnsureProjectStructure(dir, &buf); err != nil {
 		t.Fatalf("first run: %v", err)
 	}
-	if !strings.Contains(buf.String(), "Noodle initialized") {
+	if !strings.Contains(buf.String(), "Polaris initialized") {
 		t.Fatal("expected welcome message on first run")
 	}
 
@@ -93,8 +93,8 @@ func TestEnsureProjectStructureRecreatesDeletedDirectory(t *testing.T) {
 	}
 
 	// Delete a required directory
-	if err := os.RemoveAll(filepath.Join(dir, ".noodle")); err != nil {
-		t.Fatalf("remove .noodle/: %v", err)
+	if err := os.RemoveAll(filepath.Join(dir, ".polaris")); err != nil {
+		t.Fatalf("remove .polaris/: %v", err)
 	}
 
 	// Re-run should recreate it and show the welcome again
@@ -102,15 +102,15 @@ func TestEnsureProjectStructureRecreatesDeletedDirectory(t *testing.T) {
 	if err := EnsureProjectStructure(dir, &buf); err != nil {
 		t.Fatalf("second run: %v", err)
 	}
-	if !strings.Contains(buf.String(), "Noodle initialized") {
+	if !strings.Contains(buf.String(), "Polaris initialized") {
 		t.Fatalf("expected welcome message after directory deletion, got:\n%s", buf.String())
 	}
 
-	info, err := os.Stat(filepath.Join(dir, ".noodle"))
+	info, err := os.Stat(filepath.Join(dir, ".polaris"))
 	if err != nil {
-		t.Fatalf(".noodle/ not recreated: %v", err)
+		t.Fatalf(".polaris/ not recreated: %v", err)
 	}
 	if !info.IsDir() {
-		t.Fatal(".noodle/ is not a directory after recreation")
+		t.Fatal(".polaris/ is not a directory after recreation")
 	}
 }

@@ -12,7 +12,7 @@ Delete `loop/quality.go` and rewire `handleCompletion` to use the task type's `C
 
 Remove entirely: `runQuality`, `readQualityVerdictFile`, `copyVerdictToRuntime`, `writeDebateVerdict`. These functions are the heart of the hardcoded quality flow.
 
-Verdicts are removed as a noodle-managed concept. Users who want review state can implement it in their skills (write state files to `.noodle/`, have prioritize read them). Noodle itself does not consume or produce verdict files.
+Verdicts are removed as a polaris-managed concept. Users who want review state can implement it in their skills (write state files to `.polaris/`, have prioritize read them). Polaris itself does not consume or produce verdict files.
 
 ### `loop/cook.go` — `handleCompletion`
 
@@ -32,7 +32,7 @@ The `runQuality` step is gone. The review skill is just another schedulable task
 
 ### `mise/` — Remove verdict types and readers
 
-Delete `mise.QualityVerdict` type, `mise.ReadQualityVerdicts`, and any verdict-related fields from `mise.Brief`. The mise builder currently reads `.noodle/quality/` to include historical quality signals — remove this. Verdicts are a userland concept now.
+Delete `mise.QualityVerdict` type, `mise.ReadQualityVerdicts`, and any verdict-related fields from `mise.Brief`. The mise builder currently reads `.polaris/quality/` to include historical quality signals — remove this. Verdicts are a userland concept now.
 
 ### `loop/cook.go` — `spawnCook`
 
@@ -76,11 +76,11 @@ Check `make bugs` — some bug fixtures may reference quality behavior.
 
 ### Persist and rehydrate `pendingReview`
 
-`pendingReview` currently lives only in memory — it's lost on loop restart. With `permissions.merge` as the primary approval mechanism, this must be durable. Persist pending items to a file (e.g. `.noodle/pending-review.json`) when items are parked, and rehydrate on startup in `loop/reconcile.go` alongside adopted session recovery. Without this, a loop restart silently drops all parked items.
+`pendingReview` currently lives only in memory — it's lost on loop restart. With `permissions.merge` as the primary approval mechanism, this must be durable. Persist pending items to a file (e.g. `.polaris/pending-review.json`) when items are parked, and rehydrate on startup in `loop/reconcile.go` alongside adopted session recovery. Without this, a loop restart silently drops all parked items.
 
 ### Loop state export for TUI
 
-The TUI currently renders approval items from verdict files (`.noodle/quality/`) and `ActionNeeded`. After removing quality verdict production, there's no data path for the TUI to know about pending-approval items. The loop must export `pendingReview` state so the TUI can render it. The persistence file from above doubles as the TUI's data source — the snapshot loader reads it instead of verdict files. This is the bridge that makes Phases 5-6 (TUI approval flow) work.
+The TUI currently renders approval items from verdict files (`.polaris/quality/`) and `ActionNeeded`. After removing quality verdict production, there's no data path for the TUI to know about pending-approval items. The loop must export `pendingReview` state so the TUI can render it. The persistence file from above doubles as the TUI's data source — the snapshot loader reads it instead of verdict files. This is the bridge that makes Phases 5-6 (TUI approval flow) work.
 
 ## Data Structures
 
@@ -89,7 +89,7 @@ The TUI currently renders approval items from verdict files (`.noodle/quality/`)
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — judgment calls on test rewrites and flow changes.
+Provider: `claude` | Model: `claude-opus-5-5` — judgment calls on test rewrites and flow changes.
 
 ## Verification
 

@@ -30,7 +30,7 @@ func TestDefaultBacklogSyncParsesTodos(t *testing.T) {
 
 	script := filepath.Join("defaults", "adapters", "backlog-sync")
 	cmd := exec.Command(script)
-	cmd.Env = append(os.Environ(), "NOODLE_TODOS_FILE="+todos)
+	cmd.Env = append(os.Environ(), "POLARIS_TODOS_FILE="+todos)
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("run backlog-sync: %v", err)
@@ -66,7 +66,7 @@ func TestDefaultBacklogAddDoneEditRoundTrip(t *testing.T) {
 		t.Helper()
 		script := filepath.Join("defaults", "adapters", name)
 		cmd := exec.Command(script, args...)
-		cmd.Env = append(os.Environ(), "NOODLE_TODOS_FILE="+todos)
+		cmd.Env = append(os.Environ(), "POLARIS_TODOS_FILE="+todos)
 		if strings.Contains(name, "add") || strings.Contains(name, "edit") {
 			if strings.Contains(name, "add") {
 				cmd.Stdin = strings.NewReader(`{"title":"Ship feature"}`)
@@ -92,4 +92,3 @@ func TestDefaultBacklogAddDoneEditRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected todos content:\n%s", text)
 	}
 }
-

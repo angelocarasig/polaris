@@ -13,7 +13,7 @@ Define and freeze the directory fixture contract before package migrations begin
 ## Changes
 - Add a short fixture contract document that defines required files and ordering.
 - Create canonical fixture directory naming and state directory naming (`state-01`, `state-02`, ...).
-- Define root vs state-level config precedence (`fixture/noodle.toml` as base, `state-XX/noodle.toml` optional override).
+- Define root vs state-level config precedence (`fixture/polaris.toml` as base, `state-XX/polaris.toml` optional override).
 - Add a fixture-shape smoke test that fails fast when required files are missing.
 
 ## Data Structures

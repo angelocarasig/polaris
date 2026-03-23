@@ -28,7 +28,7 @@ Fix two bugs and improve UX:
 
 **Shortcut change:** Steer opens with `` ` `` (backtick) instead of `s`. Available from every tab and every view. Steer is the primary way to interact with agents — it should be instant.
 
-**Bug 3: Steered sessions lose context.** The kill+respawn flow in `loop/cook.go:steer()` works mechanically (kills session, respawns with steering prompt, re-injects skills via dispatcher). But it doesn't extract resume context from the killed session's event log. The design doc (Plan 1, phase 13) specifies: extract files changed, last action, and progress from `.noodle/sessions/{id}/events.ndjson` before respawning. Without this, the steered session starts from scratch — it looks like steering did nothing because the new session redoes all the work.
+**Bug 3: Steered sessions lose context.** The kill+respawn flow in `loop/cook.go:steer()` works mechanically (kills session, respawns with steering prompt, re-injects skills via dispatcher). But it doesn't extract resume context from the killed session's event log. The design doc (Plan 1, phase 13) specifies: extract files changed, last action, and progress from `.polaris/sessions/{id}/events.ndjson` before respawning. Without this, the steered session starts from scratch — it looks like steering did nothing because the new session redoes all the work.
 
 Fix: add `buildResumeContext(runtimeDir, sessionID)` in `loop/cook.go` that reads the session's events.ndjson, extracts a progress summary (files touched, last tool calls, ticket progress), and prepends it to the steering prompt. The respawned session gets: resume context + "Chef steering: {prompt}" + original skill/system prompts.
 
@@ -42,7 +42,7 @@ Dual-purpose UI — creates new tasks (`n` from any tab) and edits existing ones
 
 - **Title** — text input (`bubbles/textinput`)
 - **Type** — cycle through task types (Execute, Plan, Quality, Reflect, Prioritize, etc.)
-- **Model** — cycle through available models (reads routing config for options, e.g. `claude-opus-4-6`, `claude-sonnet-4-6`, `gpt-5.4`)
+- **Model** — cycle through available models (reads routing config for options, e.g. `claude-opus-5-5`, `claude-sonnet-5-5`, `gpt-5.4`)
 - **Provider** — cycle through providers (`claude`, `codex`). Auto-set when model changes.
 - **Skill** — text input for skill name override (optional, defaults from task type)
 - **Priority** — cycle (high/normal/low), hint for prioritize agent
@@ -61,7 +61,7 @@ Extends the control protocol (Phase 7 additions) with `edit-item`: takes item ID
 
 ### `loop/cook.go` — Steer resume context (non-TUI change)
 
-Add `buildResumeContext(runtimeDir string, sessionID string) string` that reads `.noodle/sessions/{sessionID}/events.ndjson` and extracts:
+Add `buildResumeContext(runtimeDir string, sessionID string) string` that reads `.polaris/sessions/{sessionID}/events.ndjson` and extracts:
 - Files read/edited (from tool_use events with label Read/Edit/Write)
 - Last 3-5 actions (from recent events)
 - Ticket progress (from ticket_progress/ticket_done events)
@@ -77,7 +77,7 @@ Replace static help with overlay showing keybindings for current tab. Use `bubbl
 
 ### `tui/rail.go` — Shimmer animation
 
-"noodle cooking" title shimmer from old TUI. Character-by-character yellow shimmer when agents active. `tea.Tick` at 200ms.
+"polaris cooking" title shimmer from old TUI. Character-by-character yellow shimmer when agents active. `tea.Tick` at 200ms.
 
 ### `tui/styles.go` — Polish
 
@@ -103,7 +103,7 @@ Replace static help with overlay showing keybindings for current tab. Use `bubbl
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 
 ## Verification
 

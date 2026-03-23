@@ -50,7 +50,7 @@ Mechanical type migration. Clear spec from phase 2 types.
 ### Runtime
 - Unit test: LoadSnapshot reads orders.json and populates snapshot.Orders
 - Unit test: Snapshot serialization includes orders with stages, OnFailure, and Extra
-- Manual: start noodle, hit `/api/snapshot`, verify orders appear in JSON response
+- Manual: start polaris, hit `/api/snapshot`, verify orders appear in JSON response
 - Unit test: LoadSnapshot handles both `order_drop` and legacy `queue_drop` event types in queue-events.ndjson
 - Manual: verify SSE stream sends snapshots with orders field
 - Unit test: snapshot serialization includes PendingReviewItem.Reason field (for phase 9 UI consumption)

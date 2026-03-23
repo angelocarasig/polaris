@@ -8,7 +8,7 @@ status: done
 
 ## Context
 
-Noodle currently handles 10-30 concurrent agents well. The loop polls all sessions every cycle, maintains per-session maps, reads per-session files, and rebuilds the brief from scratch each time. This works because tmux sessions are local and file I/O is fast.
+Polaris currently handles 10-30 concurrent agents well. The loop polls all sessions every cycle, maintains per-session maps, reads per-session files, and rebuilds the brief from scratch each time. This works because tmux sessions are local and file I/O is fast.
 
 Cloud dispatchers (Sprites, Cursor) already exist. The question is: what changes when a scheduler wants to spawn 1,000 cloud agents? Every O(n) per-session operation becomes a bottleneck. The loop spends its entire cycle scanning sessions instead of advancing orders.
 
@@ -28,7 +28,7 @@ This redesign makes the cycle O(events + orders), independent of total sessions.
 - Web UI reads from in-memory state via HTTP, not from session files
 
 **Out of scope:**
-- Self-replicating Noodle / multi-instance orchestration (future plan)
+- Self-replicating Polaris / multi-instance orchestration (future plan)
 - New agent roles or coordination protocols
 - Database or message queue dependencies
 - Changes to the scheduling skill or order format
@@ -44,7 +44,7 @@ This redesign makes the cycle O(events + orders), independent of total sessions.
 
 ## Alternatives considered
 
-1. **Self-replicating Noodle** — Parent spawns child Noodle instances, each managing 10-30 agents. Explored extensively but adds operational complexity (child lifecycle, shared merge lock, scoped briefs) that isn't needed when cloud runtimes already handle agent execution. Revisit if single-instance scaling hits a wall.
+1. **Self-replicating Polaris** — Parent spawns child Polaris instances, each managing 10-30 agents. Explored extensively but adds operational complexity (child lifecycle, shared merge lock, scoped briefs) that isn't needed when cloud runtimes already handle agent execution. Revisit if single-instance scaling hits a wall.
 
 2. **Server-as-control-plane** — Agents send heartbeats to a central server. Rejected: agents don't heartbeat consistently, and that's something the deterministic layer must handle from the outside.
 

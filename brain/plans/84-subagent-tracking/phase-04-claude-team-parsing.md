@@ -4,7 +4,7 @@ Back to [[plans/84-subagent-tracking/overview]]
 
 ## Goal
 
-Parse Claude team lifecycle from the parent session's in-band NDJSON stream so Noodle can track team members and their communication without depending on inbox-file ingestion.
+Parse Claude team lifecycle from the parent session's in-band NDJSON stream so Polaris can track team members and their communication without depending on inbox-file ingestion.
 
 ## Changes
 
@@ -44,7 +44,7 @@ Parse Claude team lifecycle from the parent session's in-band NDJSON stream so N
 
 ## Routing
 
-Provider: `claude`, Model: `claude-opus-4-6` -- requires judgment about what team events to surface vs skip (e.g., idle_notification JSON in inbox text should be parsed, not shown as raw text).
+Provider: `claude`, Model: `claude-opus-5-5` -- requires judgment about what team events to surface vs skip (e.g., idle_notification JSON in inbox text should be parsed, not shown as raw text).
 
 ## Verification
 

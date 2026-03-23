@@ -15,18 +15,18 @@ Update all non-code references from "queue" to "orders" terminology. These are u
 
 ### `INSTALL.md`
 
-- Line 28: "`.noodle/queue.json` is the work queue" → "`.noodle/orders.json` is the work orders"
+- Line 28: "`.polaris/queue.json` is the work queue" → "`.polaris/orders.json` is the work orders"
 
 ### `PHILOSOPHY.md`
 
-- Lines 43-47: Replace `.noodle/queue.json` with `.noodle/orders.json`, "work queue" with "work orders"
+- Lines 43-47: Replace `.polaris/queue.json` with `.polaris/orders.json`, "work queue" with "work orders"
 - Line 53: "reads the mise and writes the queue" → "reads the mise and writes orders"
 
 ### `.agents/skills/debugging/SKILL.md`
 
-- Line 19: `.noodle/queue.json` → `.noodle/orders.json`
-- Line 41: "`.noodle/queue.json` validity" → "`.noodle/orders.json` validity"
-- Line 42: "Queue stuck" → "Orders stuck", `.noodle/queue.json` → `.noodle/orders.json`
+- Line 19: `.polaris/queue.json` → `.polaris/orders.json`
+- Line 41: "`.polaris/queue.json` validity" → "`.polaris/orders.json` validity"
+- Line 42: "Queue stuck" → "Orders stuck", `.polaris/queue.json` → `.polaris/orders.json`
 
 ### `brain/codebase/runtime-routing-owned-by-queue.md`
 
@@ -41,7 +41,7 @@ Rename file to `runtime-routing-owned-by-orders.md`. Update content:
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — judgment calls on wording, touching user-facing prose.
+Provider: `claude` | Model: `claude-opus-5-5` — judgment calls on wording, touching user-facing prose.
 
 ## Verification
 

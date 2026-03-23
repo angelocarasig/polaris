@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/failure"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/failure"
 )
 
 func TestReportConfigDiagnosticsWarnsForReadOnlyCommands(t *testing.T) {
@@ -19,7 +19,7 @@ func TestReportConfigDiagnosticsWarnsForReadOnlyCommands(t *testing.T) {
 				FieldPath: "agents.claude.path",
 				Message:   "directory not found",
 				Severity:  config.DiagnosticSeverityFatal,
-				Fix:       "Set agents.claude.path in .noodle.toml.",
+				Fix:       "Set agents.claude.path in .polaris.toml.",
 			},
 		},
 	}
@@ -40,7 +40,7 @@ func TestReportConfigDiagnosticsWarnsForReadOnlyCommands(t *testing.T) {
 	if !strings.Contains(output, "config fatal: agents.claude.path: directory not found") {
 		t.Fatalf("unexpected diagnostic output: %q", output)
 	}
-	if !strings.Contains(output, "Fix: Set agents.claude.path in .noodle.toml.") {
+	if !strings.Contains(output, "Fix: Set agents.claude.path in .polaris.toml.") {
 		t.Fatalf("expected fix instructions in output: %q", output)
 	}
 }
@@ -52,7 +52,7 @@ func TestReportConfigDiagnosticsFailsStartOnFatal(t *testing.T) {
 				FieldPath: "agents.claude.path",
 				Message:   "directory not found",
 				Severity:  config.DiagnosticSeverityFatal,
-				Fix:       "Set agents.claude.path in .noodle.toml.",
+				Fix:       "Set agents.claude.path in .polaris.toml.",
 			},
 		},
 	}

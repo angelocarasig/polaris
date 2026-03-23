@@ -5,24 +5,24 @@ import { defineConfig } from "vitepress";
 import { buildEndGenerateOpenGraphImages } from "./plugins/og-image.mjs";
 
 const vitepressDir = dirname(fileURLToPath(import.meta.url));
-const NOODLE_VERSION = readFileSync(resolve(vitepressDir, "..", "..", "VERSION"), "utf8").trim();
+const POLARIS_VERSION = readFileSync(resolve(vitepressDir, "..", "..", "VERSION"), "utf8").trim();
 
 export default defineConfig({
   vite: {
     define: {
-      __NOODLE_VERSION__: JSON.stringify(NOODLE_VERSION),
+      __POLARIS_VERSION__: JSON.stringify(POLARIS_VERSION),
     },
   },
-  base: "/noodle/",
-  title: "Noodle",
+  base: "/polaris/",
+  title: "Polaris",
   description:
-    "Noodle is an open-source AI coding framework that orchestrates agents using skills — reusable, self-scheduling units of work. Built with Go, it uses LLM-powered scheduling and a kitchen brigade model to automate code review, testing, planning, and more.",
+    "Polaris is an open-source AI coding framework that orchestrates agents using skills — reusable, self-scheduling units of work. Built with Go, it uses LLM-powered scheduling and a kitchen brigade model to automate code review, testing, planning, and more.",
 
   markdown: {
     theme: "min-dark",
   },
   head: [
-    ["link", { rel: "icon", type: "image/svg+xml", href: "/noodle/favicon.svg" }],
+    ["link", { rel: "icon", type: "image/svg+xml", href: "/polaris/favicon.svg" }],
     [
       "link",
       {
@@ -38,14 +38,14 @@ export default defineConfig({
       return [
         ["meta", { property: "og:title", content: siteData.title }],
         ["meta", { property: "og:description", content: siteData.description }],
-        ["meta", { property: "og:url", content: "https://poteto.github.io/noodle/" }],
+        ["meta", { property: "og:url", content: "https://poteto.github.io/polaris/" }],
         ["meta", { property: "og:site_name", content: siteData.title }],
         ["meta", { property: "og:type", content: "website" }],
-        ["meta", { property: "og:image", content: "https://poteto.github.io/noodle/og-introduction.png" }],
+        ["meta", { property: "og:image", content: "https://poteto.github.io/polaris/og-introduction.png" }],
         ["meta", { property: "og:image:width", content: "1200" }],
         ["meta", { property: "og:image:height", content: "630" }],
         ["meta", { name: "twitter:card", content: "summary_large_image" }],
-        ["meta", { name: "twitter:image", content: "https://poteto.github.io/noodle/og-introduction.png" }],
+        ["meta", { name: "twitter:image", content: "https://poteto.github.io/polaris/og-introduction.png" }],
       ];
     }
   },
@@ -53,7 +53,7 @@ export default defineConfig({
   appearance: false,
 
   buildEnd: buildEndGenerateOpenGraphImages({
-    baseUrl: "https://poteto.github.io/noodle",
+    baseUrl: "https://poteto.github.io/polaris",
     category: {
       byCustomGetter: (page) => {
         const dir = page.sourceFilePath.split("/")[1];
@@ -69,8 +69,8 @@ export default defineConfig({
 
   themeConfig: {
     nav: [
-      { text: NOODLE_VERSION, link: `https://github.com/poteto/noodle/releases/tag/${NOODLE_VERSION}` },
-      { text: "GitHub", link: "https://github.com/poteto/noodle" },
+      { text: POLARIS_VERSION, link: `https://github.com/angelocarasig/polaris/releases/tag/${POLARIS_VERSION}` },
+      { text: "GitHub", link: "https://github.com/angelocarasig/polaris" },
     ],
 
     sidebar: [
@@ -83,8 +83,8 @@ export default defineConfig({
         link: "/getting-started",
       },
       {
-        text: "Thinking in Noodle",
-        link: "/thinking-in-noodle",
+        text: "Thinking in Polaris",
+        link: "/thinking-in-polaris",
       },
       {
         text: "Concepts",
@@ -111,8 +111,8 @@ export default defineConfig({
         text: "Cookbook",
         items: [
           {
-            text: "Minimal Noodle Loop",
-            link: "/cookbook/minimal-noodle-loop",
+            text: "Minimal Polaris Loop",
+            link: "/cookbook/minimal-polaris-loop",
           },
           {
             text: "Multi-Stage Pipeline",
@@ -131,7 +131,7 @@ export default defineConfig({
           },
           {
             text: "File an Issue",
-            link: "https://github.com/poteto/noodle/issues",
+            link: "https://github.com/angelocarasig/polaris/issues",
           },
         ],
       },

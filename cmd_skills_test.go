@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/poteto/noodle/config"
+	"github.com/angelocarasig/polaris/config"
 )
 
 func TestSkillsListRespectsPrecedence(t *testing.T) {

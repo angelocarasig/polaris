@@ -12,15 +12,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/parse"
-	"github.com/poteto/noodle/stamp"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/parse"
+	"github.com/angelocarasig/polaris/stamp"
 )
 
 const (
-	scannerInitialBuffer       = 64 * 1024
-	scannerMaxBuffer           = 64 << 20
-	heartbeatThrottleInterval  = 5 * time.Second
+	scannerInitialBuffer      = 64 * 1024
+	scannerMaxBuffer          = 64 << 20
+	heartbeatThrottleInterval = 5 * time.Second
 )
 
 // sessionBase contains the shared fields and methods for processSession and

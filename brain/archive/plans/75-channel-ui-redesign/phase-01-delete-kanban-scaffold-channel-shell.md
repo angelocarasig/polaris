@@ -12,7 +12,7 @@ Invoke `react-best-practices`, `ts-best-practices`, `interaction-design` before 
 
 ## Routing
 
-- **Provider:** `claude` | **Model:** `claude-opus-4-6`
+- **Provider:** `claude` | **Model:** `claude-opus-5-5`
 - Architectural decision on layout structure, needs judgment
 
 ## Changes
@@ -54,6 +54,6 @@ Invoke `react-best-practices`, `ts-best-practices`, `interaction-design` before 
 
 ### Runtime
 - App loads at localhost:5173 with three visible columns
-- Sidebar shows NOODLE header and nav placeholder
+- Sidebar shows POLARIS header and nav placeholder
 - Main area and context panel render empty shells
 - SSE connection still establishes (check console)

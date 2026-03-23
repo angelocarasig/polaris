@@ -1,18 +1,18 @@
 # Examples
 
-Working example projects demonstrating Noodle setups.
+Working example projects demonstrating Polaris setups.
 
 ## Prerequisites
 
 - [tmux](https://github.com/tmux/tmux)
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or [Codex CLI](https://github.com/openai/codex)
-- Noodle installed (see [INSTALL.md](../INSTALL.md))
+- Polaris installed (see [INSTALL.md](../INSTALL.md))
 
 ## Projects
 
 ### [minimal/](minimal/)
 
-The smallest possible Noodle setup. One schedule skill, one execute skill, a two-item backlog. Demonstrates the core loop: schedule, execute, commit.
+The smallest possible Polaris setup. One schedule skill, one execute skill, a two-item backlog. Demonstrates the core loop: schedule, execute, commit.
 
 Start here if you want to understand how the pieces fit together.
 
@@ -24,7 +24,7 @@ Extends the minimal example with custom task types. Adds `test` and `deploy` ski
 
 ```sh
 cd examples/minimal   # or examples/multi-skill
-noodle start
+polaris start
 ```
 
-Noodle reads `.noodle.toml`, discovers skills in `.agents/skills/`, and begins the schedule-execute loop.
+Polaris reads `.polaris.toml`, discovers skills in `.agents/skills/`, and begins the schedule-execute loop.

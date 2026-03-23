@@ -4,14 +4,14 @@ import (
 	"os"
 	"strings"
 
-	"github.com/poteto/noodle/internal/stringx"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 const (
-	DefaultConfigPath = ".noodle.toml"
+	DefaultConfigPath = ".polaris.toml"
 )
 
-// Config is the top-level .noodle.toml contract for runtime wiring.
+// Config is the top-level .polaris.toml contract for runtime wiring.
 type Config struct {
 	Adapters    map[string]AdapterConfig `toml:"adapters"`
 	Routing     RoutingConfig            `toml:"routing"`
@@ -174,7 +174,7 @@ func DefaultConfig() Config {
 		Routing: RoutingConfig{
 			Defaults: ModelPolicy{
 				Provider: "claude",
-				Model:    "claude-opus-4-6",
+				Model:    "claude-opus-5-5",
 			},
 		},
 		Skills: SkillsConfig{

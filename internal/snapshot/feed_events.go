@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/loop"
+	"github.com/angelocarasig/polaris/loop"
 )
 
 func readSteerEvents(controlPath string) []FeedEvent {

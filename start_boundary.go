@@ -3,7 +3,7 @@ package main
 import (
 	"strings"
 
-	"github.com/poteto/noodle/internal/failure"
+	"github.com/angelocarasig/polaris/internal/failure"
 )
 
 // StartBoundaryOutcome classifies startup boundary handling.

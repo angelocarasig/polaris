@@ -20,8 +20,8 @@ func runGitInRepo(t *testing.T, repo string, args ...string) {
 func TestBranchExistsChecksLocalAndRemoteRefsInOneLookup(t *testing.T) {
 	repo := t.TempDir()
 	runGitInRepo(t, repo, "init")
-	runGitInRepo(t, repo, "config", "user.email", "test@noodle.dev")
-	runGitInRepo(t, repo, "config", "user.name", "Noodle Test")
+	runGitInRepo(t, repo, "config", "user.email", "test@polaris.dev")
+	runGitInRepo(t, repo, "config", "user.name", "Polaris Test")
 
 	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("hello\n"), 0o644); err != nil {
 		t.Fatalf("write README: %v", err)

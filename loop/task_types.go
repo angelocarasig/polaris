@@ -1,11 +1,11 @@
 package loop
 
 import (
-	"github.com/poteto/noodle/internal/taskreg"
-	"github.com/poteto/noodle/mise"
+	"github.com/angelocarasig/polaris/internal/taskreg"
+	"github.com/angelocarasig/polaris/mise"
 )
 
-// TaskType is the canonical registry entry for a Noodle task/session type.
+// TaskType is the canonical registry entry for a Polaris task/session type.
 type TaskType = taskreg.TaskType
 
 // ScheduleTaskKey returns the canonical steer target for the scheduler.

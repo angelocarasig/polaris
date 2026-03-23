@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/failure"
-	"github.com/poteto/noodle/internal/statever"
-	"github.com/poteto/noodle/loop"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/failure"
+	"github.com/angelocarasig/polaris/internal/statever"
+	"github.com/angelocarasig/polaris/loop"
 )
 
 type fakeStartLoop struct {
@@ -44,8 +44,8 @@ func (f *fakeStartLoop) State() loop.LoopState { return loop.LoopState{} }
 
 func TestRunStartOnceUsesLoopCycle(t *testing.T) {
 	projectDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(projectDir, ".noodle"), 0o755); err != nil {
-		t.Fatalf("mkdir .noodle: %v", err)
+	if err := os.MkdirAll(filepath.Join(projectDir, ".polaris"), 0o755); err != nil {
+		t.Fatalf("mkdir .polaris: %v", err)
 	}
 	originalDir, err := os.Getwd()
 	if err != nil {
@@ -82,9 +82,9 @@ func TestRunStartOnceUsesLoopCycle(t *testing.T) {
 
 func TestRunStartRefusesFutureStateVersion(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
-		t.Fatalf("mkdir .noodle: %v", err)
+		t.Fatalf("mkdir .polaris: %v", err)
 	}
 	if err := statever.Write(filepath.Join(runtimeDir, "state.json"), statever.StateMarker{
 		SchemaVersion: statever.Current + 1,

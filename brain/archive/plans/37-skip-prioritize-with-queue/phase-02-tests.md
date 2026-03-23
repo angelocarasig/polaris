@@ -14,10 +14,10 @@ Scenario: queue.json has two real work items from a previous run. Mise brief has
 
 - `state-01/setup.json` -- default setup (no special config)
 - `state-01/input.json` -- mise result with one plan, queue.json pre-seeded with two execute items
-- `.noodle.toml` -- default routing config
+- `.polaris.toml` -- default routing config
 - `expected.md` -- runtime dump asserting: `normal_task_scheduled: true`, `spawn_calls: 2` (both work items), `first_spawn.name` is the first work item (not `"schedule"`), `repair_task_scheduled: false`
 
-Pre-seed mechanism: The fixture's `state-01/` directory includes a `.noodle/queue.json` file containing two items with valid task keys. The `applyStateRuntimeSnapshot` helper in `fixture_test.go` copies `.noodle/` files into the test's runtime dir before the cycle runs.
+Pre-seed mechanism: The fixture's `state-01/` directory includes a `.polaris/queue.json` file containing two items with valid task keys. The `applyStateRuntimeSnapshot` helper in `fixture_test.go` copies `.polaris/` files into the test's runtime dir before the cycle runs.
 
 ### Fixture: `existing-queue-filters-stale-schedule` (`loop/testdata/`)
 
@@ -25,7 +25,7 @@ Scenario: queue.json has one real work item and one leftover schedule item from 
 
 - `state-01/setup.json` -- default setup
 - `state-01/input.json` -- mise result with one plan
-- Pre-seeded `.noodle/queue.json` with one execute item + one schedule item (`"id":"schedule"`)
+- Pre-seeded `.polaris/queue.json` with one execute item + one schedule item (`"id":"schedule"`)
 - `expected.md` -- runtime dump asserting: `normal_task_scheduled: true`, `spawn_calls: 1`, `first_spawn.name` is the work item (not `"schedule"`)
 
 ### Fixture: `empty-queue-with-plans-still-bootstraps` (`loop/testdata/`)

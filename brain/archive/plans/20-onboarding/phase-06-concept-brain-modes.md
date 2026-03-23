@@ -30,7 +30,7 @@ None — conceptual documentation only.
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Conceptual writing, needs to convey philosophy clearly |
+| `claude` | `claude-opus-5-5` | Conceptual writing, needs to convey philosophy clearly |
 
 Apply `unslop` skill. Draw from `PHILOSOPHY.md` and `brain/vision.md` for source material.
 
@@ -42,5 +42,5 @@ Apply `unslop` skill. Draw from `PHILOSOPHY.md` and `brain/vision.md` for source
 - Brain directory structure described matches `startup/firstrun.go` scaffold output
 
 ### Runtime
-- Brain structure described matches what `noodle start` creates on first run
+- Brain structure described matches what `polaris start` creates on first run
 - Mode behavior descriptions match observable behavior (e.g. supervised mode prompts before merge)

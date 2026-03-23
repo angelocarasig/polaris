@@ -2,7 +2,7 @@ Back to [[archive/plans/27-remote-dispatchers/overview]]
 
 # Phase 2: Dispatcher factory and runtime routing
 
-**Routing:** `claude` / `claude-opus-4-6` — architectural refactor, judgment on decomposition
+**Routing:** `claude` / `claude-opus-5-5` — architectural refactor, judgment on decomposition
 
 ## Goal
 
@@ -42,10 +42,10 @@ Add `Runtime string` field to `loop.QueueItem`.
 Change line 54: `Runtime: taskType.Runtime` → `Runtime: nonEmpty(item.Runtime, "tmux")`. Runtime now comes from the queue item with "tmux" as default.
 
 **`internal/queuex/validate.go` (or wherever schema validation lives)**
-Accept `runtime` as a valid queue item field. Add to JSON schema output from `noodle schema queue`.
+Accept `runtime` as a valid queue item field. Add to JSON schema output from `polaris schema queue`.
 
 **Remove `runtime` from skill/task registry path:**
-- `skill/frontmatter.go`: remove `Runtime` from `NoodleMeta`
+- `skill/frontmatter.go`: remove `Runtime` from `PolarisMeta`
 - `internal/taskreg/registry.go`: remove `Runtime` from `TaskType`
 
 ## Verification

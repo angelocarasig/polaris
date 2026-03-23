@@ -1,4 +1,4 @@
-# Noodle
+# Polaris
 
 Skill-based agent orchestration. Built in Go.
 
@@ -7,15 +7,15 @@ Skill-based agent orchestration. Built in Go.
 Give this to your agent:
 
 ```md
-Install Noodle and set up this project. Follow the instructions at
-https://raw.githubusercontent.com/poteto/noodle/main/INSTALL.md
+Install Polaris and set up this project. Follow the instructions at
+https://raw.githubusercontent.com/angelocarasig/polaris/main/INSTALL.md
 ```
 
-Or follow the [getting started guide](https://noodle-run.github.io/noodle/getting-started) to set up manually.
+Or follow the [getting started guide](https://polaris-run.github.io/polaris/getting-started) to set up manually.
 
 ## Docs
 
-Full documentation lives at [noodle-run.github.io/noodle](https://noodle-run.github.io/noodle/).
+Full documentation lives at [polaris-run.github.io/polaris](https://polaris-run.github.io/polaris/).
 
 ## Contributing
 

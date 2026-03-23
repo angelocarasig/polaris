@@ -12,7 +12,7 @@ Thorough, interactive review grounded in project principles. **Do NOT make chang
 
 ## Autonomous Session Mode
 
-When this skill runs in a non-interactive Noodle execution session (for example `Cook`, `Oops`, or `Repair`):
+When this skill runs in a non-interactive Polaris execution session (for example `Cook`, `Oops`, or `Repair`):
 
 - **Do not use AskUserQuestion.** For each issue found, state the recommended action directly instead of presenting options.
 - **Write findings to a report file** at `brain/audits/review-<date>-<subject>.md` in addition to session output.
@@ -54,7 +54,6 @@ Check installed skills (`.claude/skills/`) for any that match the review's domai
 | Domain | Skill | When |
 |--------|-------|------|
 | Frontend UI | `frontend-design` | Web UI components, layouts, visual design |
-| Codex delegation | `codex` | Tasks delegated to Codex workers |
 
 For domains **not listed above**, use `find-skills` to search for a relevant skill.
 

@@ -39,7 +39,7 @@ type EventReader struct {
 	maxLineBytes int
 }
 
-// NewEventReader constructs a reader rooted at a .noodle runtime directory.
+// NewEventReader constructs a reader rooted at a .polaris runtime directory.
 func NewEventReader(runtimeDir string) *EventReader {
 	return &EventReader{
 		runtimeDir:   strings.TrimSpace(runtimeDir),

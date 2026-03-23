@@ -25,7 +25,7 @@ Thread the event sink from server's broker through the loop dependencies to the 
 - The current startup order creates the loop before the server (`cmd_start.go:77` creates `runtimeLoop`, `cmd_start.go:93` creates server in a goroutine). The broker must be created *before* both so it can be passed to each.
 - The factory `newStartRuntimeLoop` (line 29) hardcodes `loop.Dependencies{}`. Change its signature to accept `Dependencies` so the caller can pass the broker.
 - Create `broker := server.NewSessionEventBroker()` early in `runStart()`
-- Pass broker to loop deps: `newStartRuntimeLoop(cwd, noodleBin, cfg, loop.Dependencies{EventSink: broker})`
+- Pass broker to loop deps: `newStartRuntimeLoop(cwd, polarisBin, cfg, loop.Dependencies{EventSink: broker})`
 - Pass broker to server: `server.New(server.Options{..., Broker: broker})`
 - Update test mocks that use `newStartRuntimeLoop` to match new signature
 
@@ -41,6 +41,6 @@ Thread the event sink from server's broker through the loop dependencies to the 
 - `go test ./loop/...`
 
 ### Runtime
-- Start noodle, trigger an agent session
+- Start polaris, trigger an agent session
 - Events should flow from agent → dispatcher → broker → WS clients
 - Verify via `wscat` or browser devtools that session events arrive in real-time

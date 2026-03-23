@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/internal/dispatch"
-	"github.com/poteto/noodle/internal/ingest"
-	"github.com/poteto/noodle/internal/mode"
-	"github.com/poteto/noodle/internal/projection"
-	"github.com/poteto/noodle/internal/reducer"
-	"github.com/poteto/noodle/internal/state"
-	"github.com/poteto/noodle/internal/statever"
+	"github.com/angelocarasig/polaris/internal/dispatch"
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/mode"
+	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/internal/statever"
 )
 
 func TestResilienceVerification(t *testing.T) {

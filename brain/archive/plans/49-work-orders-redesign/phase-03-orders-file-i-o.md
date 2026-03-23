@@ -25,7 +25,7 @@ Build the file I/O layer for `orders.json` and `orders-next.json`. Same atomic w
 ## Data structures
 
 - Same types from phase 2
-- File paths: `.noodle/orders.json`, `.noodle/orders-next.json`
+- File paths: `.polaris/orders.json`, `.polaris/orders-next.json`
 
 ## Routing
 

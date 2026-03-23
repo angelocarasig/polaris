@@ -30,10 +30,10 @@ func TestDiscoverLoadsOrderedStatesAndMetadata(t *testing.T) {
 		"```",
 	)
 	writeExpected(t, filepath.Join(root, "alpha"), alphaExpected)
-	writeFile(t, filepath.Join(root, "alpha", ".noodle.toml"), "[routing.defaults]\nprovider = \"claude\"\n")
+	writeFile(t, filepath.Join(root, "alpha", ".polaris.toml"), "[routing.defaults]\nprovider = \"claude\"\n")
 	writeFile(t, filepath.Join(root, "alpha", "state-01", "input.ndjson"), "line-1\n")
-	writeFile(t, filepath.Join(root, "alpha", "state-02", ".noodle.toml"), "[routing.defaults]\nprovider = \"codex\"\n")
-	writeFile(t, filepath.Join(root, "alpha", "state-02", ".noodle", "orders.json"), "{}\n")
+	writeFile(t, filepath.Join(root, "alpha", "state-02", ".polaris.toml"), "[routing.defaults]\nprovider = \"codex\"\n")
+	writeFile(t, filepath.Join(root, "alpha", "state-02", ".polaris", "orders.json"), "{}\n")
 
 	betaExpected := md(
 		"---",
@@ -279,7 +279,7 @@ func TestDiscoverIgnoresGitIgnoredStateRuntimeArtifacts(t *testing.T) {
 	}
 
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, ".gitignore"), "**/.noodle/\n")
+	writeFile(t, filepath.Join(root, ".gitignore"), "**/.polaris/\n")
 	writeExpected(t, filepath.Join(root, "sample"), md(
 		"---",
 		"schema_version: 1",
@@ -300,7 +300,7 @@ func TestDiscoverIgnoresGitIgnoredStateRuntimeArtifacts(t *testing.T) {
 	runGit(t, root, "add", ".")
 	syncFixtures(t, root)
 
-	writeFile(t, filepath.Join(root, "sample", "state-01", ".noodle", "orders.json"), "{\"orders\":[]}\n")
+	writeFile(t, filepath.Join(root, "sample", "state-01", ".polaris", "orders.json"), "{\"orders\":[]}\n")
 
 	inventory, err := Discover(root)
 	if err != nil {
@@ -308,7 +308,7 @@ func TestDiscoverIgnoresGitIgnoredStateRuntimeArtifacts(t *testing.T) {
 	}
 	state := inventory.Cases[0].States[0]
 	for _, rel := range state.FileOrder {
-		if strings.Contains(filepath.ToSlash(rel), ".noodle/") {
+		if strings.Contains(filepath.ToSlash(rel), ".polaris/") {
 			t.Fatalf("unexpected gitignored runtime file in state file order: %s", rel)
 		}
 	}

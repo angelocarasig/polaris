@@ -16,7 +16,7 @@ func TestDefaultConfigValues(t *testing.T) {
 	if config.Routing.Defaults.Provider != "claude" {
 		t.Fatalf("routing.defaults.provider default = %q", config.Routing.Defaults.Provider)
 	}
-	if config.Routing.Defaults.Model != "claude-opus-4-6" {
+	if config.Routing.Defaults.Model != "claude-opus-5-5" {
 		t.Fatalf("routing.defaults.model default = %q", config.Routing.Defaults.Model)
 	}
 	if config.Mode != "supervised" {
@@ -52,7 +52,7 @@ func TestDefaultConfigValues(t *testing.T) {
 }
 
 func TestLoadMissingFileUsesDefaults(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "noodle.toml")
+	path := filepath.Join(t.TempDir(), "polaris.toml")
 
 	config, _, err := Load(path)
 	if err != nil {
@@ -106,7 +106,7 @@ func TestParseMissingOptionalUsesDefaults(t *testing.T) {
 	config, err := Parse([]byte(`
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 `))
 	if err != nil {
 		t.Fatalf("Parse minimal config: %v", err)
@@ -189,11 +189,11 @@ max_concurrency = 0
 
 func TestLoadWarnsOnRemovedFields(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "noodle.toml")
+	path := filepath.Join(dir, "polaris.toml")
 	if err := os.WriteFile(path, []byte(`
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 
 [recovery]
 max_retries = 9
@@ -323,7 +323,7 @@ func TestParseAdapterDefaultsForPartialAdapter(t *testing.T) {
 	config, err := Parse([]byte(`
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 
 [adapters.backlog]
 skill = "custom-backlog"
@@ -395,7 +395,7 @@ mode = "` + mode + `"
 
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 `))
 			if err != nil {
 				t.Fatalf("Parse: %v", err)
@@ -413,7 +413,7 @@ mode = "supervised"
 
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 `))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
@@ -429,7 +429,7 @@ mode = "yolo"
 
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 `))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
@@ -441,11 +441,11 @@ model = "claude-sonnet-4-6"
 
 func TestLoadParsesFromFile(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "noodle.toml")
+	path := filepath.Join(dir, "polaris.toml")
 	if err := os.WriteFile(path, []byte(`
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 `), 0o644); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
@@ -479,10 +479,10 @@ func TestAvailableRuntimesIncludesSpritesWhenConfiguredAndTokenSet(t *testing.T)
 	cfg, err := Parse([]byte(`
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 
 [runtime.sprites]
-sprite_name = "noodle-dev"
+sprite_name = "polaris-dev"
 `))
 	if err != nil {
 		t.Fatalf("parse config: %v", err)
@@ -506,10 +506,10 @@ func TestAvailableRuntimesSkipsSpritesWhenTokenMissing(t *testing.T) {
 	cfg, err := Parse([]byte(`
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 
 [runtime.sprites]
-sprite_name = "noodle-dev"
+sprite_name = "polaris-dev"
 `))
 	if err != nil {
 		t.Fatalf("parse config: %v", err)
@@ -523,19 +523,19 @@ sprite_name = "noodle-dev"
 
 func TestSpritesTokenReadsCustomEnvVar(t *testing.T) {
 	oldA := os.Getenv("SPRITES_TOKEN")
-	oldB := os.Getenv("NOODLE_SPRITES_TOKEN")
+	oldB := os.Getenv("POLARIS_SPRITES_TOKEN")
 	if err := os.Setenv("SPRITES_TOKEN", "ignored"); err != nil {
 		t.Fatalf("set SPRITES_TOKEN: %v", err)
 	}
-	if err := os.Setenv("NOODLE_SPRITES_TOKEN", "chosen"); err != nil {
-		t.Fatalf("set NOODLE_SPRITES_TOKEN: %v", err)
+	if err := os.Setenv("POLARIS_SPRITES_TOKEN", "chosen"); err != nil {
+		t.Fatalf("set POLARIS_SPRITES_TOKEN: %v", err)
 	}
 	t.Cleanup(func() {
 		_ = os.Setenv("SPRITES_TOKEN", oldA)
-		_ = os.Setenv("NOODLE_SPRITES_TOKEN", oldB)
+		_ = os.Setenv("POLARIS_SPRITES_TOKEN", oldB)
 	})
 
-	cfg := SpritesConfig{TokenEnv: "NOODLE_SPRITES_TOKEN"}
+	cfg := SpritesConfig{TokenEnv: "POLARIS_SPRITES_TOKEN"}
 	if got := cfg.Token(); got != "chosen" {
 		t.Fatalf("token = %q, want chosen", got)
 	}
@@ -545,7 +545,7 @@ func TestParsePerRuntimeMaxConcurrent(t *testing.T) {
 	cfg, err := Parse([]byte(`
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 
 [runtime.process]
 max_concurrent = 8
@@ -571,11 +571,11 @@ sprite_name = "test"
 
 func TestLoadWarnsOnNormalizedRuntimeDefault(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "noodle.toml")
+	path := filepath.Join(dir, "polaris.toml")
 	if err := os.WriteFile(path, []byte(`
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 
 [runtime]
 default = "tmux"
@@ -606,7 +606,7 @@ func TestValidateNoBacklogAdapterDiagnostic(t *testing.T) {
 	cfg, err := Parse([]byte(`
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 `))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
@@ -635,7 +635,7 @@ func TestValidateNoBacklogAdapterWithOtherAdapters(t *testing.T) {
 	cfg, err := Parse([]byte(`
 [routing.defaults]
 provider = "claude"
-model = "claude-sonnet-4-6"
+model = "claude-sonnet-5-5"
 
 [adapters.custom]
 skill = "custom"

@@ -39,7 +39,7 @@ Remove all existing render functions. Replace View() with new layout composition
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 
 ## Verification
 
@@ -49,7 +49,7 @@ Remove all existing render functions. Replace View() with new layout composition
 - `go test ./tui/...` passes (update existing tests)
 
 ### Runtime
-- Launch `noodle start` — TUI renders split layout with rail + placeholder tabs
+- Launch `polaris start` — TUI renders split layout with rail + placeholder tabs
 - Resize terminal — layout adapts (rail fixed, right pane fills)
 - Number keys 1-4 switch tabs (tab bar highlight moves)
 - Colors render correctly on dark background

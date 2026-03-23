@@ -2,7 +2,7 @@
 schema_version: 1
 expected_failure: false
 bug: false
-source_hash: e8e684f177619a3b42fc12b31c1c2955d55bdf57bced493774f4b9c6c4a3f341
+source_hash: 4781bb78044ae84107c500f617c0a4e21bbf2351373e57ec20b3185a2ed3a53c
 ---
 
 ## Expected Snapshot
@@ -18,7 +18,7 @@ source_hash: e8e684f177619a3b42fc12b31c1c2955d55bdf57bced493774f4b9c6c4a3f341
       "status": "running",
       "runtime": "",
       "provider": "claude",
-      "model": "claude-sonnet-4-6",
+      "model": "claude-sonnet-5-5",
       "total_cost_usd": 0,
       "duration_seconds": 9223372036,
       "last_activity": "2026-02-27T12:00:00Z",
@@ -36,7 +36,7 @@ source_hash: e8e684f177619a3b42fc12b31c1c2955d55bdf57bced493774f4b9c6c4a3f341
       "status": "running",
       "runtime": "",
       "provider": "claude",
-      "model": "claude-sonnet-4-6",
+      "model": "claude-sonnet-5-5",
       "total_cost_usd": 0,
       "duration_seconds": 9223372036,
       "last_activity": "2026-02-27T12:00:00Z",
@@ -56,7 +56,7 @@ source_hash: e8e684f177619a3b42fc12b31c1c2955d55bdf57bced493774f4b9c6c4a3f341
       "status": "running",
       "runtime": "",
       "provider": "claude",
-      "model": "claude-sonnet-4-6",
+      "model": "claude-sonnet-5-5",
       "total_cost_usd": 0,
       "duration_seconds": 9223372036,
       "last_activity": "2026-02-27T12:00:00Z",
@@ -74,7 +74,7 @@ source_hash: e8e684f177619a3b42fc12b31c1c2955d55bdf57bced493774f4b9c6c4a3f341
       "status": "running",
       "runtime": "",
       "provider": "claude",
-      "model": "claude-sonnet-4-6",
+      "model": "claude-sonnet-5-5",
       "total_cost_usd": 0,
       "duration_seconds": 9223372036,
       "last_activity": "2026-02-27T12:00:00Z",
@@ -97,7 +97,7 @@ source_hash: e8e684f177619a3b42fc12b31c1c2955d55bdf57bced493774f4b9c6c4a3f341
           "task_key": "execute",
           "skill": "execute",
           "provider": "claude",
-          "model": "claude-sonnet-4-6",
+          "model": "claude-sonnet-5-5",
           "status": "active",
           "session_id": "cook-a"
         }
@@ -112,14 +112,14 @@ source_hash: e8e684f177619a3b42fc12b31c1c2955d55bdf57bced493774f4b9c6c4a3f341
           "task_key": "execute",
           "skill": "execute",
           "provider": "claude",
-          "model": "claude-sonnet-4-6",
+          "model": "claude-sonnet-5-5",
           "status": "completed"
         },
         {
           "task_key": "review",
           "skill": "review",
           "provider": "claude",
-          "model": "claude-sonnet-4-6",
+          "model": "claude-sonnet-5-5",
           "status": "active",
           "session_id": "cook-b"
         }

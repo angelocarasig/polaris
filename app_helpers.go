@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/poteto/noodle/dispatcher"
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/dispatcher"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 func (a *App) ProjectDir() (string, error) {
@@ -25,15 +25,15 @@ func (a *App) RuntimeDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(projectDir, ".noodle"), nil
+	return filepath.Join(projectDir, ".polaris"), nil
 }
 
-func (a *App) NoodleBinaryPath() (string, error) {
-	noodleBin, err := os.Executable()
+func (a *App) PolarisBinaryPath() (string, error) {
+	polarisBin, err := os.Executable()
 	if err != nil {
 		return "", fmt.Errorf("resolve executable path: %w", err)
 	}
-	return noodleBin, nil
+	return polarisBin, nil
 }
 
 func (a *App) SkillResolver() skill.Resolver {

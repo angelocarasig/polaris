@@ -34,7 +34,7 @@ Read [[plans/25-tui-revamp/overview]] before implementing for layout structure a
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | TUI design decisions, layout judgment |
+| `claude` | `claude-opus-5-5` | TUI design decisions, layout judgment |
 
 ## Verification
 

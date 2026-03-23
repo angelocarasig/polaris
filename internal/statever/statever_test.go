@@ -12,7 +12,7 @@ import (
 func TestRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), ".noodle", "state.json")
+	path := filepath.Join(t.TempDir(), ".polaris", "state.json")
 	now := time.Now().Truncate(time.Millisecond)
 	original := StateMarker{
 		SchemaVersion: Current,

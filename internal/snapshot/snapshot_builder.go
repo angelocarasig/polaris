@@ -6,11 +6,11 @@ import (
 	"sort"
 	"time"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/internal/orderx"
-	"github.com/poteto/noodle/internal/projection"
-	"github.com/poteto/noodle/internal/stringx"
-	"github.com/poteto/noodle/loop"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/loop"
 )
 
 const defaultContextWindowTokens = 200_000

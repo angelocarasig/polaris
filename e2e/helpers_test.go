@@ -15,29 +15,29 @@ import (
 	"time"
 )
 
-// noodleBinary is the path to the compiled noodle binary, built once per test run.
+// polarisBinary is the path to the compiled polaris binary, built once per test run.
 // The binary lives in an os.MkdirTemp directory (not t.TempDir) so it survives
 // across tests — t.TempDir is scoped to the creating test and would be cleaned
 // up before later tests can use the cached binary.
 var (
-	noodleBinaryOnce sync.Once
-	noodleBinaryPath string
-	noodleBinaryErr  error
+	polarisBinaryOnce sync.Once
+	polarisBinaryPath string
+	polarisBinaryErr  error
 )
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if noodleBinaryPath != "" {
-		os.RemoveAll(filepath.Dir(noodleBinaryPath))
+	if polarisBinaryPath != "" {
+		os.RemoveAll(filepath.Dir(polarisBinaryPath))
 	}
 	os.Exit(code)
 }
 
-// buildNoodle compiles the noodle binary (and UI assets if missing) and returns
+// buildPolaris compiles the polaris binary (and UI assets if missing) and returns
 // its path. Uses sync.Once so the build runs at most once per process.
-func buildNoodle(t *testing.T) string {
+func buildPolaris(t *testing.T) string {
 	t.Helper()
-	noodleBinaryOnce.Do(func() {
+	polarisBinaryOnce.Do(func() {
 		root := repoRoot(t)
 
 		// Build UI assets if missing so the embedded SPA is functional.
@@ -46,31 +46,31 @@ func buildNoodle(t *testing.T) string {
 			build := exec.Command("pnpm", "build")
 			build.Dir = filepath.Join(root, "ui")
 			if out, err := build.CombinedOutput(); err != nil {
-				noodleBinaryErr = fmt.Errorf("build ui: %s: %w", string(out), err)
+				polarisBinaryErr = fmt.Errorf("build ui: %s: %w", string(out), err)
 				return
 			}
 		}
 
-		dir, err := os.MkdirTemp("", "noodle-e2e-*")
+		dir, err := os.MkdirTemp("", "polaris-e2e-*")
 		if err != nil {
-			noodleBinaryErr = fmt.Errorf("create temp dir: %w", err)
+			polarisBinaryErr = fmt.Errorf("create temp dir: %w", err)
 			return
 		}
-		noodleBinaryPath = filepath.Join(dir, "noodle")
-		cmd := exec.Command("go", "build", "-o", noodleBinaryPath, ".")
+		polarisBinaryPath = filepath.Join(dir, "polaris")
+		cmd := exec.Command("go", "build", "-o", polarisBinaryPath, ".")
 		cmd.Dir = root
 		out, buildErr := cmd.CombinedOutput()
 		if buildErr != nil {
-			noodleBinaryErr = fmt.Errorf("build noodle: %s: %w", string(out), buildErr)
+			polarisBinaryErr = fmt.Errorf("build polaris: %s: %w", string(out), buildErr)
 		}
 	})
-	if noodleBinaryErr != nil {
-		t.Fatalf("build noodle binary: %v", noodleBinaryErr)
+	if polarisBinaryErr != nil {
+		t.Fatalf("build polaris binary: %v", polarisBinaryErr)
 	}
-	return noodleBinaryPath
+	return polarisBinaryPath
 }
 
-// repoRoot returns the root of the noodle repository by walking up from the
+// repoRoot returns the root of the polaris repository by walking up from the
 // test file location.
 func repoRoot(t *testing.T) string {
 	t.Helper()
@@ -84,7 +84,7 @@ func repoRoot(t *testing.T) string {
 
 func newProjectTempDir(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "noodle-e2e-project-*")
+	dir, err := os.MkdirTemp("", "polaris-e2e-project-*")
 	if err != nil {
 		t.Fatalf("create temp dir: %v", err)
 	}
@@ -111,16 +111,16 @@ func cleanupTempDir(t *testing.T, dir string) {
 }
 
 // scaffoldProject creates a temporary directory with the full project
-// structure needed for a noodle E2E run. Returns the project directory path.
-func scaffoldProject(t *testing.T, noodleBin string) string {
+// structure needed for a polaris E2E run. Returns the project directory path.
+func scaffoldProject(t *testing.T, polarisBin string) string {
 	t.Helper()
 
 	dir := newProjectTempDir(t)
 
 	// Initialize git repo with initial commit on main.
 	run(t, dir, "git", "init", "-b", "main")
-	run(t, dir, "git", "config", "user.email", "test@noodle.dev")
-	run(t, dir, "git", "config", "user.name", "Noodle Test")
+	run(t, dir, "git", "config", "user.email", "test@polaris.dev")
+	run(t, dir, "git", "config", "user.name", "Polaris Test")
 	run(t, dir, "git", "commit", "--allow-empty", "-m", "initial commit")
 
 	// Dummy project files — include go.mod so go vet/test work.
@@ -130,7 +130,7 @@ func scaffoldProject(t *testing.T, noodleBin string) string {
 import "fmt"
 
 func main() {
-	fmt.Println("hello from noodle e2e")
+	fmt.Println("hello from polaris e2e")
 }
 `)
 	run(t, dir, "git", "add", "go.mod", "main.go")
@@ -186,9 +186,9 @@ echo "edit: $@" >&2
 	chmodExec(t, filepath.Join(adapterDir, "backlog-add"))
 	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
 
-	// .noodle.toml — codex provider, auto mode, max_concurrency=1.
+	// .polaris.toml — codex provider, auto mode, max_concurrency=1.
 	// Server enabled on a fixed port so Playwright can hit the UI.
-	writeFile(t, filepath.Join(dir, ".noodle.toml"), `mode = "auto"
+	writeFile(t, filepath.Join(dir, ".polaris.toml"), `mode = "auto"
 
 [routing.defaults]
 provider = "codex"
@@ -221,11 +221,11 @@ port = 13737
 `)
 
 	// Runtime directory.
-	mkdirAll(t, filepath.Join(dir, ".noodle"))
+	mkdirAll(t, filepath.Join(dir, ".polaris"))
 
 	// Commit scaffolding.
 	run(t, dir, "git", "add", "-A")
-	run(t, dir, "git", "commit", "-m", "noodle e2e scaffolding")
+	run(t, dir, "git", "commit", "-m", "polaris e2e scaffolding")
 
 	return dir
 }
@@ -270,9 +270,9 @@ func pollMilestones(t *testing.T, milestones []milestone, projectDir string) err
 	return nil
 }
 
-// ordersExist checks if .noodle/orders.json exists and has at least one order.
+// ordersExist checks if .polaris/orders.json exists and has at least one order.
 func ordersExist(projectDir string) (bool, error) {
-	path := filepath.Join(projectDir, ".noodle", "orders.json")
+	path := filepath.Join(projectDir, ".polaris", "orders.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -289,9 +289,9 @@ func ordersExist(projectDir string) (bool, error) {
 	return len(orders.Orders) > 0, nil
 }
 
-// sessionDirExists checks if any session directory exists under .noodle/sessions/.
+// sessionDirExists checks if any session directory exists under .polaris/sessions/.
 func sessionDirExists(projectDir string) (bool, error) {
-	sessionsDir := filepath.Join(projectDir, ".noodle", "sessions")
+	sessionsDir := filepath.Join(projectDir, ".polaris", "sessions")
 	entries, err := os.ReadDir(sessionsDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -311,7 +311,7 @@ func sessionDirExists(projectDir string) (bool, error) {
 // It supports both legacy canonical completion events and current result/meta
 // status forms used by newer runtimes.
 func sessionCompleted(projectDir string) (bool, error) {
-	sessionsDir := filepath.Join(projectDir, ".noodle", "sessions")
+	sessionsDir := filepath.Join(projectDir, ".polaris", "sessions")
 	entries, err := os.ReadDir(sessionsDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -375,11 +375,11 @@ func sessionCompleted(projectDir string) (bool, error) {
 	return false, nil
 }
 
-// cleanupNoodle kills a noodle process.
-func cleanupNoodle(t *testing.T, cmd *exec.Cmd, _ string) {
+// cleanupPolaris kills a polaris process.
+func cleanupPolaris(t *testing.T, cmd *exec.Cmd, _ string) {
 	t.Helper()
 	if cmd != nil && cmd.Process != nil {
-		t.Logf("killing noodle process (pid %d)", cmd.Process.Pid)
+		t.Logf("killing polaris process (pid %d)", cmd.Process.Pid)
 		killCommandProcessTree(cmd)
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
@@ -424,7 +424,7 @@ func chmodExec(t *testing.T, path string) {
 }
 
 // runPlaywrightTests installs deps and runs the Playwright UI smoke tests
-// against the running noodle server. Returns an error if any test fails.
+// against the running polaris server. Returns an error if any test fails.
 func runPlaywrightTests(t *testing.T, baseURL string) error {
 	t.Helper()
 	uiTestDir := filepath.Join(repoRoot(t), "e2e", "ui")
@@ -446,7 +446,7 @@ func runPlaywrightTests(t *testing.T, baseURL string) error {
 	// Run the tests.
 	cmd := exec.Command("npx", "playwright", "test")
 	cmd.Dir = uiTestDir
-	cmd.Env = append(os.Environ(), "NOODLE_BASE_URL="+baseURL)
+	cmd.Env = append(os.Environ(), "POLARIS_BASE_URL="+baseURL)
 	out, err := cmd.CombinedOutput()
 	t.Logf("playwright output:\n%s", string(out))
 	if err != nil {
@@ -503,7 +503,7 @@ func copyDir(t *testing.T, src, dst string) {
 // tail reveals whether a completion event was emitted).
 func dumpSessionDiagnostics(t *testing.T, projectDir string) {
 	t.Helper()
-	sessionsDir := filepath.Join(projectDir, ".noodle", "sessions")
+	sessionsDir := filepath.Join(projectDir, ".polaris", "sessions")
 	entries, err := os.ReadDir(sessionsDir)
 	if err != nil {
 		t.Logf("diagnostics: cannot read sessions dir: %v", err)

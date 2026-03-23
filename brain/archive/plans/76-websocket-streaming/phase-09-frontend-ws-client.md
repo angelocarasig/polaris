@@ -10,7 +10,7 @@ Create `ws.ts` replacing `sse.ts`. Single WebSocket connection to `/api/ws` that
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| claude | claude-opus-4-6 | Architecture, reconnection logic, React Query integration |
+| claude | claude-opus-5-5 | Architecture, reconnection logic, React Query integration |
 
 ## Changes
 
@@ -47,7 +47,7 @@ Create `ws.ts` replacing `sse.ts`. Single WebSocket connection to `/api/ws` that
 ## Verification
 
 ### Static
-- `pnpm --filter noodle-ui exec tsc --noEmit`
+- `pnpm --filter polaris-ui exec tsc --noEmit`
 - No import errors from deleted sse.ts
 
 ### Runtime

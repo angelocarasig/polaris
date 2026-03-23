@@ -9,7 +9,7 @@ import (
 )
 
 func TestEventWriterReaderRoundTripAndFilter(t *testing.T) {
-	runtimeDir := filepath.Join(t.TempDir(), ".noodle")
+	runtimeDir := filepath.Join(t.TempDir(), ".polaris")
 	writer, err := NewEventWriter(runtimeDir, "cook-a")
 	if err != nil {
 		t.Fatalf("new event writer: %v", err)
@@ -69,7 +69,7 @@ func TestEventWriterReaderRoundTripAndFilter(t *testing.T) {
 }
 
 func TestEventReaderMissingSessionLog(t *testing.T) {
-	reader := NewEventReader(filepath.Join(t.TempDir(), ".noodle"))
+	reader := NewEventReader(filepath.Join(t.TempDir(), ".polaris"))
 	events, err := reader.ReadSession("cook-missing", EventFilter{})
 	if err != nil {
 		t.Fatalf("read missing session log: %v", err)
@@ -80,7 +80,7 @@ func TestEventReaderMissingSessionLog(t *testing.T) {
 }
 
 func TestEventWriterRejectsWrongSessionID(t *testing.T) {
-	writer, err := NewEventWriter(filepath.Join(t.TempDir(), ".noodle"), "cook-a")
+	writer, err := NewEventWriter(filepath.Join(t.TempDir(), ".polaris"), "cook-a")
 	if err != nil {
 		t.Fatalf("new event writer: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestEventWriterRejectsWrongSessionID(t *testing.T) {
 }
 
 func TestEventReaderTailSession(t *testing.T) {
-	runtimeDir := filepath.Join(t.TempDir(), ".noodle")
+	runtimeDir := filepath.Join(t.TempDir(), ".polaris")
 	writer, err := NewEventWriter(runtimeDir, "cook-tail")
 	if err != nil {
 		t.Fatalf("new event writer: %v", err)

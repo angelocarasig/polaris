@@ -2,7 +2,7 @@ Back to [[plans/81-stage-groups/overview]]
 
 # Phase 3 — Group-aware dispatch
 
-**Routing:** claude / claude-opus-4-6
+**Routing:** claude / claude-opus-5-5
 
 ## Goal
 

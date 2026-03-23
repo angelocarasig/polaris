@@ -6,10 +6,10 @@
 package/testdata/
 └── fixture-name/
     ├── expected.md          # Expected output with YAML frontmatter
-    ├── .noodle.toml         # Optional config override
+    ├── .polaris.toml         # Optional config override
     ├── state-01/
     │   ├── input.json       # or input.ndjson
-    │   └── .noodle/         # Runtime state (queue.json, etc.)
+    │   └── .polaris/         # Runtime state (queue.json, etc.)
     └── state-02/            # Additional states numbered sequentially
 ```
 
@@ -72,7 +72,7 @@ Creates the directory, empty input files, and expected.md with `source_hash: pen
 pnpm fixtures:loop:record
 
 # Or manually:
-NOODLE_LOOP_FIXTURE_MODE=record go test ./loop -run TestLoopDirectoryFixtures -count=1
+POLARIS_LOOP_FIXTURE_MODE=record go test ./loop -run TestLoopDirectoryFixtures -count=1
 ```
 
 After recording, sync hashes:

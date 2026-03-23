@@ -225,13 +225,48 @@ func TestClaudeAdapterEmitsUserTextAsPrompt(t *testing.T) {
 
 func TestClaudeAdapterSkipsInterruptNoticeUserText(t *testing.T) {
 	adapter := ClaudeAdapter{}
-	line := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Request interrupted by user."}]},"_ts":"2026-02-23T12:00:00Z"}`
+	for _, text := range []string{"Request interrupted by user.", "[Request interrupted by user]"} {
+		line := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"` + text + `"}]},"_ts":"2026-02-23T12:00:00Z"}`
+		events, err := adapter.Parse([]byte(line))
+		if err != nil {
+			t.Fatalf("parse user text %q: %v", text, err)
+		}
+		if len(events) != 0 {
+			t.Fatalf("event count for %q: got %d want 0", text, len(events))
+		}
+	}
+}
+
+func TestClaudeAdapterInterruptedResultIsNotError(t *testing.T) {
+	adapter := ClaudeAdapter{}
+	line := `{"type":"result","subtype":"error_during_execution","is_error":true,"terminal_reason":"aborted_streaming","errors":["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use"],"total_cost_usd":0.43,"usage":{"input_tokens":8,"output_tokens":1680},"_ts":"2026-11-28T03:07:25.023045Z"}`
 	events, err := adapter.Parse([]byte(line))
 	if err != nil {
-		t.Fatalf("parse user text: %v", err)
+		t.Fatalf("parse result: %v", err)
 	}
-	if len(events) != 0 {
-		t.Fatalf("event count: got %d want 0", len(events))
+	if len(events) != 1 {
+		t.Fatalf("event count: got %d want 1", len(events))
+	}
+	if events[0].Type != EventResult {
+		t.Fatalf("type = %q, want %q", events[0].Type, EventResult)
+	}
+	if events[0].Message != "turn interrupted" {
+		t.Fatalf("message = %q, want %q", events[0].Message, "turn interrupted")
+	}
+	if events[0].CostUSD != 0.43 {
+		t.Fatalf("cost = %v, want 0.43", events[0].CostUSD)
+	}
+}
+
+func TestClaudeAdapterErrorResultWithoutAbortIsError(t *testing.T) {
+	adapter := ClaudeAdapter{}
+	line := `{"type":"result","subtype":"error_during_execution","is_error":true,"_ts":"2026-11-28T03:07:25.023045Z"}`
+	events, err := adapter.Parse([]byte(line))
+	if err != nil {
+		t.Fatalf("parse result: %v", err)
+	}
+	if len(events) != 1 || events[0].Type != EventError {
+		t.Fatalf("events = %+v, want single error event", events)
 	}
 }
 

@@ -8,10 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/poteto/noodle/internal/filex"
-	"github.com/poteto/noodle/internal/ingest"
-	"github.com/poteto/noodle/internal/orderx"
-	"github.com/poteto/noodle/internal/state"
+	"github.com/angelocarasig/polaris/internal/filex"
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/state"
 )
 
 type PendingReviewItem struct {

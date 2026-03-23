@@ -1,5 +1,5 @@
 // Package cmdmeta defines CLI command metadata shared between root command
-// wiring and the noodle skill generator. This is the single source of truth
+// wiring and the polaris skill generator. This is the single source of truth
 // for command names and descriptions.
 package cmdmeta
 
@@ -26,12 +26,12 @@ func Commands() []Command {
 		{Name: "start", Short: "Run the scheduling loop", Flags: []Flag{
 			{Name: "once", Type: "bool", Desc: "Run one scheduling cycle and exit"},
 		}},
-		{Name: "version", Short: "Print noodle version"},
+		{Name: "version", Short: "Print polaris version"},
 		{Name: "status", Short: "Show compact runtime status"},
 		{Name: "skills", Short: "List resolved skills", Subcommands: []Command{
 			{Name: "list", Short: "List all resolved skills"},
 		}},
-		{Name: "schema", Short: "Print generated schema docs for Noodle runtime contracts", Subcommands: []Command{
+		{Name: "schema", Short: "Print generated schema docs for Polaris runtime contracts", Subcommands: []Command{
 			{Name: "list", Short: "List available schema targets"},
 		}},
 		{Name: "worktree", Short: "Manage linked git worktrees", Subcommands: []Command{

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/orderx"
 )
 
 func TestStageJSONRoundTrip(t *testing.T) {
@@ -14,7 +14,7 @@ func TestStageJSONRoundTrip(t *testing.T) {
 		Prompt:   "implement feature X",
 		Skill:    "execute",
 		Provider: "claude",
-		Model:    "claude-opus-4-6",
+		Model:    "claude-opus-5-5",
 		Runtime:  "sprites",
 		Status:   StageStatusPending,
 		Extra: map[string]json.RawMessage{
@@ -69,8 +69,8 @@ func TestOrderJSONRoundTrip(t *testing.T) {
 		Plan:      []string{"step 1", "step 2"},
 		Rationale: "needed for security",
 		Stages: []Stage{
-			{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
-			{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusActive},
+			{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
+			{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusActive},
 		},
 		Status: OrderStatusActive,
 	}
@@ -115,8 +115,8 @@ func TestOrdersFileJSONRoundTrip(t *testing.T) {
 				Title:  "first order",
 				Status: OrderStatusActive,
 				Stages: []Stage{
-					{Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
-					{Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusCompleted},
+					{Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
+					{Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusCompleted},
 				},
 			},
 			{
@@ -124,7 +124,7 @@ func TestOrdersFileJSONRoundTrip(t *testing.T) {
 				Title:  "second order",
 				Status: OrderStatusFailed,
 				Stages: []Stage{
-					{Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusFailed},
+					{Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusFailed},
 				},
 			},
 		},
@@ -159,11 +159,11 @@ func TestOrdersFileMixedStageStatuses(t *testing.T) {
 				ID:     "mixed",
 				Status: OrderStatusActive,
 				Stages: []Stage{
-					{Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusCompleted},
-					{Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusActive},
-					{Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusPending},
-					{Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusFailed},
-					{Provider: "claude", Model: "claude-opus-4-6", Status: StageStatusCancelled},
+					{Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusCompleted},
+					{Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusActive},
+					{Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
+					{Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusFailed},
+					{Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusCancelled},
 				},
 			},
 		},
@@ -194,7 +194,7 @@ func TestStageExtraRoundTrip(t *testing.T) {
 	complexJSON := json.RawMessage(`{"nested":{"key":"value"},"arr":[1,2,3],"null_val":null}`)
 	stage := Stage{
 		Provider: "claude",
-		Model:    "claude-opus-4-6",
+		Model:    "claude-opus-5-5",
 		Status:   StageStatusPending,
 		Extra: map[string]json.RawMessage{
 			"complex": complexJSON,

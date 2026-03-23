@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/failure"
-	"github.com/poteto/noodle/internal/orderx"
-	"github.com/poteto/noodle/mise"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/failure"
+	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/mise"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestCycleClassifiesOrdersNextPromotionFailureAsDegrade(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -31,7 +31,7 @@ func TestCycleClassifiesOrdersNextPromotionFailureAsDegrade(t *testing.T) {
 		t.Fatalf("write orders-next: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},
@@ -102,7 +102,7 @@ func TestCycleClassifiesOrdersNextPromotionFailureAsDegrade(t *testing.T) {
 
 func TestCycleDoesNotClassifyBackendPromotionFailureAsSchedulerMistake(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestCycleDoesNotClassifyBackendPromotionFailureAsSchedulerMistake(t *testin
 		t.Fatalf("write orders-next: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},
@@ -176,7 +176,7 @@ func TestCycleDoesNotClassifyBackendPromotionFailureAsSchedulerMistake(t *testin
 
 func TestCycleRepairsMissingLifecycleStatusesWithoutCrashing(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestCycleRepairsMissingLifecycleStatusesWithoutCrashing(t *testing.T) {
           "task_key": "execute",
           "skill": "execute",
           "provider": "claude",
-          "model": "claude-opus-4-6"
+          "model": "claude-opus-5-5"
         }
       ]
     }
@@ -201,7 +201,7 @@ func TestCycleRepairsMissingLifecycleStatusesWithoutCrashing(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},
@@ -235,7 +235,7 @@ func TestCycleRepairsMissingLifecycleStatusesWithoutCrashing(t *testing.T) {
 
 func TestRecoverFromOrdersValidationErrorSchedulesRepair(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestRecoverFromOrdersValidationErrorSchedulesRepair(t *testing.T) {
           "task_key": "execute",
           "skill": "execute",
           "provider": "claude",
-          "model": "claude-opus-4-6",
+          "model": "claude-opus-5-5",
           "status": "pending"
         }
       ]
@@ -262,7 +262,7 @@ func TestRecoverFromOrdersValidationErrorSchedulesRepair(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},
@@ -308,13 +308,13 @@ func TestRecoverFromOrdersValidationErrorSchedulesRepair(t *testing.T) {
 
 func TestCycleClassifiesDispatchFailureAsOrderHard(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{
-		Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-4-6")},
+		Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-5-5")},
 	}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
@@ -322,7 +322,7 @@ func TestCycleClassifiesDispatchFailureAsOrderHard(t *testing.T) {
 	rt := newMockRuntime()
 	rt.dispatchErr = stderrors.New("dispatch failed")
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},
@@ -353,18 +353,18 @@ func TestCycleClassifiesDispatchFailureAsOrderHard(t *testing.T) {
 
 func TestCycleClassifiesFlushFailureAsSystemHard(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{
-		Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-4-6")},
+		Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-5-5")},
 	}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},

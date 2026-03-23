@@ -8,7 +8,7 @@ schedule: "When backlog items with linked plans are ready for implementation"
 
 # Execute
 
-Implementation methodology. Loads alongside the domain skill (e.g., "noodle") — this teaches process, the domain skill teaches the codebase. Operate fully autonomously. Never ask the user. Don't stop until the work is fully complete.
+Implementation methodology. Loads alongside the domain skill (e.g., "polaris") — this teaches process, the domain skill teaches the codebase. Operate fully autonomously. Never ask the user. Don't stop until the work is fully complete.
 
 **Track all work with Tasks** (TaskCreate, TaskUpdate, TaskList). One task per decomposed change; mark in_progress when starting, completed when done.
 
@@ -37,11 +37,11 @@ Single-change scopes skip decomposition.
 
 **Never edit files on main.** Multiple sessions run concurrently; editing main causes merge conflicts and lost work.
 
-If CWD is already inside `.worktrees/`, use it. Otherwise: `noodle worktree create <descriptive-name>`
+If CWD is already inside `.worktrees/`, use it. Otherwise: `polaris worktree create <descriptive-name>`
 
-Use absolute paths or `noodle worktree exec <name> <cmd>`. **Never `cd` into a worktree** — if it gets removed while the shell is inside, the session dies permanently.
+Use absolute paths or `polaris worktree exec <name> <cmd>`. **Never `cd` into a worktree** — if it gets removed while the shell is inside, the session dies permanently.
 
-Commit inside the worktree. When done: `noodle worktree merge <name>`
+Commit inside the worktree. When done: `polaris worktree merge <name>`
 
 Skip only when the user is interactively driving a single-agent session and explicitly chooses main.
 
@@ -50,7 +50,6 @@ Skip only when the user is interactively driving a single-agent session and expl
 - **Self-execute**: Single change, or tightly coupled changes (shared types, sequential dependencies).
 - **Sub-agents**: 2+ independent changes touching different files. Front-load context: scope, relevant code, domain skill name.
 - **Team execution**: 2+ parallelizable phases in a plan. See `references/team-execution.md`.
-- **Codex**: Mechanical work not requiring judgment (renames, boilerplate, repetitive edits). Never for architectural decisions.
 
 Sequential is fine when phases are tightly coupled. Before parallelizing, ask: "Does any phase's output become another phase's input?" Phases with shared type-level contracts must be sequential.
 
@@ -67,7 +66,7 @@ Run the full verification suite before committing. See `references/verification.
 After all changes are committed and verified, emit `stage_yield`:
 
 ```bash
-noodle event emit --session $NOODLE_SESSION_ID stage_yield --payload '{"message": "Implemented: <brief summary>"}'
+polaris event emit --session $POLARIS_SESSION_ID stage_yield --payload '{"message": "Implemented: <brief summary>"}'
 ```
 
 Without this, the stage only completes on clean process exit — interrupted work is lost to the pipeline.

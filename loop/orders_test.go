@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/orderx"
-	"github.com/poteto/noodle/internal/taskreg"
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/taskreg"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 // writeCompactOrders writes a CompactOrdersFile as JSON to path.
@@ -64,7 +64,7 @@ func TestReadWriteOrdersRoundTrip(t *testing.T) {
 					{
 						TaskKey:  "execute",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Status:   StageStatusPending,
 						Extra: map[string]json.RawMessage{
 							"priority": json.RawMessage(`42`),
@@ -107,7 +107,7 @@ func TestConsumeOrdersNextPromotesFile(t *testing.T) {
 	// Write existing orders.
 	existing := orderx.OrdersFile{
 		Orders: []orderx.Order{
-			{ID: "existing-1", Status: orderx.OrderStatusActive, Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: orderx.StageStatusPending}}},
+			{ID: "existing-1", Status: orderx.OrderStatusActive, Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: orderx.StageStatusPending}}},
 		},
 	}
 	if err := orderx.WriteOrdersAtomic(ordersPath, existing); err != nil {
@@ -117,7 +117,7 @@ func TestConsumeOrdersNextPromotesFile(t *testing.T) {
 	// Write next.
 	writeCompactOrders(t, nextPath, orderx.CompactOrdersFile{
 		Orders: []orderx.CompactOrder{
-			{ID: "new-1", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-4-6"}}},
+			{ID: "new-1", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-5-5"}}},
 		},
 	})
 
@@ -163,7 +163,7 @@ func TestConsumeOrdersNextDefaultsMissingLifecycleStatuses(t *testing.T) {
         {
           "do": "execute",
           "with": "claude",
-          "model": "claude-opus-4-6"
+          "model": "claude-opus-5-5"
         }
       ]
     }
@@ -217,8 +217,8 @@ func TestConsumeOrdersNextDuplicateIDsSkipped(t *testing.T) {
 	// Write existing with ID "dup".
 	existing := orderx.OrdersFile{
 		Orders: []orderx.Order{
-			{ID: "dup", Status: orderx.OrderStatusActive, Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: orderx.StageStatusPending}}},
-			{ID: "keep", Status: orderx.OrderStatusActive, Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: orderx.StageStatusPending}}},
+			{ID: "dup", Status: orderx.OrderStatusActive, Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: orderx.StageStatusPending}}},
+			{ID: "keep", Status: orderx.OrderStatusActive, Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: orderx.StageStatusPending}}},
 		},
 	}
 	if err := orderx.WriteOrdersAtomic(ordersPath, existing); err != nil {
@@ -228,8 +228,8 @@ func TestConsumeOrdersNextDuplicateIDsSkipped(t *testing.T) {
 	// Write next with duplicate ID "dup" and new ID "new".
 	writeCompactOrders(t, nextPath, orderx.CompactOrdersFile{
 		Orders: []orderx.CompactOrder{
-			{ID: "dup", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-4-6"}}},
-			{ID: "new", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-4-6"}}},
+			{ID: "dup", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-5-5"}}},
+			{ID: "new", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-5-5"}}},
 		},
 	})
 
@@ -268,12 +268,12 @@ func TestConsumeOrdersNextDuplicateFailedIDReplaced(t *testing.T) {
 				ID:     "dup",
 				Title:  "old failed order",
 				Status: orderx.OrderStatusFailed,
-				Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: orderx.StageStatusFailed}},
+				Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: orderx.StageStatusFailed}},
 			},
 			{
 				ID:     "keep",
 				Status: orderx.OrderStatusActive,
-				Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: orderx.StageStatusPending}},
+				Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: orderx.StageStatusPending}},
 			},
 		},
 	}
@@ -283,7 +283,7 @@ func TestConsumeOrdersNextDuplicateFailedIDReplaced(t *testing.T) {
 
 	writeCompactOrders(t, nextPath, orderx.CompactOrdersFile{
 		Orders: []orderx.CompactOrder{
-			{ID: "dup", Title: "restarted order", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-4-6"}}},
+			{ID: "dup", Title: "restarted order", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-5-5"}}},
 		},
 	})
 
@@ -334,8 +334,8 @@ func TestConsumeOrdersNextDuplicateActiveIDAmendsPendingTail(t *testing.T) {
 				Status: orderx.OrderStatusActive,
 				Stages: []orderx.Stage{
 					{TaskKey: "execute", Skill: "execute", Prompt: "ship this", Provider: "codex", Model: "gpt-5.4", Status: orderx.StageStatusActive},
-					{TaskKey: "quality", Provider: "claude", Model: "claude-opus-4-6", Status: orderx.StageStatusPending},
-					{TaskKey: "reflect", Provider: "claude", Model: "claude-opus-4-6", Status: orderx.StageStatusPending},
+					{TaskKey: "quality", Provider: "claude", Model: "claude-opus-5-5", Status: orderx.StageStatusPending},
+					{TaskKey: "reflect", Provider: "claude", Model: "claude-opus-5-5", Status: orderx.StageStatusPending},
 				},
 			},
 		},
@@ -348,7 +348,7 @@ func TestConsumeOrdersNextDuplicateActiveIDAmendsPendingTail(t *testing.T) {
 		Orders: []orderx.CompactOrder{
 			{ID: "dup", Title: "amended order", Stages: []orderx.CompactStage{
 				{Do: "execute", With: "codex", Model: "gpt-5.4", Prompt: "ship this"},
-				{Do: "adversarial-review", With: "claude", Model: "claude-opus-4-6"},
+				{Do: "adversarial-review", With: "claude", Model: "claude-opus-5-5"},
 			}},
 		},
 	})
@@ -390,7 +390,7 @@ func TestConsumeOrdersNextDuplicateActiveIDAmendsCurrentStage(t *testing.T) {
 				Status: orderx.OrderStatusActive,
 				Stages: []orderx.Stage{
 					{TaskKey: "execute", Prompt: "old prompt", Provider: "codex", Model: "gpt-5.4", Status: orderx.StageStatusActive},
-					{TaskKey: "quality", Provider: "claude", Model: "claude-opus-4-6", Status: orderx.StageStatusPending},
+					{TaskKey: "quality", Provider: "claude", Model: "claude-opus-5-5", Status: orderx.StageStatusPending},
 				},
 			},
 		},
@@ -403,7 +403,7 @@ func TestConsumeOrdersNextDuplicateActiveIDAmendsCurrentStage(t *testing.T) {
 		Orders: []orderx.CompactOrder{
 			{ID: "dup", Title: "amended order", Stages: []orderx.CompactStage{
 				{Do: "execute", With: "codex", Model: "gpt-5.4", Prompt: "new prompt"},
-				{Do: "adversarial-review", With: "claude", Model: "claude-opus-4-6"},
+				{Do: "adversarial-review", With: "claude", Model: "claude-opus-5-5"},
 			}},
 		},
 	})
@@ -441,8 +441,8 @@ func TestConsumeOrdersNextCrashSafety(t *testing.T) {
 	// still exists (crash between write and delete).
 	merged := orderx.OrdersFile{
 		Orders: []orderx.Order{
-			{ID: "original", Status: orderx.OrderStatusActive, Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: orderx.StageStatusPending}}},
-			{ID: "incoming", Status: orderx.OrderStatusActive, Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-4-6", Status: orderx.StageStatusPending}}},
+			{ID: "original", Status: orderx.OrderStatusActive, Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: orderx.StageStatusPending}}},
+			{ID: "incoming", Status: orderx.OrderStatusActive, Stages: []orderx.Stage{{TaskKey: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: orderx.StageStatusPending}}},
 		},
 	}
 	if err := orderx.WriteOrdersAtomic(ordersPath, merged); err != nil {
@@ -452,7 +452,7 @@ func TestConsumeOrdersNextCrashSafety(t *testing.T) {
 	// orders-next.json still has the incoming order (crash replay).
 	writeCompactOrders(t, nextPath, orderx.CompactOrdersFile{
 		Orders: []orderx.CompactOrder{
-			{ID: "incoming", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-4-6"}}},
+			{ID: "incoming", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-5-5"}}},
 		},
 	})
 
@@ -517,7 +517,7 @@ func TestConsumeOrdersNextNoExistingOrders(t *testing.T) {
 	// No existing orders.json.
 	writeCompactOrders(t, nextPath, orderx.CompactOrdersFile{
 		Orders: []orderx.CompactOrder{
-			{ID: "first", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-4-6"}}},
+			{ID: "first", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "claude-opus-5-5"}}},
 		},
 	})
 
@@ -546,7 +546,7 @@ func TestNormalizeAndValidateOrdersDropsOrderWithMissingID(t *testing.T) {
 						TaskKey:  "execute",
 						Skill:    "execute",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Status:   StageStatusPending,
 					},
 				},
@@ -559,7 +559,7 @@ func TestNormalizeAndValidateOrdersDropsOrderWithMissingID(t *testing.T) {
 						TaskKey:  "execute",
 						Skill:    "execute",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Status:   StageStatusPending,
 					},
 				},
@@ -601,7 +601,7 @@ func TestNormalizeAndValidateOrdersPreservesScheduleOrderWithoutTaskType(t *test
 						TaskKey:  "schedule",
 						Skill:    "schedule",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Status:   StageStatusPending,
 					},
 				},
@@ -630,7 +630,7 @@ func makeStage(status orderx.StageStatus) Stage {
 	return Stage{
 		TaskKey:  "execute",
 		Provider: "claude",
-		Model:    "claude-opus-4-6",
+		Model:    "claude-opus-5-5",
 		Status:   status,
 	}
 }
@@ -1063,7 +1063,7 @@ func TestOrdersFileCloneRoundTrip(t *testing.T) {
 						Prompt:   "do thing",
 						Skill:    "execute",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Runtime:  "process",
 						Status:   StageStatusPending,
 						Extra: map[string]json.RawMessage{

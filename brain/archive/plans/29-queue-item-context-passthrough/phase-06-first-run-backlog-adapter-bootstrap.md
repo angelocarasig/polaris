@@ -4,7 +4,7 @@ Back to [[plans/29-queue-item-context-passthrough/overview]]
 
 ## Goal
 
-When `noodle start` runs and no backlog adapter is configured, prompt the user to create one. Spawn a general-purpose agent that sets up the adapter based on where the user's work lives (Linear, GitHub Issues, Notion, markdown files, etc.).
+When `polaris start` runs and no backlog adapter is configured, prompt the user to create one. Spawn a general-purpose agent that sets up the adapter based on where the user's work lives (Linear, GitHub Issues, Notion, markdown files, etc.).
 
 ## Changes
 
@@ -14,10 +14,10 @@ When `noodle start` runs and no backlog adapter is configured, prompt the user t
 - Add a new diagnostic that detects "no backlog adapter in config" as a distinct condition
 
 **`cmd_start.go` or config validation:**
-- If no backlog adapter is configured (missing from `.noodle.toml` or no adapter scripts exist), detect this at startup
+- If no backlog adapter is configured (missing from `.polaris.toml` or no adapter scripts exist), detect this at startup
 - Prompt the user interactively: "No backlog adapter found. Want to create one?"
 - Gather context: "Where does your work live?" (Linear, GitHub Issues, Notion, markdown file, other)
-- Spawn a general-purpose agent with this context to create the adapter scripts and update `.noodle.toml`
+- Spawn a general-purpose agent with this context to create the adapter scripts and update `.polaris.toml`
 - Follow the existing config repair pattern (`promptRepairSelection` / `startRepairSession` in `main.go`)
 
 **Idle gate safety:**
@@ -25,17 +25,17 @@ When `noodle start` runs and no backlog adapter is configured, prompt the user t
 - First-run with no adapter should prompt, not silently idle
 
 **UX flow:**
-1. User runs `noodle start`
+1. User runs `polaris start`
 2. No backlog adapter → prompt appears
 3. User picks their work source (or provides custom description)
 4. Agent spawns, creates adapter scripts, updates config
-5. User re-runs `noodle start` — adapter is now configured
+5. User re-runs `polaris start` — adapter is now configured
 
 ## Routing
 
 | Provider | Model |
 |----------|-------|
-| `claude` | `claude-opus-4-6` |
+| `claude` | `claude-opus-5-5` |
 
 UX design and agent prompt crafting require judgment.
 
@@ -45,6 +45,6 @@ UX design and agent prompt crafting require judgment.
 - `go build ./...` and `go test ./...` pass
 
 ### Runtime
-- Start Noodle with no backlog adapter configured — verify prompt appears (not silent idle)
+- Start Polaris with no backlog adapter configured — verify prompt appears (not silent idle)
 - Select a work source — verify agent spawns and creates adapter scripts
-- Re-run `noodle start` — verify adapter is detected and backlog syncs
+- Re-run `polaris start` — verify adapter is detected and backlog syncs

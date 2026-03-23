@@ -4,13 +4,13 @@ Back to [[plans/86-diffs-integration/overview]]
 
 ## Goal
 
-Install the library and create a theme configuration that matches Noodle's dark UI, so all subsequent phases can import a pre-configured component wrapper.
+Install the library and create a theme configuration that matches Polaris's dark UI, so all subsequent phases can import a pre-configured component wrapper.
 
 ## Changes
 
 **`ui/package.json`** — add `@pierre/diffs` dependency.
 
-**`ui/src/components/DiffTheme.tsx`** (new) — thin wrapper that provides Noodle-themed `PatchDiff` and `MultiFileDiff` components. Maps Noodle CSS variables to `@pierre/diffs` CSS variable overrides. Selects a dark Shiki theme (e.g., `github-dark` or register a custom one). Exports a `DiffOptions` object with shared defaults: `diffStyle: 'unified'`, `showLineNumbers: true`, `overflow: 'scroll'`, `indicators: 'bars'`.
+**`ui/src/components/DiffTheme.tsx`** (new) — thin wrapper that provides Polaris-themed `PatchDiff` and `MultiFileDiff` components. Maps Polaris CSS variables to `@pierre/diffs` CSS variable overrides. Selects a dark Shiki theme (e.g., `github-dark` or register a custom one). Exports a `DiffOptions` object with shared defaults: `diffStyle: 'unified'`, `showLineNumbers: true`, `overflow: 'scroll'`, `indicators: 'bars'`.
 
 ## Data Structures
 
@@ -30,4 +30,4 @@ Install the library and create a theme configuration that matches Noodle's dark 
 
 ### Runtime
 - Render a hardcoded `PatchDiff` with a sample unified diff string in a throwaway route or Storybook-style test page
-- Confirm syntax highlighting renders, colors match Noodle palette
+- Confirm syntax highlighting renders, colors match Polaris palette

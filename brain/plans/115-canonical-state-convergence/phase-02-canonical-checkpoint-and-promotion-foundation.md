@@ -27,7 +27,7 @@ Make canonical state observable and durable on the production path before any ca
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Foundational migration scaffold and crash-ordering judgment |
+| `claude` | `claude-opus-5-5` | Foundational migration scaffold and crash-ordering judgment |
 
 ## Verification
 

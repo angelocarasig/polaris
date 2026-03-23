@@ -13,7 +13,7 @@ Produce implementation plans grounded in project principles. Write plans to `bra
 
 ## Autonomous Session Mode
 
-When this skill runs in a non-interactive Noodle execution session (for example `Cook`, `Oops`, or `Repair`):
+When this skill runs in a non-interactive Polaris execution session (for example `Cook`, `Oops`, or `Repair`):
 
 - **Skip Step 2** (AskUserQuestion) — the scope is fully defined in the initial prompt.
 - **Skip Step 6's pause** — write the plan, commit it, emit `stage_yield` (see Step 6), and end the session. Do not wait for human review.
@@ -119,9 +119,9 @@ Summarize the plan: list the phases, scope boundaries, applicable skills, and ve
 **Emit `stage_yield`** to signal the deliverable is complete:
 
 ```bash
-noodle event emit --session $NOODLE_SESSION_ID stage_yield --payload '{"message": "Plan written to brain/plans/NN-slug-name/overview.md"}'
+polaris event emit --session $POLARIS_SESSION_ID stage_yield --payload '{"message": "Plan written to brain/plans/NN-slug-name/overview.md"}'
 ```
 
-This tells the Noodle backend the stage's work is done, even if the agent process hasn't exited yet. Without this, the stage only completes on clean process exit.
+This tells the Polaris backend the stage's work is done, even if the agent process hasn't exited yet. Without this, the stage only completes on clean process exit.
 
 **Stop here.** Do not begin implementation. The user decides when and how to execute the plan.

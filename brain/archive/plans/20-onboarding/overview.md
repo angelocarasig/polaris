@@ -8,7 +8,7 @@ status: active
 
 ## Context
 
-Noodle is approaching launch readiness. The codebase has a comprehensive README, a PHILOSOPHY.md, and deep architecture docs in `brain/`, but no structured docs site, no example projects, and no step-by-step getting-started guide. A developer who finds Noodle on GitHub needs to go from zero to a running autonomous loop in minutes — not by reading architecture docs, but by following a clear path.
+Polaris is approaching launch readiness. The codebase has a comprehensive README, a PHILOSOPHY.md, and deep architecture docs in `brain/`, but no structured docs site, no example projects, and no step-by-step getting-started guide. A developer who finds Polaris on GitHub needs to go from zero to a running autonomous loop in minutes — not by reading architecture docs, but by following a clear path.
 
 ## Scope
 
@@ -17,7 +17,7 @@ Noodle is approaching launch readiness. The codebase has a comprehensive README,
 - Lean README rewrite (quick-start focus, links to docs site for depth)
 - Core concept documentation (skills, scheduling, brain, kitchen model)
 - In-repo `examples/` directory with working example projects
-- Getting-started tutorial (zero to running Noodle)
+- Getting-started tutorial (zero to running Polaris)
 - Skill path documentation (`.agents/skills`, `.claude/skills`, custom paths)
 
 **Out of scope:**
@@ -29,14 +29,14 @@ Noodle is approaching launch readiness. The codebase has a comprehensive README,
 
 ## Target audience
 
-Developers already using Claude Code or Codex who want to automate with Noodle. Assumes familiarity with AI agents and skills. Focus on what Noodle adds: scheduling, orders, brain, kitchen model.
+Developers already using Claude Code or Codex who want to automate with Polaris. Assumes familiarity with AI agents and skills. Focus on what Polaris adds: scheduling, orders, brain, kitchen model.
 
 ## Constraints
 
 - Docs must be version-controlled in-repo (not a separate repo)
 - GitHub Pages deployment via GitHub Actions
 - Prose must sound human — use the `unslop` skill on all written content
-- Docs site styling should match the Noodle web UI (shared design language — colors, typography, spacing). Reference `ui/` for design tokens. Use `frontend-design` skill for custom theme/CSS.
+- Docs site styling should match the Polaris web UI (shared design language — colors, typography, spacing). Reference `ui/` for design tokens. Use `frontend-design` skill for custom theme/CSS.
 - All examples must actually work against the current codebase (verified by running them)
 
 ## Alternatives considered
@@ -75,6 +75,6 @@ Developers already using Claude Code or Codex who want to automate with Noodle. 
 
 - `pnpm --filter docs build` succeeds (docs site builds clean)
 - All internal links resolve (VitePress dead-link detection)
-- Examples run successfully against current Noodle binary
+- Examples run successfully against current Polaris binary
 - `pnpm check` still passes (no regressions)
 - Docs site deploys to GitHub Pages and renders correctly

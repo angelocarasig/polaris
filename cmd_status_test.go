@@ -36,7 +36,7 @@ func TestRunStatusNoActiveCooks(t *testing.T) {
 
 func TestRunStatusReadsSessionsAndOrders(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)

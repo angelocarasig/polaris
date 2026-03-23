@@ -24,7 +24,7 @@ Update all test files and fixture directories so "prioritize" references become 
 - **`tui/model_snapshot_test.go`** — snapshot fixtures with "prioritize" queue items
 - **`skill/resolver_test.go`** — skill name references
 - **`dispatcher/tmux_session_test.go`** — session name fixtures
-- **`generate/skill_noodle_test.go`** — generated doc assertions with "prioritize" field names
+- **`generate/skill_polaris_test.go`** — generated doc assertions with "prioritize" field names
 - **`parse/parse_test.go`** — parse fixture references
 - **`tui/components/components_test.go`** — `TestBadgeTaskType` iteration: `"Prioritize"` becomes `"Schedule"`
 
@@ -43,7 +43,7 @@ Within these directories, any fixture JSON files containing "prioritize" as queu
 
 Inside the renamed directories, update:
 - Queue JSON files: `"id": "prioritize"` becomes `"id": "schedule"`, `"skill": "prioritize"` becomes `"skill": "schedule"`
-- Session directory names: `prioritize-id` becomes `schedule-id` (under `state-*/. noodle/sessions/`)
+- Session directory names: `prioritize-id` becomes `schedule-id` (under `state-*/. polaris/sessions/`)
 - Session meta.json: any name or session ID references
 
 ## Data structures

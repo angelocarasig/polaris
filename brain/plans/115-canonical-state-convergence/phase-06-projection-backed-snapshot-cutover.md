@@ -23,7 +23,7 @@ Move `/api/snapshot` and websocket `snapshot` delivery onto projection-backed fu
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Read-model ownership and server cutover are architecture-heavy |
+| `claude` | `claude-opus-5-5` | Read-model ownership and server cutover are architecture-heavy |
 
 ## Verification
 

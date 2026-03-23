@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 // resolveSkillBundle resolves the skill bundle for a dispatch request: uses

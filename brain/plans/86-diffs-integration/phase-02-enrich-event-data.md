@@ -47,7 +47,7 @@ Thread tool input through the event pipeline so `EventLine` carries a stable ind
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | Touches event pipeline across 4 packages with architectural judgment needed |
+| `claude` | `claude-opus-5-5` | Touches event pipeline across 4 packages with architectural judgment needed |
 
 ## Verification
 
@@ -58,7 +58,7 @@ Thread tool input through the event pipeline so `EventLine` carries a stable ind
 - `go vet ./...` passes
 
 ### Runtime
-- Run Noodle, trigger sessions with Edit/Write (Claude) and apply_patch (Codex) tool calls
+- Run Polaris, trigger sessions with Edit/Write (Claude) and apply_patch (Codex) tool calls
 - Hit `GET /api/sessions/{id}/events` — verify Edit events include `diff_meta` with `file_path` and correct `additions`/`deletions` counts, and `index` field is present
 - Verify WS `session_event` messages carry `diff_meta` without full content
 - Verify `apply_patch` events appear with label `"Edit"` and correct `diff_meta`

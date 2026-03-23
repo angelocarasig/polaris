@@ -10,6 +10,6 @@
 - Workaround: run Go commands with `GOMODCACHE="$HOME/.cache/go-mod"` (or another normal writable persistent path).
 - Verified fix:
   - `env GOMODCACHE="$HOME/.cache/go-mod" go build ./...`
-  - `noodle worktree exec <name> env GOMODCACHE="$HOME/.cache/go-mod" pnpm check`
+  - `polaris worktree exec <name> env GOMODCACHE="$HOME/.cache/go-mod" pnpm check`
 
 See also [[principles/fix-root-causes]], [[principles/prove-it-works]]

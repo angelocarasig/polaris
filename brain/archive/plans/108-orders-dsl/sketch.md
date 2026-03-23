@@ -34,8 +34,8 @@ A typical 3-stage order:
       "status": "active",
       "stages": [
         {"task_key": "execute", "skill": "execute", "provider": "codex", "model": "gpt-5.4", "runtime": "sprites", "status": "pending"},
-        {"task_key": "quality", "skill": "quality", "provider": "claude", "model": "claude-opus-4-6", "runtime": "process", "status": "pending"},
-        {"task_key": "reflect", "skill": "reflect", "provider": "claude", "model": "claude-opus-4-6", "runtime": "process", "status": "pending"}
+        {"task_key": "quality", "skill": "quality", "provider": "claude", "model": "claude-opus-5-5", "runtime": "process", "status": "pending"},
+        {"task_key": "reflect", "skill": "reflect", "provider": "claude", "model": "claude-opus-5-5", "runtime": "process", "status": "pending"}
       ]
     }
   ]
@@ -341,7 +341,7 @@ Rationale: foundation-before-feature
 1. **Two-step generation?** Research suggests best results come from "reason freely, then format." Could the scheduler think in natural language and convert to JSON in a second pass? (Adds latency and cost.)
 2. **Constrained decoding for XML?** If Anthropic/OpenAI add XML schema support to structured outputs, the generation quality gap closes significantly.
 3. **How bad is the current generation quality actually?** The `.bad` file rename mechanism exists — how often does it trigger in practice? If rarely, the generation quality argument is weaker.
-4. **Template registry scope?** Where do templates live — `.noodle.toml`, a separate file, or inlined in the skill?
+4. **Template registry scope?** Where do templates live — `.polaris.toml`, a separate file, or inlined in the skill?
 
 ## Next Steps
 

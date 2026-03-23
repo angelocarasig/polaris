@@ -32,7 +32,7 @@ Add `ActionNeeded []string` from `queue.json`'s `action_needed` field.
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 
 ## Verification
 

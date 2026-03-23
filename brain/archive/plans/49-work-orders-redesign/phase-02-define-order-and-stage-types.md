@@ -28,7 +28,7 @@ Define the new `Order`, `Stage`, and `OrdersFile` types that replace `QueueItem`
 
 | Provider | Model |
 |----------|-------|
-| `claude` | `claude-opus-4-6` |
+| `claude` | `claude-opus-5-5` |
 
 Architectural decision — types shape everything downstream.
 

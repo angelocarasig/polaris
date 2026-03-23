@@ -46,7 +46,7 @@ Migrate:
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - The stage failure helper requires understanding the 6 variants to design a clean parameterized API.
 
 ## Verification

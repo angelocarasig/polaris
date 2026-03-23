@@ -2,7 +2,7 @@ Back to [[archive/plans/27-remote-dispatchers/overview]]
 
 # Phase 11: Integration wiring and end-to-end test
 
-**Routing:** `claude` / `claude-opus-4-6` — judgment needed for test design and integration review
+**Routing:** `claude` / `claude-opus-5-5` — judgment needed for test design and integration review
 
 ## Goal
 
@@ -42,4 +42,4 @@ Verify that queue items with `runtime: "sprites"` (set by prioritize agent) flow
 - Integration test: context cancellation propagates through factory → dispatcher → session → backend
 - Integration test: concurrent dispatches to different runtimes don't interfere
 - All integration tests run with `-race` flag
-- Manual: configure `.noodle.toml` with `[runtime.sprites]` block, run prioritize, verify queue items get `runtime` field, dispatch via `noodle start --once`, observe session in TUI with badge and streaming events
+- Manual: configure `.polaris.toml` with `[runtime.sprites]` block, run prioritize, verify queue items get `runtime` field, dispatch via `polaris start --once`, observe session in TUI with badge and streaming events

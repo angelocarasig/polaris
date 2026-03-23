@@ -10,7 +10,7 @@ Build the per-session pub/sub broker that implements `SessionEventSink`. WS clie
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| claude | claude-opus-4-6 | Concurrent data structure, needs judgment on thread safety |
+| claude | claude-opus-5-5 | Concurrent data structure, needs judgment on thread safety |
 
 ## Changes
 

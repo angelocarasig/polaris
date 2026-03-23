@@ -2,7 +2,7 @@
 schema_version: 1
 expected_failure: false
 bug: false
-source_hash: 4b48a345a0e70843dfe04d8c1585d61cdf2f32aaba996cee822a0e006ee678ab
+source_hash: 524a161346b75bc5a0a7a7d88a9abd0cd082d1b73576b560a69aba5fcc9eb908
 ---
 
 ## Expected
@@ -13,7 +13,7 @@ source_hash: 4b48a345a0e70843dfe04d8c1585d61cdf2f32aaba996cee822a0e006ee678ab
     "'claude'",
     "'--output-format' 'stream-json'",
     "'--permission-mode' 'bypassPermissions'",
-    "'--model' 'claude-sonnet-4-6'",
+    "'--model' 'claude-sonnet-5-5'",
     "'--max-turns' '5'",
     "'--max-budget-usd' '2.50'",
     "'--append-system-prompt' 'skill-system'",

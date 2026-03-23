@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/poteto/noodle/internal/filex"
+	"github.com/angelocarasig/polaris/internal/filex"
 )
 
 // ReadJSON reads a JSON file at path and unmarshals it into T.

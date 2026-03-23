@@ -8,7 +8,7 @@ status: ready
 
 ## Context
 
-Noodle currently has two independent dials for human oversight:
+Polaris currently has two independent dials for human oversight:
 
 - **`autonomy`** (auto | approve) — controls merge gating only
 - **`schedule.run`** (after-each | after-n | manual) — intended to control scheduling frequency but is **vestigial** (not consumed by any loop code)
@@ -27,7 +27,7 @@ Neither field controls dispatch. The user has no way to say "I want to drive eve
 - Snapshot/SSE/status expose `mode` instead of `autonomy`
 - Web UI displays and controls mode
 - Schedule skill receives mode context via mise
-- Noodle skill docs updated
+- Polaris skill docs updated
 
 **Out of scope:**
 - Per-skill mode overrides (mode is global only)
@@ -47,15 +47,15 @@ Neither field controls dispatch. The user has no way to say "I want to drive eve
 
 ## Constraints
 
-- **No backward compatibility**: `autonomy` and `schedule.run` are deleted. Users update `.noodle.toml` to use `mode`. No migration, no deprecation warnings, no dual paths.
+- **No backward compatibility**: `autonomy` and `schedule.run` are deleted. Users update `.polaris.toml` to use `mode`. No migration, no deprecation warnings, no dual paths.
 - **`permissions.merge` unchanged**: Per-skill merge permission continues to work. In `auto` mode, skills with `permissions.merge: false` skip merge entirely. In `supervised`/`manual`, everything parks for review regardless.
 - **Dispatch gating includes retries**: Manual mode suppresses `planCycleSpawns()` AND retry paths (`processPendingRetries`, `retryCook`).
-- **Old config fields silently ignored**: TOML parser drops unrecognized keys. Users with old `autonomy`/`[schedule]` in `.noodle.toml` won't get errors — the fields are just ignored and `mode` defaults to `auto`. This is acceptable; no migration shim needed.
+- **Old config fields silently ignored**: TOML parser drops unrecognized keys. Users with old `autonomy`/`[schedule]` in `.polaris.toml` won't get errors — the fields are just ignored and `mode` defaults to `auto`. This is acceptable; no migration shim needed.
 
 ## Alternatives Considered
 
 1. **Keep two separate fields, wire up `schedule.run`**: Rejected — confusing matrix. Users think in involvement levels.
-2. **Four modes (auto/supervised/manual/off)**: Rejected — "off" is just not running noodle.
+2. **Four modes (auto/supervised/manual/off)**: Rejected — "off" is just not running polaris.
 3. **Mode as an object with per-behavior overrides**: Rejected — over-engineering. Per-skill `permissions.merge` covers fine-grained needs.
 
 ## All Consumers (must be updated atomically in phase 1)
@@ -79,10 +79,10 @@ Neither field controls dispatch. The user has no way to say "I want to drive eve
 | `internal/snapshot/testdata/*/expected.md` | golden files containing `"autonomy"` |
 | `server/server.go` | `handleConfig()` response |
 | `server/ws_hub.go` | `validActions` map (includes `"autonomy"`) |
-| `startup/firstrun.go` | scaffolded `.noodle.toml` template |
-| `generate/skill_noodle.go` | generated docs table — `"autonomy"` and `"schedule.run"` rows |
+| `startup/firstrun.go` | scaffolded `.polaris.toml` template |
+| `generate/skill_polaris.go` | generated docs table — `"autonomy"` and `"schedule.run"` rows |
 | `scripts/sandbox.sh` | example config |
-| **Tests**: `config_test.go`, `loop_test.go`, `log_test.go`, `control_test.go`, `snapshot_test.go`, `integration_test.go`, `firstrun_test.go`, `smoke_test.go`, `helpers_test.go`, `skill_noodle_test.go`, `fixture_test.go` | |
+| **Tests**: `config_test.go`, `loop_test.go`, `log_test.go`, `control_test.go`, `snapshot_test.go`, `integration_test.go`, `firstrun_test.go`, `smoke_test.go`, `helpers_test.go`, `skill_polaris_test.go`, `fixture_test.go` | |
 | **UI**: `generated-types.ts` (auto-generated — regenerate, don't hand-edit), `types.ts`, `api.ts`, `api.test.ts`, `types.test.ts`, `test-utils.ts`, `Dashboard.tsx`, `TaskEditor.test.tsx` | |
 
 **Note — merge gating flow has changed:** `PendingApproval()` is defined on `Config` but **never called from loop code**. The merge flow now works through `canMergeStage()` (per-task-type via skill registry) → `resolveMergeMode()` → merge queue or `parkPendingReview()`. For supervised/manual modes to park all merges, the mode check must hook into `cook_completion.go` where `canMerge` is evaluated (around line 139), NOT replace a `PendingApproval()` call.

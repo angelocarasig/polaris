@@ -37,7 +37,7 @@ No new types. Sub-functions are private methods on their respective dispatcher s
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - Dispatcher code has process management and git operations — needs judgment for clean split points.
 
 ## Verification

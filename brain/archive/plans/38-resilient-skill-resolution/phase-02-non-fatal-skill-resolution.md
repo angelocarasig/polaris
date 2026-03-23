@@ -2,7 +2,7 @@ Back to [[archive/plans/38-resilient-skill-resolution/overview]]
 
 # Phase 2: Non-fatal skill resolution at dispatch
 
-**Routing:** `claude` / `claude-opus-4-6` — judgment call on error handling semantics, affects all dispatch paths
+**Routing:** `claude` / `claude-opus-5-5` — judgment call on error handling semantics, affects all dispatch paths
 
 ## Goal
 

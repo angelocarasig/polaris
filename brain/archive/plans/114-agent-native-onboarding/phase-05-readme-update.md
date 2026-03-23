@@ -11,7 +11,7 @@ Update the README to link to INSTALL.md as the primary onboarding path for agent
 **`README.md`:**
 - Add a section after "Install" (or replace the sparse "First run" section):
   - "Set up your project" — point your coding agent at `INSTALL.md` and it'll configure everything: skills, config, backlog structure — tailored to your project.
-  - Keep the manual path too: "Or follow the [getting started guide](https://noodle-run.github.io/noodle/getting-started) to set up manually."
+  - Keep the manual path too: "Or follow the [getting started guide](https://polaris-run.github.io/polaris/getting-started) to set up manually."
 - The README should make the agent-assisted path the default, with manual as fallback.
 
 ## Data Structures

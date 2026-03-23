@@ -40,7 +40,7 @@ Expose sub-agent structure inside the existing `/actor/$id` experience so operat
 
 ## Routing
 
-Provider: `claude`, Model: `claude-opus-4-6` -- UI layout and interaction design. Use `react-best-practices` and `interaction-design`.
+Provider: `claude`, Model: `claude-opus-5-5` -- UI layout and interaction design. Use `react-best-practices` and `interaction-design`.
 
 ## Verification
 

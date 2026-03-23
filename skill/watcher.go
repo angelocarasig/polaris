@@ -35,7 +35,7 @@ func NewSkillWatcher(paths []string, onChange func()) (*SkillWatcher, error) {
 
 	sw := &SkillWatcher{
 		watcher:     w,
-		onChange:     onChange,
+		onChange:    onChange,
 		debounce:    200 * time.Millisecond,
 		watchedDirs: map[string]struct{}{},
 		searchRoots: make([]string, 0, len(paths)),
@@ -91,7 +91,7 @@ func (sw *SkillWatcher) Run(ctx context.Context) {
 			}
 			// Ignore events outside configured skill search paths. This prevents
 			// fallback parent watches (for missing paths) from triggering rebuilds
-			// on unrelated runtime churn such as .noodle/status writes.
+			// on unrelated runtime churn such as .polaris/status writes.
 			if !sw.isRelevantEvent(event.Name) {
 				continue
 			}

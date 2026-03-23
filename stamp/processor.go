@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/parse"
+	"github.com/angelocarasig/polaris/parse"
 )
 
 // Processor stamps NDJSON lines and emits canonical sidecar events.

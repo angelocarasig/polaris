@@ -5,16 +5,16 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	sprites "github.com/superfly/sprites-go"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	sprites "github.com/superfly/sprites-go"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/internal/shellx"
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/shellx"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 const spriteWorkDir = "/work/repo"
@@ -23,7 +23,7 @@ const spriteWorkDir = "/work/repo"
 type SpritesDispatcherConfig struct {
 	ProjectDir    string
 	RuntimeDir    string
-	NoodleBin     string
+	PolarisBin    string
 	SkillResolver skill.Resolver
 	SpriteName    string
 	Token         string
@@ -35,7 +35,7 @@ type SpritesDispatcherConfig struct {
 type SpritesDispatcher struct {
 	projectDir    string
 	runtimeDir    string
-	noodleBin     string
+	polarisBin    string
 	skillResolver skill.Resolver
 	spriteName    string
 	token         string
@@ -57,7 +57,7 @@ func NewSpritesDispatcher(config SpritesDispatcherConfig) *SpritesDispatcher {
 	return &SpritesDispatcher{
 		projectDir:    strings.TrimSpace(config.ProjectDir),
 		runtimeDir:    strings.TrimSpace(config.RuntimeDir),
-		noodleBin:     strings.TrimSpace(config.NoodleBin),
+		polarisBin:    strings.TrimSpace(config.PolarisBin),
 		skillResolver: config.SkillResolver,
 		spriteName:    strings.TrimSpace(config.SpriteName),
 		token:         config.Token,
@@ -358,16 +358,16 @@ func gitRemoteURL(repoPath string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// pushChangesFromSprite commits and pushes any changes on the sprite to a noodle branch.
+// pushChangesFromSprite commits and pushes any changes on the sprite to a polaris branch.
 func pushChangesFromSprite(ctx context.Context, sprite spriteHandle, sessionID string) (result SyncResult, err error) {
 	err = recoverSpritePool(func() error {
-		branch := "noodle/" + sessionID
+		branch := "polaris/" + sessionID
 
 		// Commit all changes (if any).
 		commitScript := fmt.Sprintf(
 			"cd %s && git add -A && (git diff --cached --quiet || git commit -m %s)",
 			shellx.Quote(spriteWorkDir),
-			shellx.Quote("noodle: "+sessionID),
+			shellx.Quote("polaris: "+sessionID),
 		)
 		commitCmd := sprite.CommandContext(ctx, "sh", "-c", commitScript)
 		_ = commitCmd.Run() // OK if nothing to commit.

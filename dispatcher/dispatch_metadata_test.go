@@ -15,7 +15,7 @@ func TestWriteDispatchMetadata(t *testing.T) {
 
 	err := writeDispatchMetadata(runtimeDir, sessionID, DispatchRequest{
 		Provider:     "claude",
-		Model:        "claude-sonnet-4-6",
+		Model:        "claude-sonnet-5-5",
 		Runtime:      "sprites",
 		Skill:        "debugging",
 		WorktreePath: ".worktrees/cook-a",
@@ -36,7 +36,7 @@ func TestWriteDispatchMetadata(t *testing.T) {
 	if meta.Provider != "claude" {
 		t.Fatalf("provider = %q", meta.Provider)
 	}
-	if meta.Model != "claude-sonnet-4-6" {
+	if meta.Model != "claude-sonnet-5-5" {
 		t.Fatalf("model = %q", meta.Model)
 	}
 	if meta.Runtime != "sprites" {

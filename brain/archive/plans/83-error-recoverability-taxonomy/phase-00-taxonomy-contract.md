@@ -25,7 +25,7 @@ before changing behavior in individual subsystems.
 
 | Phase type | Provider | Model | Why |
 |------------|----------|-------|-----|
-| Architecture / judgment | `claude` | `claude-opus-4-6` | Contract design and naming coherence |
+| Architecture / judgment | `claude` | `claude-opus-5-5` | Contract design and naming coherence |
 
 ## Verification
 

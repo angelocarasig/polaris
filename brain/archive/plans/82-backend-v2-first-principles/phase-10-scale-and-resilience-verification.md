@@ -11,7 +11,7 @@ Prove at runtime that the redesign holds under scale, crashes, retries, and cont
 - Add/expand high-concurrency and crash-window integration fixtures
 - Validate convergence properties under replay and restart
 - Validate control command correctness under concurrent event traffic
-- Validate operator-diagnosis workflows using only `.noodle/` files + snapshot outputs
+- Validate operator-diagnosis workflows using only `.polaris/` files + snapshot outputs
 - Record hard acceptance metrics for release readiness
 
 ## Data Structures

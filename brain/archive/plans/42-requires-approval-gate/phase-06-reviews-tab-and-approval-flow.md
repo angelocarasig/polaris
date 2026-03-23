@@ -19,7 +19,7 @@ Phase 3 removes verdicts and approval workflow from Feed. This phase replaces Co
 
 ### Delete `tui/config_tab.go`
 
-Delete entirely. The autonomy dial moves out — Phase 4 simplifies to 2 modes (`auto`/`approve`), controlled via `.noodle.toml` not a TUI widget.
+Delete entirely. The autonomy dial moves out — Phase 4 simplifies to 2 modes (`auto`/`approve`), controlled via `.polaris.toml` not a TUI widget.
 
 ### `tui/tab_bar.go` — Dynamic Reviews tab title
 
@@ -68,7 +68,7 @@ Selected row gets `▸` indicator. Action legend sits at the bottom of the conte
 
 ### `tui/model_snapshot.go` — Load pending reviews into snapshot
 
-Add `PendingReviews []PendingReviewItem` to `Snapshot`. Load from `.noodle/pending-review.json` (created in Phase 2). Remove `Verdicts` field and `loadVerdicts` if not already done in Phase 3.
+Add `PendingReviews []PendingReviewItem` to `Snapshot`. Load from `.polaris/pending-review.json` (created in Phase 2). Remove `Verdicts` field and `loadVerdicts` if not already done in Phase 3.
 
 ### `tui/model.go` — Replace ConfigTab with ReviewsTab
 
@@ -92,7 +92,7 @@ case "enter":
     }
 ```
 
-The diff target branch (`main`) should come from the same integration branch detection used by `noodle worktree merge`. Add a `BaseBranch` field to `PendingReviewItem` populated during snapshot loading, falling back to `main`.
+The diff target branch (`main`) should come from the same integration branch detection used by `polaris worktree merge`. Add a `BaseBranch` field to `PendingReviewItem` populated during snapshot loading, falling back to `main`.
 
 On `diffExitMsg`, the TUI resumes — no state change needed.
 
@@ -163,7 +163,7 @@ Add `github.com/charmbracelet/huh` as a direct dependency.
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — TUI design decisions, Huh integration, component architecture.
+Provider: `claude` | Model: `claude-opus-5-5` — TUI design decisions, Huh integration, component architecture.
 
 ## Verification
 

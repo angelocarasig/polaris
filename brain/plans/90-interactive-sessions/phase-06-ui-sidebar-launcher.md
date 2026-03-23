@@ -27,7 +27,7 @@ No provider/model dropdown for MVP — only one steerable provider exists (Claud
 
 **Session discovery after spawn:** The `chat` ack returns a correlation ID (the control command ID). After sending, the UI watches subsequent snapshots for a session whose `correlation_id` matches the ack ID, then navigates to it. This is deterministic even when multiple chats launch concurrently.
 
-**`ui/src/noodle.css`** — Style interactive agent items distinctly from scheduler:
+**`ui/src/polaris.css`** — Style interactive agent items distinctly from scheduler:
 - No yellow accent — use a different color or neutral treatment
 - Smaller/subtler avatar
 - "CHAT" or "INTERACTIVE" tag in the meta line
@@ -42,7 +42,7 @@ Invoke `frontend-design`, `interaction-design`, and `ts-best-practices` skills.
 ## Routing
 
 - **Provider:** `claude`
-- **Model:** `claude-opus-4-6`
+- **Model:** `claude-opus-5-5`
 
 ## Verification
 
@@ -52,7 +52,7 @@ Invoke `frontend-design`, `interaction-design`, and `ts-best-practices` skills.
 
 ### Runtime
 - Verify `useSendControl()` accepts `{ action: "chat", prompt: "hello" }` without type error
-- Launch Noodle, verify sidebar shows "New Chat" button
+- Launch Polaris, verify sidebar shows "New Chat" button
 - Click "New Chat", enter prompt, start session — verify session appears in sidebar after snapshot update (matched via `correlation_id`)
 - Click interactive session in sidebar — verify navigation to `/actor/{id}`
 - Verify scheduler retains yellow accent styling, interactive sessions look different

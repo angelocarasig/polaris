@@ -10,7 +10,7 @@ Back to [[plans/index]]
 
 ## Context
 
-Noodle's `.noodle.toml` exposes config knobs that are either unused, redundant with scheduler decisions, or internal implementation details. Before launch, shrink the config surface to only what users genuinely need to control.
+Polaris's `.polaris.toml` exposes config knobs that are either unused, redundant with scheduler decisions, or internal implementation details. Before launch, shrink the config surface to only what users genuinely need to control.
 
 ## Scope
 
@@ -49,7 +49,7 @@ Approach A wins because each todo has different risk profiles (unused field dele
 
 - `go-best-practices` — Go conventions for the implementation phases
 - `testing` — Test updates and new test cases
-- `noodle` — Project conventions and config patterns
+- `polaris` — Project conventions and config patterns
 
 ## Phases
 
@@ -68,8 +68,8 @@ Approach A wins because each todo has different risk profiles (unused field dele
 - **Retry behavior (Phase 1):** remove loop auto-retry branches on dispatch failures (`loop/cook_spawn.go`, `loop/schedule.go`) and any retry-only gate surface (`internal/mode/gate.go`, `docs/concepts/modes.md`) so retries are scheduler-directed.
 - **Dispatch package cleanup (Phase 1, non-runtime-critical):** clean up `internal/dispatch` retry helpers/branches if they remain unused by runtime code paths.
 - **Recovery config/docs (Phase 1):** remove all `[recovery]` references across config, docs, generator output, fixtures, and loop tests.
-- **Routing tags (Phase 4):** remove all `routing.tags` plumbing in config/runtime/schema/docs/examples, including skill docs (`.agents/skills/noodle/SKILL.md`) and example docs (`examples/multi-skill/README.md`).
-- **Monitor config/docs (Phases 2-5):** remove all `monitor.*` references from config/docs/generator output, including skill docs (`.agents/skills/noodle/SKILL.md`).
+- **Routing tags (Phase 4):** remove all `routing.tags` plumbing in config/runtime/schema/docs/examples, including skill docs (`.agents/skills/polaris/SKILL.md`) and example docs (`examples/multi-skill/README.md`).
+- **Monitor config/docs (Phases 2-5):** remove all `monitor.*` references from config/docs/generator output, including skill docs (`.agents/skills/polaris/SKILL.md`).
 - **Concurrency rename (Phase 6):** complete `max_cooks` → `max_concurrency` across config/runtime/control/status/snapshot/UI/docs/examples/tests (including generated docs/tests).
 - **Concurrency internals (Phase 7):** delete `max_completion_overflow` and `merge_backpressure_threshold` config surface, hardcode consumption defaults at runtime call sites, and update affected tests.
 - **Shutdown behavior (Phase 8):** delete `shutdown_timeout` config surface and enforce fixed SIGTERM→2s→SIGKILL shutdown semantics in loop/dispatcher code paths.
@@ -85,7 +85,7 @@ After all phases:
 pnpm check          # full suite — required gate
 ```
 
-**E2e smoke test (after all phases):** `noodle start` → enqueue an order → cook runs to completion → `Ctrl-C` exits within ~2s. This proves the full config-parse → loop → cook → shutdown path works end-to-end with the reduced config surface.
+**E2e smoke test (after all phases):** `polaris start` → enqueue an order → cook runs to completion → `Ctrl-C` exits within ~2s. This proves the full config-parse → loop → cook → shutdown path works end-to-end with the reduced config surface.
 
 **Config migration behavior:** old configs containing removed keys should still start, with explicit warnings and defaults applied.
 

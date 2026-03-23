@@ -8,13 +8,13 @@ Replace the plan adapter with native Go code. Plans are read directly from `brai
 
 ## Current State
 
-- `[adapters.plans]` in `noodle.toml` configures shell scripts: sync, create, done, phase-add
-- `.noodle/adapters/main.go` implements plan operations: `plansSync`, `planCreate`, `planDone`, `planPhaseAdd`
+- `[adapters.plans]` in `polaris.toml` configures shell scripts: sync, create, done, phase-add
+- `.polaris/adapters/main.go` implements plan operations: `plansSync`, `planCreate`, `planDone`, `planPhaseAdd`
 - `adapter.Runner.SyncPlans()` calls `runner.Run(ctx, "plans", "sync", RunOptions{})` → parses NDJSON
 - `adapter.PlanItem` struct: ID, Title, Status, Phases, Tags
 - `adapter.PlanPhase` struct: Name, Status
 - `mise/builder.go:Build()` calls `SyncPlans()` to populate `brief.Plans`
-- Plan mutation commands are only called from skills (plan skill uses `go -C noodle run . plan create/done/phase-add`)
+- Plan mutation commands are only called from skills (plan skill uses `go -C polaris run . plan create/done/phase-add`)
 
 ## Changes
 
@@ -72,7 +72,7 @@ Tests (`plan/reader_test.go`):
 
 ### Plan CLI commands — create `plan/commands.go` + `cmd_plan.go`
 
-Move logic from `.noodle/adapters/main.go` (functions `planCreate`, `planDone`, `planPhaseAdd`) into native Go:
+Move logic from `.polaris/adapters/main.go` (functions `planCreate`, `planDone`, `planPhaseAdd`) into native Go:
 
 ```go
 package plan
@@ -97,10 +97,10 @@ func runPlanCommand(ctx context.Context, app *App, _ []Command, args []string) e
 ```
 
 Subcommands:
-- `noodle plan create <todo-id> <slug>` — calls `plan.Create()`
-- `noodle plan done <plan-id>` — calls `plan.Done()`
-- `noodle plan phase-add <plan-id> "Phase Name"` — calls `plan.PhaseAdd()`
-- `noodle plan list` — calls `plan.ReadAll()`, prints JSON
+- `polaris plan create <todo-id> <slug>` — calls `plan.Create()`
+- `polaris plan done <plan-id>` — calls `plan.Done()`
+- `polaris plan phase-add <plan-id> "Phase Name"` — calls `plan.PhaseAdd()`
+- `polaris plan list` — calls `plan.ReadAll()`, prints JSON
 
 Register `plan` in the command catalog alongside existing commands.
 
@@ -156,7 +156,7 @@ type PhaseSummary struct {
 ### Quality verdict ingestion — create `mise/quality.go`
 
 ```go
-// QualityVerdict is one quality review result, read from .noodle/quality/.
+// QualityVerdict is one quality review result, read from .polaris/quality/.
 type QualityVerdict struct {
     SessionID string    `json:"session_id"`
     TargetID  string    `json:"target_id,omitempty"`
@@ -165,19 +165,19 @@ type QualityVerdict struct {
     Timestamp time.Time `json:"timestamp"`
 }
 
-// readQualityVerdicts reads verdict files from .noodle/quality/.
+// readQualityVerdicts reads verdict files from .polaris/quality/.
 // Returns most recent 20, sorted newest first.
 func readQualityVerdicts(runtimeDir string) ([]QualityVerdict, error)
 ```
 
-Reads `*.json` files from `.noodle/quality/` directory. Each file is one verdict.
+Reads `*.json` files from `.polaris/quality/` directory. Each file is one verdict.
 
 Add `QualityVerdicts []QualityVerdict` to `Brief`. The builder calls `readQualityVerdicts(b.runtimeDir)` in `Build()`.
 
-**Single-writer contract:** The quality skill agent (Phase 5) is the sole writer of verdict files. It writes to `.noodle/quality/<session-id>.json` as its primary output. Phase 2 only adds the reader infrastructure — the mise builder reads verdicts for the brief, the loop's `runQuality()` spawns the quality session and reads the result. No other code writes verdict files.
+**Single-writer contract:** The quality skill agent (Phase 5) is the sole writer of verdict files. It writes to `.polaris/quality/<session-id>.json` as its primary output. Phase 2 only adds the reader infrastructure — the mise builder reads verdicts for the brief, the loop's `runQuality()` spawns the quality session and reads the result. No other code writes verdict files.
 
 Tests (`mise/quality_test.go`):
-- Temp `.noodle/quality/` with verdict JSON files
+- Temp `.polaris/quality/` with verdict JSON files
 - `readQualityVerdicts` returns correct count, sorted by timestamp
 - Non-existent directory returns empty slice
 - Malformed JSON files are skipped
@@ -202,7 +202,7 @@ Tests (`mise/quality_test.go`):
 - `ParsePlanItems()` function
 - Plan-related validation logic
 
-**Delete from `.noodle/adapters/main.go`:**
+**Delete from `.polaris/adapters/main.go`:**
 - `plansSync`, `planCreate`, `planDone`, `planPhaseAdd` functions
 - `plan-*` case branches in the main switch
 - Leave backlog functions intact
@@ -221,11 +221,11 @@ Tests (`mise/quality_test.go`):
 - `make ci` passes
 - `go test ./plan/...` — plan reading and CLI commands
 - `go test ./mise/...` — native plan reading in brief, quality verdict ingestion
-- `noodle plan create 99 test-plan` creates `brain/plans/99-test-plan/` with overview + phase-01
-- `noodle plan done 99` sets status to done in overview frontmatter
-- `noodle plan phase-add 99 "Second Phase"` creates `phase-02-second-phase.md`
+- `polaris plan create 99 test-plan` creates `brain/plans/99-test-plan/` with overview + phase-01
+- `polaris plan done 99` sets status to done in overview frontmatter
+- `polaris plan phase-add 99 "Second Phase"` creates `phase-02-second-phase.md`
 - Mise brief has `plans` array with native plan data (no adapter)
-- Mise brief has `quality_verdicts` array from `.noodle/quality/`
+- Mise brief has `quality_verdicts` array from `.polaris/quality/`
 - No `[adapters.plans]` in config schema or defaults
 - No `adapter.PlanItem` references remain
-- Plan-related functions removed from `.noodle/adapters/main.go`
+- Plan-related functions removed from `.polaris/adapters/main.go`

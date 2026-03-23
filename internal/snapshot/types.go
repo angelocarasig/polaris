@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/poteto/noodle/loop"
+	"github.com/angelocarasig/polaris/loop"
 )
 
 // TraceFilter categorizes event lines for filtering.

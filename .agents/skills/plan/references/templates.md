@@ -38,12 +38,12 @@ Each phase file must include:
 
 | Phase type | Provider | Model | When |
 |------------|----------|-------|------|
-| Planning | `claude` or `codex` | `claude-opus-4-6` or `gpt-5.4-xhigh` | Writing plans, breaking down tasks |
-| Review | `claude` or `codex` | `claude-opus-4-6` or `gpt-5.4-xhigh` | Code review, plan review, quality gates |
-| Implementation | `codex` | `gpt-5.4` | Coding against a clear spec |
-| Architecture / judgment | `claude` | `claude-opus-4-6` | Design decisions, complex refactoring |
-| Skill creation | `claude` | `claude-opus-4-6` | Writing skills, brain notes |
-| Scaffolding | `codex` | `gpt-5.4` | Boilerplate, mechanical transforms |
+| Planning | `claude` | `claude-opus-5-5` | Writing plans, breaking down tasks |
+| Review | `claude` | `claude-opus-5-5` | Code review, plan review, quality gates |
+| Implementation | `claude` | `claude-opus-5-5` | Coding against a clear spec |
+| Architecture / judgment | `claude` | `claude-opus-5-5` | Design decisions, complex refactoring |
+| Skill creation | `claude` | `claude-opus-5-5` | Writing skills, brain notes |
+| Scaffolding | `claude` | `claude-sonnet-5-5` | Boilerplate, mechanical transforms |
 
 - **Verification** — static and runtime checks for this phase (see verification section below)
 

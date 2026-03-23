@@ -2,7 +2,7 @@ Back to [[plans/81-stage-groups/overview]]
 
 # Phase 2 — Multi-cook tracking per order
 
-**Routing:** claude / claude-opus-4-6
+**Routing:** claude / claude-opus-5-5
 
 ## Goal
 
@@ -73,4 +73,4 @@ Every site that reads or writes the map must be updated. Key-based lookups and d
 
 - `go test ./loop/...` — all existing tests pass (no behavioral change yet, just tracking refactor)
 - `go vet ./...`
-- Manual verification: start noodle, dispatch an order, verify cook tracking works as before
+- Manual verification: start polaris, dispatch an order, verify cook tracking works as before

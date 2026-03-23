@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/poteto/noodle/cmdmeta"
-	"github.com/poteto/noodle/internal/lockfile"
+	"github.com/angelocarasig/polaris/cmdmeta"
+	"github.com/angelocarasig/polaris/internal/lockfile"
 	"github.com/spf13/cobra"
 )
 
@@ -29,12 +29,12 @@ func runReset(app *App) error {
 	}
 
 	// Refuse to run if the loop is currently running.
-	lockPath := filepath.Join(runtimeDir, "noodle.lock")
+	lockPath := filepath.Join(runtimeDir, "polaris.lock")
 	lock, err := lockfile.TryLock(lockPath)
 	if err != nil {
 		var locked *lockfile.AlreadyLockedError
 		if errors.As(err, &locked) {
-			return fmt.Errorf("noodle is running (PID %d) — stop it before resetting", locked.HolderPID)
+			return fmt.Errorf("polaris is running (PID %d) — stop it before resetting", locked.HolderPID)
 		}
 		// Lock file doesn't exist or other benign error — proceed.
 		if !errors.Is(err, os.ErrNotExist) {

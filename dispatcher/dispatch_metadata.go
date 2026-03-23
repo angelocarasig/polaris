@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/internal/filex"
+	"github.com/angelocarasig/polaris/internal/filex"
 )
 
 type dispatchMetadata struct {

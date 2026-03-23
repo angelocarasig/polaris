@@ -30,7 +30,7 @@ Delete the `[recovery]` config section and `RecoveryConfig` type. This field (`m
 ### `docs/reference/configuration.md`
 - Remove `[recovery]` section documentation
 
-### `generate/skill_noodle.go`
+### `generate/skill_polaris.go`
 - Remove `recovery.max_retries` field description
 
 ### `internal/dispatch/dispatch.go`
@@ -75,16 +75,16 @@ Delete the `[recovery]` config section and `RecoveryConfig` type. This field (`m
 - `spawnBootstrapIfNeeded()`'s `bootstrapAttempts` retry loop is **out of scope** for Plan 102.
 - Rationale: bootstrap retries are onboarding resilience for schedule-skill creation, not workload-stage retry policy.
 
-### `generate/skill_noodle.go`
+### `generate/skill_polaris.go`
 - Update mode contract table and prose to remove "Auto-retry" claims and retry-gate wording tied to implicit loop retries.
 - Update dispatch section text if it still claims `RouteCompletion` performs automatic retry routing.
 
-### `.agents/skills/noodle/SKILL.md` + `.agents/skills/noodle/references/config-schema.md`
+### `.agents/skills/polaris/SKILL.md` + `.agents/skills/polaris/references/config-schema.md`
 - Remove `recovery.max_retries` config docs.
 - Update mode tables/text to remove "Auto-retry" claims and keep scheduler-directed retry wording.
 
 ### Test fixtures
-- Remove `recovery` fields from any `.noodle.toml` fixtures (check `loop/testdata/`)
+- Remove `recovery` fields from any `.polaris.toml` fixtures (check `loop/testdata/`)
 - Remove `Recovery` references in `loop/fixture_test.go`, `loop/log_test.go`, `loop/loop_event_integration_test.go`
 - Update or delete retry-specific loop/dispatch tests (`loop/loop_test.go`, `loop/cook_spawn_test.go`, `internal/dispatch/dispatch_test.go`) that assert implicit auto-retry behavior.
 
@@ -96,7 +96,7 @@ Remove `RecoveryConfig` entirely — no replacement type needed.
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | Includes dispatch state-machine behavior changes and fallback classification boundaries |
+| `claude` | `claude-opus-5-5` | Includes dispatch state-machine behavior changes and fallback classification boundaries |
 
 ## Verification
 
@@ -110,8 +110,8 @@ Remove `RecoveryConfig` entirely — no replacement type needed.
 - `classifyAgentStartFailure()` has an explicit non-retryable default and preserved fallback path behavior
 
 ### Runtime
-- Parse a `.noodle.toml` without `[recovery]` — should work (already the common case)
-- Parse a `.noodle.toml` WITH `[recovery]` — should still parse, with a clear warning and defaults applied
-- **Test the removed-key check:** assert that a `.noodle.toml` containing `[recovery]` or `recovery.max_retries` returns warning(s), not an error
+- Parse a `.polaris.toml` without `[recovery]` — should work (already the common case)
+- Parse a `.polaris.toml` WITH `[recovery]` — should still parse, with a clear warning and defaults applied
+- **Test the removed-key check:** assert that a `.polaris.toml` containing `[recovery]` or `recovery.max_retries` returns warning(s), not an error
 - Dispatch failure path: stage transitions to failed and scheduler receives failure context; no silent retry/reset-to-pending path in loop or dispatch state machine.
 - Runtime fallback path still works for supported fallback flows (for example, non-process runtime dispatch failure that falls back to `process`).

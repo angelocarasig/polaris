@@ -4,7 +4,7 @@ Back to [[archive/plans/43-deterministic-self-healing-and-status-split/overview]
 
 ## Goal
 
-Move loop runtime state out of queue.json into a dedicated `.noodle/status.json`. After this phase, queue.json is purely scheduling intent (agent-written) and status.json is runtime state (noodle-written).
+Move loop runtime state out of queue.json into a dedicated `.polaris/status.json`. After this phase, queue.json is purely scheduling intent (agent-written) and status.json is runtime state (polaris-written).
 
 ## Changes
 
@@ -49,7 +49,7 @@ sh scripts/lint-arch.sh
 ```
 
 ### Runtime
-- Run `noodle start`, verify TUI renders loop state, active spinners, autonomy mode
+- Run `polaris start`, verify TUI renders loop state, active spinners, autonomy mode
 - Verify queue.json no longer contains `active`, `loop_state`, or `autonomy` fields
 - Verify status.json is created with those fields
 - Write to queue-next.json as prioritize agent — confirm loop promotes it without state stamping race

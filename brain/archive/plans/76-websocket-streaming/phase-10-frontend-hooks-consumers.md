@@ -62,14 +62,14 @@ Update hooks to use WebSocket and update all components that reference SSE statu
 ## Verification
 
 ### Static
-- `pnpm --filter noodle-ui exec tsc --noEmit`
-- `pnpm --filter noodle-ui test`
+- `pnpm --filter polaris-ui exec tsc --noEmit`
+- `pnpm --filter polaris-ui test`
 
 ### E2E smoke tests (full stack)
 - `go test ./server/... ./dispatcher/... ./loop/...` — all backend tests pass
 - `go vet ./...`
 - `sh scripts/lint-arch.sh`
-- `pnpm --filter noodle-ui test` — all UI tests pass
+- `pnpm --filter polaris-ui test` — all UI tests pass
 - No remaining references to SSE in codebase: `grep -r 'connectSSE\|useSSEStatus\|SSE_STATUS_KEY\|sseHub\|sseClient\|handleSSE' server/ ui/src/` should return nothing
 
 ### Runtime

@@ -18,12 +18,12 @@ Invoke `go-best-practices` before starting.
 
 ## Routing
 
-- **Provider:** `claude` | **Model:** `claude-opus-4-6`
+- **Provider:** `claude` | **Model:** `claude-opus-5-5`
 - Architectural change to loop lifecycle, needs careful reasoning about concurrency and event flow
 
 ## What already exists (do NOT reimplement)
 
-- **`noodle event emit`**: `cmd_event.go` — CLI command that emits loop events to `loop-events.ndjson`. Extend this to support session events so agents can emit `stage_message` from the command line. No file-based messaging needed — the CLI handles atomic NDJSON writing.
+- **`polaris event emit`**: `cmd_event.go` — CLI command that emits loop events to `loop-events.ndjson`. Extend this to support session events so agents can emit `stage_message` from the command line. No file-based messaging needed — the CLI handles atomic NDJSON writing.
 - **Event reader**: `event/reader.go` — `EventReader.ReadSession()` reads session events with filters. The loop already uses this for steer resume context (`cook_steer.go:144`).
 - **Loop event emitter**: `event/loop_event.go` — `LoopEventWriter.Emit()` appends lifecycle events. The `stage.completed` event already has `StageCompletedPayload`.
 - `schedule` is already special-cased on success (`cook_completion.go:124-129`) — emits `schedule.completed` and calls `removeOrder`. See schedule-specific handling below.
@@ -31,7 +31,7 @@ Invoke `go-best-practices` before starting.
 ## Key design decisions
 
 1. **Auto-advance is the default.** No message = advance. The loop handles this with no scheduler involvement. This is fast and has no dependency on the scheduler being alive.
-2. **Messages use the session event system via CLI.** Agents call `noodle event emit --session $NOODLE_SESSION_ID stage_message --payload '...'` to emit a session event. The loop reads it on completion via `EventReader`. Extend `cmd_event.go` to support a `--session` flag that writes to the session event log instead of the loop event log.
+2. **Messages use the session event system via CLI.** Agents call `polaris event emit --session $POLARIS_SESSION_ID stage_message --payload '...'` to emit a session event. The loop reads it on completion via `EventReader`. Extend `cmd_event.go` to support a `--session` flag that writes to the session event log instead of the loop event log.
 3. **Messages are forwarded to the scheduler via direct message.** The loop sends the message to the persistent scheduler session via `controller.SendMessage()` — NOT via `rescheduleForChefPrompt`. This requires the steer path for schedule targets to be updated in phase 2.
 4. **The scheduler chat UI shows the message.** The `stage.completed` loop event carries the message payload. The feed renders it in the scheduler channel so the user can see what agents reported and what the scheduler decided.
 
@@ -44,20 +44,20 @@ Invoke `go-best-practices` before starting.
 - `event/loop_event.go` — remove `LoopEventQualityWritten` constant. Also clean up references in schedule skill docs (`schedule/SKILL.md:76`) and mise event summaries (`mise/builder.go:313`).
 - `loop/cook_completion.go` — keep the schedule special case (lines 124-129). Schedule is a singleton orchestrator, not a worktree-based cook — it's structurally different and its special handling is infrastructure, not judgment. It still needs: (1) `schedule.completed` event emission (mise watermark at `mise/builder.go:196`), (2) `removeOrder` (one-shot, not an advancing pipeline). The persistent scheduler (phase 2) may eliminate one-shot schedule entirely. No frontmatter changes needed — the loop already identifies schedule via `isScheduleStage()`.
 - `loop/cook_completion.go` — remove approve-mode parking of ALL non-schedule stages (line 135). Parking is now the scheduler's decision when it receives a message, not a hardcoded loop behavior.
-- `.noodle/quality/` directory and verdict files — no longer written or read
+- `.polaris/quality/` directory and verdict files — no longer written or read
 
 ## Add
 
-- `dispatcher/command.go` — add `NOODLE_SESSION_ID` to `buildDispatchEnv` (line 120). Currently only sets `NOODLE_WORKTREE`/`PROVIDER`/`MODEL`. Without this, agents cannot call `noodle event emit --session $NOODLE_SESSION_ID` because they don't know their session ID.
-- `cmd_event.go` — add `--session <id>` flag to `noodle event emit`. When provided, writes to the session event log (`sessions/{id}/events.ndjson`) via `EventWriter` instead of the loop event log.
+- `dispatcher/command.go` — add `POLARIS_SESSION_ID` to `buildDispatchEnv` (line 120). Currently only sets `POLARIS_WORKTREE`/`PROVIDER`/`MODEL`. Without this, agents cannot call `polaris event emit --session $POLARIS_SESSION_ID` because they don't know their session ID.
+- `cmd_event.go` — add `--session <id>` flag to `polaris event emit`. When provided, writes to the session event log (`sessions/{id}/events.ndjson`) via `EventWriter` instead of the loop event log.
 - `event/types.go` — add `EventStageMessage EventType = "stage_message"` to session event types
 - `loop/cook_completion.go` — in `handleCompletion`, after stage completes: read session events for `stage_message`. If none found, auto-advance. If found and `blocking: true`, forward to scheduler and don't advance. If found and `blocking: false`, auto-advance AND forward message to scheduler (informational).
 - `loop/event_payloads.go` — add `Message *string` field to `StageCompletedPayload` so the feed event carries the agent's message
 
 ## Modify
 
-- `.agents/skills/quality/SKILL.md` — instead of writing a verdict file, call `noodle event emit --session $NOODLE_SESSION_ID stage_message --payload '...'` with the assessment content.
-- `.agents/skills/quality/SKILL.md` — add `permissions.merge: false` to noodle frontmatter. Quality assesses work but doesn't produce mergeable output.
+- `.agents/skills/quality/SKILL.md` — instead of writing a verdict file, call `polaris event emit --session $POLARIS_SESSION_ID stage_message --payload '...'` with the assessment content.
+- `.agents/skills/quality/SKILL.md` — add `permissions.merge: false` to polaris frontmatter. Quality assesses work but doesn't produce mergeable output.
 - `loop/cook_completion.go` — `handleCompletion` uses `StageResult.Status` instead of re-deriving from `cook.session.Status()`
 - `internal/snapshot/snapshot.go` — `readLoopEvents` maps ALL defined loop event types (not just 5). Include message content from `StageCompletedPayload.Message` in the feed event body. Normalize scheduler feed identity to one canonical channel ID.
 
@@ -126,8 +126,8 @@ func (p StageMessagePayload) IsBlocking() bool {
 ### Quality skill update
 
 Update `.agents/skills/quality/SKILL.md`:
-- Remove: "Write verdict to `.noodle/quality/<session-id>.json`"
-- Add: "Emit a `stage_message` event: `noodle event emit --session $NOODLE_SESSION_ID stage_message --payload '<json>'`"
+- Remove: "Write verdict to `.polaris/quality/<session-id>.json`"
+- Add: "Emit a `stage_message` event: `polaris event emit --session $POLARIS_SESSION_ID stage_message --payload '<json>'`"
 - Accept → emit `{ "message": "<summary>", "blocking": false }` — pipeline continues, scheduler sees the green light
 - Reject → emit `{ "message": "<detailed findings>", "blocking": true }` — scheduler reads findings and decides (retry, add oops stage, or abort)
 - The message content replaces the verdict JSON. Write it as natural language the scheduler can act on, not structured JSON. Include specific file paths, line context, and principle violations so the scheduler can brief the retry cook.
@@ -148,7 +148,7 @@ Update `.agents/skills/quality/references/verdict-schema.md` → rename to `stag
 - `go vet ./...` — no issues
 
 ### Tests
-- Unit test: `noodle event emit --session <id> stage_message` writes to session event log
+- Unit test: `polaris event emit --session <id> stage_message` writes to session event log
 - Unit test: stage with no `stage_message` event auto-advances (no scheduler involvement)
 - Unit test: stage with blocking `stage_message` forwards to scheduler, does NOT auto-advance
 - Unit test: stage with `blocking: false` auto-advances AND forwards message

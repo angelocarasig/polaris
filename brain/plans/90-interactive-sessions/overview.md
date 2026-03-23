@@ -10,7 +10,7 @@ Back to [[plans/index]]
 
 ## Context
 
-Noodle's current execution model is fully automated: the scheduler creates orders, orders flow through staged pipelines (execute → quality → reflect), and humans interact only through steering and review. This works for well-defined coding tasks but is wrong for collaborative work — planning, exploration, design decisions — where a human needs to think alongside the agent in real time.
+Polaris's current execution model is fully automated: the scheduler creates orders, orders flow through staged pipelines (execute → quality → reflect), and humans interact only through steering and review. This works for well-defined coding tasks but is wrong for collaborative work — planning, exploration, design decisions — where a human needs to think alongside the agent in real time.
 
 Interactive sessions are a new session category that lives outside the order system. No order ID, no stage pipeline, no quality/reflect lifecycle. The human starts a conversation, the agent responds, and they go back and forth until the work is done.
 

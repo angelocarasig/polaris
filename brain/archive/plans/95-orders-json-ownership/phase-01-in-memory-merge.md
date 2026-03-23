@@ -63,7 +63,7 @@ This preserves the current crash-safety invariant: if the loop crashes after wri
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Function boundary redesign, crash-safety judgment |
+| `claude` | `claude-opus-5-5` | Function boundary redesign, crash-safety judgment |
 
 ## Verification
 

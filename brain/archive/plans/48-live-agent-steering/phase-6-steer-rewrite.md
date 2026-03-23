@@ -41,7 +41,7 @@ No new types. `activeCook` already has the session with a controller.
 
 ## Routing
 
-Provider: `claude`, Model: `claude-opus-4-6` — judgment call on fallback behavior, timeout values, edge cases.
+Provider: `claude`, Model: `claude-opus-5-5` — judgment call on fallback behavior, timeout values, edge cases.
 
 ## Verification
 
@@ -56,4 +56,4 @@ Provider: `claude`, Model: `claude-opus-4-6` — judgment call on fallback behav
 - Integration test: interrupt timeout → falls back to kill+respawn
 - Integration test: two rapid steers to same session → serialized, both succeed
 - Integration test: steer doesn't block the main loop (other cooks still monitored during steer)
-- Manual: `noodle start`, spawn cook, steer via web UI, verify agent references pre-steer context in its response
+- Manual: `polaris start`, spawn cook, steer via web UI, verify agent references pre-steer context in its response

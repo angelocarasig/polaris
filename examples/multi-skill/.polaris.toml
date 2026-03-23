@@ -1,0 +1,11 @@
+mode = "auto"
+
+[routing.defaults]
+provider = "claude"
+model = "claude-sonnet-5-5"
+
+[skills]
+paths = [".agents/skills"]
+
+[concurrency]
+max_concurrency = 2

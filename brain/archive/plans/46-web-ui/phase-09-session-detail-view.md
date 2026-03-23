@@ -29,7 +29,7 @@ Build the Slack-style chat panel — a slide-out panel that shows an agent's eve
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — invoke `frontend-design` and `interaction-design` skills. Chat UX, auto-scroll, @mention autocomplete all need judgment.
+Provider: `claude` | Model: `claude-opus-5-5` — invoke `frontend-design` and `interaction-design` skills. Chat UX, auto-scroll, @mention autocomplete all need judgment.
 
 ## Verification
 

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/event"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/event"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 type testSessionEventSink struct {
@@ -65,12 +65,12 @@ func (s *steerableSession) Controller() loopruntime.AgentController { return s.c
 func newSteerTestLoop(t *testing.T, rt *mockRuntime) *Loop {
 	t.Helper()
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	return New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	return New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -144,7 +144,7 @@ func TestSteerNonSteerableFallsBackToRespawn(t *testing.T) {
 	l.cooks.activeCooksByOrder["order-2"] = &cookHandle{
 		cookIdentity: cookIdentity{
 			orderID: "order-2",
-			stage:   Stage{TaskKey: "execute", Prompt: "original", Provider: "claude", Model: "claude-sonnet-4-6"},
+			stage:   Stage{TaskKey: "execute", Prompt: "original", Provider: "claude", Model: "claude-sonnet-5-5"},
 		},
 		session:      sess,
 		worktreeName: "wt-2",

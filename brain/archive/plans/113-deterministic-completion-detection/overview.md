@@ -10,7 +10,7 @@ Back to [[plans/index]]
 
 ## Context
 
-Noodle's session completion detection uses a layered heuristic system that produces three failure modes: zombie sessions that linger after work is done, completed work misclassified as failed (or vice versa), and premature kills while agents are still writing files or committing.
+Polaris's session completion detection uses a layered heuristic system that produces three failure modes: zombie sessions that linger after work is done, completed work misclassified as failed (or vice versa), and premature kills while agents are still writing files or committing.
 
 The root architectural problem: `terminalStatus()` in `dispatcher/process_session.go` reads canonical events from disk **after** the process exits, scanning the log post-hoc to guess the outcome. This is backward — the system should track session state incrementally **during** processing, not reconstruct it from artifacts.
 

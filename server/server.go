@@ -13,12 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/snapshot"
-	"github.com/poteto/noodle/internal/stringx"
-	"github.com/poteto/noodle/loop"
-	"github.com/poteto/noodle/skill"
-	"github.com/poteto/noodle/worktree"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/snapshot"
+	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/loop"
+	"github.com/angelocarasig/polaris/skill"
+	"github.com/angelocarasig/polaris/worktree"
 )
 
 //go:embed placeholder.html
@@ -57,7 +57,7 @@ type Server struct {
 func New(opts Options) *Server {
 	runtimeDir := strings.TrimSpace(opts.RuntimeDir)
 	if runtimeDir == "" {
-		runtimeDir = ".noodle"
+		runtimeDir = ".polaris"
 	}
 	addr := strings.TrimSpace(opts.Addr)
 	if addr == "" {

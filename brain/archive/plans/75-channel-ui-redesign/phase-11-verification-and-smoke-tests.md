@@ -12,7 +12,7 @@ Invoke `react-best-practices`, `ts-best-practices` before starting.
 
 ## Routing
 
-- **Provider:** `claude` | **Model:** `claude-opus-4-6`
+- **Provider:** `claude` | **Model:** `claude-opus-5-5`
 - Requires judgment on what to test and how to verify
 
 ## Changes
@@ -20,7 +20,7 @@ Invoke `react-best-practices`, `ts-best-practices` before starting.
 ### Modify
 - `e2e/ui/smoke.spec.ts` — rewrite existing tests for channel layout:
   - **Replace** "board loads with columns" → "channel layout loads with sidebar, feed, and context panel"
-  - **Update** assertions: sidebar renders NOODLE header, nav links (Dashboard, Live Feed, Tree, Reviews), scheduler channel
+  - **Update** assertions: sidebar renders POLARIS header, nav links (Dashboard, Live Feed, Tree, Reviews), scheduler channel
   - Keep snapshot API and config API tests (unchanged)
   - Keep SSE endpoint test (unchanged)
 

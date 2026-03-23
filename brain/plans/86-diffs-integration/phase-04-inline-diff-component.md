@@ -31,7 +31,7 @@ Build a collapsible inline diff component that renders in the session activity f
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | Interaction design for new component + ToolGroup integration needs judgment |
+| `claude` | `claude-opus-5-5` | Interaction design for new component + ToolGroup integration needs judgment |
 
 ## Verification
 

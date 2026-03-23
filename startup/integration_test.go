@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/startup"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/startup"
 )
 
-// TestCLIIntegrationStartScaffolds builds the noodle binary and verifies
-// that `noodle start --once` in a fresh directory scaffolds the project structure.
+// TestCLIIntegrationStartScaffolds builds the polaris binary and verifies
+// that `polaris start --once` in a fresh directory scaffolds the project structure.
 func TestCLIIntegrationStartScaffolds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -23,18 +23,18 @@ func TestCLIIntegrationStartScaffolds(t *testing.T) {
 
 	// Build UI assets then the binary
 	projectRoot := findProjectRoot(t)
-	uiBuild := exec.Command("pnpm", "--filter", "noodle-ui", "build")
+	uiBuild := exec.Command("pnpm", "--filter", "polaris-ui", "build")
 	uiBuild.Dir = projectRoot
 	if out, err := uiBuild.CombinedOutput(); err != nil {
 		t.Fatalf("build ui: %v\n%s", err, out)
 	}
 
 	binDir := t.TempDir()
-	binPath := filepath.Join(binDir, "noodle")
+	binPath := filepath.Join(binDir, "polaris")
 	build := exec.Command("go", "build", "-o", binPath, ".")
 	build.Dir = projectRoot
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build noodle: %v\n%s", err, out)
+		t.Fatalf("build polaris: %v\n%s", err, out)
 	}
 
 	// Run in a fresh temp directory with a git repo (worktrees need one)
@@ -66,14 +66,14 @@ func TestCLIIntegrationStartScaffolds(t *testing.T) {
 	// the failure is from missing skills, not from config or scaffolding.
 	if err != nil {
 		if !strings.Contains(string(output), "skill") {
-			t.Fatalf("noodle start --once failed for unexpected reason:\n%s", output)
+			t.Fatalf("polaris start --once failed for unexpected reason:\n%s", output)
 		}
 	}
 
 	// Verify scaffolded files exist
 	for _, path := range []string{
-		".noodle",
-		".noodle.toml",
+		".polaris",
+		".polaris.toml",
 	} {
 		full := filepath.Join(projectDir, path)
 		if _, err := os.Stat(full); err != nil {
@@ -82,7 +82,7 @@ func TestCLIIntegrationStartScaffolds(t *testing.T) {
 	}
 
 	// Verify generated config passes Parse
-	configData, err := os.ReadFile(filepath.Join(projectDir, ".noodle.toml"))
+	configData, err := os.ReadFile(filepath.Join(projectDir, ".polaris.toml"))
 	if err != nil {
 		t.Fatalf("read scaffolded config: %v", err)
 	}
@@ -93,8 +93,8 @@ func TestCLIIntegrationStartScaffolds(t *testing.T) {
 	if cfg.Routing.Defaults.Provider != "claude" {
 		t.Errorf("routing.defaults.provider = %q, want claude", cfg.Routing.Defaults.Provider)
 	}
-	if cfg.Routing.Defaults.Model != "claude-opus-4-6" {
-		t.Errorf("routing.defaults.model = %q, want claude-opus-4-6", cfg.Routing.Defaults.Model)
+	if cfg.Routing.Defaults.Model != "claude-opus-5-5" {
+		t.Errorf("routing.defaults.model = %q, want claude-opus-5-5", cfg.Routing.Defaults.Model)
 	}
 
 	// Run again — should be idempotent
@@ -109,7 +109,7 @@ func TestCLIIntegrationStartScaffolds(t *testing.T) {
 	}
 
 	// Verify config was not overwritten (should still parse identically)
-	configData2, err := os.ReadFile(filepath.Join(projectDir, ".noodle.toml"))
+	configData2, err := os.ReadFile(filepath.Join(projectDir, ".polaris.toml"))
 	if err != nil {
 		t.Fatalf("re-read config: %v", err)
 	}
@@ -175,8 +175,8 @@ func configureLocalGitIdentity(t *testing.T, dir string) gitIdentity {
 	t.Helper()
 
 	suffix := randomHex(t, 6)
-	name := "Noodle Test " + suffix
-	email := fmt.Sprintf("noodle-test-%s@example.invalid", suffix)
+	name := "Polaris Test " + suffix
+	email := fmt.Sprintf("polaris-test-%s@example.invalid", suffix)
 
 	nameCmd := exec.Command("git", "config", "user.name", name)
 	nameCmd.Dir = dir

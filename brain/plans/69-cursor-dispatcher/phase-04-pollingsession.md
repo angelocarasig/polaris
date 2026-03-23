@@ -2,7 +2,7 @@ Back to [[plans/69-cursor-dispatcher/overview]]
 
 # Phase 4: pollingSession
 
-**Routing:** `claude` / `claude-opus-4-6` — concurrency design, state machine, goroutine lifecycle
+**Routing:** `claude` / `claude-opus-5-5` — concurrency design, state machine, goroutine lifecycle
 
 ## Goal
 

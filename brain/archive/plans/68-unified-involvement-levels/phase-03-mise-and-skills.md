@@ -20,7 +20,7 @@ Expose `mode` to the schedule skill via mise.json and update skill documentation
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — skill content needs judgment
+Provider: `claude` | Model: `claude-opus-5-5` — skill content needs judgment
 
 ## Verification
 

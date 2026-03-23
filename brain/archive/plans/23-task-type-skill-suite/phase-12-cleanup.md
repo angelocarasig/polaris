@@ -11,11 +11,11 @@ Fix stale CLI references across all skills, delete the 5 old role-based skills, 
 ### Fix stale CLI references
 
 #### `.agents/skills/todo/SKILL.md`
-- Replace `go -C noodle run . todo` commands with backlog adapter equivalents
+- Replace `go -C polaris run . todo` commands with backlog adapter equivalents
 - After Phase 2, `plan` commands are native but `todo` commands still route through the backlog adapter
 
-#### `.agents/skills/noodle/SKILL.md` + `references/config.md`
-- Update `~/.noodle/config.toml` references to `noodle.toml` (project root)
+#### `.agents/skills/polaris/SKILL.md` + `references/config.md`
+- Update `~/.polaris/config.toml` references to `polaris.toml` (project root)
 - Update `[adapters.plans]` references to reflect plans are now native
 
 #### `.agents/skills/reflect/SKILL.md`
@@ -23,7 +23,7 @@ Fix stale CLI references across all skills, delete the 5 old role-based skills, 
 - Update routing examples to current skill names
 
 #### `.agents/skills/worktree/SKILL.md`
-- Update `go run -C $CLAUDE_PROJECT_DIR/old_noodle . worktree` to current binary path
+- Update `go run -C $CLAUDE_PROJECT_DIR/old_polaris . worktree` to current binary path
 
 ### Delete old role-based skills
 
@@ -51,5 +51,5 @@ Update any remaining references to `sous-chef` in config, documentation, or Go c
 - `make ci` passes
 - Old skill directories gone
 - No references to `sous-chef` in Go code or config
-- Grep for `noodle todo`, `old_noodle`, `~/.noodle/config.toml`, deleted skill names — zero matches across `.agents/skills/`
+- Grep for `polaris todo`, `old_polaris`, `~/.polaris/config.toml`, deleted skill names — zero matches across `.agents/skills/`
 - Skill resolver finds all new skills

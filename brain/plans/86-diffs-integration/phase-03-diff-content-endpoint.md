@@ -35,7 +35,7 @@ Add two REST endpoints for serving full diff content: a single-event endpoint fo
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | API design + NDJSON parsing needs care for correctness |
+| `claude` | `claude-opus-5-5` | API design + NDJSON parsing needs care for correctness |
 
 ## Verification
 
@@ -45,7 +45,7 @@ Add two REST endpoints for serving full diff content: a single-event endpoint fo
 - `go vet ./...` passes
 
 ### Runtime
-- Run Noodle, trigger a session with Edit/Write/apply_patch events
+- Run Polaris, trigger a session with Edit/Write/apply_patch events
 - `curl /api/sessions/{id}/events/{index}/diff` — returns `DiffContent` with correct `type` discriminator
 - `curl /api/sessions/{id}/diffs` — returns array of all edit diffs in one response
 - Same single request for a Read/Bash event — returns 404

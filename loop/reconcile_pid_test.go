@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestRefreshAdoptedTargetsPrunesDeadPIDs(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 
 	// Create two adopted sessions: one alive (our PID), one dead (bogus PID).
 	aliveSessionID := "cook-alive"
@@ -98,7 +98,7 @@ func TestRefreshAdoptedTargetsNoOpWhenEmpty(t *testing.T) {
 
 func TestRefreshAdoptedTargetsMissingProcessJSONPrunes(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	sessionID := "cook-no-process"
 	sessionDir := filepath.Join(runtimeDir, "sessions", sessionID)
 	if err := os.MkdirAll(sessionDir, 0o755); err != nil {

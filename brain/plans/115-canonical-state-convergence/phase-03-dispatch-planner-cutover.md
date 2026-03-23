@@ -24,7 +24,7 @@ Make canonical state the only planner input for “what can run next” and the 
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Source-of-truth boundary redesign |
+| `claude` | `claude-opus-5-5` | Source-of-truth boundary redesign |
 
 ## Verification
 

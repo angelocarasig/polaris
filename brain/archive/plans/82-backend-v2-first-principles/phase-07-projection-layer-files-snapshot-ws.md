@@ -8,7 +8,7 @@ Project all external views from canonical state so files, snapshot API, and webs
 
 ## Changes
 
-- Introduce projection layer generating `orders.json`, `status.json`, `.noodle/state.json`, and snapshot payloads from canonical state
+- Introduce projection layer generating `orders.json`, `status.json`, `.polaris/state.json`, and snapshot payloads from canonical state
 - Ensure websocket updates are emitted from projection changes, not independent state reads
 - Keep `orders-next.json` ingestion unchanged, but consume into canonical event stream
 - Retain append-only event logs as durable session history

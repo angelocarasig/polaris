@@ -71,7 +71,7 @@ Agent stdout → stamp → canonical → processSession.consumeCanonicalLine()
                                       ├─ eventWriter.Append() (disk)
                                       └─ sink.Publish(sessionID, eventLine) → broker → WS clients
 
-fsnotify(.noodle/) → debounce 300ms → loadSnapshot → hash dedup → wsHub.broadcastSnapshot()
+fsnotify(.polaris/) → debounce 300ms → loadSnapshot → hash dedup → wsHub.broadcastSnapshot()
 ```
 
 The dispatcher's `processSession` already writes events to disk via `eventWriter.Append()`. We add a `SessionEventSink` callback that publishes to a broker for fan-out to subscribed WS clients — no disk round-trip for real-time delivery.
@@ -148,7 +148,7 @@ Phases 9–10 (frontend) can parallelize with phases 4–8 in a separate worktre
 go test ./server/... ./dispatcher/... ./loop/...
 go vet ./...
 sh scripts/lint-arch.sh
-pnpm --filter noodle-ui test
+pnpm --filter polaris-ui test
 ```
 
-Runtime: start noodle, open UI, verify snapshot updates arrive in real-time, click into a session and see events stream without 3s delay, send a steer command via WS, confirm single WS connection in devtools Network tab (no SSE, no polling).
+Runtime: start polaris, open UI, verify snapshot updates arrive in real-time, click into a session and see events stream without 3s delay, send a steer command via WS, confirm single WS connection in devtools Network tab (no SSE, no polling).

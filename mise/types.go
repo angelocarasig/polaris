@@ -3,8 +3,8 @@ package mise
 import (
 	"time"
 
-	"github.com/poteto/noodle/adapter"
-	"github.com/poteto/noodle/event"
+	"github.com/angelocarasig/polaris/adapter"
+	"github.com/angelocarasig/polaris/event"
 )
 
 type ActiveSummary struct {

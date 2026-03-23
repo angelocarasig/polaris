@@ -3,8 +3,8 @@ package dispatcher
 import (
 	"context"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/parse"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/parse"
 )
 
 // processSession implements Session backed by a direct child process.

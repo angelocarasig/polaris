@@ -23,7 +23,7 @@ complete rollout checks for the new taxonomy.
 
 | Phase type | Provider | Model | Why |
 |------------|----------|-------|-----|
-| Architecture / judgment | `claude` | `claude-opus-4-6` | Language policy consistency and rollout review |
+| Architecture / judgment | `claude` | `claude-opus-5-5` | Language policy consistency and rollout review |
 
 ## Verification
 

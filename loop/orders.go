@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/orderx"
-	"github.com/poteto/noodle/internal/taskreg"
-	"github.com/poteto/noodle/mise"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/taskreg"
+	"github.com/angelocarasig/polaris/mise"
 )
 
 func activeTicketTargetSet(brief mise.Brief) map[string]struct{} {

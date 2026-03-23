@@ -3,7 +3,7 @@
     "name": "cook-a",
     "prompt": "Say ok",
     "provider": "claude",
-    "model": "claude-sonnet-4-6",
+    "model": "claude-sonnet-5-5",
     "reasoninglevel": "medium",
     "maxturns": 5,
     "budgetcap": 2.5,

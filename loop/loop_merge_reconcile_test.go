@@ -9,20 +9,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/adapter"
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/ingest"
-	"github.com/poteto/noodle/internal/reducer"
-	"github.com/poteto/noodle/internal/state"
-	"github.com/poteto/noodle/internal/statever"
-	"github.com/poteto/noodle/mise"
-	loopruntime "github.com/poteto/noodle/runtime"
-	"github.com/poteto/noodle/worktree"
+	"github.com/angelocarasig/polaris/adapter"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/internal/statever"
+	"github.com/angelocarasig/polaris/mise"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/worktree"
 )
 
 func TestMergeCookWorktreeUsesRemoteBranchSyncResult(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	sessionID := "session-a"
 	sessionPath := filepath.Join(runtimeDir, "sessions", sessionID)
 	if err := os.MkdirAll(sessionPath, 0o755); err != nil {
@@ -30,14 +30,14 @@ func TestMergeCookWorktreeUsesRemoteBranchSyncResult(t *testing.T) {
 	}
 	if err := os.WriteFile(
 		filepath.Join(sessionPath, "spawn.json"),
-		[]byte(`{"sync":{"type":"branch","branch":"noodle/session-a"}}`),
+		[]byte(`{"sync":{"type":"branch","branch":"polaris/session-a"}}`),
 		0o644,
 	); err != nil {
 		t.Fatalf("write spawn metadata: %v", err)
 	}
 
 	wt := &fakeWorktree{}
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: wt,
 		Adapter:  &fakeAdapterRunner{},
@@ -48,14 +48,14 @@ func TestMergeCookWorktreeUsesRemoteBranchSyncResult(t *testing.T) {
 	})
 
 	cook := &cookHandle{
-		cookIdentity: cookIdentity{orderID: "42", stage: Stage{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-sonnet-4-6"}},
+		cookIdentity: cookIdentity{orderID: "42", stage: Stage{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-sonnet-5-5"}},
 		session:      &mockSession{id: sessionID, status: "completed", done: make(chan struct{})},
 		worktreeName: "42",
 	}
 	if err := l.mergeCookWorktree(context.Background(), cook); err != nil {
 		t.Fatalf("mergeCookWorktree: %v", err)
 	}
-	if len(wt.remoteMerged) != 1 || wt.remoteMerged[0] != "noodle/session-a" {
+	if len(wt.remoteMerged) != 1 || wt.remoteMerged[0] != "polaris/session-a" {
 		t.Fatalf("unexpected remote merges: %#v", wt.remoteMerged)
 	}
 	if len(wt.merged) != 0 {
@@ -65,13 +65,13 @@ func TestMergeCookWorktreeUsesRemoteBranchSyncResult(t *testing.T) {
 
 func TestMergeCookWorktreeFallsBackToLocalMerge(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 
 	wt := &fakeWorktree{}
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: wt,
 		Adapter:  &fakeAdapterRunner{},
@@ -82,7 +82,7 @@ func TestMergeCookWorktreeFallsBackToLocalMerge(t *testing.T) {
 	})
 
 	cook := &cookHandle{
-		cookIdentity: cookIdentity{orderID: "42", stage: Stage{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-sonnet-4-6"}},
+		cookIdentity: cookIdentity{orderID: "42", stage: Stage{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-sonnet-5-5"}},
 		session:      &mockSession{id: "", status: "completed", done: make(chan struct{})},
 		worktreeName: "42",
 	}
@@ -99,11 +99,11 @@ func TestMergeCookWorktreeFallsBackToLocalMerge(t *testing.T) {
 
 func TestCycleMergeConflictMarksFailedAndSkips(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
-	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-sonnet-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-sonnet-5-5")}}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -112,11 +112,11 @@ func TestCycleMergeConflictMarksFailedAndSkips(t *testing.T) {
 	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "42", Title: "test", Status: "open"}}}
 	rt := newMockRuntime()
 	wt := &fakeWorktree{
-		remoteMergeErr: &worktree.MergeConflictError{Branch: "origin/noodle/session-a"},
+		remoteMergeErr: &worktree.MergeConflictError{Branch: "origin/polaris/session-a"},
 	}
 	cfg := config.DefaultConfig()
 	cfg.Mode = "auto"
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: wt,
 		Adapter:  &fakeAdapterRunner{},
@@ -139,7 +139,7 @@ func TestCycleMergeConflictMarksFailedAndSkips(t *testing.T) {
 	}
 	if err := os.WriteFile(
 		filepath.Join(sessionPath, "spawn.json"),
-		[]byte(`{"sync":{"type":"branch","branch":"noodle/session-a"}}`),
+		[]byte(`{"sync":{"type":"branch","branch":"polaris/session-a"}}`),
 		0o644,
 	); err != nil {
 		t.Fatalf("write spawn metadata: %v", err)
@@ -162,12 +162,12 @@ func TestCycleMergeConflictMarksFailedAndSkips(t *testing.T) {
 
 func TestAutoMergeWithLocalChanges(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	// fakeWorktree defaults to HasUnmergedCommits=true, triggering merge
-	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-5-5")}}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -180,7 +180,7 @@ func TestAutoMergeWithLocalChanges(t *testing.T) {
 	wt := &fakeWorktree{}
 	ar := &fakeAdapterRunner{}
 	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: wt,
 		Adapter:  ar,
@@ -210,11 +210,11 @@ func TestAutoMergeWithLocalChanges(t *testing.T) {
 
 func TestSupervisedMergeWithLocalChangesParksPendingReview(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
-	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-5-5")}}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -226,7 +226,7 @@ func TestSupervisedMergeWithLocalChangesParksPendingReview(t *testing.T) {
 	rt := newMockRuntime()
 	wt := &fakeWorktree{}
 	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
 		Adapter:    &fakeAdapterRunner{},
@@ -272,12 +272,12 @@ func TestSupervisedMergeWithLocalChangesParksPendingReview(t *testing.T) {
 
 func TestAutoAdvanceWithoutChanges(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	// In auto mode, stages without local or remote changes advance without merge.
-	orders := OrdersFile{Orders: []Order{testOrder("42", "review", "review", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("42", "review", "review", "claude", "claude-opus-5-5")}}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -293,7 +293,7 @@ func TestAutoAdvanceWithoutChanges(t *testing.T) {
 		},
 	}
 	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
 		Adapter:    &fakeAdapterRunner{},
@@ -335,11 +335,11 @@ func TestAutoAdvanceWithoutChanges(t *testing.T) {
 
 func TestAutoMergeWithRemoteSyncResult(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
-	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-5-5")}}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -355,7 +355,7 @@ func TestAutoMergeWithRemoteSyncResult(t *testing.T) {
 		},
 	}
 	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
 		Adapter:    &fakeAdapterRunner{},
@@ -379,7 +379,7 @@ func TestAutoMergeWithRemoteSyncResult(t *testing.T) {
 	}
 	if err := os.WriteFile(
 		filepath.Join(sessionPath, "spawn.json"),
-		[]byte(`{"sync":{"type":"branch","branch":"noodle/session-a"}}`),
+		[]byte(`{"sync":{"type":"branch","branch":"polaris/session-a"}}`),
 		0o644,
 	); err != nil {
 		t.Fatalf("write spawn metadata: %v", err)
@@ -390,8 +390,8 @@ func TestAutoMergeWithRemoteSyncResult(t *testing.T) {
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("completion cycle: %v", err)
 	}
-	if len(wt.remoteMerged) != 1 || wt.remoteMerged[0] != "noodle/session-a" {
-		t.Fatalf("remote merges = %#v, want [noodle/session-a]", wt.remoteMerged)
+	if len(wt.remoteMerged) != 1 || wt.remoteMerged[0] != "polaris/session-a" {
+		t.Fatalf("remote merges = %#v, want [polaris/session-a]", wt.remoteMerged)
 	}
 	if len(wt.merged) != 0 {
 		t.Fatalf("worktree merges = %d, want 0 (remote merge path)", len(wt.merged))
@@ -400,17 +400,17 @@ func TestAutoMergeWithRemoteSyncResult(t *testing.T) {
 
 func TestStageCompletedPersistsCanonicalMergeRecovery(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	orders := OrdersFile{Orders: []Order{testOrder("order-1", "execute", "execute", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("order-1", "execute", "execute", "claude", "claude-opus-5-5")}}
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -464,17 +464,17 @@ func TestStageCompletedPersistsCanonicalMergeRecovery(t *testing.T) {
 
 func TestStageCompletedPersistsRemoteMergeRecovery(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	orders := OrdersFile{Orders: []Order{testOrder("order-r", "execute", "execute", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("order-r", "execute", "execute", "claude", "claude-opus-5-5")}}
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -504,7 +504,7 @@ func TestStageCompletedPersistsRemoteMergeRecovery(t *testing.T) {
 	}
 	if err := os.WriteFile(
 		filepath.Join(sessionPath, "spawn.json"),
-		[]byte(`{"sync":{"type":"branch","branch":"noodle/remote-branch"}}`),
+		[]byte(`{"sync":{"type":"branch","branch":"polaris/remote-branch"}}`),
 		0o644,
 	); err != nil {
 		t.Fatalf("write spawn metadata: %v", err)
@@ -521,14 +521,14 @@ func TestStageCompletedPersistsRemoteMergeRecovery(t *testing.T) {
 	if stage.Merge.Mode != "remote" {
 		t.Fatalf("merge mode = %q, want %q", stage.Merge.Mode, "remote")
 	}
-	if stage.Merge.Branch != "noodle/remote-branch" {
-		t.Fatalf("merge branch = %q, want %q", stage.Merge.Branch, "noodle/remote-branch")
+	if stage.Merge.Branch != "polaris/remote-branch" {
+		t.Fatalf("merge branch = %q, want %q", stage.Merge.Branch, "polaris/remote-branch")
 	}
 }
 
 func TestHandleAlreadyMergedStagePreservesTaskKeyInStageCompletedEvent(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -548,7 +548,7 @@ func TestHandleAlreadyMergedStagePreservesTaskKeyInStageCompletedEvent(t *testin
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -607,7 +607,7 @@ func TestHandleAlreadyMergedStagePreservesTaskKeyInStageCompletedEvent(t *testin
 
 func TestReconcileMergingStagesMissingMetadataFails(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -626,7 +626,7 @@ func TestReconcileMergingStagesMissingMetadataFails(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -672,17 +672,17 @@ func TestReconcileMergingStagesMissingMetadataFails(t *testing.T) {
 
 func TestReconcileMergingStagesAdoptedSessionResetsToActive(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	orders := OrdersFile{Orders: []Order{testOrder("adopted-1", "execute", "execute", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("adopted-1", "execute", "execute", "claude", "claude-opus-5-5")}}
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -739,17 +739,17 @@ func TestReconcileMergingStagesAdoptedSessionResetsToActive(t *testing.T) {
 
 func TestReconcileMergingStagesNoMergingStagesIsNoop(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	orders := OrdersFile{Orders: []Order{testOrder("ok-1", "execute", "execute", "claude", "claude-opus-4-6")}}
+	orders := OrdersFile{Orders: []Order{testOrder("ok-1", "execute", "execute", "claude", "claude-opus-5-5")}}
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},

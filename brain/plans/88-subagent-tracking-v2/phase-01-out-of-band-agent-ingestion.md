@@ -23,7 +23,7 @@ Codex child path resolution rules:
 - Discovery order is deterministic: exact partition match -> adjacent partitions -> bounded glob fallback inside the 3-day window
 
 Checkpoint persistence rules:
-- Store checkpoints in runtime dir (for example: `.noodle/sessions/{parent}/ingestion-checkpoints.ndjson`)
+- Store checkpoints in runtime dir (for example: `.polaris/sessions/{parent}/ingestion-checkpoints.ndjson`)
 - Write checkpoint updates atomically (temp file + rename)
 - Include source fingerprint (`provider`, `path`, `agent_id`) to prevent misapplying offsets after source remap
 - Recovery rule: on corrupt checkpoint read, rename checkpoint to `.corrupt.<ts>`, emit warning event, rebuild per-source high-water marks from existing session event log (`source_key` + `source_offset`), then replay from safe boundary (offset 0) with dedupe guard active

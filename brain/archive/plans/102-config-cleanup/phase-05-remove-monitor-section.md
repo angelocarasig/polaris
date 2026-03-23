@@ -35,10 +35,10 @@ After phases 2-3 removed `ticket_stale` and `stuck_threshold`, `poll_interval` i
 ### `docs/reference/configuration.md`
 - Remove entire `[monitor]` section documentation
 
-### `generate/skill_noodle.go`
+### `generate/skill_polaris.go`
 - Remove all `monitor.*` field descriptions
 
-### `.agents/skills/noodle/SKILL.md`
+### `.agents/skills/polaris/SKILL.md`
 - Remove `monitor.*` entries from the config field table
 
 ## Data Structures

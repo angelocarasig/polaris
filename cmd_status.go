@@ -5,10 +5,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/poteto/noodle/cmdmeta"
-	"github.com/poteto/noodle/internal/orderx"
-	"github.com/poteto/noodle/internal/snapshot"
-	"github.com/poteto/noodle/internal/statusfile"
+	"github.com/angelocarasig/polaris/cmdmeta"
+	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/snapshot"
+	"github.com/angelocarasig/polaris/internal/statusfile"
 	"github.com/spf13/cobra"
 )
 

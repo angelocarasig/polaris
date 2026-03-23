@@ -33,7 +33,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build UI
-        run: pnpm --filter noodle-ui build
+        run: pnpm --filter polaris-ui build
 
       - uses: actions/setup-go@v5
         with:

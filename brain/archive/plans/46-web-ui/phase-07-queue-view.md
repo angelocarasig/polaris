@@ -8,7 +8,7 @@ Build the board header bar — title, live stats, loop state indicator, and new 
 
 ## Changes
 
-- **`ui/src/components/BoardHeader.tsx`** — Header with: "noodle" title (Outfit 800, 3.5rem), stats badges (cooking count, done count, failed count, total cost), loop state pulse indicator, new task button.
+- **`ui/src/components/BoardHeader.tsx`** — Header with: "polaris" title (Outfit 800, 3.5rem), stats badges (cooking count, done count, failed count, total cost), loop state pulse indicator, new task button.
 - **`ui/src/components/LoopState.tsx`** — Animated pulse dot + state label. Reflects current loop state (running/paused/draining/idle).
 - **`ui/src/components/StatBadge.tsx`** — Inverted badge (dark bg, accent text) showing a stat value.
 - **New task button** — Opens task editor modal (wired in phase 10).
@@ -19,7 +19,7 @@ Build the board header bar — title, live stats, loop state indicator, and new 
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` — invoke `frontend-design` and `interaction-design` skills.
+Provider: `claude` | Model: `claude-opus-5-5` — invoke `frontend-design` and `interaction-design` skills.
 
 ## Verification
 

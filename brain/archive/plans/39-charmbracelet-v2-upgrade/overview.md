@@ -8,7 +8,7 @@ status: done
 
 ## Context
 
-Noodle's TUI currently depends on Charmbracelet v1-era APIs:
+Polaris's TUI currently depends on Charmbracelet v1-era APIs:
 - `github.com/charmbracelet/bubbletea` (`v1.3.10`)
 - `github.com/charmbracelet/bubbles` (`v0.21.x` pre-v2 snapshot)
 - `github.com/charmbracelet/lipgloss` (`v1.1.x` pre-v2 snapshot)
@@ -77,27 +77,27 @@ sh scripts/lint-arch.sh
 Runtime verification evidence (tmux baseline + deterministic invariants):
 1. Before any phase work, create baseline transcript in `/tmp`:
 ```bash
-mkdir -p /tmp/noodle-v2-capture
-tmux new-session -d -s noodle-v2-capture 'cd /Users/lauren/code/noodle && go run . start'
+mkdir -p /tmp/polaris-v2-capture
+tmux new-session -d -s polaris-v2-capture 'cd /Users/lauren/code/polaris && go run . start'
 sleep 2
-tmux send-keys -t noodle-v2-capture:0.0 1 2 3 4 j k n Escape C-c C-c
+tmux send-keys -t polaris-v2-capture:0.0 1 2 3 4 j k n Escape C-c C-c
 sleep 1
-tmux capture-pane -pt noodle-v2-capture:0.0 -S -300 > /tmp/noodle-v2-capture/baseline.txt
-tmux kill-session -t noodle-v2-capture
+tmux capture-pane -pt polaris-v2-capture:0.0 -S -300 > /tmp/polaris-v2-capture/baseline.txt
+tmux kill-session -t polaris-v2-capture
 ```
-2. At the end of each phase, run the same scripted tmux interaction and save to `/tmp/noodle-v2-capture/phase-0X.txt`.
+2. At the end of each phase, run the same scripted tmux interaction and save to `/tmp/polaris-v2-capture/phase-0X.txt`.
 3. Compare normalized invariant markers, not byte-for-byte output:
 ```bash
-perl -pe 's/\e\[[0-9;?]*[ -\\/]*[@-~]//g' /tmp/noodle-v2-capture/baseline.txt > /tmp/noodle-v2-capture/baseline.norm.txt
-perl -pe 's/\e\[[0-9;?]*[ -\\/]*[@-~]//g' /tmp/noodle-v2-capture/phase-0X.txt > /tmp/noodle-v2-capture/phase-0X.norm.txt
-rg -o 'Feed|Queue|Brain|Config|New Task' /tmp/noodle-v2-capture/baseline.norm.txt | sort -u > /tmp/noodle-v2-capture/baseline.markers.txt
-rg -o 'Feed|Queue|Brain|Config|New Task' /tmp/noodle-v2-capture/phase-0X.norm.txt | sort -u > /tmp/noodle-v2-capture/phase-0X.markers.txt
-diff -u /tmp/noodle-v2-capture/baseline.markers.txt /tmp/noodle-v2-capture/phase-0X.markers.txt
+perl -pe 's/\e\[[0-9;?]*[ -\\/]*[@-~]//g' /tmp/polaris-v2-capture/baseline.txt > /tmp/polaris-v2-capture/baseline.norm.txt
+perl -pe 's/\e\[[0-9;?]*[ -\\/]*[@-~]//g' /tmp/polaris-v2-capture/phase-0X.txt > /tmp/polaris-v2-capture/phase-0X.norm.txt
+rg -o 'Feed|Queue|Brain|Config|New Task' /tmp/polaris-v2-capture/baseline.norm.txt | sort -u > /tmp/polaris-v2-capture/baseline.markers.txt
+rg -o 'Feed|Queue|Brain|Config|New Task' /tmp/polaris-v2-capture/phase-0X.norm.txt | sort -u > /tmp/polaris-v2-capture/phase-0X.markers.txt
+diff -u /tmp/polaris-v2-capture/baseline.markers.txt /tmp/polaris-v2-capture/phase-0X.markers.txt
 ```
 4. Invariant acceptance rule: no marker differences are allowed, and transcript must not contain crash/fatal text (`panic:`, `fatal error`).
 5. Interaction-test gate (run every phase): `go test ./tui -run 'TestTabSwitching|TestSteerMentionSelectionInsertsTarget|TestTaskEditorTabCyclesFields|TestTaskEditorSubmitWritesEnqueue|TestDoubleCtrlCQuits|TestQueueTabKeyNavigationMovesCursor|TestQueueTabSelectedSessionIDTracksCursor'`
 6. Performance telemetry gate (run every phase):
 ```bash
-go test ./tui -run 'TestModelViewRenderLatencyBudget|TestQueueTabRenderLatencyBudget' -count=1 -v | tee /tmp/noodle-v2-capture/perf-phase-0X.txt
+go test ./tui -run 'TestModelViewRenderLatencyBudget|TestQueueTabRenderLatencyBudget' -count=1 -v | tee /tmp/polaris-v2-capture/perf-phase-0X.txt
 ```
 Acceptance rule: latency budgets must pass and phase telemetry must not exceed baseline telemetry thresholds captured at migration start.

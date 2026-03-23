@@ -8,7 +8,7 @@ Provide a Go helper library that makes writing a runtime plugin trivial. Plugin 
 
 ## Changes
 
-**New package: `sdk/runtime/`** (published as `github.com/poteto/noodle/sdk/runtime`)
+**New package: `sdk/runtime/`** (published as `github.com/angelocarasig/polaris/sdk/runtime`)
 
 `Plugin` interface — what plugin authors implement:
 - `Name() string`
@@ -46,7 +46,7 @@ Helper types:
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | API design — developer UX for plugin authors, interface ergonomics |
+| `claude` | `claude-opus-5-5` | API design — developer UX for plugin authors, interface ergonomics |
 
 ## Verification
 

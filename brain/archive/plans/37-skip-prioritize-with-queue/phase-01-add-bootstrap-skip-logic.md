@@ -89,4 +89,4 @@ go test ./loop/... && go vet ./loop/...
 ```
 
 - Existing `empty-state-should-schedule` fixture must still pass (empty queue still bootstraps).
-- Manual: place a queue.json with real items in `.noodle/`, run `noodle start`, verify items dispatch immediately without a 60-120s schedule delay.
+- Manual: place a queue.json with real items in `.polaris/`, run `polaris start`, verify items dispatch immediately without a 60-120s schedule delay.

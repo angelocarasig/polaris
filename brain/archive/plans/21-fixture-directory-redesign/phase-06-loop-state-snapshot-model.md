@@ -12,7 +12,7 @@ Define the multi-state fixture model for loop tests so state transitions are exp
 
 ## Changes
 - Specify how `state-01`, `state-02`, ... are applied in sequence.
-- Define where runtime state artifacts live inside each state directory (`.noodle/`, optional `noodle.toml`).
+- Define where runtime state artifacts live inside each state directory (`.polaris/`, optional `polaris.toml`).
 - Define expected transition assertions in `expected.md` mapped by explicit state directory key (no numeric index math in expectations).
 - Ensure routing-provider/model assertions can read config from fixture state, not synthetic fields only.
 - Document and enforce one mapping rule:

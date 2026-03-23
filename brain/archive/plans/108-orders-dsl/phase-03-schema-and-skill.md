@@ -10,7 +10,7 @@ Update the schema prompt (what the LLM sees when scheduling) and the scheduler s
 
 ## Routing
 
-Provider: `claude` | Model: `claude-opus-4-6` (prompt design, skill authoring)
+Provider: `claude` | Model: `claude-opus-5-5` (prompt design, skill authoring)
 
 Use `skill-creator` skill when updating the scheduler skill.
 

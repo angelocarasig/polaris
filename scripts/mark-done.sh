@@ -13,7 +13,7 @@ usage() {
   echo "Marks a todo as done: moves its plan to archive and the" >&2
   echo "todo entry to completed_todos.md." >&2
   echo "" >&2
-  echo "Example: $0 89 --note \"Deleted NoodleMeta, promoted schedule.\"" >&2
+  echo "Example: $0 89 --note \"Deleted PolarisMeta, promoted schedule.\"" >&2
   exit 1
 }
 

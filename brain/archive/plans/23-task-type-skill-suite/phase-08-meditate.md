@@ -20,12 +20,12 @@ Rewrite `.agents/skills/meditate/SKILL.md` for cook sessions. Meditate is the pe
 ## Changes
 
 - Rewrite `.agents/skills/meditate/SKILL.md` — **use the `skill-creator` skill**
-- Add `noodle:` frontmatter: `blocking = false`
+- Add `polaris:` frontmatter: `blocking = false`
 - Streamlined process — single agent, no sub-agent teams in cook sessions
 - Three core activities:
   1. **Prune**: flag and remove stale, redundant, low-value brain notes
   2. **Extract**: find patterns across multiple learnings that reveal unstated principles
-  3. **Housekeep**: clean up stale `.noodle/` state (old debate directories, completed task state)
+  3. **Housekeep**: clean up stale `.polaris/` state (old debate directories, completed task state)
 - Quality bar: high-signal, high-frequency, or high-impact — everything else is noise
 
 ## Data Structures
@@ -36,7 +36,7 @@ Rewrite `.agents/skills/meditate/SKILL.md` for cook sessions. Meditate is the pe
 ## Verification
 
 - Static: SKILL.md has frontmatter, principles, three-activity process, quality bar
-- Static: `noodle:` frontmatter exists
+- Static: `polaris:` frontmatter exists
 - Runtime: Spawn a meditate session. Verify:
   - Brain notes are read and evaluated (not just listed)
   - At least one stale/redundant item identified (or vault declared healthy)

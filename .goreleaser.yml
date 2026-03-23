@@ -2,7 +2,7 @@ version: 2
 
 builds:
   - main: .
-    binary: noodle
+    binary: polaris
     env:
       - CGO_ENABLED=0
     goos:
@@ -27,11 +27,11 @@ brews:
       owner: poteto
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-    name: noodle
-    homepage: https://github.com/poteto/noodle
+    name: polaris
+    homepage: https://github.com/angelocarasig/polaris
     description: AI agent orchestration powered by skills
     install: |
-      bin.install "noodle"
+      bin.install "polaris"
 
 checksum:
   name_template: "checksums.txt"

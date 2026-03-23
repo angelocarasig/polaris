@@ -35,7 +35,7 @@ Introduce `SessionKind` as a foundational type, add the `chat` control action, a
 ## Routing
 
 - **Provider:** `claude`
-- **Model:** `claude-opus-4-6`
+- **Model:** `claude-opus-5-5`
 
 ## Verification
 

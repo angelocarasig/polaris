@@ -12,7 +12,7 @@ Invoke `frontend-design`, `react-best-practices`, `ts-best-practices`, `interact
 
 ## Routing
 
-- **Provider:** `claude` | **Model:** `claude-opus-4-6`
+- **Provider:** `claude` | **Model:** `claude-opus-5-5`
 - Visual design decisions, needs creative judgment
 
 ## Changes

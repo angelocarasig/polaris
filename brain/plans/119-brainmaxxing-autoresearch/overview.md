@@ -28,7 +28,7 @@ The autoresearch insight is simple: put an agent inside a fast feedback loop wit
 
 **B. Separate optimize skill.** An earlier draft added a standalone `optimize` skill. Rejected: meditate already reviews skills — the refinement loop is a more rigorous version of the same step. A separate skill adds a new top-level concept to discover and trigger for no structural reason.
 
-**C. Sidecar file protocol for structured findings.** An earlier draft proposed `<id>-findings.json` sidecar files. Rejected after adversarial review: brainmaxxing has no stage-output convention, non-Noodle users get zero benefit, and stale sidecars create false-positive routing.
+**C. Sidecar file protocol for structured findings.** An earlier draft proposed `<id>-findings.json` sidecar files. Rejected after adversarial review: brainmaxxing has no stage-output convention, non-Polaris users get zero benefit, and stale sidecars create false-positive routing.
 
 **D. Full autocontext-style multi-agent teams.** Autocontext uses Competitor, Analyst, Coach, Curator, Skeptic agents. Rejected: too heavy for brainmaxxing's scope.
 
@@ -39,8 +39,8 @@ The autoresearch insight is simple: put an agent inside a fast feedback loop wit
 - Structured findings schema definition + reflect consumption
 
 **Out of scope:**
-- Noodle stage_message schema changes (separate PR, noted as dependency)
-- Quality skill structured output (noodle-specific, not brainmaxxing)
+- Polaris stage_message schema changes (separate PR, noted as dependency)
+- Quality skill structured output (polaris-specific, not brainmaxxing)
 - Pareto scheduling (premature — no telemetry data)
 - gskill / git history mining (speculative)
 - Config evolution

@@ -41,7 +41,7 @@ No new types. Sub-functions are private methods on `*Loop`.
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - Both functions have intricate control flow that requires careful understanding to decompose correctly.
 
 ## Verification

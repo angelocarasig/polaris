@@ -246,7 +246,7 @@ func assertExpectedMarkdownSynced(fixturePath, expectedPath string) error {
 		return err
 	}
 	if !strings.EqualFold(strings.TrimSpace(metadata.SourceHash), strings.TrimSpace(sourceHash)) {
-		return fmt.Errorf("expected.md is out of date; run `noodle fixtures sync`")
+		return fmt.Errorf("expected.md is out of date; run `polaris fixtures sync`")
 	}
 	return nil
 }

@@ -38,7 +38,7 @@ Eliminate three verbatim-duplicated functions across `internal/dispatch` and `in
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 - Judgment needed: merging two `cloneState` implementations requires understanding which fields each version handles.
 
 ## Verification

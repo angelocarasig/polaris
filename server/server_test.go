@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/snapshot"
+	"github.com/angelocarasig/polaris/loop"
 	"github.com/gorilla/websocket"
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/internal/snapshot"
-	"github.com/poteto/noodle/loop"
 )
 
 type staticProvider struct {
@@ -623,7 +623,7 @@ func TestIsLocalhostOrigin(t *testing.T) {
 func TestPostControlEnqueue(t *testing.T) {
 	s, dir := testServer(t)
 
-	body := strings.NewReader(`{"action":"enqueue","order_id":"task-99","prompt":"Fix the bug","task_key":"execute","provider":"claude","model":"claude-opus-4-6"}`)
+	body := strings.NewReader(`{"action":"enqueue","order_id":"task-99","prompt":"Fix the bug","task_key":"execute","provider":"claude","model":"claude-opus-5-5"}`)
 	req := httptest.NewRequest("POST", "/api/control", body)
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()

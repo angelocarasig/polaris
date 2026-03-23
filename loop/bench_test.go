@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/mise"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/mise"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func BenchmarkPlanCycleSpawnsScale(b *testing.B) {
@@ -20,10 +20,10 @@ func BenchmarkPlanCycleSpawnsScale(b *testing.B) {
 		b.Run(fmt.Sprintf("orders_%d", size), func(b *testing.B) {
 			orders := OrdersFile{Orders: make([]Order, 0, size)}
 			for i := 0; i < size; i++ {
-				orders.Orders = append(orders.Orders, testOrder(fmt.Sprintf("bench-%d", i), "execute", "execute", "claude", "claude-opus-4-6"))
+				orders.Orders = append(orders.Orders, testOrder(fmt.Sprintf("bench-%d", i), "execute", "execute", "claude", "claude-opus-5-5"))
 			}
 
-			l := New(b.TempDir(), "noodle", config.DefaultConfig(), Dependencies{
+			l := New(b.TempDir(), "polaris", config.DefaultConfig(), Dependencies{
 				Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 				Worktree: &fakeWorktree{},
 				Adapter:  &fakeAdapterRunner{},
@@ -54,14 +54,14 @@ func BenchmarkCycleDispatch(b *testing.B) {
 func benchCycleDispatch(b *testing.B, orderCount int) {
 	b.Helper()
 	projectDir := b.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		b.Fatalf("mkdir runtime: %v", err)
 	}
 
 	orders := OrdersFile{Orders: make([]Order, 0, orderCount)}
 	for i := 0; i < orderCount; i++ {
-		orders.Orders = append(orders.Orders, testOrder(fmt.Sprintf("bench-cycle-%d", i), "execute", "execute", "claude", "claude-opus-4-6"))
+		orders.Orders = append(orders.Orders, testOrder(fmt.Sprintf("bench-cycle-%d", i), "execute", "execute", "claude", "claude-opus-5-5"))
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
@@ -72,7 +72,7 @@ func benchCycleDispatch(b *testing.B, orderCount int) {
 	cfg.Concurrency.MaxConcurrency = orderCount
 	cfg.Runtime.Process.MaxConcurrent = orderCount
 
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},

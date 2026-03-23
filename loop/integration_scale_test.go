@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/taskreg"
-	loopruntime "github.com/poteto/noodle/runtime"
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/taskreg"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 func writeTaskTypeSkill(t *testing.T, projectDir, name, scheduleHint string) {
@@ -36,7 +36,7 @@ schedule: %q
 
 func TestScaleBurstCompletionProcessesAllOrders(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -45,7 +45,7 @@ func TestScaleBurstCompletionProcessesAllOrders(t *testing.T) {
 	orders := OrdersFile{Orders: make([]Order, 0, orderCount)}
 	for i := 0; i < orderCount; i++ {
 		id := fmt.Sprintf("scale-%03d", i)
-		orders.Orders = append(orders.Orders, testOrder(id, "execute", "execute", "claude", "claude-opus-4-6"))
+		orders.Orders = append(orders.Orders, testOrder(id, "execute", "execute", "claude", "claude-opus-5-5"))
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
@@ -59,7 +59,7 @@ func TestScaleBurstCompletionProcessesAllOrders(t *testing.T) {
 	cfg.Concurrency.MaxConcurrency = orderCount
 	cfg.Runtime.Process.MaxConcurrent = orderCount
 
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
 		Adapter:    &fakeAdapterRunner{},
@@ -103,14 +103,14 @@ func TestScaleBurstCompletionProcessesAllOrders(t *testing.T) {
 
 func TestScaleLoopStateSnapshotIncludesActiveSummary(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 
 	orders := OrdersFile{Orders: []Order{
-		testOrder("snap-1", "execute", "execute", "claude", "claude-opus-4-6"),
-		testOrder("snap-2", "execute", "execute", "claude", "claude-opus-4-6"),
+		testOrder("snap-1", "execute", "execute", "claude", "claude-opus-5-5"),
+		testOrder("snap-2", "execute", "execute", "claude", "claude-opus-5-5"),
 	}}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
@@ -120,7 +120,7 @@ func TestScaleLoopStateSnapshotIncludesActiveSummary(t *testing.T) {
 	rt := newMockRuntime()
 	cfg := config.DefaultConfig()
 	cfg.Mode = "auto"
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -151,14 +151,14 @@ func TestScaleLoopStateSnapshotIncludesActiveSummary(t *testing.T) {
 // lifecycle using MockRuntime through the Runtimes map path.
 func TestMockRuntimeDispatchAndComplete(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 
 	orders := OrdersFile{Orders: []Order{
-		testOrder("rt-1", "execute", "execute", "claude", "claude-opus-4-6"),
-		testOrder("rt-2", "execute", "execute", "claude", "claude-opus-4-6"),
+		testOrder("rt-1", "execute", "execute", "claude", "claude-opus-5-5"),
+		testOrder("rt-2", "execute", "execute", "claude", "claude-opus-5-5"),
 	}}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
@@ -168,7 +168,7 @@ func TestMockRuntimeDispatchAndComplete(t *testing.T) {
 	rt := newMockRuntime()
 	cfg := config.DefaultConfig()
 	cfg.Mode = "auto"
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -212,7 +212,7 @@ func TestMockRuntimeDispatchAndComplete(t *testing.T) {
 // results are used to build the adopted session index during reconcile.
 func TestMockRuntimeRecoverBuildsAdoptedIndex(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestMockRuntimeRecoverBuildsAdoptedIndex(t *testing.T) {
 		},
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -264,7 +264,7 @@ func TestMockRuntimeRecoverBuildsAdoptedIndex(t *testing.T) {
 
 func TestRecoverAdoptedSessionsUpdatesActiveSummary(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -295,7 +295,7 @@ func TestRecoverAdoptedSessionsUpdatesActiveSummary(t *testing.T) {
 		},
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -336,7 +336,7 @@ func TestRecoverAdoptedSessionsUpdatesActiveSummary(t *testing.T) {
 
 func TestReconcileInjectsScheduleOrderOnStartup(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -347,7 +347,7 @@ func TestReconcileInjectsScheduleOrderOnStartup(t *testing.T) {
 	}
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -376,7 +376,7 @@ func TestReconcileInjectsScheduleOrderOnStartup(t *testing.T) {
 
 func TestReconcileInjectsOopsBootstrapOrderWhenScheduleMissing(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -398,7 +398,7 @@ func TestReconcileInjectsOopsBootstrapOrderWhenScheduleMissing(t *testing.T) {
 			"oops-bootstrap-schedule-0-oops": false,
 		},
 	}
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
 		Adapter:    &fakeAdapterRunner{},
@@ -426,7 +426,7 @@ func TestReconcileInjectsOopsBootstrapOrderWhenScheduleMissing(t *testing.T) {
 	if stage.TaskKey != "oops" || stage.Skill != "oops" {
 		t.Fatalf("bootstrap order stage = %#v, want oops task+skill", stage)
 	}
-	if !strings.Contains(stage.Prompt, "github.com/poteto/noodle/.agents/skills/schedule/") {
+	if !strings.Contains(stage.Prompt, "github.com/angelocarasig/polaris/.agents/skills/schedule/") {
 		t.Fatalf("bootstrap prompt missing schedule skill example reference: %q", stage.Prompt)
 	}
 
@@ -440,7 +440,7 @@ func TestReconcileInjectsOopsBootstrapOrderWhenScheduleMissing(t *testing.T) {
 
 func TestOopsBootstrapCompletionInjectsScheduleOrder(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -462,7 +462,7 @@ func TestOopsBootstrapCompletionInjectsScheduleOrder(t *testing.T) {
 			"oops-bootstrap-schedule-0-oops": false,
 		},
 	}
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
 		Adapter:    &fakeAdapterRunner{},
@@ -503,7 +503,7 @@ func TestOopsBootstrapCompletionInjectsScheduleOrder(t *testing.T) {
 
 func TestReconcileAndCycleDispatchBootstrapWhenNoScheduleOrOopsTaskType(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -522,7 +522,7 @@ func TestReconcileAndCycleDispatchBootstrapWhenNoScheduleOrOopsTaskType(t *testi
 	})
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -568,7 +568,7 @@ func TestReconcileAndCycleDispatchBootstrapWhenNoScheduleOrOopsTaskType(t *testi
 
 func TestReconcileResetsStaleActiveScheduleStageAndCycleDispatches(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -584,7 +584,7 @@ func TestReconcileResetsStaleActiveScheduleStageAndCycleDispatches(t *testing.T)
 						TaskKey:  ScheduleTaskKey(),
 						Skill:    "schedule",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Status:   StageStatusActive,
 					},
 				},
@@ -596,7 +596,7 @@ func TestReconcileResetsStaleActiveScheduleStageAndCycleDispatches(t *testing.T)
 	}
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -632,7 +632,7 @@ func TestReconcileResetsStaleActiveScheduleStageAndCycleDispatches(t *testing.T)
 
 func TestReconcilePreservesActiveScheduleStageWhenRecovered(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -648,7 +648,7 @@ func TestReconcilePreservesActiveScheduleStageWhenRecovered(t *testing.T) {
 						TaskKey:  ScheduleTaskKey(),
 						Skill:    "schedule",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Status:   StageStatusActive,
 					},
 				},
@@ -669,7 +669,7 @@ func TestReconcilePreservesActiveScheduleStageWhenRecovered(t *testing.T) {
 		},
 	}
 
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -701,7 +701,7 @@ func TestReconcilePreservesActiveScheduleStageWhenRecovered(t *testing.T) {
 
 func TestReconcileResetsStaleActiveNonScheduleStageAndCycleDispatches(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -718,7 +718,7 @@ func TestReconcileResetsStaleActiveNonScheduleStageAndCycleDispatches(t *testing
 						TaskKey:  "oops",
 						Skill:    "oops",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Status:   StageStatusActive,
 					},
 				},
@@ -730,7 +730,7 @@ func TestReconcileResetsStaleActiveNonScheduleStageAndCycleDispatches(t *testing
 	}
 
 	rt := newMockRuntime()
-	l := New(projectDir, "noodle", config.DefaultConfig(), Dependencies{
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -783,7 +783,7 @@ func TestReconcileResetsStaleActiveNonScheduleStageAndCycleDispatches(t *testing
 // but dispatches through the Runtimes map instead of the legacy Dispatcher fallback.
 func TestMockRuntimeScaleBurstViaRuntimes(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -792,7 +792,7 @@ func TestMockRuntimeScaleBurstViaRuntimes(t *testing.T) {
 	orders := OrdersFile{Orders: make([]Order, 0, orderCount)}
 	for i := 0; i < orderCount; i++ {
 		id := fmt.Sprintf("rt-scale-%03d", i)
-		orders.Orders = append(orders.Orders, testOrder(id, "execute", "execute", "claude", "claude-opus-4-6"))
+		orders.Orders = append(orders.Orders, testOrder(id, "execute", "execute", "claude", "claude-opus-5-5"))
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
@@ -804,7 +804,7 @@ func TestMockRuntimeScaleBurstViaRuntimes(t *testing.T) {
 	cfg.Mode = "auto"
 	cfg.Concurrency.MaxConcurrency = orderCount
 
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},

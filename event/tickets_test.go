@@ -11,7 +11,7 @@ import (
 )
 
 func TestTicketMaterializerLifecycle(t *testing.T) {
-	runtimeDir := filepath.Join(t.TempDir(), ".noodle")
+	runtimeDir := filepath.Join(t.TempDir(), ".polaris")
 	now := time.Date(2026, 2, 22, 20, 0, 0, 0, time.UTC)
 
 	writeTicketEvents(t, runtimeDir, "cook-active", []Event{

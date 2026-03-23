@@ -7,16 +7,16 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/ingest"
-	"github.com/poteto/noodle/internal/schemadoc"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/schemadoc"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 const scheduleOrderID = "schedule"
 const scheduleBootstrapOrderID = "oops-bootstrap-schedule"
-const scheduleSkillExamplePath = "https://github.com/poteto/noodle/tree/main/.agents/skills/schedule/"
-const scheduleSkillExampleHint = "github.com/poteto/noodle/.agents/skills/schedule/"
+const scheduleSkillExamplePath = "https://github.com/angelocarasig/polaris/tree/main/.agents/skills/schedule/"
+const scheduleSkillExampleHint = "github.com/angelocarasig/polaris/.agents/skills/schedule/"
 
 func isScheduleStage(stage Stage) bool {
 	return strings.EqualFold(strings.TrimSpace(stage.TaskKey), scheduleOrderID)
@@ -119,7 +119,7 @@ func scheduleBootstrapOopsOrder(cfg config.Config) Order {
 				Model:    strings.TrimSpace(cfg.Routing.Defaults.Model),
 				Status:   StageStatusPending,
 				Prompt: strings.Join([]string{
-					"Schedule skill is missing. Bootstrap it now so Noodle can recover scheduler dispatch.",
+					"Schedule skill is missing. Bootstrap it now so Polaris can recover scheduler dispatch.",
 					"Create `.agents/skills/schedule/SKILL.md` with proper frontmatter including `schedule:`.",
 					"Use `" + scheduleSkillExamplePath + "` as the primary example (also referenced as `" + scheduleSkillExampleHint + "`).",
 					"Adapt the scheduling rules to this project's backlog and workflow.",
@@ -264,8 +264,8 @@ func (l *Loop) spawnBootstrapIfNeeded(ctx context.Context, order Order) error {
 		cookIdentity: cookIdentity{
 			orderID: order.ID,
 			stage: Stage{
-				TaskKey: scheduleOrderID,
-				Skill:   "bootstrap",
+				TaskKey:  scheduleOrderID,
+				Skill:    "bootstrap",
 				Provider: provider,
 				Model:    model,
 				Runtime:  "process",

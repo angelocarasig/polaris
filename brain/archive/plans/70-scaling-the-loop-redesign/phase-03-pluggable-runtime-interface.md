@@ -17,7 +17,7 @@ Extract the dispatch + observation responsibilities into a `Runtime` interface w
 
 The `Done()` channel on `SessionHandle` **must** close exactly once on completion, cancellation, or runtime shutdown. This is a contract requirement — leaking watcher goroutines is a correctness bug.
 
-**`runtime/tmux.go`** — `TmuxRuntime` wrapping the existing `TmuxDispatcher`. `Recover()` scans `.noodle/sessions/` + `tmux list-sessions` to find orphaned sessions (migrating logic from `reconcile.go`). Preserves existing tmux-to-tmux fallback semantics from `dispatcher/factory.go`.
+**`runtime/tmux.go`** — `TmuxRuntime` wrapping the existing `TmuxDispatcher`. `Recover()` scans `.polaris/sessions/` + `tmux list-sessions` to find orphaned sessions (migrating logic from `reconcile.go`). Preserves existing tmux-to-tmux fallback semantics from `dispatcher/factory.go`.
 
 **`runtime/sprites.go`** — `SpritesRuntime` wrapping the existing `SpritesDispatcher`. `Recover()` checks sprites API for running sessions.
 
@@ -42,7 +42,7 @@ Split into sub-steps: (a) extract shared types (`Session`, `DispatchRequest`, pr
 
 **Per-runtime concurrency**: Each `Runtime` implementation enforces its own `MaxConcurrent` limit, returning a "concurrency limit reached" error from `Dispatch()`. The loop's global `MaxCooks` (currently `config.Concurrency.MaxCooks` at `config/config.go:76`) remains as a ceiling. This requires adding per-runtime config fields (`config.Runtime.Tmux.MaxConcurrent`, `config.Runtime.Sprites.MaxConcurrent`) with defaults and validation before the runtime implementations can enforce caps. This allows e.g. 50 cloud agents + 4 tmux agents within a global cap of 54.
 
-**Quality verdicts**: `SessionHandle` gains a `VerdictPath() string` method returning the path where the quality verdict for this session is written. For local runtimes, this is `.noodle/quality/<session-id>.json`. For cloud runtimes, the verdict is fetched on completion and written to the same local path. The loop's quality gate reads from this path uniformly.
+**Quality verdicts**: `SessionHandle` gains a `VerdictPath() string` method returning the path where the quality verdict for this session is written. For local runtimes, this is `.polaris/quality/<session-id>.json`. For cloud runtimes, the verdict is fetched on completion and written to the same local path. The loop's quality gate reads from this path uniformly.
 
 **Recovered-session watcher registration**: When `Runtime.Recover()` returns sessions, the loop must register a watcher goroutine for each (same pattern as dispatch from phase 2). The existing `collectAdoptedCompletions()` path and `adoptedTargets`/`adoptedSessions` maps are removed — `Recover()` replaces them entirely. Unknown sessions (empty `OrderID` in `RecoveredSession`) should be killed via `Runtime.Kill()` with a log warning.
 
@@ -57,7 +57,7 @@ Split into sub-steps: (a) extract shared types (`Session`, `DispatchRequest`, pr
 
 ## Routing
 
-- Provider: `claude` | Model: `claude-opus-4-6` — interface design with lifecycle, adoption migration, and fallback semantics requires judgment
+- Provider: `claude` | Model: `claude-opus-5-5` — interface design with lifecycle, adoption migration, and fallback semantics requires judgment
 
 ## Verification
 

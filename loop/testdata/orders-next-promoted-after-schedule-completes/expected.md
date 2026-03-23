@@ -2,7 +2,7 @@
 schema_version: 1
 expected_failure: false
 bug: false
-source_hash: f63ad45c1c197c9c5c9eccaaff1a89aa89cfa63dfa6448c0e3b94e5423241acc
+source_hash: a3e1c8185722c04064eb0a22dce1c74e2a08336bfd8861818555fc0231770a9c
 ---
 
 ## Runtime Dump
@@ -21,7 +21,7 @@ source_hash: f63ad45c1c197c9c5c9eccaaff1a89aa89cfa63dfa6448c0e3b94e5423241acc
         "name": "plan-42-0-execute",
         "skill": "execute",
         "provider": "claude",
-        "model": "claude-opus-4-6"
+        "model": "claude-opus-5-5"
       }
     }
   }

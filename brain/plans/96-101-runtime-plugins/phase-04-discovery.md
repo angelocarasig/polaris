@@ -10,12 +10,12 @@ Automatically discover installed runtime plugins and register them in the runtim
 
 **New file: `plugin/discover.go`**
 
-`Discover() ([]PluginInfo, error)` — scans for `noodle-runtime-*` binaries in:
-1. `~/.noodle/plugins/` (user-installed)
-2. Adjacent to the `noodle` binary (bundled/co-installed)
+`Discover() ([]PluginInfo, error)` — scans for `polaris-runtime-*` binaries in:
+1. `~/.polaris/plugins/` (user-installed)
+2. Adjacent to the `polaris` binary (bundled/co-installed)
 3. `$PATH` (system-wide)
 
-Returns deduplicated list (first match wins for a given name). Each `PluginInfo` contains the binary path and the extracted runtime name (strip `noodle-runtime-` prefix).
+Returns deduplicated list (first match wins for a given name). Each `PluginInfo` contains the binary path and the extracted runtime name (strip `polaris-runtime-` prefix).
 
 **Reserved names:** Discovery must skip plugins whose extracted name matches a built-in runtime (`process`). Prevents PATH hijacking of the universal fallback.
 
@@ -53,9 +53,9 @@ Process runtime remains hardcoded (it's the kernel). Plugin runtimes are additiv
 - `go vet ./...`
 
 ### Runtime
-- Create temp dirs with mock `noodle-runtime-test` binaries, verify discovery finds them
-- Verify precedence: `~/.noodle/plugins/` > adjacent > `$PATH`
+- Create temp dirs with mock `polaris-runtime-test` binaries, verify discovery finds them
+- Verify precedence: `~/.polaris/plugins/` > adjacent > `$PATH`
 - Verify `loop/defaults.go` registers discovered plugins in the runtime map
 - Verify startup completes even when one plugin fails initialize
-- Verify `noodle-runtime-process` on PATH does not override built-in
+- Verify `polaris-runtime-process` on PATH does not override built-in
 - Integration test: discovered plugin runtime responds to dispatch

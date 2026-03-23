@@ -4,7 +4,7 @@ Back to [[archive/plans/23-task-type-skill-suite/overview]]
 
 ## Goal
 
-Create `.agents/skills/oops/SKILL.md` as a full task-type skill. Oops fixes infrastructure failures — broken tests, build failures, environment drift, stale Noodle state, config errors, tmux issues. One skill covers both user-project and Noodle-internal failures; the agent reads the error context and scopes accordingly.
+Create `.agents/skills/oops/SKILL.md` as a full task-type skill. Oops fixes infrastructure failures — broken tests, build failures, environment drift, stale Polaris state, config errors, tmux issues. One skill covers both user-project and Polaris-internal failures; the agent reads the error context and scopes accordingly.
 
 ## Current State
 
@@ -24,12 +24,12 @@ From **Operator**: Decompose → Implement → Verify → Commit, lint-before-co
 ## Changes
 
 - Create `.agents/skills/oops/SKILL.md` — **use the `skill-creator` skill**
-- Add `noodle:` frontmatter: `blocking = false`
+- Add `polaris:` frontmatter: `blocking = false`
 - Fix flow: Reproduce → Diagnose → Fix → Verify → Commit
 - Include "suspect state before code" as an explicit diagnostic step (see fix-root-causes)
 - Include "check for the pattern" — if a bug exists in one place, grep for it elsewhere
-- Noodle-internal diagnostic checklist: `.noodle/` state files, queue consistency, config validity, tmux session health
-- No separate scope boundary — the agent reads the error context and determines whether the fix is in user-project code or Noodle state. The prioritize skill decides urgency based on what broke.
+- Polaris-internal diagnostic checklist: `.polaris/` state files, queue consistency, config validity, tmux session health
+- No separate scope boundary — the agent reads the error context and determines whether the fix is in user-project code or Polaris state. The prioritize skill decides urgency based on what broke.
 
 ## Data Structures
 
@@ -38,12 +38,12 @@ From **Operator**: Decompose → Implement → Verify → Commit, lint-before-co
 
 ## Verification
 
-- Static: SKILL.md has frontmatter, principles, fix flow, Noodle diagnostic checklist
-- Static: `noodle:` frontmatter exists
+- Static: SKILL.md has frontmatter, principles, fix flow, Polaris diagnostic checklist
+- Static: `polaris:` frontmatter exists
 - Runtime: Spawn an oops session for a broken test. Verify:
   - Root cause identified (not just symptom)
   - Fix verified (tests pass after)
   - Commit describes root cause
 - Runtime: Spawn an oops session for a stale queue. Verify:
-  - `.noodle/` state is repaired
+  - `.polaris/` state is repaired
   - Queue is consistent after fix

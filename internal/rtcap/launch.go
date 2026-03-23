@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/poteto/noodle/internal/filex"
+	"github.com/angelocarasig/polaris/internal/filex"
 )
 
 // LaunchRecordState is the two-phase launch lifecycle state.

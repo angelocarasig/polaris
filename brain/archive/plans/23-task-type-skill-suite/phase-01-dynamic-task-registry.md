@@ -4,7 +4,7 @@ Back to [[archive/plans/23-task-type-skill-suite/overview]]
 
 ## Goal
 
-Replace the hardcoded Go task type registry with frontmatter-based discovery. Any skill with a `noodle:` block in its SKILL.md frontmatter becomes a task type. Built-in and user-defined task types follow the same convention.
+Replace the hardcoded Go task type registry with frontmatter-based discovery. Any skill with a `polaris:` block in its SKILL.md frontmatter becomes a task type. Built-in and user-defined task types follow the same convention.
 
 ## Current State
 
@@ -27,15 +27,15 @@ type Frontmatter struct {
     Name        string      `yaml:"name"`
     Description string      `yaml:"description"`
     Model       string      `yaml:"model,omitempty"`
-    Noodle      *NoodleMeta `yaml:"noodle,omitempty"` // nil = utility skill, non-nil = task type
+    Polaris      *PolarisMeta `yaml:"polaris,omitempty"` // nil = utility skill, non-nil = task type
 }
 
-// IsTaskType returns true if this skill has noodle: frontmatter.
-func (f Frontmatter) IsTaskType() bool { return f.Noodle != nil }
+// IsTaskType returns true if this skill has polaris: frontmatter.
+func (f Frontmatter) IsTaskType() bool { return f.Polaris != nil }
 
-// NoodleMeta is the noodle-specific scheduling metadata nested under `noodle:`.
+// PolarisMeta is the polaris-specific scheduling metadata nested under `polaris:`.
 // Schedule is required. Blocking defaults to false. Runtime is optional.
-type NoodleMeta struct {
+type PolarisMeta struct {
     Blocking bool   `yaml:"blocking"`
     Schedule string `yaml:"schedule"`            // one-line guidance for the prioritize skill
     Runtime  string `yaml:"runtime,omitempty"`   // command template, empty = project default
@@ -50,13 +50,13 @@ func ParseFrontmatter(content []byte) (Frontmatter, []byte, error)
 func StripFrontmatter(content []byte) []byte
 ```
 
-`Noodle` is a pointer — `nil` means no `noodle:` block (utility skill), non-nil means task type. This is how the resolver distinguishes task types from utility skills: `frontmatter.IsTaskType()`.
+`Polaris` is a pointer — `nil` means no `polaris:` block (utility skill), non-nil means task type. This is how the resolver distinguishes task types from utility skills: `frontmatter.IsTaskType()`.
 
 Tests (`skill/frontmatter_test.go`):
-- Parse complete frontmatter with all `noodle:` fields → `IsTaskType() == true`
-- Parse frontmatter without `noodle:` block → `IsTaskType() == false`, `Noodle == nil`
-- Parse with partial `noodle:` (only `schedule`) → `Blocking` defaults false
-- Parse with `noodle:` but missing `schedule` → returns error (schedule is required for task types)
+- Parse complete frontmatter with all `polaris:` fields → `IsTaskType() == true`
+- Parse frontmatter without `polaris:` block → `IsTaskType() == false`, `Polaris == nil`
+- Parse with partial `polaris:` (only `schedule`) → `Blocking` defaults false
+- Parse with `polaris:` but missing `schedule` → returns error (schedule is required for task types)
 - No frontmatter (no `---`) returns zero struct and full body
 - Invalid YAML returns error
 - `StripFrontmatter` preserves body, strips header
@@ -80,13 +80,13 @@ func (r Resolver) ResolveWithMeta(name string) (SkillMeta, error)
 // ListWithMeta returns all skills with parsed frontmatter.
 func (r Resolver) ListWithMeta() ([]SkillMeta, error)
 
-// DiscoverTaskTypes returns only skills with noodle: frontmatter (i.e., IsTaskType() == true).
+// DiscoverTaskTypes returns only skills with polaris: frontmatter (i.e., IsTaskType() == true).
 func (r Resolver) DiscoverTaskTypes() ([]SkillMeta, error)
 ```
 
 `ResolveWithMeta` calls `Resolve()` then `os.ReadFile` + `ParseFrontmatter`. `ListWithMeta` calls `List()` then parses each. `DiscoverTaskTypes` filters `ListWithMeta()` by `Frontmatter.IsTaskType()`.
 
-Tests: add cases to `skill/resolver_test.go` using temp directories with SKILL.md files. Test that skills with `noodle:` are returned by `DiscoverTaskTypes` and those without are excluded.
+Tests: add cases to `skill/resolver_test.go` using temp directories with SKILL.md files. Test that skills with `polaris:` are returned by `DiscoverTaskTypes` and those without are excluded.
 
 ### Rewrite registry — modify `internal/taskreg/registry.go`
 
@@ -115,7 +115,7 @@ type Registry struct {
 }
 
 // NewFromSkills builds a registry from discovered skill metadata.
-// Only skills with noodle: frontmatter are included.
+// Only skills with polaris: frontmatter are included.
 func NewFromSkills(skills []skill.SkillMeta) Registry
 
 func (r Registry) All() []TaskType
@@ -156,7 +156,7 @@ Add `TaskTypes []TaskTypeSummary` field to `Brief`.
 
 The `Builder` struct gains a `resolver skill.Resolver` field. `NewBuilder` signature changes to accept the resolver. In `Build()`, call `resolver.DiscoverTaskTypes()` and populate `brief.TaskTypes`.
 
-### Add `noodle:` frontmatter to built-in skills
+### Add `polaris:` frontmatter to built-in skills
 
 Add frontmatter to each built-in task type's SKILL.md (all in `.agents/skills/`):
 
@@ -181,12 +181,12 @@ All built-in tasks omit `runtime` (inherit project default). Quality review sequ
 3. Remove loop code paths that reference removed types (`taskKeyReview`, `taskKeyVerify`, `taskKeyCook`, `taskKeyPlan`)
 4. Update `loop/task_types_test.go` — delete tests for removed types, update remaining tests
 
-**Deferred task types** (quality, oops, debate): these don't have SKILL.md files yet (created in Phases 5, 9, 10). The loop can reference them by string literal. `Registry.ByKey()` returns `(TaskType, bool)` — callers handle missing types gracefully. When those phases create the SKILL.md with `noodle:` frontmatter, the registry picks them up automatically.
+**Deferred task types** (quality, oops, debate): these don't have SKILL.md files yet (created in Phases 5, 9, 10). The loop can reference them by string literal. `Registry.ByKey()` returns `(TaskType, bool)` — callers handle missing types gracefully. When those phases create the SKILL.md with `polaris:` frontmatter, the registry picks them up automatically.
 
 ## Data Structures
 
 - `skill.Frontmatter` — parsed YAML header from SKILL.md
-- `skill.NoodleMeta` — nested `noodle:` block with `blocking`, `schedule`, `runtime`
+- `skill.PolarisMeta` — nested `polaris:` block with `blocking`, `schedule`, `runtime`
 - `skill.SkillMeta` — skill path + parsed frontmatter
 - `taskreg.TaskType` — discovered task type (key, blocking, schedule, runtime, skill_path)
 - `taskreg.Registry` — indexed lookup by key
@@ -199,6 +199,6 @@ All built-in tasks omit `runtime` (inherit project default). Quality review sequ
 - `go test ./skill/...` — frontmatter parsing, stripping, resolver discovery
 - `go test ./internal/taskreg/...` — registry from skills, queue item resolution
 - `go test ./mise/...` — brief includes discovered task types
-- Skills with `noodle:` frontmatter discovered; skills without it excluded
+- Skills with `polaris:` frontmatter discovered; skills without it excluded
 - No hardcoded `TaskKey*` constants remain
-- User-defined task type (test skill with `noodle:` frontmatter) discovered alongside built-ins
+- User-defined task type (test skill with `polaris:` frontmatter) discovered alongside built-ins

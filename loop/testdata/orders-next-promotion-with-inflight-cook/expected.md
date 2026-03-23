@@ -2,7 +2,7 @@
 schema_version: 1
 expected_failure: false
 bug: false
-source_hash: 75d5558dcf7cad0cea37e2291e8aead9fc8cb9bd0bc04d0e7a67cb20c2ef49d4
+source_hash: 348cfb9393fa5398348ea1997489ce9f1eec878bd2f3607d7de9c2973b501411
 ---
 
 ## Runtime Dump
@@ -21,7 +21,7 @@ source_hash: 75d5558dcf7cad0cea37e2291e8aead9fc8cb9bd0bc04d0e7a67cb20c2ef49d4
         "name": "order-existing-0-execute",
         "skill": "execute",
         "provider": "claude",
-        "model": "claude-opus-4-6"
+        "model": "claude-opus-5-5"
       }
     },
     "state-02": {
@@ -35,7 +35,7 @@ source_hash: 75d5558dcf7cad0cea37e2291e8aead9fc8cb9bd0bc04d0e7a67cb20c2ef49d4
         "name": "order-existing-0-execute",
         "skill": "execute",
         "provider": "claude",
-        "model": "claude-opus-4-6"
+        "model": "claude-opus-5-5"
       }
     }
   }

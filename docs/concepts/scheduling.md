@@ -1,23 +1,23 @@
 # Scheduling
 
-The noodle loop decides what work to do, when to do it, and which agent handles it. The scheduler is itself a [skill](/concepts/skills). It reads project state, evaluates skills with `schedule` fields, and writes work orders.
+The polaris loop decides what work to do, when to do it, and which agent handles it. The scheduler is itself a [skill](/concepts/skills). It reads project state, evaluates skills with `schedule` fields, and writes work orders.
 
-## The Noodle Loop
+## The Polaris Loop
 
 Each cycle follows this sequence:
 
-1. **Brief.** Noodle gathers current project state into a mise (short for _mise en place_, a French culinary term which means "putting in place"). This snapshot includes the backlog, active agents, recent history, available capacity, and registered schedulable skills.
-2. **Schedule.** The scheduling agent reads the mise and decides what to work on next. It writes decisions as orders to `.noodle/orders-next.json`.
-3. **Validate.** Noodle reads the new orders and validates them against the skill registry, then promotes the file to `.noodle/orders.json`.
-4. **Dispatch.** For each pending stage, Noodle spawns an agent session to do the work.
+1. **Brief.** Polaris gathers current project state into a mise (short for _mise en place_, a French culinary term which means "putting in place"). This snapshot includes the backlog, active agents, recent history, available capacity, and registered schedulable skills.
+2. **Schedule.** The scheduling agent reads the mise and decides what to work on next. It writes decisions as orders to `.polaris/orders-next.json`.
+3. **Validate.** Polaris reads the new orders and validates them against the skill registry, then promotes the file to `.polaris/orders.json`.
+4. **Dispatch.** For each pending stage, Polaris spawns an agent session to do the work.
 5. **Execute.** The agent executes in an isolated worktree, reads the skill prompt, and does the work.
 6. **Merge.** When an agent finishes making changes, its changes merge back to the main branch. Merges are serialized to avoid conflicts.
 
-The noodle loop runs continuously and reacts to file changes: when `orders-next.json` or `control.ndjson` changes on disk, Noodle runs a cycle immediately.
+The polaris loop runs continuously and reacts to file changes: when `orders-next.json` or `control.ndjson` changes on disk, Polaris runs a cycle immediately.
 
 ## Mise en Place
 
-Before each scheduling decision, Noodle builds a mise (a snapshot of everything the scheduler needs). Written to `.noodle/mise.json`, it contains:
+Before each scheduling decision, Polaris builds a mise (a snapshot of everything the scheduler needs). Written to `.polaris/mise.json`, it contains:
 
 | Section          | Contents                                                                    |
 | ---------------- | --------------------------------------------------------------------------- |
@@ -33,7 +33,7 @@ Because the mise is plain JSON, you can inspect it directly to see exactly what 
 
 ## Orders
 
-An order is a unit of work with one or more stages. The scheduling agent writes orders to `.noodle/orders-next.json`.
+An order is a unit of work with one or more stages. The scheduling agent writes orders to `.polaris/orders-next.json`.
 
 ```json
 {
@@ -45,7 +45,7 @@ An order is a unit of work with one or more stages. The scheduling agent writes 
       "do": "execute",
       "prompt": "Fix the login timeout bug described in issue #42",
       "with": "claude",
-      "model": "claude-opus-4-6"
+      "model": "claude-opus-5-5"
     }
   ]
 }
@@ -91,13 +91,13 @@ Stages run sequentially by default. The first stage finishes before the second s
     {
       "do": "quality",
       "with": "claude",
-      "model": "claude-opus-4-6",
+      "model": "claude-opus-5-5",
       "runtime": "process"
     },
     {
       "do": "reflect",
       "with": "claude",
-      "model": "claude-opus-4-6",
+      "model": "claude-opus-5-5",
       "runtime": "process"
     }
   ]
@@ -126,7 +126,7 @@ Groups are how the scheduling agent expresses a dependency graph. Stages with th
     {
       "do": "quality",
       "with": "claude",
-      "model": "claude-opus-4-6",
+      "model": "claude-opus-5-5",
       "group": 1
     }
   ]
@@ -143,12 +143,12 @@ Each stage specifies a provider, model, and runtime. The scheduler can route dif
 - Execute locally for fast iteration, or on cloud VMs for parallel throughput
 - Match the model to the task: a coding model for implementation, a reasoning model for architecture
 
-Default routing comes from `.noodle.toml`:
+Default routing comes from `.polaris.toml`:
 
 ```toml
 [routing.defaults]
 provider = "claude"
-model = "claude-opus-4-6"
+model = "claude-opus-5-5"
 ```
 
 The scheduling agent can override defaults per stage when writing orders. See [Runtimes](/concepts/runtimes) for where stages execute.

@@ -9,18 +9,18 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/internal/filex"
-	"github.com/poteto/noodle/internal/stringx"
-	"github.com/poteto/noodle/skill"
-	wt "github.com/poteto/noodle/worktree"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/filex"
+	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/skill"
+	wt "github.com/angelocarasig/polaris/worktree"
 )
 
 // ProcessDispatcherConfig configures a process dispatcher.
 type ProcessDispatcherConfig struct {
 	ProjectDir      string
 	RuntimeDir      string
-	NoodleBin       string
+	PolarisBin      string
 	SkillResolver   skill.Resolver
 	ProviderConfigs ProviderConfigs
 	RuntimeDefault  string // command template from config, empty = built-in
@@ -33,7 +33,7 @@ type ProcessDispatcherConfig struct {
 type ProcessDispatcher struct {
 	projectDir      string
 	runtimeDir      string
-	noodleBin       string
+	polarisBin      string
 	skillResolver   skill.Resolver
 	providerConfigs ProviderConfigs
 	runtimeDefault  string
@@ -45,7 +45,7 @@ func NewProcessDispatcher(config ProcessDispatcherConfig) *ProcessDispatcher {
 	return &ProcessDispatcher{
 		projectDir:      strings.TrimSpace(config.ProjectDir),
 		runtimeDir:      strings.TrimSpace(config.RuntimeDir),
-		noodleBin:       strings.TrimSpace(config.NoodleBin),
+		polarisBin:      strings.TrimSpace(config.PolarisBin),
 		skillResolver:   config.SkillResolver,
 		providerConfigs: config.ProviderConfigs,
 		runtimeDefault:  strings.TrimSpace(config.RuntimeDefault),
@@ -170,7 +170,7 @@ func (d *ProcessDispatcher) startSessionProcess(
 		return nil, nil, fmt.Errorf("build command: %w", err)
 	}
 	cmd.Dir = req.WorktreePath
-	cmd.Env = append(buildDispatchEnv(req), "NOODLE_SESSION_ID="+sessionID)
+	cmd.Env = append(buildDispatchEnv(req), "POLARIS_SESSION_ID="+sessionID)
 
 	process, err := StartProcess(cmd)
 	if err != nil {

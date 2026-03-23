@@ -2,7 +2,7 @@ Back to [[archive/plans/38-resilient-skill-resolution/overview]]
 
 # Phase 7: Prioritize bootstrap agent
 
-**Routing:** `claude` / `claude-opus-4-6` — prompt design, workflow inspection logic, the capstone feature
+**Routing:** `claude` / `claude-opus-5-5` — prompt design, workflow inspection logic, the capstone feature
 
 ## Goal
 
@@ -22,7 +22,7 @@ The next cycle picks up the new skill and runs real prioritization.
   - Understand the project's domain, workflow patterns, and priorities
   - Read existing `brain/todos.md` and `brain/plans/` to understand backlog shape
   - Reference a bundled example of a prioritize skill (embedded as a string constant in the same file)
-  - Create `.agents/skills/prioritize/SKILL.md` with appropriate frontmatter (`noodle: { schedule: "..." }`)
+  - Create `.agents/skills/prioritize/SKILL.md` with appropriate frontmatter (`polaris: { schedule: "..." }`)
   - Check if the file already exists first — if so, exit immediately (idempotency)
   - `git add` and `git commit` the new skill
   - Exit
@@ -42,7 +42,7 @@ The next cycle picks up the new skill and runs real prioritization.
 **Backoff and idempotency:**
 - Track bootstrap attempts with a simple `bootstrapAttempts int` counter on Loop. Max 3 attempts.
 - After 3 failed bootstraps: mark as exhausted via `bootstrapExhausted bool` on Loop. The loop continues running — it can still dispatch existing queue items, just can't create new prioritize cycles. When bootstrap is exhausted, the "empty queue" check skips the prioritize bootstrap and returns nil (no error).
-- On noodle restart: attempt counter resets (it's in-memory), so bootstrap gets 3 fresh tries.
+- On polaris restart: attempt counter resets (it's in-memory), so bootstrap gets 3 fresh tries.
 
 **Critical: bypass `retryCook` for bootstrap sessions.**
 - Bootstrap sessions must NOT flow through the normal `retryCook` path, which hard-errors after retries and would kill the loop. Instead:
@@ -54,7 +54,7 @@ The next cycle picks up the new skill and runs real prioritization.
 - On bootstrap session completion (detected in monitor/reconciliation via `bootstrap-` session name prefix), write a `queue-events.ndjson` entry with `type: "bootstrap"` and a message like `"created prioritize skill from workflow analysis"`. This is the producer contract for phase 8's `"bootstrap"` feed category.
 
 **Adoption on restart:**
-- If noodle restarts while a bootstrap session is in tmux, the adoption/reconciliation logic (`reconcile.go`) must recognize `bootstrap-` prefixed sessions. Match against `running|spawning|stuck` states (same set as `runtime_repair.go:146`, not just `running`). If adopted, set the in-flight bootstrap flag to prevent spawning a duplicate.
+- If polaris restarts while a bootstrap session is in tmux, the adoption/reconciliation logic (`reconcile.go`) must recognize `bootstrap-` prefixed sessions. Match against `running|spawning|stuck` states (same set as `runtime_repair.go:146`, not just `running`). If adopted, set the in-flight bootstrap flag to prevent spawning a duplicate.
 
 **Provider-aware history path:**
 - The bootstrap prompt should reference the right directory based on `config.Routing.Defaults.Provider`:
@@ -83,14 +83,14 @@ Unit tests:
 - Loop continues dispatching existing queue items when bootstrap is exhausted
 - If skill appears between attempts (e.g., user creates it manually), normal prioritize resumes and `bootstrapExhausted` is irrelevant
 - Bootstrap prompt includes idempotency check instruction
-- Noodle restart with in-flight bootstrap session in `running` state: adopted correctly, no duplicate spawn
-- Noodle restart with in-flight bootstrap session in `spawning` state: adopted correctly, no duplicate spawn
-- Noodle restart with in-flight bootstrap session in `stuck` state: adopted correctly, no duplicate spawn
+- Polaris restart with in-flight bootstrap session in `running` state: adopted correctly, no duplicate spawn
+- Polaris restart with in-flight bootstrap session in `spawning` state: adopted correctly, no duplicate spawn
+- Polaris restart with in-flight bootstrap session in `stuck` state: adopted correctly, no duplicate spawn
 
 Runtime:
 ```bash
 cd "$(scripts/sandbox.sh bare)"
-noodle start
+polaris start
 # Verify bootstrap agent spawns, creates skill, commits
 ls .agents/skills/prioritize/SKILL.md
 git log --oneline -3

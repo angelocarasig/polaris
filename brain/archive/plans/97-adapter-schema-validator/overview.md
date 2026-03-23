@@ -24,7 +24,7 @@ The fix: lenient parsing that skips bad items, collects per-item warnings, and s
 
 **Out of scope:**
 - Validating Extra fields (pass-through by design)
-- New CLI commands (`noodle adapter validate` would be a separate item)
+- New CLI commands (`polaris adapter validate` would be a separate item)
 - Changing the adapter output format or adding new required fields
 
 ## Constraints
@@ -45,7 +45,7 @@ The fix: lenient parsing that skips bad items, collects per-item warnings, and s
 
 **B. Strict validation with full rejection** — reject entire output on any violation. Simpler, but blocks scheduling entirely on adapter errors. Too aggressive.
 
-**C. Separate validation CLI command** — `noodle adapter validate` for dev-time checking. Useful but doesn't catch runtime regressions or auto-create fix tasks. Could be a follow-up.
+**C. Separate validation CLI command** — `polaris adapter validate` for dev-time checking. Useful but doesn't catch runtime regressions or auto-create fix tasks. Could be a follow-up.
 
 ## Applicable skills
 

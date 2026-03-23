@@ -32,7 +32,7 @@ The Claude controller has a single-slot `pendingPrompt`. Rather than allowing si
 ## Routing
 
 - **Provider:** `claude`
-- **Model:** `claude-opus-4-6`
+- **Model:** `claude-opus-5-5`
 
 ## Verification
 

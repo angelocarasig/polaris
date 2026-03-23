@@ -8,7 +8,7 @@ status: done
 
 ## Context
 
-The Bubble Tea terminal TUI was the original interface for Noodle. Plan 46 (web UI) delivered a React/TypeScript replacement — a Go HTTP server with SSE streaming, embedded in the binary. The TUI code is now dead weight: ~4,200 lines of Go across `tui/` and `tui/components/`, plus Charm dependencies (`bubbletea`, `lipgloss`, `bubbles`, `chroma`), a dedicated skill file, and integration plumbing in `cmd_start.go`.
+The Bubble Tea terminal TUI was the original interface for Polaris. Plan 46 (web UI) delivered a React/TypeScript replacement — a Go HTTP server with SSE streaming, embedded in the binary. The TUI code is now dead weight: ~4,200 lines of Go across `tui/` and `tui/components/`, plus Charm dependencies (`bubbletea`, `lipgloss`, `bubbles`, `chroma`), a dedicated skill file, and integration plumbing in `cmd_start.go`.
 
 Per subtract-before-you-add: delete it all. The one addition: a lightweight log streamer so the terminal isn't silent after the TUI is gone.
 
@@ -20,9 +20,9 @@ Per subtract-before-you-add: delete it all. The one addition: a lightweight log 
 - Update `cmd_start_test.go` — remove TUI-related tests, keep loop/server tests
 - Remove Charm dependencies from `go.mod` / `go.sum` (`charm.land/bubbletea/v2`, `charm.land/lipgloss/v2`, `charm.land/bubbles/v2`, `github.com/charmbracelet/x/ansi`, `github.com/alecthomas/chroma/v2`)
 - Delete `.claude/skills/bubbletea-tui/` skill directory
-- Add terminal log streaming to `noodle start` for operator visibility
+- Add terminal log streaming to `polaris start` for operator visibility
 - Update `brain/todos.md` to mark TUI items done
-- Update stale TUI references in skills (`.agents/skills/noodle/SKILL.md`, `.agents/skills/testing/SKILL.md`, `generate/skill_noodle.go`) and Go comments (`loop/queue.go`, `loop/queue_audit.go`, `internal/schemadoc/specs.go`, `dispatcher/tmux_dispatcher.go`)
+- Update stale TUI references in skills (`.agents/skills/polaris/SKILL.md`, `.agents/skills/testing/SKILL.md`, `generate/skill_polaris.go`) and Go comments (`loop/queue.go`, `loop/queue_audit.go`, `internal/schemadoc/specs.go`, `dispatcher/tmux_dispatcher.go`)
 
 **Out of scope:**
 - `internal/snapshot` package — shared with the web server, stays
@@ -58,4 +58,4 @@ go vet ./...
 sh scripts/lint-arch.sh
 ```
 
-After all phases: `noodle start` should launch the loop + web server, open the browser, stream lifecycle events to stderr, with no TUI code remaining.
+After all phases: `polaris start` should launch the loop + web server, open the browser, stream lifecycle events to stderr, with no TUI code remaining.

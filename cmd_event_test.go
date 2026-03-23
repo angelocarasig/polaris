@@ -12,7 +12,7 @@ import (
 func TestEventEmit_WritesNDJSON(t *testing.T) {
 	runtimeDir := t.TempDir()
 
-	err := runEventEmit(runtimeDir, "ci.failed", `{"repo":"noodle"}`)
+	err := runEventEmit(runtimeDir, "ci.failed", `{"repo":"polaris"}`)
 	if err != nil {
 		t.Fatalf("runEventEmit: %v", err)
 	}
@@ -32,8 +32,8 @@ func TestEventEmit_WritesNDJSON(t *testing.T) {
 	if err := json.Unmarshal(events[0].Payload, &payload); err != nil {
 		t.Fatalf("unmarshal payload: %v", err)
 	}
-	if payload["repo"] != "noodle" {
-		t.Errorf("payload.repo = %q, want %q", payload["repo"], "noodle")
+	if payload["repo"] != "polaris" {
+		t.Errorf("payload.repo = %q, want %q", payload["repo"], "polaris")
 	}
 }
 

@@ -10,17 +10,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/internal/taskreg"
-	"github.com/poteto/noodle/mise"
-	loopruntime "github.com/poteto/noodle/runtime"
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/taskreg"
+	"github.com/angelocarasig/polaris/mise"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 func TestRegistryErrorResilience(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestRegistryErrorResilience(t *testing.T) {
 
 func TestRegistryErrorResetOnRebuild(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -99,17 +99,17 @@ func TestRegistryErrorResetOnRebuild(t *testing.T) {
 	// Create a valid skill so discoverRegistry succeeds.
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
-	skillDir := filepath.Join(homeDir, ".noodle", "skills", "execute")
+	skillDir := filepath.Join(homeDir, ".polaris", "skills", "execute")
 	if err := os.MkdirAll(skillDir, 0o755); err != nil {
 		t.Fatalf("create skill dir: %v", err)
 	}
-	content := "---\nname: execute\ndescription: Execute tasks\nnoodle:\n  schedule: \"When ready\"\n---\n# Execute\n"
+	content := "---\nname: execute\ndescription: Execute tasks\npolaris:\n  schedule: \"When ready\"\n---\n# Execute\n"
 	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(content), 0o644); err != nil {
 		t.Fatalf("write SKILL.md: %v", err)
 	}
 
 	cfg := config.DefaultConfig()
-	cfg.Skills.Paths = []string{"~/.noodle/skills"}
+	cfg.Skills.Paths = []string{"~/.polaris/skills"}
 
 	l := &Loop{
 		projectDir:        projectDir,
@@ -142,7 +142,7 @@ func TestPrepareOrdersRescanRecoversMissingSkill(t *testing.T) {
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestPrepareOrdersRescanDropsGenuinelyUnknown(t *testing.T) {
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -250,18 +250,18 @@ func TestPrepareOrdersRescanDropsGenuinelyUnknown(t *testing.T) {
 
 	// Create execute skill on disk so rebuild finds it.
 	for _, name := range []string{"execute", "schedule"} {
-		skillDir := filepath.Join(homeDir, ".noodle", "skills", name)
+		skillDir := filepath.Join(homeDir, ".polaris", "skills", name)
 		if err := os.MkdirAll(skillDir, 0o755); err != nil {
 			t.Fatalf("mkdir skill: %v", err)
 		}
-		content := "---\nname: " + name + "\ndescription: " + name + "\nnoodle:\n  schedule: \"x\"\n---\n# " + name + "\n"
+		content := "---\nname: " + name + "\ndescription: " + name + "\npolaris:\n  schedule: \"x\"\n---\n# " + name + "\n"
 		if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(content), 0o644); err != nil {
 			t.Fatalf("write SKILL.md: %v", err)
 		}
 	}
 
 	cfg := config.DefaultConfig()
-	cfg.Skills.Paths = []string{"~/.noodle/skills"}
+	cfg.Skills.Paths = []string{"~/.polaris/skills"}
 
 	l := &Loop{
 		projectDir: projectDir,
@@ -320,7 +320,7 @@ func TestPrepareOrdersRescanDropsGenuinelyUnknown(t *testing.T) {
 
 func TestEnsureSkillFreshExistingSkill(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -345,13 +345,13 @@ func TestEnsureSkillFreshMissingSkill(t *testing.T) {
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
 
 	cfg := config.DefaultConfig()
-	cfg.Skills.Paths = []string{"~/.noodle/skills"}
+	cfg.Skills.Paths = []string{"~/.polaris/skills"}
 
 	l := &Loop{
 		projectDir: projectDir,
@@ -393,7 +393,7 @@ func TestDiffRegistryKeys(t *testing.T) {
 
 func TestAuditOrdersPreservesScheduleOrderWhenScheduleTaskTypeMissing(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -408,7 +408,7 @@ func TestAuditOrdersPreservesScheduleOrderWhenScheduleTaskTypeMissing(t *testing
 						TaskKey:  "schedule",
 						Skill:    "schedule",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Status:   StageStatusPending,
 					},
 				},
@@ -421,7 +421,7 @@ func TestAuditOrdersPreservesScheduleOrderWhenScheduleTaskTypeMissing(t *testing
 						TaskKey:  "bogus",
 						Skill:    "bogus",
 						Provider: "claude",
-						Model:    "claude-opus-4-6",
+						Model:    "claude-opus-5-5",
 						Status:   StageStatusPending,
 					},
 				},

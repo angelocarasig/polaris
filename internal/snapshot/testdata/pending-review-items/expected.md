@@ -2,7 +2,7 @@
 schema_version: 1
 expected_failure: false
 bug: false
-source_hash: 69c3bb28e886b0cc81e576f083086e4f9ebfe0912e160555ae0d00c326719850
+source_hash: 6d5a544124516e7f3f910018b3698e1b5324c6db8c06a292333b6c6775bda00b
 ---
 
 ## Expected Snapshot
@@ -23,7 +23,7 @@ source_hash: 69c3bb28e886b0cc81e576f083086e4f9ebfe0912e160555ae0d00c326719850
           "task_key": "execute",
           "skill": "execute",
           "provider": "claude",
-          "model": "claude-sonnet-4-6",
+          "model": "claude-sonnet-5-5",
           "status": "active"
         }
       ],
@@ -45,7 +45,7 @@ source_hash: 69c3bb28e886b0cc81e576f083086e4f9ebfe0912e160555ae0d00c326719850
       "worktree_name": "review-1-0-execute",
       "worktree_path": "/tmp/wt/review-1-0-execute",
       "session_id": "cook-review",
-      "reason": "merge conflict on branch noodle/cook-review"
+      "reason": "merge conflict on branch polaris/cook-review"
     }
   ],
   "pending_review_count": 1,

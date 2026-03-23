@@ -6,7 +6,7 @@ schedule: "When orders are empty or after backlog changes"
 
 # Schedule
 
-Read `brain/todos.md` for backlog items. Write `.noodle/orders-next.json` with orders.
+Read `brain/todos.md` for backlog items. Write `.polaris/orders-next.json` with orders.
 
 Build multi-stage pipelines. A typical order:
 
@@ -23,9 +23,9 @@ Build multi-stage pipelines. A typical order:
       "rationale": "why this order was scheduled",
       "status": "active",
       "stages": [
-        {"task_key": "execute", "skill": "execute", "provider": "claude", "model": "claude-sonnet-4-6", "runtime": "process", "status": "pending"},
-        {"task_key": "test", "skill": "test", "provider": "claude", "model": "claude-sonnet-4-6", "runtime": "process", "status": "pending"},
-        {"task_key": "deploy", "skill": "deploy", "provider": "claude", "model": "claude-sonnet-4-6", "runtime": "process", "status": "pending"}
+        {"task_key": "execute", "skill": "execute", "provider": "claude", "model": "claude-sonnet-5-5", "runtime": "process", "status": "pending"},
+        {"task_key": "test", "skill": "test", "provider": "claude", "model": "claude-sonnet-5-5", "runtime": "process", "status": "pending"},
+        {"task_key": "deploy", "skill": "deploy", "provider": "claude", "model": "claude-sonnet-5-5", "runtime": "process", "status": "pending"}
       ]
     }
   ]

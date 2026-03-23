@@ -37,10 +37,10 @@ Remove `max_completion_overflow` and `merge_backpressure_threshold` from user-fa
 ### `docs/reference/configuration.md`
 - Remove both fields from concurrency section docs
 
-### `generate/skill_noodle.go`
+### `generate/skill_polaris.go`
 - Remove field descriptions for both
 
-### `.agents/skills/noodle/SKILL.md`
+### `.agents/skills/polaris/SKILL.md`
 - Remove `concurrency.max_completion_overflow` and `concurrency.merge_backpressure_threshold` entries
 
 ## Data Structures

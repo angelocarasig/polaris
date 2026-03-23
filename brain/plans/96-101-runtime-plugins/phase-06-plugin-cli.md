@@ -1,6 +1,6 @@
 Back to [[plans/96-101-runtime-plugins/overview]]
 
-# Phase 6 — `noodle plugin` CLI
+# Phase 6 — `polaris plugin` CLI
 
 ## Goal
 
@@ -12,21 +12,21 @@ Add CLI commands for managing runtime plugins: list installed, install from GitH
 
 Three subcommands:
 
-`noodle plugin list`
+`polaris plugin list`
 - Runs `plugin.Discover()` from phase 4
 - Prints name, path, and version (from `initialize` response) for each plugin
-- Shows which are configured in `.noodle.toml`
+- Shows which are configured in `.polaris.toml`
 
-`noodle plugin install <repo>`
-- Takes a GitHub repo path (e.g., `poteto/noodle-runtime-sprites`)
+`polaris plugin install <repo>`
+- Takes a GitHub repo path (e.g., `angelocarasig/polaris-runtime-sprites`)
 - Fetches latest release for current OS/arch from GitHub Releases API
-- Downloads binary to `~/.noodle/plugins/noodle-runtime-{name}`
+- Downloads binary to `~/.polaris/plugins/polaris-runtime-{name}`
 - Verifies SHA256 checksum if a checksums file is present in the release (warn if no checksums available)
 - Makes it executable
 - Runs `initialize` handshake to verify the plugin works
 
-`noodle plugin remove <name>`
-- Removes `~/.noodle/plugins/noodle-runtime-{name}`
+`polaris plugin remove <name>`
+- Removes `~/.polaris/plugins/polaris-runtime-{name}`
 - Only removes from user plugin dir (won't delete system/PATH binaries)
 
 **New file: `cmd_plugin_test.go`**
@@ -49,7 +49,7 @@ Three subcommands:
 - CLI help text is accurate
 
 ### Runtime
-- `noodle plugin list` shows discovered plugins
-- `noodle plugin install` with mock server downloads and installs correctly
-- `noodle plugin remove` deletes the binary and subsequent `list` no longer shows it
+- `polaris plugin list` shows discovered plugins
+- `polaris plugin install` with mock server downloads and installs correctly
+- `polaris plugin remove` deletes the binary and subsequent `list` no longer shows it
 - Install on unsupported OS/arch shows clear error

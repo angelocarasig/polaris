@@ -9,7 +9,7 @@ Redesign `cmd_start.go` from first principles as if TUI never existed. The `star
 ## Changes
 
 **`cmd_start.go`:**
-- Remove imports: `tea "charm.land/bubbletea/v2"`, `"github.com/poteto/noodle/tui"`
+- Remove imports: `tea "charm.land/bubbletea/v2"`, `"github.com/angelocarasig/polaris/tui"`
 - Remove `--headless` flag and `startOptions.headless` field
 - Remove `runTUI()` function entirely
 - Remove `runStartTUI` variable
@@ -31,18 +31,18 @@ The loop already writes diagnostic events to stderr (skill registry changes, ses
 
 Add a log streamer to `runStart` that tails key runtime events to stderr. Data sources:
 
-- **Session events** — watch `.noodle/sessions/` directory for new subdirs, then tail each `events.ndjson` for `spawned`, `exited`, `state_change` events. Note: session completion comes as `exited` events with an outcome payload, not a separate `cook_completed` type.
-- **Queue events** — tail `.noodle/queue-events.ndjson` for `queue_drop`, `registry_rebuild`, `bootstrap_complete`
-- **Status file** — watch `.noodle/status.json` for loop state changes (running/paused/idle/draining)
-- **Pending review** — watch `.noodle/pending-review.json` for new review items
+- **Session events** — watch `.polaris/sessions/` directory for new subdirs, then tail each `events.ndjson` for `spawned`, `exited`, `state_change` events. Note: session completion comes as `exited` events with an outcome payload, not a separate `cook_completed` type.
+- **Queue events** — tail `.polaris/queue-events.ndjson` for `queue_drop`, `registry_rebuild`, `bootstrap_complete`
+- **Status file** — watch `.polaris/status.json` for loop state changes (running/paused/idle/draining)
+- **Pending review** — watch `.polaris/pending-review.json` for new review items
 
 Implementation notes:
 - fsnotify watches are not recursive. The streamer must watch the `sessions/` directory itself for `Create` events (new session dirs), then add a watch on each new `sessions/<id>/events.ndjson`. Clean up watches when sessions complete.
 - `status.json` and `pending-review.json` are written via atomic rename (`WriteAtomic`). fsnotify sees `Create` events (the rename target), not `Write`. Handle accordingly.
-- `.noodle/sessions/` may not exist at streamer startup (created by `Loop.Run`). The streamer must handle missing directories gracefully — retry/poll until the dir appears, or watch `.noodle/` for the `sessions` dir creation.
+- `.polaris/sessions/` may not exist at streamer startup (created by `Loop.Run`). The streamer must handle missing directories gracefully — retry/poll until the dir appears, or watch `.polaris/` for the `sessions` dir creation.
 
 Print human-readable one-liners to stderr for key lifecycle events:
-  - Session spawned: `cook: spawned "task-name" (claude/claude-opus-4-6) in worktree xyz`
+  - Session spawned: `cook: spawned "task-name" (claude/claude-opus-5-5) in worktree xyz`
   - Session completed: `cook: completed "task-name" (45s, $0.12)`
   - Session failed: `cook: failed "task-name": <reason>`
   - Review pending: `review: "task-name" awaiting approval`
@@ -70,7 +70,7 @@ Keep it simple — just a goroutine that tails files and formats lines. No TUI f
 
 | Provider | Model |
 |----------|-------|
-| `claude` | `claude-opus-4-6` |
+| `claude` | `claude-opus-5-5` |
 
 Design judgment needed for the log streamer implementation and `shouldStartServer` change.
 
@@ -83,7 +83,7 @@ Design judgment needed for the log streamer implementation and `shouldStartServe
 
 ### Runtime
 - `go test ./...` passes
-- `noodle start` launches loop + web server, opens browser (interactive terminal), prints lifecycle events to stderr
-- `noodle start --once` runs one cycle and exits (no streaming)
-- `noodle start --headless` produces "unknown flag" error (clean failure)
+- `polaris start` launches loop + web server, opens browser (interactive terminal), prints lifecycle events to stderr
+- `polaris start --once` runs one cycle and exits (no streaming)
+- `polaris start --headless` produces "unknown flag" error (clean failure)
 - Manually verify: start the loop, enqueue a task, confirm terminal shows spawn/complete lines

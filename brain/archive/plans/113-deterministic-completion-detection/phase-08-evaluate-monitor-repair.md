@@ -32,7 +32,7 @@ Keep `enqueueTerminalActiveCompletions()` with claims-based detection. Simplify 
 
 ## Routing
 
-- Provider: `claude`, Model: `claude-opus-4-6` (evaluation requires judgment)
+- Provider: `claude`, Model: `claude-opus-5-5` (evaluation requires judgment)
 
 ## Verification
 

@@ -97,7 +97,7 @@ func TestSyncExpectedMarkdownIgnoresGitIgnoredInputs(t *testing.T) {
 		`{"states":{}}`,
 		"```",
 	)
-	writeFile(t, filepath.Join(root, ".gitignore"), "**/.noodle/\n")
+	writeFile(t, filepath.Join(root, ".gitignore"), "**/.polaris/\n")
 	writeFile(t, filepath.Join(fixtureDir, "expected.md"), source)
 	writeFile(t, filepath.Join(fixtureDir, "state-01", "input.json"), "{\"mise_result\":{\"backlog\":[]}}\n")
 
@@ -107,7 +107,7 @@ func TestSyncExpectedMarkdownIgnoresGitIgnoredInputs(t *testing.T) {
 		t.Fatalf("seed sync fixtures: %v", err)
 	}
 
-	writeFile(t, filepath.Join(fixtureDir, "state-01", ".noodle", "orders.json"), "{}\n")
+	writeFile(t, filepath.Join(fixtureDir, "state-01", ".polaris", "orders.json"), "{}\n")
 	stale, err := SyncExpectedMarkdown(root, true)
 	if err != nil {
 		t.Fatalf("check mode should ignore gitignored files, stale=%v err=%v", stale, err)

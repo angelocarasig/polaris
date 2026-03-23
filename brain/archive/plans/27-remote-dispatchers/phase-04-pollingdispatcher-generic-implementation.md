@@ -8,7 +8,7 @@ Back to [[archive/plans/27-remote-dispatchers/overview]]
 - Reason: Cursor backend is intentionally a stub (`not implemented`) and there is no polling consumer yet.
 - Follow-up trigger: implement when Cursor backend becomes functional.
 
-**Routing:** `claude` / `claude-opus-4-6` — architectural judgment, state machine design
+**Routing:** `claude` / `claude-opus-5-5` — architectural judgment, state machine design
 
 ## Goal
 

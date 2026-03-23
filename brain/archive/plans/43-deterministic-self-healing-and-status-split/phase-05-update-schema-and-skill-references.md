@@ -24,10 +24,10 @@ Update all schema documentation, skill prompts, and injected references to refle
 - If the prioritize prompt currently injects queue schema that includes loop state fields, those references are now gone (handled by schema doc changes above)
 - Add a reference to status.json in the injected prompt context so the agent is aware of it
 
-### `noodle schema` CLI
+### `polaris schema` CLI
 
-- `noodle schema queue` should no longer show loop state fields
-- `noodle schema status` should work (new target)
+- `polaris schema queue` should no longer show loop state fields
+- `polaris schema status` should work (new target)
 
 ## Data structures
 
@@ -48,6 +48,6 @@ sh scripts/lint-arch.sh
 ```
 
 ### Runtime
-- Run `noodle schema queue` — verify no active/loop_state/autonomy fields
-- Run `noodle schema status` — verify it shows the new fields
+- Run `polaris schema queue` — verify no active/loop_state/autonomy fields
+- Run `polaris schema status` — verify it shows the new fields
 - Run a prioritize cycle — verify the agent receives status.json context in its prompt

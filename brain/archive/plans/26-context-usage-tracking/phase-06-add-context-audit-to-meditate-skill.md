@@ -28,7 +28,7 @@ Use the `skill-creator` skill when editing the meditate skill spec.
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | Skill design and agent prompt writing |
+| `claude` | `claude-opus-5-5` | Skill design and agent prompt writing |
 
 ## Verification
 

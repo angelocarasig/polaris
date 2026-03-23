@@ -8,14 +8,14 @@ status: done
 
 ## Context
 
-Noodle currently treats missing skills as fatal errors. If the prioritize skill is missing, the loop can't bootstrap. Any dispatch-time skill resolution failure kills the session. The runtime repair system was supposed to self-heal infrastructure failures but has never succeeded — all repair sessions fail with duration 0, and the repair state machine creates a double-spawn race condition where queue items fall out of all tracking maps.
+Polaris currently treats missing skills as fatal errors. If the prioritize skill is missing, the loop can't bootstrap. Any dispatch-time skill resolution failure kills the session. The runtime repair system was supposed to self-heal infrastructure failures but has never succeeded — all repair sessions fail with duration 0, and the repair state machine creates a double-spawn race condition where queue items fall out of all tracking maps.
 
-The design goal: `noodle start` should work no matter what state the project is in. Transient failures recover via retry. Fatal failures bubble up to the human. No intermediate repair layer.
+The design goal: `polaris start` should work no matter what state the project is in. Transient failures recover via retry. Fatal failures bubble up to the human. No intermediate repair layer.
 
 ## Scope
 
 **In:**
-- Remove dead skill-name config fields from `.noodle.toml` (`phases`, `prioritize.skill`)
+- Remove dead skill-name config fields from `.polaris.toml` (`phases`, `prioritize.skill`)
 - Non-fatal skill resolution — dispatch proceeds without methodology, warns
 - Remove runtime repair entirely — delete `runtime_repair.go`, fix the `pendingRetry` double-spawn race
 - Prioritize bootstrap agent — inspects `.claude/`/`.codex/` history, creates prioritize skill
@@ -25,7 +25,7 @@ The design goal: `noodle start` should work no matter what state the project is 
 - TUI feed events for skill lifecycle (dropped items, registry changes)
 
 **Out:**
-- Install-time prioritize bootstrapping (deferred — first `noodle start` is the natural moment)
+- Install-time prioritize bootstrapping (deferred — first `polaris start` is the natural moment)
 - Rewriting the prioritize skill content itself
 - Changes to skill discovery format (frontmatter stays the same)
 - TUI notification system redesign (reuse existing feed infrastructure)
@@ -81,21 +81,21 @@ Use `scripts/sandbox.sh` to test each resilience path in an isolated temp projec
 **Bare repo (zero skills, zero config):**
 ```bash
 cd "$(scripts/sandbox.sh bare)"
-noodle start
+polaris start
 ```
 Verify: loop doesn't crash. Bootstrap agent spawns, inspects `.claude/`/`.codex/`, creates prioritize skill, commits it. Next cycle runs real prioritization.
 
 **Initialized project (scaffolding, no skills):**
 ```bash
 cd "$(scripts/sandbox.sh init)"
-noodle start
+polaris start
 ```
-Verify: same bootstrap flow as bare, but `.noodle.toml` and `brain/` already exist. No duplicate scaffolding.
+Verify: same bootstrap flow as bare, but `.polaris.toml` and `brain/` already exist. No duplicate scaffolding.
 
 **WIP project (skills present, then deleted):**
 ```bash
 cd "$(scripts/sandbox.sh wip)"
-noodle start &
+polaris start &
 # Wait for first cycle, then delete a skill
 rm -rf .agents/skills/quality
 ```
@@ -104,12 +104,12 @@ Verify: fsnotify triggers registry rebuild. Queue items referencing quality are 
 **WIP project (skill added mid-run):**
 ```bash
 cd "$(scripts/sandbox.sh wip)"
-noodle start &
+polaris start &
 # Add a new skill while running
 mkdir -p .agents/skills/deploy && cat > .agents/skills/deploy/SKILL.md <<'EOF'
 ---
 name: deploy
-noodle:
+polaris:
   schedule: "Deploy changes to staging"
 ---
 # Deploy
@@ -121,6 +121,6 @@ Verify: fsnotify picks up new skill. Next prioritize cycle can schedule deploy t
 ```bash
 cd "$(scripts/sandbox.sh full)"
 # Simulate spawn failures by misconfiguring provider
-noodle start
+polaris start
 ```
 Verify: failed spawns retry via `retryCook`. After `maxRetries`, item marked failed and skipped. Loop continues to next item. No repair sessions spawned. No double-spawn.

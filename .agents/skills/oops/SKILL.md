@@ -1,12 +1,12 @@
 ---
 name: oops
-description: Infrastructure fix for broken builds, failed tests, stale state, and environment drift. Covers both user-project and Noodle-internal failures. Triggers when builds break, tests fail, state is stale, or environment drifts. Use on 'oops', 'fix the build', 'tests are failing', 'something broke', 'broken build'.
-schedule: "When infrastructure failures are detected (build breaks, test failures, stale Noodle state)"
+description: Infrastructure fix for broken builds, failed tests, stale state, and environment drift. Covers both user-project and Polaris-internal failures. Triggers when builds break, tests fail, state is stale, or environment drifts. Use on 'oops', 'fix the build', 'tests are failing', 'something broke', 'broken build'.
+schedule: "When infrastructure failures are detected (build breaks, test failures, stale Polaris state)"
 ---
 
 # Oops
 
-Fix infrastructure failures. Applies to both user-project code and Noodle-internal state.
+Fix infrastructure failures. Applies to both user-project code and Polaris-internal state.
 
 ## Fix flow
 
@@ -20,9 +20,9 @@ Run the failing command. Capture exact error output. If intermittent, run multip
 
 **Suspect state before code.** Check in this order:
 
-1. **Noodle state** — `.noodle/` files, queue consistency, config validity
+1. **Polaris state** — `.polaris/` files, queue consistency, config validity
 2. **Environment** — Go version, missing deps, stale caches, tmux session health
-3. **Config** — `.noodle.toml` (project root), `.agents/skills/` structure, `brain/` integrity
+3. **Config** — `.polaris.toml` (project root), `.agents/skills/` structure, `brain/` integrity
 4. **Persistent files** — lock files, temp files, incomplete writes
 5. **Code** — only after ruling out state and environment
 
@@ -31,8 +31,8 @@ Run the failing command. Capture exact error output. If intermittent, run multip
 - [[fix-root-causes]]
 - [[prove-it-works]]
 
-Noodle-internal checklist:
-- `.noodle/` state files: corrupt, stale, or inconsistent?
+Polaris-internal checklist:
+- `.polaris/` state files: corrupt, stale, or inconsistent?
 - Queue state: orphaned tasks, stuck sessions?
 - Config: valid TOML, referenced paths exist?
 - tmux sessions: zombie processes, detached sessions?

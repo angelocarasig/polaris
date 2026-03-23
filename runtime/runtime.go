@@ -5,7 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 
-	"github.com/poteto/noodle/dispatcher"
+	"github.com/angelocarasig/polaris/dispatcher"
 )
 
 // DispatchRequest is shared with the existing dispatcher boundary.
@@ -73,12 +73,12 @@ type dispatcherSessionHandle struct {
 	runtimeDir string
 }
 
-func (s dispatcherSessionHandle) ID() string                  { return s.session.ID() }
-func (s dispatcherSessionHandle) Outcome() SessionOutcome     { return s.session.Outcome() }
-func (s dispatcherSessionHandle) Done() <-chan struct{}        { return s.session.Done() }
-func (s dispatcherSessionHandle) TotalCost() float64    { return s.session.TotalCost() }
-func (s dispatcherSessionHandle) Terminate() error      { return s.session.Terminate() }
-func (s dispatcherSessionHandle) ForceKill() error      { return s.session.ForceKill() }
+func (s dispatcherSessionHandle) ID() string              { return s.session.ID() }
+func (s dispatcherSessionHandle) Outcome() SessionOutcome { return s.session.Outcome() }
+func (s dispatcherSessionHandle) Done() <-chan struct{}   { return s.session.Done() }
+func (s dispatcherSessionHandle) TotalCost() float64      { return s.session.TotalCost() }
+func (s dispatcherSessionHandle) Terminate() error        { return s.session.Terminate() }
+func (s dispatcherSessionHandle) ForceKill() error        { return s.session.ForceKill() }
 func (s dispatcherSessionHandle) VerdictPath() string {
 	return filepath.Join(s.runtimeDir, "quality", s.session.ID()+".json")
 }

@@ -36,7 +36,7 @@ Define this mapping table in the runtime package as a canonical reference.
 
 ## Routing
 
-- Provider: `claude` | Model: `claude-opus-4-6` — requires judgment about observation cadence, stale-event handling, and graceful shutdown
+- Provider: `claude` | Model: `claude-opus-5-5` — requires judgment about observation cadence, stale-event handling, and graceful shutdown
 
 ## Verification
 

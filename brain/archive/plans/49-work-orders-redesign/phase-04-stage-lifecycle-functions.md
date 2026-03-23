@@ -29,7 +29,7 @@ Build the pure functions that implement stage state transitions. These are the b
 
 | Provider | Model |
 |----------|-------|
-| `claude` | `claude-opus-4-6` |
+| `claude` | `claude-opus-5-5` |
 
 State machine semantics require judgment about edge cases.
 

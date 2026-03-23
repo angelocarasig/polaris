@@ -17,7 +17,7 @@ export default defineConfig({
   ],
   build: {
     outDir: "dist/client",
-    sourcemap: !!process.env.NOODLE_DEV,
+    sourcemap: !!process.env.POLARIS_DEV,
     chunkSizeWarningLimit: 1400,
     rollupOptions: {
       output: {

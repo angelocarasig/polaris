@@ -42,7 +42,7 @@ Update the React web UI to render orders with stage pipelines instead of flat qu
 
 | Provider | Model |
 |----------|-------|
-| `claude` | `claude-opus-4-6` |
+| `claude` | `claude-opus-5-5` |
 
 UI design judgment for pipeline rendering. Use `react-best-practices`, `ts-best-practices`, `interaction-design` skills.
 
@@ -53,7 +53,7 @@ UI design judgment for pipeline rendering. Use `react-best-practices`, `ts-best-
 - No remaining references to `QueueItem` or `item_id` in TypeScript
 
 ### Runtime
-- Manual: start noodle with orders.json containing a multi-stage order, verify Board shows pipeline
+- Manual: start polaris with orders.json containing a multi-stage order, verify Board shows pipeline
 - Manual: verify active order shows correct stage highlighted
 - Manual: verify completed stages show checkmarks, pending show empty dots
 - Manual: verify single-stage orders (schedule, meditate) render cleanly without pipeline clutter

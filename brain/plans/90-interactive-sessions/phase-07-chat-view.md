@@ -18,7 +18,7 @@ Alternatively, create a new `ChatFeed.tsx` component if the divergence from `Age
 
 **`ui/src/components/MessageRow.tsx`** — Add chat-specific rendering when session kind is `"interactive"` and label is `"User"`. Render as a user message bubble instead of the standard event row.
 
-**`ui/src/noodle.css`** — Chat-specific styles:
+**`ui/src/polaris.css`** — Chat-specific styles:
 - User message bubbles (aligned right or distinct background)
 - Assistant response sections (left-aligned, grouped)
 - Chat input area styling (distinct from the steer input)
@@ -34,7 +34,7 @@ Invoke `interaction-design` and `frontend-design` skills.
 ## Routing
 
 - **Provider:** `claude`
-- **Model:** `claude-opus-4-6`
+- **Model:** `claude-opus-5-5`
 
 ## Verification
 

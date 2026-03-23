@@ -10,13 +10,13 @@ Rename `spawner` → `dispatcher`, add frontmatter stripping, context preamble i
 
 - `spawner/` package: 13 files — `tmux_spawner.go`, `skill_bundle.go`, `tmux_session.go`, `tmux_command.go`, `spawn_metadata.go`, `types.go`, plus tests
 - `spawner.Spawner` interface: `Spawn(ctx, SpawnRequest) (Session, error)`
-- `spawner.TmuxSpawner` — concrete implementation, builds provider CLI command piped to `noodle stamp`, launches in tmux
+- `spawner.TmuxSpawner` — concrete implementation, builds provider CLI command piped to `polaris stamp`, launches in tmux
 - `spawner.SpawnRequest` — Name, Prompt, Provider, Model, Skill, WorktreePath, etc.
 - `spawner.Session` interface — ID, Status, Events, Done, TotalCost, Kill
 - `skill_bundle.go:loadSkillBundle()` does NOT strip frontmatter — agents see raw YAML
-- `tmux_command.go` builds provider-specific CLI commands (`buildClaudeCommand`, `buildCodexCommand`) piped to `noodle stamp`
+- `tmux_command.go` builds provider-specific CLI commands (`buildClaudeCommand`, `buildCodexCommand`) piped to `polaris stamp`
 - Loop depends on `Spawner` interface in `loop/types.go` for test mocking
-- `cmd_spawn.go` exposes CLI `noodle spawn` command
+- `cmd_spawn.go` exposes CLI `polaris spawn` command
 - 10+ files import `spawner` package
 
 ## Changes
@@ -87,16 +87,16 @@ sections := []string{..., string(body), ...}
 
 ### Context preamble — create `dispatcher/preamble.go`
 
-Static markdown template listing `.noodle/` state files and conventions:
+Static markdown template listing `.polaris/` state files and conventions:
 
 ```go
-const noodlePreamble = `# Noodle Context
-You are running inside a Noodle cook session...
+const polarisPreamble = `# Polaris Context
+You are running inside a Polaris cook session...
 ## State Files
-- .noodle/mise.json — ...
-- .noodle/queue.json — ...
-- .noodle/tickets.json — ...
-- .noodle/quality/ — ...
+- .polaris/mise.json — ...
+- .polaris/queue.json — ...
+- .polaris/tickets.json — ...
+- .polaris/quality/ — ...
 - brain/plans/ — ...
 - brain/todos.md — ...
 ## Conventions
@@ -105,7 +105,7 @@ You are running inside a Noodle cook session...
 - Run verification before finishing...
 `
 
-func buildSessionPreamble() string { return noodlePreamble }
+func buildSessionPreamble() string { return polarisPreamble }
 ```
 
 Injected in `Dispatch()` before skill content:
@@ -155,7 +155,7 @@ func (d *TmuxDispatcher) Dispatch(ctx context.Context, req DispatchRequest) (Ses
     runtimeCmd := d.resolveRuntime(req)
 
     if runtimeCmd == "" {
-        // Built-in path: existing buildClaudeCommand/buildCodexCommand + noodle stamp pipeline
+        // Built-in path: existing buildClaudeCommand/buildCodexCommand + polaris stamp pipeline
         cmd := buildProviderCommand(req, bundle, sessionDir)
         pipeline := buildPipelineCommand(cmd, sessionDir)
         // ... launch tmux with pipeline (existing logic)
@@ -169,7 +169,7 @@ func (d *TmuxDispatcher) Dispatch(ctx context.Context, req DispatchRequest) (Ses
             "brief":   filepath.Join(d.runtimeDir, "mise.json"),
         }
         resolved := resolveTemplateVars(runtimeCmd, vars)
-        // Both paths pipe through noodle stamp — the dispatcher always appends it.
+        // Both paths pipe through polaris stamp — the dispatcher always appends it.
         // Runtime templates must NOT include stamp piping.
         pipeline := buildPipelineCommand(resolved, sessionDir)
         // ... launch tmux with pipeline (same tmux logic, different command)
@@ -185,7 +185,7 @@ func (d *TmuxDispatcher) resolveRuntime(req DispatchRequest) string {
 // No shell quoting — the template author controls quoting in their template.
 // This matches envsubst/docker semantics: placeholders are pure substitution.
 // Built-in variables (session, repo, prompt, skill, brief) are paths controlled
-// by Noodle, not user input, so injection risk is minimal.
+// by Polaris, not user input, so injection risk is minimal.
 func resolveTemplateVars(template string, vars map[string]string) string {
     result := template
     for key, value := range vars {
@@ -199,11 +199,11 @@ Template variables:
 
 | Variable | Value |
 |----------|-------|
-| `{{session}}` | tmux session name (e.g., `noodle-execute-20260222-abc`) |
+| `{{session}}` | tmux session name (e.g., `polaris-execute-20260222-abc`) |
 | `{{repo}}` | worktree path |
 | `{{prompt}}` | path to prompt.txt in session dir |
 | `{{skill}}` | skill name |
-| `{{brief}}` | path to `.noodle/mise.json` |
+| `{{brief}}` | path to `.polaris/mise.json` |
 
 ### Execute session assembly — modify `dispatcher/skill_bundle.go`
 
@@ -286,7 +286,7 @@ func (l *Loop) spawnCook(ctx context.Context, item QueueItem, ...) error {
 
 ### Skill-specific schema references
 
-Each task-type skill that reads/writes `.noodle/` state includes schema docs in `references/`:
+Each task-type skill that reads/writes `.polaris/` state includes schema docs in `references/`:
 
 | Skill | References |
 |-------|------------|
@@ -312,7 +312,7 @@ These are markdown files documenting the JSON schemas. Created alongside each sk
 - No remaining references to `spawner` or `Spawner` in Go code (grep verification)
 - `go test ./dispatcher/...` passes — all existing spawner tests pass after rename
 - Frontmatter stripped: test that `loadSkillBundle` output does NOT contain `---` YAML markers
-- Preamble present: test that session system prompt starts with "# Noodle Context"
+- Preamble present: test that session system prompt starts with "# Polaris Context"
 - Execute bundle: test `loadExecuteBundle` produces combined prompt with methodology first, domain second
 - Runtime template: test `resolveTemplateVars` substitutes all variables verbatim (no quoting added)
 - Custom runtime: test that non-empty `req.Runtime` changes the command inside tmux

@@ -7,9 +7,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/internal/filex"
-	"github.com/poteto/noodle/internal/taskreg"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/filex"
+	"github.com/angelocarasig/polaris/internal/taskreg"
 )
 
 // ReadOrders reads and parses an orders.json file.

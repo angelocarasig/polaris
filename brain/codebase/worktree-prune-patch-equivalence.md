@@ -1,6 +1,6 @@
 # Worktree Prune Uses Patch Equivalence
 
-- `noodle worktree prune` auto-cleans only worktrees that are safe by content, not just by commit ancestry.
+- `polaris worktree prune` auto-cleans only worktrees that are safe by content, not just by commit ancestry.
 - Safety rule is based on `git cherry <base> <branch>`:
   - no `+` lines means every branch commit is already represented on the integration branch (`main` by default, or configured integration branch),
   - `-` lines are patch-equivalent commits already landed with different hashes (for example via cherry-pick or rebase).

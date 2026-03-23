@@ -33,7 +33,7 @@ One state model, one event registry, one projection path. Remove the `internal/s
 
 ## Migration
 
-This phase changes serialized contract shapes. Existing `.noodle/` state may use the old format.
+This phase changes serialized contract shapes. Existing `.polaris/` state may use the old format.
 
 - Persisted `orders.json` and `pending-review.json` must be readable by the new model or explicitly migrated.
 - If migration is not feasible, document the breaking change and require state directory reset. State reset requires explicit lead approval.
@@ -59,5 +59,5 @@ This phase changes serialized contract shapes. Existing `.noodle/` state may use
 
 ## Rollback
 
-- Snapshot `.noodle/` state before rollout.
+- Snapshot `.polaris/` state before rollout.
 - Keep model/registry/projection changes in separable commits so the cutline can be reverted in stages.

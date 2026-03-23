@@ -27,7 +27,7 @@ Write the scheduling concept page. Cover the LLM-powered scheduling loop, mise e
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Core architectural concept, needs clear explanation |
+| `claude` | `claude-opus-5-5` | Core architectural concept, needs clear explanation |
 
 Apply `unslop` skill.
 
@@ -38,5 +38,5 @@ Apply `unslop` skill.
 - Diagrams/flow descriptions match actual code flow
 
 ### Runtime
-- Concepts described match observable behavior when running `noodle start`
-- File paths mentioned (`.noodle/mise.json`, `.noodle/orders.json`) exist at runtime
+- Concepts described match observable behavior when running `polaris start`
+- File paths mentioned (`.polaris/mise.json`, `.polaris/orders.json`) exist at runtime

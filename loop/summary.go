@@ -3,8 +3,8 @@ package loop
 import (
 	"strings"
 
-	"github.com/poteto/noodle/internal/stringx"
-	"github.com/poteto/noodle/mise"
+	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/mise"
 )
 
 const recentHistoryLimit = 20

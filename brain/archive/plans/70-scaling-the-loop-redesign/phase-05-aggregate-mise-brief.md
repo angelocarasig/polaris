@@ -38,7 +38,7 @@ Replace the per-session `ActiveCooks []ActiveCook` in the brief with an `ActiveS
 
 ## Routing
 
-- Provider: `claude` | Model: `claude-opus-4-6` — contract migration across multiple consumers requires judgment about what each consumer actually needs
+- Provider: `claude` | Model: `claude-opus-5-5` — contract migration across multiple consumers requires judgment about what each consumer actually needs
 
 ## Verification
 
@@ -54,7 +54,7 @@ Replace the per-session `ActiveCooks []ActiveCook` in the brief with an `ActiveS
 - Integration test: dispatch 3 sessions with different task keys, verify ActiveSummary counts are correct
 - Verify mise.json contains `active_summary` instead of `active_cooks`
 - Run schedule skill against the new brief format, verify it produces valid orders (not just "reasonable" — verify the output parses and contains expected task types)
-- `noodle status` CLI command shows correct active count without scanning session dirs
+- `polaris status` CLI command shows correct active count without scanning session dirs
 - Prompt fidelity: verify cook prompts still include order rationale and context (ActiveSummary migration must not break prompt construction, which uses per-order data not per-session data)
 - RecentHistory: verify completed sessions appear in mise.json `recent_history` with correct fields, capped at 20
 - ActiveSummary hydration: after restart with 3 recovered sessions, ActiveSummary.Total == 3

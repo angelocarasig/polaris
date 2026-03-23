@@ -4,10 +4,10 @@ Back to [[archive/plans/42-requires-approval-gate/overview]]
 
 ## Goal
 
-Replace `blocking` with a `permissions` object in the noodle frontmatter. Delete `blocking` entirely — scheduling exclusivity is removed as a concept. The only permission to start is `merge` (defaults to `true`). The struct is extensible for future permissions.
+Replace `blocking` with a `permissions` object in the polaris frontmatter. Delete `blocking` entirely — scheduling exclusivity is removed as a concept. The only permission to start is `merge` (defaults to `true`). The struct is extensible for future permissions.
 
 ```yaml
-noodle:
+polaris:
   permissions:
     merge: false
   schedule: "After each cook session completes"
@@ -17,10 +17,10 @@ noodle:
 
 ### `skill/frontmatter.go`
 
-Replace `Blocking bool` in `NoodleMeta` with a `Permissions` struct:
+Replace `Blocking bool` in `PolarisMeta` with a `Permissions` struct:
 
 ```go
-type NoodleMeta struct {
+type PolarisMeta struct {
     Permissions Permissions `yaml:"permissions"`
     Schedule    string      `yaml:"schedule"`
 }
@@ -41,7 +41,7 @@ Use `*bool` so omitted = default `true`, explicit `false` = no merge permission.
 
 ### `internal/taskreg/registry.go`
 
-Remove `Blocking bool` from `TaskType`. Add `CanMerge bool` — set from `s.Frontmatter.Noodle.Permissions.CanMerge()`.
+Remove `Blocking bool` from `TaskType`. Add `CanMerge bool` — set from `s.Frontmatter.Polaris.Permissions.CanMerge()`.
 
 ### `loop/task_types.go`
 
@@ -59,11 +59,11 @@ Remove all code that computes `blockingActive` and passes `IsBlocking` to `spawn
 
 Remove `Blocking` field from `TaskTypeSummary`. This is the JSON contract agents read — `blocking` no longer exists as a concept.
 
-### `brain/vision/noodle.md`
+### `brain/vision/polaris.md`
 
 Remove `blocking: true` and `blocking: false` from all frontmatter examples. Add a `permissions` example showing `merge: false` for a task that parks for human review.
 
-### All SKILL.md files with `blocking:` in noodle frontmatter
+### All SKILL.md files with `blocking:` in polaris frontmatter
 
 Remove all `blocking:` lines. No skill currently needs `merge: false`, so no `permissions:` block is needed yet.
 

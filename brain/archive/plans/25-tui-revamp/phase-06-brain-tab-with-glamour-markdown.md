@@ -33,7 +33,7 @@ Add `BrainActivity []BrainActivity` to Snapshot. Scan `brain/` for files modifie
 ## Routing
 
 - Provider: `claude`
-- Model: `claude-opus-4-6`
+- Model: `claude-opus-5-5`
 
 ## Verification
 

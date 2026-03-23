@@ -45,7 +45,7 @@ V1 feedback-loop note: there is no inbox-delivery acknowledgment path in plan 84
 
 ## Routing
 
-Provider: `claude`, Model: `claude-opus-4-6` -- requires judgment about error handling, race conditions with inbox file writes, and UX for steering failures.
+Provider: `claude`, Model: `claude-opus-5-5` -- requires judgment about error handling, race conditions with inbox file writes, and UX for steering failures.
 
 ## Verification
 

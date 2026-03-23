@@ -48,8 +48,8 @@ The scheduler LLM emits `orders-next.json`, which the loop promotes into `orders
       "status": "active",
       "stages": [
         {"task_key": "execute", "skill": "execute", "provider": "codex", "model": "gpt-5.4", "runtime": "sprites", "status": "pending"},
-        {"task_key": "quality", "skill": "quality", "provider": "claude", "model": "claude-opus-4-6", "runtime": "process", "status": "pending"},
-        {"task_key": "reflect", "skill": "reflect", "provider": "claude", "model": "claude-opus-4-6", "runtime": "process", "status": "pending"}
+        {"task_key": "quality", "skill": "quality", "provider": "claude", "model": "claude-opus-5-5", "runtime": "process", "status": "pending"},
+        {"task_key": "reflect", "skill": "reflect", "provider": "claude", "model": "claude-opus-5-5", "runtime": "process", "status": "pending"}
       ]
     }
   ]
@@ -68,8 +68,8 @@ The scheduler LLM emits `orders-next.json`, which the loop promotes into `orders
       "rationale": "foundation-before-feature",
       "stages": [
         {"do": "execute", "with": "codex", "model": "gpt-5.4", "runtime": "sprites"},
-        {"do": "quality", "with": "claude", "model": "claude-opus-4-6"},
-        {"do": "reflect", "with": "claude", "model": "claude-opus-4-6"}
+        {"do": "quality", "with": "claude", "model": "claude-opus-5-5"},
+        {"do": "reflect", "with": "claude", "model": "claude-opus-5-5"}
       ]
     }
   ]
@@ -96,7 +96,7 @@ The scheduler LLM emits `orders-next.json`, which the loop promotes into `orders
   "id": "investigate-flaky-ci",
   "title": "debug flaky test in loop package",
   "stages": [
-    {"with": "claude", "model": "claude-opus-4-6", "prompt": "Investigate and fix the flaky TestCyclePromotion test in loop/"}
+    {"with": "claude", "model": "claude-opus-5-5", "prompt": "Investigate and fix the flaky TestCyclePromotion test in loop/"}
   ]
 }
 ```

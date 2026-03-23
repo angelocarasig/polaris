@@ -17,7 +17,7 @@ The order system replaced the flat queue months ago (plan 49). The event system 
 - Delete legacy colon-separated format parser in `internal/snapshot/snapshot.go`
 - Replace hand-rolled `slicesEqual` with `slices.Equal` from stdlib
 - Rename 3 misnamed files (`loop/queue.go`, `loop/queue_audit_test.go`, `internal/orderx/queue.go`)
-- Update 5 docs/skills that reference `.noodle/queue.json` (README, INSTALL, PHILOSOPHY, debugging skill, brain note)
+- Update 5 docs/skills that reference `.polaris/queue.json` (README, INSTALL, PHILOSOPHY, debugging skill, brain note)
 - Fix vestigial "queue item IDs" description in status schema
 - Rename `QueueDepth` field and CLI output in `cmd_status.go`
 - Rename ~20 test function names/comments that still say "queue"

@@ -8,7 +8,7 @@ Back to [[plans/102-config-cleanup/overview]]
 
 ## Goal
 
-Remove `shutdown_timeout` from config. Users expect `Ctrl-C` to stop Noodle immediately, not wait 30 seconds. New behavior: send SIGTERM to all agents, wait 2 seconds, then SIGKILL any survivors. No configurable timeout.
+Remove `shutdown_timeout` from config. Users expect `Ctrl-C` to stop Polaris immediately, not wait 30 seconds. New behavior: send SIGTERM to all agents, wait 2 seconds, then SIGKILL any survivors. No configurable timeout.
 
 ## Changes
 
@@ -56,10 +56,10 @@ Remove `shutdown_timeout` from config. Users expect `Ctrl-C` to stop Noodle imme
 - Remove `shutdown_timeout` from concurrency section docs
 - Add a note about shutdown behavior if appropriate
 
-### `generate/skill_noodle.go`
+### `generate/skill_polaris.go`
 - Remove `concurrency.shutdown_timeout` field description
 
-### `.agents/skills/noodle/SKILL.md`
+### `.agents/skills/polaris/SKILL.md`
 - Remove `concurrency.shutdown_timeout` entry from the config field table
 
 ## Data Structures
@@ -70,7 +70,7 @@ Remove `shutdown_timeout` from config. Users expect `Ctrl-C` to stop Noodle imme
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | Behavior change in shutdown path, needs judgment about edge cases |
+| `claude` | `claude-opus-5-5` | Behavior change in shutdown path, needs judgment about edge cases |
 
 ## Verification
 
@@ -83,6 +83,6 @@ Remove `shutdown_timeout` from config. Users expect `Ctrl-C` to stop Noodle imme
 - `go test ./dispatcher/...` — process dispatcher tests pass with new `Terminate()`/`ForceKill()` interface
 - **Idempotency test:** assert `Shutdown()` called twice executes the kill sequence only once (`sync.Once`)
 - **Wall-clock bound test:** assert shutdown completes within 3s (2s deadline + 1s margin) regardless of session count
-- Manual test: run `noodle start`, spawn a cook, hit Ctrl-C. Noodle should exit within ~2s. Agent processes should not linger.
+- Manual test: run `polaris start`, spawn a cook, hit Ctrl-C. Polaris should exit within ~2s. Agent processes should not linger.
 - **Multi-session test:** spawn 3+ concurrent cooks, hit Ctrl-C. Total shutdown time should still be ~2s (not N*2s). Verify no orphaned agent processes via `ps`.
-- **E2e smoke test:** `noodle start` → enqueue an order → cook runs to completion → `Ctrl-C` exits within ~2s. Full config-parse → loop → cook → shutdown path with the reduced config surface.
+- **E2e smoke test:** `polaris start` → enqueue an order → cook runs to completion → `Ctrl-C` exits within ~2s. Full config-parse → loop → cook → shutdown path with the reduced config surface.

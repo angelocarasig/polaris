@@ -1,6 +1,6 @@
 package mode
 
-import "github.com/poteto/noodle/internal/state"
+import "github.com/angelocarasig/polaris/internal/state"
 
 // Action names used by BlockedReason and the gate matrix.
 const (

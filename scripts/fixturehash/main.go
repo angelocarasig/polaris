@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/poteto/noodle/internal/testutil/fixturedir"
+	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
 )
 
 func main() {

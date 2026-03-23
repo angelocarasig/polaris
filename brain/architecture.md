@@ -1,18 +1,18 @@
-# Noodle Architecture & Vision
+# Polaris Architecture & Vision
 
 ## Elevator Pitch
 
-Noodle is an open-source agent orchestration framework written in Go. The core insight is that agents already know how to read and write files — so the entire system's API is just files. Skills (markdown files with YAML frontmatter) are the only extension point. An LLM decides what to work on, other LLMs do the work and review it, and the system learns from each cycle.
+Polaris is an open-source agent orchestration framework written in Go. The core insight is that agents already know how to read and write files — so the entire system's API is just files. Skills (markdown files with YAML frontmatter) are the only extension point. An LLM decides what to work on, other LLMs do the work and review it, and the system learns from each cycle.
 
 ## The Three Big Ideas
 
 ### 1. Everything is a file
 
-All state lives in `.noodle/` — orders, session events, status, mise context. There's no SDK, no RPC protocol, no integration layer. An agent can read `orders.json` and understand the system's state because it's just JSON. This makes the system trivially debuggable (you can `cat` any file to see what's happening) and naturally composable — agents coordinate by writing files, not by calling APIs.
+All state lives in `.polaris/` — orders, session events, status, mise context. There's no SDK, no RPC protocol, no integration layer. An agent can read `orders.json` and understand the system's state because it's just JSON. This makes the system trivially debuggable (you can `cat` any file to see what's happening) and naturally composable — agents coordinate by writing files, not by calling APIs.
 
 ### 2. Skills as the only extension point
 
-A skill is a markdown file (`SKILL.md`) that tells an agent how to do something. When a skill has a `schedule:` field in its frontmatter, it becomes a schedulable task type. This is the *only* way to extend Noodle — no plugin system, no hooks API, no custom Go code. Skills are to Noodle what components are to React. You compose them to build your workflow.
+A skill is a markdown file (`SKILL.md`) that tells an agent how to do something. When a skill has a `schedule:` field in its frontmatter, it becomes a schedulable task type. This is the *only* way to extend Polaris — no plugin system, no hooks API, no custom Go code. Skills are to Polaris what components are to React. You compose them to build your workflow.
 
 ### 3. LLM judgment / Go mechanics split
 
@@ -130,8 +130,8 @@ mise.json --> [Schedule Agent] --> orders-next.json
 | `parse/` | Provider-agnostic event parsing (Claude/Codex NDJSON → canonical events) |
 | `stamp/` | Timestamps NDJSON lines and emits canonical sidecar events |
 | `server/` | Web UI backend with WebSocket streaming |
-| `config/` | `.noodle.toml` loading and validation |
-| `startup/` | First-run project structure initialization (`brain/`, `.noodle/`) |
+| `config/` | `.polaris.toml` loading and validation |
+| `startup/` | First-run project structure initialization (`brain/`, `.polaris/`) |
 
 ### Skills
 
@@ -166,7 +166,7 @@ After several reflect cycles, meditate does a full vault audit — spawns subage
 
 ### Web UI
 
-React + TypeScript + TanStack Router. The Go server streams real-time updates via WebSockets — the server watches `.noodle/` via fsnotify and broadcasts snapshot updates to connected clients with 300ms debounce. The layout is feed-based: a sidebar with agents and orders as an expandable tree, a main chat feed panel (Slack-style session logs), and a context panel with metrics, files touched, and a stage rail showing pipeline progress. A review tab provides a diff viewer with approve/merge/reject actions. The UI is embedded in the Go binary via `embed.FS`.
+React + TypeScript + TanStack Router. The Go server streams real-time updates via WebSockets — the server watches `.polaris/` via fsnotify and broadcasts snapshot updates to connected clients with 300ms debounce. The layout is feed-based: a sidebar with agents and orders as an expandable tree, a main chat feed panel (Slack-style session logs), and a context panel with metrics, files touched, and a stage rail showing pipeline progress. A review tab provides a diff viewer with approve/merge/reject actions. The UI is embedded in the Go binary via `embed.FS`.
 
 ---
 
@@ -201,11 +201,11 @@ Git worktrees for code isolation, busy-target tracking for coordination, merge l
 
 ### Provider Integration
 
-Go doesn't talk to LLMs directly. Noodle spawns provider CLIs (`claude`, `codex`) as child processes. The `stamp` sidecar pipes stdout through `stamp.Processor` to produce `raw.ndjson` + `canonical.ndjson`. The `parse/` package normalizes provider-specific NDJSON formats to canonical events.
+Go doesn't talk to LLMs directly. Polaris spawns provider CLIs (`claude`, `codex`) as child processes. The `stamp` sidecar pipes stdout through `stamp.Processor` to produce `raw.ndjson` + `canonical.ndjson`. The `parse/` package normalizes provider-specific NDJSON formats to canonical events.
 
-Prompts are assembled at dispatch: preamble (Noodle context) + skill bundle (`SKILL.md` + `references/*.md`) + task prompt. For Claude: `--append-system-prompt` + `--input-format stream-json`. For Codex: inlined via stdin.
+Prompts are assembled at dispatch: preamble (Polaris context) + skill bundle (`SKILL.md` + `references/*.md`) + task prompt. For Claude: `--append-system-prompt` + `--input-format stream-json`. For Codex: inlined via stdin.
 
-Runtimes: `process` (default, local child processes), `sprites` (remote VMs), `cursor` (stub). Configured per-stage or via `.noodle.toml` routing defaults. `internal/rtcap` provides capability queries instead of runtime branching.
+Runtimes: `process` (default, local child processes), `sprites` (remote VMs), `cursor` (stub). Configured per-stage or via `.polaris.toml` routing defaults. `internal/rtcap` provides capability queries instead of runtime branching.
 
 ### Skill Hot-Reload
 

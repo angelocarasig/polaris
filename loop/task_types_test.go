@@ -3,8 +3,8 @@ package loop
 import (
 	"testing"
 
-	"github.com/poteto/noodle/internal/taskreg"
-	"github.com/poteto/noodle/skill"
+	"github.com/angelocarasig/polaris/internal/taskreg"
+	"github.com/angelocarasig/polaris/skill"
 )
 
 func testLoopRegistry() taskreg.Registry {

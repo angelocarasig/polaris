@@ -7,17 +7,17 @@ import (
 	"testing"
 )
 
-// ApplyRuntimeSnapshot copies .noodle/* files from a fixture state directory
+// ApplyRuntimeSnapshot copies .polaris/* files from a fixture state directory
 // into a temporary runtime directory. This is the shared version of the logic
 // previously duplicated as applyStateRuntimeSnapshot in loop/fixture_test.go.
 func ApplyRuntimeSnapshot(tb testing.TB, state FixtureState, runtimeDir string) {
 	tb.Helper()
 	for _, relPath := range state.FileOrder {
 		normalized := filepath.ToSlash(strings.TrimSpace(relPath))
-		if !strings.HasPrefix(normalized, ".noodle/") {
+		if !strings.HasPrefix(normalized, ".polaris/") {
 			continue
 		}
-		destRel := strings.TrimPrefix(normalized, ".noodle/")
+		destRel := strings.TrimPrefix(normalized, ".polaris/")
 		destination := filepath.Join(runtimeDir, filepath.FromSlash(destRel))
 		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
 			tb.Fatalf("mkdir snapshot parent %s: %v", destination, err)

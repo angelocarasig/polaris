@@ -10,7 +10,7 @@ Add the HTTP upgrade handler and wire the WS hub into the server. Extract `proce
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| claude | claude-opus-4-6 | Server architecture, extracting shared logic |
+| claude | claude-opus-5-5 | Server architecture, extracting shared logic |
 
 ## Changes
 

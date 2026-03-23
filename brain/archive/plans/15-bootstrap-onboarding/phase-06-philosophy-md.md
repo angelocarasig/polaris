@@ -4,7 +4,7 @@ Back to [[archive/plans/15-bootstrap-onboarding/overview]]
 
 ## Goal
 
-Document the deeper "why" behind Noodle's design. INSTALL.md says *what* Noodle is; PHILOSOPHY.md explains *why* it works this way. This is for agents and humans who want to understand the system deeply — not required for setup, but essential for getting the most out of Noodle.
+Document the deeper "why" behind Polaris's design. INSTALL.md says *what* Polaris is; PHILOSOPHY.md explains *why* it works this way. This is for agents and humans who want to understand the system deeply — not required for setup, but essential for getting the most out of Polaris.
 
 ## Changes
 
@@ -14,7 +14,7 @@ Document the deeper "why" behind Noodle's design. INSTALL.md says *what* Noodle 
   3. **Why agent-pilled** — humans are the scarcest resource. Every step that blocks on human attention is waste. Agents should stay unblocked by making reasonable decisions, proceeding, and letting the human course-correct after the fact. The human's job is strategy and judgment — choosing what to build, reviewing what was built — not execution.
   4. **Autonomy as a dial** — trust is a spectrum. Full autonomy for trusted projects, review mode for most work, approval mode for high-stakes changes. The dial moves based on trust, not capability.
   5. **Everything is a file** — queue.json, mise.json, verdicts, control.ndjson. No hidden state, no databases. Files are debuggable, diffable, composable. Any tool can read them.
-  6. **Skills as the single extension point** — no plugins, no hooks API, no configuration DSL. Skills are just SKILL.md files that teach agents how to do things. Users extend Noodle by writing skills.
+  6. **Skills as the single extension point** — no plugins, no hooks API, no configuration DSL. Skills are just SKILL.md files that teach agents how to do things. Users extend Polaris by writing skills.
 
 **Use the `unslop` skill when writing this file** — philosophy docs especially need a human voice. Convictions, not hedging. Personality, not corporate tone.
 
@@ -22,14 +22,14 @@ Document the deeper "why" behind Noodle's design. INSTALL.md says *what* Noodle 
 
 | Provider | Model | Rationale |
 |----------|-------|-----------|
-| `claude` | `claude-opus-4-6` | Articulating design philosophy requires clear thinking and good writing |
+| `claude` | `claude-opus-5-5` | Articulating design philosophy requires clear thinking and good writing |
 
 ## Verification
 
 ### Static
 - `PHILOSOPHY.md` exists at repo root
 - `INSTALL.md` links to it
-- No contradictions with the noodle skill or existing brain principles
+- No contradictions with the polaris skill or existing brain principles
 
 ### Runtime
 - Read PHILOSOPHY.md cold. Does it make the design feel inevitable rather than arbitrary? Does it explain the "why" without repeating the "how" from INSTALL.md?

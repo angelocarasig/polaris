@@ -18,7 +18,7 @@ Audit and decide the fate of every existing docs file:
 
 ### Addition
 
-- **`README.md`** — Rewrite. Structure: one-liner description, install (Homebrew), first run (`noodle start`), what happens next (link to getting-started), link to docs site, contributing basics
+- **`README.md`** — Rewrite. Structure: one-liner description, install (Homebrew), first run (`polaris start`), what happens next (link to getting-started), link to docs site, contributing basics
 
 ## Data structures
 
@@ -28,7 +28,7 @@ None — markdown only.
 
 | Provider | Model | Why |
 |----------|-------|-----|
-| `claude` | `claude-opus-4-6` | Writing quality matters for the first thing users see |
+| `claude` | `claude-opus-5-5` | Writing quality matters for the first thing users see |
 
 Apply `unslop` skill to all prose.
 
@@ -40,6 +40,6 @@ Apply `unslop` skill to all prose.
 - No orphaned root-level docs files
 
 ### Runtime
-- Follow the README steps in a fresh directory with Noodle installed via Homebrew
-- `noodle start` in a fresh project scaffolds the expected structure
+- Follow the README steps in a fresh directory with Polaris installed via Homebrew
+- `polaris start` in a fresh project scaffolds the expected structure
 - No root-level docs files remain that duplicate docs site content

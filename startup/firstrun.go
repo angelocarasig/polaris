@@ -8,13 +8,13 @@ import (
 )
 
 // EnsureProjectStructure creates the minimum directory and file structure
-// needed for noodle to run. Every check is idempotent: if-not-exists, create.
+// needed for polaris to run. Every check is idempotent: if-not-exists, create.
 // When files are created on first run, a welcome message is printed to w.
 func EnsureProjectStructure(projectDir string, w io.Writer) error {
 	var created bool
 
 	dirs := []string{
-		filepath.Join(projectDir, ".noodle"),
+		filepath.Join(projectDir, ".polaris"),
 	}
 	for _, dir := range dirs {
 		made, err := ensureDir(dir)
@@ -29,12 +29,12 @@ func EnsureProjectStructure(projectDir string, w io.Writer) error {
 		content string
 	}{
 		{
-			path: filepath.Join(projectDir, ".noodle.toml"),
+			path: filepath.Join(projectDir, ".polaris.toml"),
 			content: `mode = "supervised"
 
 [routing.defaults]
 provider = "claude"
-model = "claude-opus-4-6"
+model = "claude-opus-5-5"
 
 [skills]
 paths = [".agents/skills"]
@@ -55,13 +55,13 @@ paths = [".agents/skills"]
 	}
 
 	if created {
-		fmt.Fprint(w, `Noodle initialized.
+		fmt.Fprint(w, `Polaris initialized.
 
-Created .noodle/ directory and .noodle.toml config.
+Created .polaris/ directory and .polaris.toml config.
 
 Next steps:
   Point your coding agent at INSTALL.md to set up skills and config.
-  Open the web UI at the configured address, or run "noodle status" for CLI.
+  Open the web UI at the configured address, or run "polaris status" for CLI.
 `)
 	}
 

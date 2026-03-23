@@ -2,12 +2,12 @@
 import { ref } from "vue";
 import { withBase } from "vitepress";
 
-declare const __NOODLE_VERSION__: string;
+declare const __POLARIS_VERSION__: string;
 
-const version = __NOODLE_VERSION__;
+const version = __POLARIS_VERSION__;
 const copied = ref(false);
 const promptText =
-  "Install Noodle and set up this project. Follow\nhttps://raw.githubusercontent.com/poteto/noodle/main/INSTALL.md";
+  "Install Polaris and set up this project. Follow\nhttps://raw.githubusercontent.com/angelocarasig/polaris/main/INSTALL.md";
 
 function copyPrompt() {
   navigator.clipboard.writeText(promptText).then(() => {
@@ -23,11 +23,11 @@ function copyPrompt() {
     <header class="header">
       <div class="header-inner">
         <div class="header-left">
-          <a :href="withBase('/')" class="brand">NOODLE</a>
+          <a :href="withBase('/')" class="brand">POLARIS</a>
           <nav class="header-nav">
             <a :href="withBase('/getting-started')" class="nav-link">Docs</a>
             <a
-              :href="withBase('/cookbook/minimal-noodle-loop')"
+              :href="withBase('/cookbook/minimal-polaris-loop')"
               class="nav-link"
               >Cookbook</a
             >
@@ -36,7 +36,7 @@ function copyPrompt() {
         <div class="header-right">
           <div class="divider-v"></div>
           <a
-            href="https://github.com/poteto/noodle"
+            href="https://github.com/angelocarasig/polaris"
             class="github-link"
             target="_blank"
             rel="noopener"
@@ -71,14 +71,14 @@ function copyPrompt() {
 
         <!-- Hero -->
         <section class="hero">
-          <h1 class="hero-line-2 hero-title">NOODLE</h1>
+          <h1 class="hero-line-2 hero-title">POLARIS</h1>
           <h2 class="hero-line-3 hero-subtitle">
             <span class="block">Skills that</span>
             <span class="cursor">run themselves</span>
           </h2>
 
           <p class="hero-sub hero-desc">
-            Orchestrate agents using skills. Noodle handles the rest.
+            Orchestrate agents using skills. Polaris handles the rest.
           </p>
 
           <div class="hero-cta cta-row">
@@ -99,7 +99,7 @@ function copyPrompt() {
               </svg>
             </a>
             <a
-              href="https://github.com/poteto/noodle"
+              href="https://github.com/angelocarasig/polaris"
               class="btn-secondary"
               target="_blank"
               rel="noopener"
@@ -129,8 +129,8 @@ function copyPrompt() {
             <div class="quickstart-block">
               <pre
                 class="quickstart-pre"
-              ><code>Install Noodle and set up this project. Follow
-<a href="https://raw.githubusercontent.com/poteto/noodle/main/INSTALL.md" target="_blank" rel="noopener" class="quickstart-url">https://raw.githubusercontent.com/poteto/noodle/main/INSTALL.md</a></code></pre>
+              ><code>Install Polaris and set up this project. Follow
+<a href="https://raw.githubusercontent.com/angelocarasig/polaris/main/INSTALL.md" target="_blank" rel="noopener" class="quickstart-url">https://raw.githubusercontent.com/angelocarasig/polaris/main/INSTALL.md</a></code></pre>
               <button class="quickstart-copy" @click="copyPrompt">
                 {{ copied ? "Copied!" : "Copy" }}
               </button>

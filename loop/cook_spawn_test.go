@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/poteto/noodle/config"
-	"github.com/poteto/noodle/dispatcher"
-	"github.com/poteto/noodle/internal/failure"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/dispatcher"
+	"github.com/angelocarasig/polaris/internal/failure"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestDispatchSessionFallsBackToProcess(t *testing.T) {
@@ -19,7 +19,7 @@ func TestDispatchSessionFallsBackToProcess(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Runtime.Default = "tmux"
 
-	l := New(t.TempDir(), "noodle", cfg, Dependencies{
+	l := New(t.TempDir(), "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{
 			"tmux":    tmuxRT,
 			"process": processRT,
@@ -79,7 +79,7 @@ func TestDispatchSessionInvalidRuntimeIsUnrecoverable(t *testing.T) {
 	cfg.Runtime.Default = "tmux"
 	processRT := newMockRuntime()
 
-	l := New(t.TempDir(), "noodle", cfg, Dependencies{
+	l := New(t.TempDir(), "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": processRT},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},
@@ -123,7 +123,7 @@ func TestDispatchSessionProcessStartFailureIsUnrecoverable(t *testing.T) {
 	processRT := newMockRuntime()
 	processRT.dispatchErr = dispatcher.ProcessStartError{Cause: errors.New("binary missing")}
 
-	l := New(t.TempDir(), "noodle", config.DefaultConfig(), Dependencies{
+	l := New(t.TempDir(), "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": processRT},
 		Worktree: &fakeWorktree{},
 		Adapter:  &fakeAdapterRunner{},

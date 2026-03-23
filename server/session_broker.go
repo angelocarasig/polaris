@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/poteto/noodle/event"
-	"github.com/poteto/noodle/internal/snapshot"
+	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/snapshot"
 )
 
 // Subscriber receives serialized messages. Decoupled from wsClient.

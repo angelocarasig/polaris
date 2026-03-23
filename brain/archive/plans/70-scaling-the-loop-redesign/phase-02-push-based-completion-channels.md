@@ -29,7 +29,7 @@ Replace per-cycle iteration of all active sessions with a single completion chan
 
 ## Routing
 
-- Provider: `claude` | Model: `claude-opus-4-6` — concurrency design requires careful reasoning about channel semantics, dedup, and shutdown quiescence
+- Provider: `claude` | Model: `claude-opus-5-5` — concurrency design requires careful reasoning about channel semantics, dedup, and shutdown quiescence
 
 ## Verification
 

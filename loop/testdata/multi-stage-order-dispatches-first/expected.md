@@ -2,7 +2,7 @@
 schema_version: 1
 expected_failure: false
 bug: false
-source_hash: 7890779834d89cc87b46412de8987f3283a547cd8a3438fbe1d306a3c037a382
+source_hash: 0398c6beb064d26cbba5e3d6a102368dcc9fd6ed75d212f62fcafabe1e4a88fa
 ---
 
 ## Runtime Dump
@@ -20,7 +20,7 @@ source_hash: 7890779834d89cc87b46412de8987f3283a547cd8a3438fbe1d306a3c037a382
       "first_spawn": {
         "name": "pipeline-1-0-execute",
         "provider": "claude",
-        "model": "claude-opus-4-6"
+        "model": "claude-opus-5-5"
       }
     }
   }

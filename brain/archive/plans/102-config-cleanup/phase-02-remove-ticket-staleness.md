@@ -33,7 +33,7 @@ Remove the concept of ticket staleness. The config field `monitor.ticket_stale` 
 ### `docs/reference/configuration.md`
 - Remove `ticket_stale` from monitor section docs
 
-### `generate/skill_noodle.go`
+### `generate/skill_polaris.go`
 - Remove `monitor.ticket_stale` field description
 
 ## Data Structures

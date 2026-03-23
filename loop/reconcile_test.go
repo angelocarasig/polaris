@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/poteto/noodle/config"
-	loopruntime "github.com/poteto/noodle/runtime"
+	"github.com/angelocarasig/polaris/config"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestReconcileFailedOrdersArchivesAndSummarizes(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestReconcileFailedOrdersArchivesAndSummarizes(t *testing.T) {
 	}
 
 	cfg := config.DefaultConfig()
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -99,7 +99,7 @@ func TestReconcileFailedOrdersArchivesAndSummarizes(t *testing.T) {
 
 func TestReconcileFailedOrdersSkipsScheduleOrder(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestReconcileFailedOrdersSkipsScheduleOrder(t *testing.T) {
 	}
 
 	cfg := config.DefaultConfig()
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -153,7 +153,7 @@ func TestReconcileFailedOrdersSkipsScheduleOrder(t *testing.T) {
 
 func TestReconcileFailedOrdersNoopWhenNoFailures(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestReconcileFailedOrdersNoopWhenNoFailures(t *testing.T) {
 	}
 
 	cfg := config.DefaultConfig()
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},
@@ -199,7 +199,7 @@ func TestReconcileFailedOrdersNoopWhenNoFailures(t *testing.T) {
 
 func TestFullReconcileArchivesFailedOrders(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".noodle")
+	runtimeDir := filepath.Join(projectDir, ".polaris")
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -226,7 +226,7 @@ func TestFullReconcileArchivesFailedOrders(t *testing.T) {
 	}
 
 	cfg := config.DefaultConfig()
-	l := New(projectDir, "noodle", cfg, Dependencies{
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
 		Adapter:    &fakeAdapterRunner{},

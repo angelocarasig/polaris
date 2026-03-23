@@ -35,8 +35,8 @@ No panics, no leaks, one frontend connection. Fix the bounded set of crash/leak 
 ### Static
 - `go test ./server/...`
 - `go test -race ./server/...`
-- `pnpm --filter noodle-ui typecheck`
-- `pnpm --filter noodle-ui test`
+- `pnpm --filter polaris-ui typecheck`
+- `pnpm --filter polaris-ui test`
 
 ### Runtime
 - Disconnect/reconnect cycles with active subscribers — assert zero panics, zero leaked subscribers.

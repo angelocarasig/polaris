@@ -26,7 +26,7 @@ Plan 84 establishes sub-agent visibility and steering. V2 focuses on deferred ca
 - New event pipeline or alternate websocket protocol
 - New per-agent HTTP endpoint outside `/api/control`
 - Provider SDK integrations (Claude/Codex SDK)
-- Cross-session orchestration UX beyond a single Noodle session tree/feed
+- Cross-session orchestration UX beyond a single Polaris session tree/feed
 
 ## Constraints
 

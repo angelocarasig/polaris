@@ -37,7 +37,7 @@ Remove the "stuck session" concept entirely. Long-running tasks aren't stuck —
 ### `docs/reference/configuration.md`
 - Remove `stuck_threshold` from monitor section docs
 
-### `generate/skill_noodle.go`
+### `generate/skill_polaris.go`
 - Remove `monitor.stuck_threshold` field description
 
 ## Data Structures

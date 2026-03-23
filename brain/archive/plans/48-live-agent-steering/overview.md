@@ -10,7 +10,7 @@ Back to [[plans/index]]
 
 ## Context
 
-Noodle's steer mechanism kills the agent process and respawns it with a resume prompt. This loses the agent's full conversation context (thinking, file reads, mental model) and wastes tokens re-establishing state. Both Claude Code and Codex now support live communication channels that allow interrupt + redirect without killing the process.
+Polaris's steer mechanism kills the agent process and respawns it with a resume prompt. This loses the agent's full conversation context (thinking, file reads, mental model) and wastes tokens re-establishing state. Both Claude Code and Codex now support live communication channels that allow interrupt + redirect without killing the process.
 
 ## Builds on Plan 66 (Event Trigger System)
 
@@ -23,7 +23,7 @@ This is not a hard dependency — plan 66 works without 48. But 48 turns reactiv
 ## Scope
 
 **In scope:**
-- Drop tmux as the process host — Noodle spawns provider processes directly as child processes with bidirectional pipes
+- Drop tmux as the process host — Polaris spawns provider processes directly as child processes with bidirectional pipes
 - Replace file-redirection stdin with `--input-format stream-json` pipes for Claude Code
 - Replace `codex exec` with `codex app-server --listen stdio://` for Codex control
 - New dispatcher abstraction: `AgentController` with Start/Steer/Interrupt
@@ -48,14 +48,14 @@ This is not a hard dependency — plan 66 works without 48. But 48 turns reactiv
 - Codex event parsing: read rollout JSONL files from `~/.codex/sessions/` — extract path from `thread/started` notification, not filesystem watching
 - Claude event parsing: pipe stdout through in-process stamp — existing `ClaudeAdapter` stays unchanged
 - Child processes need `SysProcAttr{Setpgid: true}` for process group isolation (tmux gave this for free)
-- Noodle crash kills all in-flight cooks (no more tmux orphan survival) — they retry on restart
+- Polaris crash kills all in-flight cooks (no more tmux orphan survival) — they retry on restart
 
 ### Alternatives considered
 
 **Tmux integration (for pipe access):**
 1. **FIFO bridge** — create named pipe in session directory, tmux pipeline reads from it. Preserves tmux lifecycle. Adds plumbing complexity.
 2. **Sidecar socket** — Unix domain socket instead of FIFO. Bidirectional natively but more complex.
-3. **Drop tmux, direct child processes** — Noodle spawns provider via `os/exec`, holds pipes directly. ~350 lines of lifecycle migration.
+3. **Drop tmux, direct child processes** — Polaris spawns provider via `os/exec`, holds pipes directly. ~350 lines of lifecycle migration.
 
 Chosen: **Option 3 (drop tmux)** — cleanest pipe management, unifies with sprites architecture, removes install dependency, simplifies process model. Tradeoff: lose `tmux attach` debugging (web UI replaces it) and orphan survival across crashes (retry on restart handles it).
 
@@ -100,6 +100,6 @@ Phase 3 must verify each mapping against live `codex app-server` before implemen
 
 - `go test ./... && go vet ./...`
 - `sh scripts/lint-arch.sh`
-- Manual: start noodle, spawn a cook, send steer command, verify agent keeps context and redirects without process restart
+- Manual: start polaris, spawn a cook, send steer command, verify agent keeps context and redirects without process restart
 - Manual: verify both Claude and Codex providers work with steer
-- Manual: kill noodle process, restart, verify cooks are re-dispatched (not adopted from tmux)
+- Manual: kill polaris process, restart, verify cooks are re-dispatched (not adopted from tmux)

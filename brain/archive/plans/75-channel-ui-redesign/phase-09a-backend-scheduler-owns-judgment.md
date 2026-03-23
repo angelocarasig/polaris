@@ -24,7 +24,7 @@ Invoke `go-best-practices` before starting.
 
 ## Routing
 
-- **Provider:** `claude` | **Model:** `claude-opus-4-6`
+- **Provider:** `claude` | **Model:** `claude-opus-5-5`
 - Lifecycle policy change with failure semantics, needs careful reasoning
 
 ## Subtract
@@ -55,7 +55,7 @@ Invoke `go-best-practices` before starting.
 ### Hardcoded retry limits
 - `loop/cook_retry.go` — remove `retryCook` function's max retry threshold (lines 139-147) and automatic retry spawning. Remove retry deferral logic (lines 151-161) and `pendingRetry` state.
 - `loop/cook_retry.go` — remove `processPendingRetries` (lines 85-129) and its call in the loop cycle. No automatic retry queue.
-- Remove `pendingRetry` map from `cookTracker` and `writePendingRetry`/`loadPendingRetry` persistence (`pending_retry.go:39`). Also remove pending retry references in: `loop.go:324` (cycle call), `loop.go:499` (shutdown), `state_orders.go:103` (state load), `merge_cycle.go:22` (retry after merge), `cook_completion.go:81` (retry-on-failure), `reconcile.go:61` (crash recovery). Persistence file: `.noodle/pending-retry.json`.
+- Remove `pendingRetry` map from `cookTracker` and `writePendingRetry`/`loadPendingRetry` persistence (`pending_retry.go:39`). Also remove pending retry references in: `loop.go:324` (cycle call), `loop.go:499` (shutdown), `state_orders.go:103` (state load), `merge_cycle.go:22` (retry after merge), `cook_completion.go:81` (retry-on-failure), `reconcile.go:61` (crash recovery). Persistence file: `.polaris/pending-retry.json`.
 
 ### Pending review mechanism update
 - `parkPendingReview` (`pending_review.go:77`) has exactly 2 callers — both being removed:

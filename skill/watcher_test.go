@@ -234,13 +234,13 @@ func TestWatcherIgnoresSiblingEventsWhenSearchPathMissing(t *testing.T) {
 	defer cancel()
 	go sw.Run(ctx)
 
-	// Write under sibling .noodle directory. This should not trigger callback
+	// Write under sibling .polaris directory. This should not trigger callback
 	// even when watcher is attached to root as nearest existing parent.
-	noodleDir := filepath.Join(root, ".noodle")
-	if err := os.MkdirAll(noodleDir, 0o755); err != nil {
-		t.Fatalf("mkdir .noodle: %v", err)
+	polarisDir := filepath.Join(root, ".polaris")
+	if err := os.MkdirAll(polarisDir, 0o755); err != nil {
+		t.Fatalf("mkdir .polaris: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(noodleDir, "status.json"), []byte("{}"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(polarisDir, "status.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write status: %v", err)
 	}
 	time.Sleep(500 * time.Millisecond)

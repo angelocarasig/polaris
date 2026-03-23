@@ -39,7 +39,7 @@ brain/
 
 **Rules:**
 
-- One topic per file. `brain/codebase/noodle-spawn-gotchas.md`, not a mega-file.
+- One topic per file. `brain/codebase/polaris-spawn-gotchas.md`, not a mega-file.
 - Maintain existing index entrypoints: `brain/index.md`, `brain/principles.md`, `brain/plans/index.md`.
 - If you introduce a new top-level category, add an index-style entrypoint for it (links only, no inlined content).
 - `brain/index.md` is the root. Every brain file must be reachable from it.
