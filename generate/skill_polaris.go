@@ -17,8 +17,8 @@ description: >-
   Operate the Polaris CLI — explain commands, find flags, create/edit .polaris.toml config.
   Also covers writing skills for Polaris: the orders pipeline, task-type schedule fields,
   stage composition, and the orders-next.json schema. Use when running polaris commands,
-  editing .polaris.toml, writing or updating a skill's schedule field, or authoring new
-  task-type skills.
+  editing .polaris.toml, writing or updating a skill's schedule field, authoring new
+  task-type skills, or asking "how to run polaris", "polaris help", "configure polaris".
 ---
 
 # Polaris
@@ -68,7 +68,7 @@ model = "claude-opus-5-5"
 paths = [".agents/skills"]
 ` + "```" + `
 
-Full config reference: https://poteto.github.io/polaris/reference/configuration
+Full config reference: [references/configuration.md](references/configuration.md)
 
 ## CLI
 
@@ -115,7 +115,7 @@ All commands accept ` + "`--project-dir`" + ` (default: current directory, env: 
 | ` + "`polaris event emit <type> --payload <json>`" + ` | Emit with a JSON payload |
 | ` + "`polaris event emit <type> --session <id>`" + ` | Emit to a specific session's event log |
 
-Full CLI reference: https://poteto.github.io/polaris/reference/cli
+Full CLI reference: docs/reference/cli.md
 
 ## Troubleshooting
 
@@ -127,8 +127,8 @@ Full CLI reference: https://poteto.github.io/polaris/reference/cli
 
 - [references/skill-authoring.md](references/skill-authoring.md) — writing skills: pipeline, orders schema, schedule fields, stage composition, full examples
 - [references/configuration.md](references/configuration.md) — full .polaris.toml config reference
-- https://poteto.github.io/polaris/concepts/adapters — adapter setup, script contracts, provider examples
-- https://poteto.github.io/polaris/concepts/scheduling — how the loop schedules and dispatches work
-- https://poteto.github.io/polaris/concepts/skills — skill discovery, composition, scheduled vs general
-- https://poteto.github.io/polaris/concepts/runtimes — process, sprites, and runtime routing
+- docs/concepts/adapters.md — adapter setup, script contracts, provider examples
+- docs/concepts/scheduling.md — how the loop schedules and dispatches work
+- docs/concepts/skills.md — skill discovery, composition, scheduled vs general
+- docs/concepts/runtimes.md — process, sprites, and runtime routing
 `

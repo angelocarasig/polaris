@@ -23,3 +23,23 @@
 - [x] [[archive/plans/66-event-trigger-system/overview]]
 - [x] [[archive/plans/74-vestigial-queue-cleanup/overview]]
 - [x] [[archive/plans/95-orders-json-ownership/overview]]
+- [x] [[archive/plans/112-codebase-simplification-audit/overview]]
+- [x] [[archive/plans/81-stage-groups/overview]]
+- [x] [[archive/plans/89-simplify-task-type-frontmatter/overview]]
+- [x] [[archive/plans/20-onboarding/overview]]
+- [x] [[archive/plans/102-config-cleanup/overview]]
+- [x] [[archive/plans/108-orders-dsl/overview]]
+- [x] [[archive/plans/97-adapter-schema-validator/overview]]
+- [x] [[archive/plans/113-deterministic-completion-detection/overview]]
+- [x] [[archive/plans/114-agent-native-onboarding/overview]]
+
+## Archived upstream (not done)
+
+- [ ] [[archive/plans/69-cursor-dispatcher/overview]]
+- [ ] [[archive/plans/84-subagent-tracking/overview]]
+- [ ] [[archive/plans/86-diffs-integration/overview]]
+- [ ] [[archive/plans/88-subagent-tracking-v2/overview]]
+- [ ] [[archive/plans/90-interactive-sessions/overview]]
+- [ ] [[archive/plans/96-101-runtime-plugins/overview]]
+- [ ] [[archive/plans/115-canonical-state-convergence/overview]]
+- [ ] [[archive/plans/119-brainmaxxing-autoresearch/overview]]

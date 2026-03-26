@@ -8,7 +8,7 @@ status: archived
 
 Back to [[archive/plans/index]]
 
-Subsumed by [[plans/115-canonical-state-convergence/overview]].
+Subsumed by [[archive/plans/115-canonical-state-convergence/overview]].
 
 ## Context
 

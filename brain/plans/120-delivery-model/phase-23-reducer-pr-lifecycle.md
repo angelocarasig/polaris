@@ -1,0 +1,45 @@
+Back to [[plans/120-delivery-model/overview]]
+
+# Phase 23 — Reducer: PR Lifecycle
+
+**Depends on:** 19, 21. **Lane:** C3 (23, then 24; both edit `reducer.go`).
+
+## Goal
+Pure reducer handlers for a delivered order's PR lifecycle.
+
+**Constraint (verified):** `reduceStageCompleted` sets `OrderCompleted` once every stage is terminal (`reducer.go:235`). So the move into review happens **inside** `reduceStageCompleted`, not through a separate event.
+
+## Changes
+- **`internal/reducer/reducer.go`:**
+  - **Dispatch doesn't overwrite `landing`:** `reduceDispatchRequested` and `reduceDispatchCompleted` (`:127,162`) set `OrderActive` only when the order is `OrderPending`, so a `landing` order stays `landing` while its `land` stage runs. (This moved here from phase 21.)
+  - **`reduceStageCompleted`:**
+    - if the payload carries a non-empty `head_sha`, set `Delivery.HeadSHA`; phase 25 puts it there
+    - when every stage is terminal **and** `Delivery != nil && Delivery.Branch != "" && Delivery.HeadSHA != Delivery.BaseSHA`:
+      - an `active` order becomes `in_review`, sets `ReviewRequestedAt = event time`, and emits `publish_pr`
+      - a `landing` order stays `landing` and waits for `pr_merged`
+    - orders without `Delivery`, or with no changes, keep today's path to `OrderCompleted`
+  - **`pr_opened`** `{order_id, pr_number, pr_url, draft}`: sets `PRNumber`, `PRURL` and `PRDraft`. Does nothing if `PRNumber` is already set.
+  - **`pr_updated`** `{order_id, pr_number, draft}`: updates **only** `PRDraft`. `HeadSHA` is owned by local events (`stage_completed`, and `rebase_completed` from phase 35), because stage commits are local until they're pushed.
+  - **`pr_merged`** `{order_id, pr_number, merge_sha}`:
+    - from `in_review` or `landing`: the order becomes `completed` and emits `delete_branch`
+    - from `active`: ignored (the poller sends it again later)
+  - **`pr_closed`** `{order_id, pr_number}`: any non-terminal status becomes `cancelled`, emitting `delete_branch`.
+  - **`issue_cancelled_external`** `{order_id}`: any non-terminal status becomes `cancelled`, emitting `github_close_pr` (only if `PRNumber > 0`) and `delete_branch`. This covers a tracker cancel with or without a PR.
+  - The `delete_branch` handler (phase 34) also removes the worktree. Don't rely on the legacy `cleanup` effect, which phase 20 marks deferred and never runs.
+- **`internal/ingest/types.go`:** register `pr_opened`, `pr_updated`, `pr_merged`, `pr_closed`, `issue_cancelled_external`.
+- **New effect kinds:** `EffectPublishPR = "publish_pr"`, `EffectDeleteBranch = "delete_branch"`, `EffectGitHubClosePR = "github_close_pr"`. Their handlers arrive in phase 34. Until then they stay pending, because phase 20 only runs registered kinds.
+- **Duplicate events** are caught by state checks plus a matching `pr_number`, not by a list of keys.
+
+## Data structures
+One payload struct per event.
+
+## Routing
+Implementation · `claude` · `claude-opus-5-5`
+
+## Verification
+- **Static:** a transition-table test in `internal/reducer/delivery_test.go` covering every (status × event) pair, including illegal ones. Each row asserts `Validate() == nil`, and applying the same event twice is a no-op. Also:
+  - dispatch on a `landing` order keeps it `landing`
+  - a `HeadSHA == BaseSHA` order completes normally
+  - `pr_updated` never changes `HeadSHA`
+  - `issue_cancelled_external` with no PR emits no `github_close_pr`
+- **Runtime:** none yet.

@@ -1,6 +1,6 @@
 # Projection Owns Snapshot Active Order IDs
 
-Phase 7 of [[plans/115-canonical-state-convergence/overview]] removed the last snapshot-structure fallback in `internal/snapshot`.
+Phase 7 of [[archive/plans/115-canonical-state-convergence/overview]] removed the last snapshot-structure fallback in `internal/snapshot`.
 
 `/api/snapshot` and websocket snapshot payloads now take structural order fields from `loop.LoopState.Projection` only:
 

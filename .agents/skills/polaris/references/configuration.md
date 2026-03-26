@@ -100,7 +100,7 @@ Cloud runtime using Cursor background agents.
 
 ## `[adapters.<name>]`
 
-Adapters bridge external systems into the backlog. See https://poteto.github.io/polaris/concepts/adapters for the full guide.
+Adapters bridge external systems into the backlog. See `docs/concepts/adapters.md` for the full guide.
 
 | Field | Type | Description |
 |-------|------|-------------|

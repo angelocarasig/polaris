@@ -63,6 +63,16 @@ func TestGeneratedSkillContainsSections(t *testing.T) {
 	}
 }
 
+func TestGeneratedSkillNoUpstreamDocsURLs(t *testing.T) {
+	content, err := GenerateSkillContent()
+	if err != nil {
+		t.Fatalf("GenerateSkillContent: %v", err)
+	}
+	if strings.Contains(content, "poteto.github.io") {
+		t.Error("generated skill still links to poteto.github.io")
+	}
+}
+
 func TestGeneratedSkillNoRemovedContracts(t *testing.T) {
 	content, err := GenerateSkillContent()
 	if err != nil {

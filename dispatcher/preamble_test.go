@@ -11,8 +11,10 @@ func TestBuildSessionPreamble(t *testing.T) {
 		t.Fatal("preamble should start with # Polaris Context")
 	}
 	for _, expected := range []string{
-		"todos.md",
-		".polaris/",
+		".polaris/todos.md",
+		".polaris/brain/",
+		"lives only in the main checkout",
+		"polaris proof add",
 		"conventional commit",
 	} {
 		if !strings.Contains(preamble, expected) {

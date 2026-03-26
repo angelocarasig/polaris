@@ -1,8 +1,11 @@
 package schemadoc
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestListTargetsIncludesMiseAndOrders(t *testing.T) {
@@ -74,6 +77,47 @@ func TestRenderUnknownTargetReturnsError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "schema target not found") {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// Regression: under the jsonv2 experiment json.RawMessage reports
+// PkgPath "encoding/json/jsontext" and Name "Value", which made the renderer
+// walk RawMessage as a byte slice. It must render as one opaque JSON leaf.
+func TestRenderJSONSchemaTreatsRawMessageAndTimeAsLeaves(t *testing.T) {
+	type sample struct {
+		Extra    map[string]json.RawMessage `json:"extra,omitempty"`
+		Payload  *json.RawMessage           `json:"payload,omitempty"`
+		Created  time.Time                  `json:"created"`
+		Archived *time.Time                 `json:"archived,omitempty"`
+	}
+	target := targetSpec{
+		Info:     TargetInfo{Name: "sample", FileName: "sample.json"},
+		RootType: reflect.TypeOf(sample{}),
+		FieldDocs: map[string]FieldDoc{
+			"extra{}":  {},
+			"payload":  {},
+			"created":  {},
+			"archived": {},
+		},
+	}
+
+	out, err := renderJSONSchema(target)
+	if err != nil {
+		t.Fatalf("render sample schema: %v", err)
+	}
+
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("decode rendered schema: %v\n%s", err, out)
+	}
+	want := map[string]any{
+		"extra":    map[string]any{"<key>": "JSON"},
+		"payload":  "JSON (optional)",
+		"created":  "RFC3339 timestamp",
+		"archived": "RFC3339 timestamp (optional)",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("rendered schema mismatch\n got: %#v\nwant: %#v", got, want)
 	}
 }
 

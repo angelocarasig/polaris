@@ -1,0 +1,50 @@
+Back to [[plans/120-delivery-model/overview]]
+
+# Phase 34 — Delivery Publish and GitHub Effect Handlers
+
+**Depends on:** 25, 28, 31, 32, 33. **Lane:** E3.
+
+## Goal
+- Open a draft PR after the first commit, and keep pushing commits to it.
+- When an order reaches `in_review`, publish the PR body built from the proof manifest, attach the media and mark the PR ready.
+- Handle every GitHub-side effect the reducer emits.
+
+## Changes
+- **Reducer** (`stage_completed`), emitting only when `Delivery.HeadSHA` changed:
+  - `open_draft_pr` when `Delivery.PRNumber == 0`
+  - `push_branch` when `Delivery.PRNumber > 0`, so the draft PR shows progress
+- **New `loop/delivery.go`**, effect handlers registered in `loop/effects.go`:
+
+  | Effect | What the handler does |
+  |---|---|
+  | `open_draft_pr` | Does nothing if `[github].draft_pr_on_start = false`. Calls `PRForBranch` first (idempotent). Otherwise `Push`, then `CreatePR(draft = true)` with the title "<KEY>: <issue title>" and a body of "Fixes <KEY>" plus the workpad. Follow-up event: `pr_opened`. |
+  | `push_branch` | `Push`. |
+  | `publish_pr` (from phases 23 and 24) | `Push`, render the body, `EditPR` with the body and attachments (creating the PR if none exists, with `pr_opened` as the follow-up), `MarkReady`. Follow-up event: `pr_updated{draft: false}`. |
+  | `github_pr_comment` (from phase 45) | `CommentPR`, with the body tagged `<!-- polaris:review -->` so the poller doesn't count it as feedback. |
+  | `github_close_pr` | `ClosePR`. |
+  | `delete_branch` | Remove the order worktree (`worktree.Cleanup` with the branch), delete the local branch, `DeleteRemoteBranch` (a 422 for an already-deleted branch counts as success), and clear `state/proof/<order>/derived` caches. |
+- **New `delivery/body.go`:**
+  - a pure renderer from (order, issue, manifest, round) to `PRBody{Markdown, Attachments[]}`
+  - sections in order:
+    1. Summary
+    2. Demo, with the newest video **alone in its own paragraph** as `![demo](demo.mp4)` so it plays inline
+    3. Screenshots
+    4. Tests (a table from tests `Meta`, failures first)
+    5. Docs (from docs `Meta`)
+    6. Quality review
+    7. A footer with "Fixes <KEY>", the round number and `<!-- polaris:pr-body -->`
+  - every item shows its SHA, with only the newest item per (kind, stage)
+  - `.polaris/proof/pr-body.md`, if it exists, overrides the section template
+- **Tracker In Review:** comes from phase 31's `in_review` hook.
+
+## Data structures
+`PRBody{Markdown string, Attachments []string}`.
+
+## Routing
+Implementation · `claude` · `claude-opus-5-5`
+
+## Verification
+- **Static:**
+  - golden tests for the body renderer: an iOS manifest, a tests-only manifest, an empty manifest, round 2
+  - handler tests with the fake GitHub: draft creation is idempotent, `push_branch` pushes, publishing twice leaves one PR and the body reflects the latest manifest, `delete_branch` treats an already-deleted branch as success, the comment carries the marker
+- **Runtime:** needs P2. A temp order with a registered PNG, MP4 and tests item produces a draft PR that shows each stage's commits, then becomes ready with a playable video, the screenshot and the test table. Also check phase 33's poller here: close the PR on GitHub, and the order becomes cancelled with its branch deleted.

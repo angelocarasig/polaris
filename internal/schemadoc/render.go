@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 )
 
 // ListTargets returns available schema targets.
@@ -255,14 +256,21 @@ func derefType(t reflect.Type) reflect.Type {
 	return t
 }
 
+// Compare reflect types by identity rather than by package path and name.
+// Under the jsonv2 experiment json.RawMessage is an alias for jsontext.Value,
+// so its reported PkgPath and Name no longer say "encoding/json" and
+// "RawMessage".
+var (
+	timeType       = reflect.TypeOf(time.Time{})
+	rawMessageType = reflect.TypeOf(json.RawMessage(nil))
+)
+
 func isTimeType(t reflect.Type) bool {
-	t = derefType(t)
-	return t.PkgPath() == "time" && t.Name() == "Time"
+	return derefType(t) == timeType
 }
 
 func isRawMessageType(t reflect.Type) bool {
-	t = derefType(t)
-	return t.PkgPath() == "encoding/json" && t.Name() == "RawMessage"
+	return derefType(t) == rawMessageType
 }
 
 func joinPath(parent, child string) string {
