@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/angelocarasig/polaris/internal/paths"
 )
 
 func TestRunStatusNoActiveCooks(t *testing.T) {
@@ -36,7 +38,7 @@ func TestRunStatusNoActiveCooks(t *testing.T) {
 
 func TestRunStatusReadsSessionsAndOrders(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)

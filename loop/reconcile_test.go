@@ -8,12 +8,13 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestReconcileFailedOrdersArchivesAndSummarizes(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -99,7 +100,7 @@ func TestReconcileFailedOrdersArchivesAndSummarizes(t *testing.T) {
 
 func TestReconcileFailedOrdersSkipsScheduleOrder(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -153,7 +154,7 @@ func TestReconcileFailedOrdersSkipsScheduleOrder(t *testing.T) {
 
 func TestReconcileFailedOrdersNoopWhenNoFailures(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -199,7 +200,7 @@ func TestReconcileFailedOrdersNoopWhenNoFailures(t *testing.T) {
 
 func TestFullReconcileArchivesFailedOrders(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}

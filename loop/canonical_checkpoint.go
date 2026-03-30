@@ -135,7 +135,6 @@ func synthesizeCanonicalState(
 				Provider:    strings.TrimSpace(stage.Provider),
 				Model:       strings.TrimSpace(stage.Model),
 				Runtime:     strings.TrimSpace(stage.Runtime),
-				Group:       stage.Group,
 				Extra:       cloneLegacyExtra(stage.Extra),
 				ExtraPrompt: strings.TrimSpace(stage.ExtraPrompt),
 			}
@@ -289,7 +288,6 @@ func (l *Loop) syncCanonicalOrderFromLegacyAt(order Order, sequence int) {
 				"provider":    strings.TrimSpace(stage.Provider),
 				"model":       strings.TrimSpace(stage.Model),
 				"runtime":     nonEmpty(stage.Runtime, "process"),
-				"group":       stage.Group,
 			})
 		}
 		l.emitEvent(ingest.EventSchedulePromoted, map[string]any{
@@ -326,7 +324,6 @@ func (l *Loop) syncCanonicalOrderFromLegacyAt(order Order, sequence int) {
 			Provider:    strings.TrimSpace(stage.Provider),
 			Model:       strings.TrimSpace(stage.Model),
 			Runtime:     nonEmpty(stage.Runtime, "process"),
-			Group:       stage.Group,
 			Extra:       cloneLegacyExtra(stage.Extra),
 			ExtraPrompt: strings.TrimSpace(stage.ExtraPrompt),
 		}

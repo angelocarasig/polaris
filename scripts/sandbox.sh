@@ -68,7 +68,8 @@ cat > brain/plans/index.md <<'EOF'
 # Plans
 EOF
 
-cat > .polaris.toml <<'EOF'
+mkdir -p .polaris
+cat > .polaris/config.toml <<'EOF'
 autonomy = "auto"
 
 [routing.defaults]

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/angelocarasig/polaris/internal/paths"
 )
 
 func LoadInventory(tb testing.TB, root string) FixtureInventory {
@@ -212,10 +214,8 @@ func resolveLayout(fixturePath string) (FixtureLayout, []FixtureValidationIssue)
 					})
 					continue
 				}
-				stateConfigPath := filepath.Join(path, ".polaris.toml")
-				if _, statErr := os.Stat(stateConfigPath); statErr != nil {
-					stateConfigPath = ""
-				}
+				stateConfigPath, stateIssues := resolveStateDir(path)
+				issues = append(issues, stateIssues...)
 				states = append(states, FixtureStateDir{
 					ID:         name,
 					Index:      index,
@@ -224,10 +224,16 @@ func resolveLayout(fixturePath string) (FixtureLayout, []FixtureValidationIssue)
 				})
 				continue
 			}
+			if name == paths.DirName {
+				configPath, rootIssues := resolveRootPolarisDir(path)
+				issues = append(issues, rootIssues...)
+				layout.BaseConfigPath = configPath
+				continue
+			}
 			issues = append(issues, FixtureValidationIssue{
 				Path:     filepath.ToSlash(path),
 				Severity: "error",
-				Message:  "unexpected directory; only state-XX directories are allowed",
+				Message:  "unexpected directory; only state-XX and .polaris directories are allowed",
 			})
 			continue
 		}
@@ -235,13 +241,13 @@ func resolveLayout(fixturePath string) (FixtureLayout, []FixtureValidationIssue)
 		switch name {
 		case "expected.md":
 			layout.ExpectedPath = path
-		case ".polaris.toml":
-			layout.BaseConfigPath = path
+		case legacyConfigName:
+			issues = append(issues, legacyConfigIssue(path))
 		default:
 			issues = append(issues, FixtureValidationIssue{
 				Path:     filepath.ToSlash(path),
 				Severity: "error",
-				Message:  "unexpected file; allowed files are expected.md and optional .polaris.toml",
+				Message:  "unexpected file; allowed files are expected.md and optional .polaris/config.toml",
 			})
 		}
 	}
@@ -281,6 +287,85 @@ func resolveLayout(fixturePath string) (FixtureLayout, []FixtureValidationIssue)
 	}
 	layout.States = states
 	return layout, issues
+}
+
+// legacyConfigName is the pre-layout config file. Fixtures no longer accept
+// it anywhere; config lives at .polaris/config.toml.
+const legacyConfigName = ".polaris.toml"
+
+// fixtureConfigRel and fixtureStatePrefix are the only .polaris/ paths a
+// fixture may hold, relative to the fixture root or a state-XX directory.
+var (
+	fixtureConfigRel   = paths.ConfigRel
+	fixtureStatePrefix = paths.DirName + "/state/"
+)
+
+func legacyConfigIssue(path string) FixtureValidationIssue {
+	return FixtureValidationIssue{
+		Path:     filepath.ToSlash(path),
+		Severity: "error",
+		Message:  "legacy .polaris.toml is not supported; move it to .polaris/config.toml",
+	}
+}
+
+// resolveRootPolarisDir validates the .polaris directory at a fixture root.
+// It may hold only config.toml, which is returned as the base config path.
+func resolveRootPolarisDir(dirPath string) (string, []FixtureValidationIssue) {
+	files, ordered, err := loadStateFiles(dirPath)
+	if err != nil {
+		return "", []FixtureValidationIssue{{
+			Path:     filepath.ToSlash(dirPath),
+			Severity: "error",
+			Message:  fmt.Sprintf("read .polaris directory: %v", err),
+		}}
+	}
+	configName := strings.TrimPrefix(fixtureConfigRel, paths.DirName+"/")
+	configPath := ""
+	issues := make([]FixtureValidationIssue, 0)
+	for _, rel := range ordered {
+		if rel == configName {
+			configPath = files[rel]
+			continue
+		}
+		issues = append(issues, FixtureValidationIssue{
+			Path:     filepath.ToSlash(files[rel]),
+			Severity: "error",
+			Message:  "unexpected file; a fixture root .polaris directory may only hold config.toml",
+		})
+	}
+	return configPath, issues
+}
+
+// resolveStateDir validates the Polaris files in a state-XX directory and
+// returns its optional .polaris/config.toml override path. Under .polaris/,
+// only config.toml and state/** are allowed.
+func resolveStateDir(statePath string) (string, []FixtureValidationIssue) {
+	files, ordered, err := loadStateFiles(statePath)
+	if err != nil {
+		return "", []FixtureValidationIssue{{
+			Path:     filepath.ToSlash(statePath),
+			Severity: "error",
+			Message:  fmt.Sprintf("read state directory: %v", err),
+		}}
+	}
+	configPath := ""
+	issues := make([]FixtureValidationIssue, 0)
+	for _, rel := range ordered {
+		switch {
+		case rel == legacyConfigName:
+			issues = append(issues, legacyConfigIssue(files[rel]))
+		case rel == fixtureConfigRel:
+			configPath = files[rel]
+		case strings.HasPrefix(rel, fixtureStatePrefix):
+		case strings.HasPrefix(rel, paths.DirName+"/"):
+			issues = append(issues, FixtureValidationIssue{
+				Path:     filepath.ToSlash(files[rel]),
+				Severity: "error",
+				Message:  "unexpected file; under .polaris/ a state directory may only hold config.toml and state/**",
+			})
+		}
+	}
+	return configPath, issues
 }
 
 func loadStateFiles(statePath string) (map[string]string, []string, error) {

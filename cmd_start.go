@@ -154,7 +154,7 @@ func runWebServer(
 	if err != nil {
 		return err
 	}
-	srv := server.New(server.Options{
+	srv, err := server.New(server.Options{
 		RuntimeDir:        runtimeDir,
 		Addr:              addr,
 		UI:                uiClientFS(),
@@ -163,6 +163,9 @@ func runWebServer(
 		Warnings:          warnings,
 		Broker:            broker,
 	})
+	if err != nil {
+		return err
+	}
 
 	errCh := make(chan error, 1)
 	go func() {

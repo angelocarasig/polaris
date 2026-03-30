@@ -98,11 +98,10 @@ var schemaTargets = []targetSpec{
 			"orders[].stages[].prompt":       {Description: "full prompt text for the dispatched session"},
 			"orders[].stages[].extra_prompt": {Description: "supplemental instructions for the cook on how to approach the task (max ~1000 chars)"},
 			"orders[].stages[].extra{}":      {Type: "JSON", Description: "opaque extension data preserved across round-trips"},
-			"orders[].stages[].group":        {Description: "parallel group ID; stages in the same group run concurrently, groups execute sequentially (default: 0)"},
 			"action_needed[]":                {Description: "backlog item ID skipped pending user action"},
 		},
 		Constraints: []string{
-			"Each order is a pipeline of stage groups executed sequentially. Stages within the same group run concurrently.",
+			"Each order is a pipeline of stages executed sequentially.",
 			"Group related stages into one order rather than separate orders.",
 			"Stage `do` values must match a `task_types[].key` from mise, or omit `do` and provide a `prompt` for ad-hoc stages.",
 			"Each `rationale` should cite a specific scheduling rule or principle.",

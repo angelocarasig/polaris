@@ -58,8 +58,7 @@ func TestCompactParseWithOptionalFields(t *testing.T) {
 						"runtime": "sprites",
 						"prompt": "Run implementation",
 						"extra_prompt": "Focus on tests",
-						"extra": {"meta": {"source": "schedule"}},
-						"group": 2
+						"extra": {"meta": {"source": "schedule"}}
 					}
 				]
 			}
@@ -92,9 +91,6 @@ func TestCompactParseWithOptionalFields(t *testing.T) {
 	}
 	if stage.ExtraPrompt != "Focus on tests" {
 		t.Fatalf("ExtraPrompt = %q, want %q", stage.ExtraPrompt, "Focus on tests")
-	}
-	if stage.Group != 2 {
-		t.Fatalf("Group = %d, want %d", stage.Group, 2)
 	}
 	if !rawJSONEqual(stage.Extra["meta"], raw(`{"source":"schedule"}`)) {
 		t.Fatalf("Extra[meta] mismatch: got %s", stage.Extra["meta"])
@@ -297,7 +293,6 @@ func TestCompactExpandPreservesPassThroughFields(t *testing.T) {
 						Extra: map[string]json.RawMessage{
 							"meta": raw(`{"k":"v"}`),
 						},
-						Group: 3,
 					},
 				},
 			},
@@ -329,9 +324,6 @@ func TestCompactExpandPreservesPassThroughFields(t *testing.T) {
 	}
 	if !reflect.DeepEqual(stage.Extra, map[string]json.RawMessage{"meta": raw(`{"k":"v"}`)}) {
 		t.Fatalf("Extra mismatch: %#v", stage.Extra)
-	}
-	if stage.Group != 3 {
-		t.Fatalf("Group = %d, want %d", stage.Group, 3)
 	}
 }
 
@@ -406,6 +398,16 @@ func TestCompactExpandOrderWithoutRuntimeLeavesRuntimeEmpty(t *testing.T) {
 
 	if got.Orders[0].Stages[0].Runtime != "" {
 		t.Fatalf("Runtime = %q, want empty", got.Orders[0].Stages[0].Runtime)
+	}
+}
+
+func TestCompactParseRejectsRemovedGroupField(t *testing.T) {
+	_, err := ParseCompactOrders([]byte(`{"orders":[{"id":"a","stages":[{"do":"x","group":1}]}]}`))
+	if err == nil {
+		t.Fatal("expected error for removed group field")
+	}
+	if !strings.Contains(err.Error(), "group") {
+		t.Fatalf("error should mention group: %v", err)
 	}
 }
 

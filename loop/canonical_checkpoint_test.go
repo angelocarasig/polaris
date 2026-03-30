@@ -10,6 +10,7 @@ import (
 	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/statever"
@@ -19,7 +20,7 @@ import (
 
 func TestLoadOrBootstrapCanonicalFromLegacyState(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -93,7 +94,7 @@ func TestLoadOrBootstrapCanonicalFromLegacyState(t *testing.T) {
 
 func TestLoadCanonicalSnapshotRestoresEventCounter(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -145,7 +146,7 @@ func TestLoadCanonicalSnapshotRestoresEventCounter(t *testing.T) {
 
 func TestCycleUsesInMemoryOrdersWithoutReload(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}

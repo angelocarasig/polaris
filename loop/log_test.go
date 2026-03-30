@@ -13,6 +13,7 @@ import (
 
 	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
@@ -101,7 +102,7 @@ func newTestLoop(t *testing.T, logger *slog.Logger, opts ...func(*testLoopOpts))
 	}
 
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}

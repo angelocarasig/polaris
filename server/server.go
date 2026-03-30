@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -53,11 +54,13 @@ type Server struct {
 	ready      chan struct{}
 }
 
-// New creates a Server but does not start it.
-func New(opts Options) *Server {
+// New creates a Server but does not start it. RuntimeDir is required: the
+// websocket hub watches it recursively, so a guessed default could end up
+// watching every worktree under .polaris/.
+func New(opts Options) (*Server, error) {
 	runtimeDir := strings.TrimSpace(opts.RuntimeDir)
 	if runtimeDir == "" {
-		runtimeDir = ".polaris"
+		return nil, errors.New("server: RuntimeDir is required")
 	}
 	addr := strings.TrimSpace(opts.Addr)
 	if addr == "" {
@@ -101,7 +104,7 @@ func New(opts Options) *Server {
 		Addr:    addr,
 		Handler: corsMiddleware(mux),
 	}
-	return s
+	return s, nil
 }
 
 // FindPort tries to listen on startPort, incrementing up to 10 times if busy.

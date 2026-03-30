@@ -197,7 +197,7 @@ func TestSmokeProcessRuntimeDefault(t *testing.T) {
 	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
 
 	// Config with runtime.default = "process".
-	writeFile(t, filepath.Join(dir, ".polaris.toml"), `mode = "auto"
+	writeFile(t, filepath.Join(dir, ".polaris", "config.toml"), `mode = "auto"
 
 [routing.defaults]
 provider = "codex"
@@ -229,7 +229,7 @@ enabled = true
 port = 13738
 `)
 
-	mkdirAll(t, filepath.Join(dir, ".polaris"))
+	mkdirAll(t, filepath.Join(dir, ".polaris", "state"))
 	run(t, dir, "git", "add", "-A")
 	run(t, dir, "git", "commit", "-m", "scaffolding")
 
@@ -311,11 +311,12 @@ func TestSmokeStartOnceWithoutSkillsInEmptyRepo(t *testing.T) {
 	t.Logf("second start --once output:\n%s", strings.TrimSpace(secondOut))
 
 	for _, rel := range []string{
-		".polaris/status.json",
-		".polaris/mise.json",
-		".polaris/tickets.json",
-		".polaris/control.lock",
-		".polaris.toml",
+		".polaris/state/status.json",
+		".polaris/state/mise.json",
+		".polaris/state/tickets.json",
+		".polaris/state/control.lock",
+		".polaris/config.toml",
+		".polaris/.gitignore",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, rel)); err != nil {
 			t.Fatalf("expected %s to exist after startup: %v", rel, err)
@@ -366,8 +367,8 @@ func TestSmokeStartOnceWorktreeCreateFailureShowsGitError(t *testing.T) {
 	dstSkills := filepath.Join(dir, ".agents", "skills")
 	copyDir(t, filepath.Join(srcSkills, "execute"), filepath.Join(dstSkills, "execute"))
 
-	mkdirAll(t, filepath.Join(dir, ".polaris"))
-	writeFile(t, filepath.Join(dir, ".polaris", "orders.json"), `{
+	mkdirAll(t, filepath.Join(dir, ".polaris", "state"))
+	writeFile(t, filepath.Join(dir, ".polaris", "state", "orders.json"), `{
   "orders": [
     {
       "id": "11",
@@ -441,7 +442,7 @@ func TestSmokeStartOnceBacklogParseWarningIsRecoverable(t *testing.T) {
 	chmodExec(t, filepath.Join(adapterDir, "backlog-add"))
 	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
 
-	writeFile(t, filepath.Join(dir, ".polaris.toml"), `mode = "auto"
+	writeFile(t, filepath.Join(dir, ".polaris", "config.toml"), `mode = "auto"
 
 [routing.defaults]
 provider = "codex"
@@ -477,7 +478,7 @@ enabled = false
 	var mise struct {
 		Warnings []string `json:"warnings"`
 	}
-	miseData, readErr := os.ReadFile(filepath.Join(dir, ".polaris", "mise.json"))
+	miseData, readErr := os.ReadFile(filepath.Join(dir, ".polaris", "state", "mise.json"))
 	if readErr != nil {
 		t.Fatalf("read mise.json: %v", readErr)
 	}
@@ -533,7 +534,7 @@ func TestSmokeScheduleOnlyNoTaskTypes(t *testing.T) {
 	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
 
 	// Config: schedule-only, codex-spark for speed.
-	writeFile(t, filepath.Join(dir, ".polaris.toml"), `mode = "auto"
+	writeFile(t, filepath.Join(dir, ".polaris", "config.toml"), `mode = "auto"
 
 [routing.defaults]
 provider = "codex"
@@ -565,7 +566,7 @@ enabled = true
 port = 13739
 `)
 
-	mkdirAll(t, filepath.Join(dir, ".polaris"))
+	mkdirAll(t, filepath.Join(dir, ".polaris", "state"))
 	run(t, dir, "git", "add", "-A")
 	run(t, dir, "git", "commit", "-m", "scaffolding")
 
@@ -598,7 +599,7 @@ port = 13739
 	}
 
 	// Read orders and log structure for debugging.
-	ordersPath := filepath.Join(dir, ".polaris", "orders.json")
+	ordersPath := filepath.Join(dir, ".polaris", "state", "orders.json")
 	data, err := os.ReadFile(ordersPath)
 	if err != nil {
 		t.Fatalf("read orders.json: %v", err)
@@ -632,7 +633,7 @@ port = 13739
 // assertOrdersExist verifies orders.json exists and has valid structure.
 func assertOrdersExist(t *testing.T, projectDir string) {
 	t.Helper()
-	path := filepath.Join(projectDir, ".polaris", "orders.json")
+	path := filepath.Join(projectDir, ".polaris", "state", "orders.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Errorf("read orders.json: %v", err)
@@ -718,8 +719,8 @@ Complete the setup end-to-end and then report completion.`, installMd)
 		t.Fatalf("polaris start --once failed: %v\noutput:\n%s", startErr, string(startOut))
 	}
 
-	// Assertion: .polaris/mise.json exists and parses as valid JSON.
-	misePath := filepath.Join(dir, ".polaris", "mise.json")
+	// Assertion: .polaris/state/mise.json exists and parses as valid JSON.
+	misePath := filepath.Join(dir, ".polaris", "state", "mise.json")
 	miseData, err := os.ReadFile(misePath)
 	if err != nil {
 		t.Fatalf("mise.json not found: %v", err)

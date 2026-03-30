@@ -1,11 +1,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/startup"
 	"github.com/spf13/cobra"
 )
@@ -46,6 +48,11 @@ func NewRootCmd() *cobra.Command {
 			if err := os.Chdir(dir); err != nil {
 				return fmt.Errorf("change to project directory %s: %w", dir, err)
 			}
+			// The legacy check must run before the scaffold, or a legacy repo
+			// would get a default .polaris/config.toml and never see the error.
+			if err := checkLegacyLayout(rootSubcommandName(cmd), dir); err != nil {
+				return err
+			}
 			if rootSubcommandName(cmd) == "start" {
 				if err := startup.EnsureProjectStructure(".", os.Stderr); err != nil {
 					return err
@@ -78,6 +85,40 @@ func NewRootCmd() *cobra.Command {
 	)
 
 	return root
+}
+
+// errLegacyLayout is returned when a project still has only the pre-layout
+// .polaris.toml config.
+var errLegacyLayout = errors.New("found legacy .polaris.toml; Polaris now reads .polaris/config.toml. Run `polaris migrate` to preview, then `polaris migrate --apply`.")
+
+// legacyCheckedCommands are the top-level commands that refuse to run on a
+// project still on the legacy layout. version, migrate, schema and worktree
+// are deliberately absent: they must keep working during migration (worktree
+// hook is the Claude Code PreToolUse hook).
+var legacyCheckedCommands = map[string]bool{
+	"start":  true,
+	"status": true,
+	"reset":  true,
+	"event":  true,
+	"skills": true,
+}
+
+// checkLegacyLayout returns errLegacyLayout when command is gated and the
+// project at projectDir has a legacy .polaris.toml but no .polaris/config.toml.
+func checkLegacyLayout(command, projectDir string) error {
+	if !legacyCheckedCommands[command] {
+		return nil
+	}
+	layout := paths.New(projectDir)
+	if !fileExists(layout.LegacyConfig) || fileExists(layout.Config) {
+		return nil
+	}
+	return errLegacyLayout
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // resolveProjectDir returns an absolute project directory from flag > env > cwd.

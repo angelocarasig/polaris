@@ -108,7 +108,7 @@ const scheduleOrderID = "schedule"
 // Prompt parsing patterns for extracting order IDs from session prompts.
 var (
 	promptOrderRegexp    = regexp.MustCompile(`(?im)^\[order:([^\]]+)\]`)
-	schedulePromptRegexp = regexp.MustCompile(`(?im)^\s*use skill\([^)]+\)\s+to refresh .+from \.polaris/mise\.json\.`)
+	schedulePromptRegexp = regexp.MustCompile(`(?im)^\s*use skill\([^)]+\)\s+to refresh .+from .*\.polaris/state/mise\.json\.`)
 )
 
 // ReadSessionTarget extracts the order ID from a session's prompt file.

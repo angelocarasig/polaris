@@ -16,7 +16,6 @@ type CompactStage struct {
 	Prompt      string                     `json:"prompt,omitempty"`
 	ExtraPrompt string                     `json:"extra_prompt,omitempty"`
 	Extra       map[string]json.RawMessage `json:"extra,omitempty"`
-	Group       int                        `json:"group,omitempty"`
 }
 
 // CompactOrder is the scheduler wire format for an order.
@@ -82,7 +81,6 @@ func ExpandCompactOrders(compact CompactOrdersFile) (OrdersFile, error) {
 				Provider:    stage.With,
 				Model:       stage.Model,
 				Runtime:     stage.Runtime,
-				Group:       stage.Group,
 				Status:      StageStatusPending,
 				Extra:       stage.Extra,
 				ExtraPrompt: stage.ExtraPrompt,

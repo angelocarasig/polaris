@@ -3,9 +3,9 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/angelocarasig/polaris/dispatcher"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/skill"
 )
 
@@ -25,7 +25,7 @@ func (a *App) RuntimeDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(projectDir, ".polaris"), nil
+	return paths.New(projectDir).State, nil
 }
 
 func (a *App) PolarisBinaryPath() (string, error) {

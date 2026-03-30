@@ -9,12 +9,13 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestRefreshAdoptedTargetsPrunesDeadPIDs(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 
 	// Create two adopted sessions: one alive (our PID), one dead (bogus PID).
 	aliveSessionID := "cook-alive"
@@ -98,7 +99,7 @@ func TestRefreshAdoptedTargetsNoOpWhenEmpty(t *testing.T) {
 
 func TestRefreshAdoptedTargetsMissingProcessJSONPrunes(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	sessionID := "cook-no-process"
 	sessionDir := filepath.Join(runtimeDir, "sessions", sessionID)
 	if err := os.MkdirAll(sessionDir, 0o755); err != nil {

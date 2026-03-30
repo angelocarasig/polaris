@@ -16,17 +16,17 @@ Use Skill(skill-creator) to help write the skill file.
 
 ## Steps
 
-1. Check if the file ` + "`.agents/skills/schedule/SKILL.md`" + ` already exists. If it does, exit immediately — nothing to do.
+1. Check if the file ` + "`.polaris/skills/schedule/SKILL.md`" + ` already exists. If it does, exit immediately — nothing to do.
 
 2. Inspect the project to understand its shape:
    - Read ` + "`todos.md`" + ` if it exists (backlog items)
    - Read conversation history from {{history_dirs}} to understand what the project does
-   - Read ` + "`.polaris.toml`" + ` for project configuration
+   - Read ` + "`.polaris/config.toml`" + ` for project configuration
    - Skim the top-level directory structure
 
-3. Create ` + "`.agents/skills/schedule/SKILL.md`" + ` with appropriate content. Use the example below as a starting template, but customize the scheduling rules and scheduling criteria to match this specific project's backlog shape and conventions you discovered.
+3. Create ` + "`.polaris/skills/schedule/SKILL.md`" + ` with appropriate content. Use the example below as a starting template, but customize the scheduling rules and scheduling criteria to match this specific project's backlog shape and conventions you discovered.
 
-4. Run ` + "`git add .agents/skills/schedule/SKILL.md`" + ` and commit with message ` + "`feat: bootstrap schedule skill`" + `.
+4. Run ` + "`git add .polaris/skills/schedule/SKILL.md`" + ` and commit with message ` + "`feat: bootstrap schedule skill`" + `.
 
 5. Exit immediately. Do NOT perform scheduling — that happens in the next cycle.
 
@@ -35,13 +35,13 @@ Use Skill(skill-creator) to help write the skill file.
 ` + "```" + `markdown
 ---
 name: schedule
-description: Work order scheduler. Reads .polaris/mise.json, writes .polaris/orders-next.json.
+description: Work order scheduler. Reads .polaris/state/mise.json, writes .polaris/state/orders-next.json.
 schedule: "When no active orders exist, after backlog changes, or when session history suggests re-evaluation"
 ---
 
 # Schedule
 
-Read ` + "`.polaris/mise.json`" + `, write ` + "`.polaris/orders-next.json`" + `.
+Read ` + "`.polaris/state/mise.json`" + `, write ` + "`.polaris/state/orders-next.json`" + `.
 The loop atomically promotes orders-next.json into orders.json — never write orders.json directly.
 Use ` + "`polaris schema mise`" + ` and ` + "`polaris schema orders`" + ` as the schema source of truth.
 

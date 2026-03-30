@@ -72,8 +72,11 @@ func TestCLIIntegrationStartScaffolds(t *testing.T) {
 
 	// Verify scaffolded files exist
 	for _, path := range []string{
-		".polaris",
-		".polaris.toml",
+		".polaris/state",
+		".polaris/config.toml",
+		".polaris/.gitignore",
+		".polaris/skills",
+		".polaris/proof/flows",
 	} {
 		full := filepath.Join(projectDir, path)
 		if _, err := os.Stat(full); err != nil {
@@ -82,7 +85,7 @@ func TestCLIIntegrationStartScaffolds(t *testing.T) {
 	}
 
 	// Verify generated config passes Parse
-	configData, err := os.ReadFile(filepath.Join(projectDir, ".polaris.toml"))
+	configData, err := os.ReadFile(filepath.Join(projectDir, config.DefaultConfigPath))
 	if err != nil {
 		t.Fatalf("read scaffolded config: %v", err)
 	}
@@ -109,7 +112,7 @@ func TestCLIIntegrationStartScaffolds(t *testing.T) {
 	}
 
 	// Verify config was not overwritten (should still parse identically)
-	configData2, err := os.ReadFile(filepath.Join(projectDir, ".polaris.toml"))
+	configData2, err := os.ReadFile(filepath.Join(projectDir, config.DefaultConfigPath))
 	if err != nil {
 		t.Fatalf("re-read config: %v", err)
 	}

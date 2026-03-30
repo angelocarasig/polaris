@@ -11,13 +11,14 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/failure"
+	"github.com/angelocarasig/polaris/internal/paths"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func newControlTestLoop(t *testing.T, wt *fakeWorktree, rt *mockRuntime) *Loop {
 	t.Helper()
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{{
 		ID: "42", Title: "test", Status: OrderStatusActive,
@@ -84,7 +85,7 @@ func TestControlMergeRemovesPendingAfterSuccess(t *testing.T) {
 	if _, ok := l.cooks.pendingReview["42"]; ok {
 		t.Fatal("pending review item should be removed after successful merge")
 	}
-	items, err := ReadPendingReview(filepath.Join(l.projectDir, ".polaris"))
+	items, err := ReadPendingReview(paths.New(l.projectDir).State)
 	if err != nil {
 		t.Fatalf("read pending review: %v", err)
 	}
@@ -287,7 +288,7 @@ func TestControlRejectKeepsPendingOnWriteFailure(t *testing.T) {
 
 func TestControlEnqueueCreatesSingleStageOrder(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{}}); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -347,7 +348,7 @@ func TestControlEnqueueCreatesSingleStageOrder(t *testing.T) {
 
 func TestControlEditItemModifiesStageFields(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{{
 		ID: "42", Title: "test", Status: OrderStatusActive,
@@ -406,7 +407,7 @@ func TestControlEditItemModifiesStageFields(t *testing.T) {
 
 func TestControlReorderChangesOrderPosition(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{
 		{ID: "a", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Status: StageStatusPending}}},
@@ -452,7 +453,7 @@ func TestControlReorderChangesOrderPosition(t *testing.T) {
 
 func TestControlSkipCancelsRemainingStages(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{{
 		ID: "42", Title: "test", Status: OrderStatusActive,
@@ -493,7 +494,7 @@ func TestControlSkipCancelsRemainingStages(t *testing.T) {
 
 func TestControlRequeueOrderNotInOrdersFile(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	// Empty orders — order "42" no longer exists.
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{}}); err != nil {
@@ -520,7 +521,7 @@ func TestControlRequeueOrderNotInOrdersFile(t *testing.T) {
 
 func TestControlMergeFinalStageActiveOrderFiresDone(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	// Single-stage active order — final stage merge should fire adapter "done".
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{{
@@ -574,7 +575,7 @@ func TestControlOrderIDFieldDecodedCorrectly(t *testing.T) {
 
 func TestCommandSequenceAssignment(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{}}); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -619,7 +620,7 @@ func TestCommandSequenceAssignment(t *testing.T) {
 
 func TestCommandSequencePersistenceRoundTrip(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{}}); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -677,7 +678,7 @@ func TestCommandSequencePersistenceRoundTrip(t *testing.T) {
 
 func TestCommandSequenceSkipsReplayedCommands(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{}}); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -721,7 +722,7 @@ func TestCommandSequenceIdempotentReplay(t *testing.T) {
 	// On restart, the same commands may be re-ingested. The ID-based dedup catches them
 	// even if the sequence counter starts from a stale value.
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{}}); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -766,7 +767,7 @@ func TestCommandSequenceIdempotentReplay(t *testing.T) {
 
 func TestProcessControlLineDerivesDeterministicIDWhenMissing(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{}}); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -800,7 +801,7 @@ func TestProcessControlLineDerivesDeterministicIDWhenMissing(t *testing.T) {
 
 func TestProcessControlLineDerivesDistinctIDsForDistinctTimestamps(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{}}); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -832,7 +833,7 @@ func TestProcessControlLineDerivesDistinctIDsForDistinctTimestamps(t *testing.T)
 
 func TestFlushStatePersistsLastAppliedSeq(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{}}); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -875,7 +876,7 @@ func TestFlushStatePersistsLastAppliedSeq(t *testing.T) {
 
 func TestFailedOrderRequiresRequeueBeforeDispatch(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{{
 		ID: "42", Title: "test", Status: OrderStatusFailed,

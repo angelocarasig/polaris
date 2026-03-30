@@ -332,6 +332,48 @@ func TestPruneSkipsUnmergedWorktrees(t *testing.T) {
 	}
 }
 
+func TestManagedWorktreesOnlyUnderPolarisWorktreesDir(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	dir := setupTestRepo(t)
+	app := &App{Root: dir, Quiet: true}
+
+	if err := app.Create("feature/managed"); err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+	// A worktree at the legacy .worktrees/ location is no longer managed.
+	legacy := filepath.Join(dir, ".worktrees", "legacy")
+	runGitIn(t, dir, "worktree", "add", "-q", legacy, "-b", "legacy")
+
+	names, err := app.managedWorktreeNames()
+	if err != nil {
+		t.Fatalf("managedWorktreeNames: %v", err)
+	}
+	if len(names) != 1 || names[0] != "feature/managed" {
+		t.Fatalf("managed names = %v, want [feature/managed]", names)
+	}
+
+	entries, err := app.allWorktreeEntries()
+	if err != nil {
+		t.Fatalf("allWorktreeEntries: %v", err)
+	}
+	sources := map[string]string{}
+	for _, e := range entries {
+		sources[e.Name] = e.Source
+	}
+	if got := sources["feature/managed"]; got != "polaris" {
+		t.Errorf("feature/managed source = %q, want polaris", got)
+	}
+	if got := sources["legacy"]; got != "other" {
+		t.Errorf("legacy source = %q, want other", got)
+	}
+
+	if got, want := app.resolveWorktreePath("feature/managed"), WorktreePath(dir, "feature/managed"); got != want {
+		t.Errorf("resolveWorktreePath(feature/managed) = %q, want %q", got, want)
+	}
+}
+
 func TestPruneSkipsUnmergedNestedWorktrees(t *testing.T) {
 	t.Parallel()
 	skipWorktreeIntegrationShort(t)

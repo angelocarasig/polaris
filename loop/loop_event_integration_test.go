@@ -11,6 +11,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/mise"
 )
 
@@ -203,7 +204,8 @@ func TestEventIntegrationRequeueEmitsEvent(t *testing.T) {
 
 func TestEventIntegrationWatermarkAdvances(t *testing.T) {
 	// After schedule.completed, only newer events appear in the brief.
-	eventsPath := filepath.Join(t.TempDir(), ".polaris", "loop-events.ndjson")
+	projectDir := t.TempDir()
+	eventsPath := filepath.Join(paths.New(projectDir).State, "loop-events.ndjson")
 	if err := os.MkdirAll(filepath.Dir(eventsPath), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -218,7 +220,6 @@ func TestEventIntegrationWatermarkAdvances(t *testing.T) {
 	_ = w.Emit(event.LoopEventOrderCompleted, OrderCompletedPayload{OrderID: "new-1"})
 
 	// Build brief from the same runtimeDir.
-	projectDir := filepath.Dir(filepath.Dir(eventsPath))
 	builder := mise.NewBuilder(projectDir, testDefaultConfig())
 
 	brief, _, _, err := builder.Build(context.Background(), mise.ActiveSummary{}, nil)
@@ -239,7 +240,8 @@ func TestEventIntegrationWatermarkAdvances(t *testing.T) {
 
 func TestEventIntegrationExternalEvent(t *testing.T) {
 	// External event emitted via EventWriter appears alongside internal events.
-	eventsPath := filepath.Join(t.TempDir(), ".polaris", "loop-events.ndjson")
+	projectDir := t.TempDir()
+	eventsPath := filepath.Join(paths.New(projectDir).State, "loop-events.ndjson")
 	if err := os.MkdirAll(filepath.Dir(eventsPath), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -251,7 +253,6 @@ func TestEventIntegrationExternalEvent(t *testing.T) {
 	// Emit an external event (arbitrary type).
 	_ = w.Emit("ci.failed", map[string]string{"branch": "main", "reason": "lint error"})
 
-	projectDir := filepath.Dir(filepath.Dir(eventsPath))
 	builder := mise.NewBuilder(projectDir, testDefaultConfig())
 
 	brief, _, _, err := builder.Build(context.Background(), mise.ActiveSummary{}, nil)

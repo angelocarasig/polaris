@@ -5,16 +5,38 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/angelocarasig/polaris/internal/paths"
 )
 
-// EnsureProjectStructure creates the minimum directory and file structure
-// needed for polaris to run. Every check is idempotent: if-not-exists, create.
-// When files are created on first run, a welcome message is printed to w.
+// scaffoldConfig is the .polaris/config.toml written on first run. It has no
+// [skills] section: the skill paths default is applied by config parsing.
+const scaffoldConfig = `mode = "supervised"
+
+[routing.defaults]
+provider = "claude"
+model = "claude-opus-5-5"
+`
+
+// scaffoldGitignore is the .polaris/.gitignore written on first run. It keeps
+// runtime state and order worktrees out of git. The worktrees/ line matches
+// the rule worktree creation ensures, so neither duplicates the other.
+const scaffoldGitignore = `state/
+worktrees/
+`
+
+// EnsureProjectStructure creates the minimum .polaris/ directory and file
+// structure needed for polaris to run. Every check is idempotent:
+// if-not-exists, create. When anything is created, a welcome message is
+// printed to w.
 func EnsureProjectStructure(projectDir string, w io.Writer) error {
 	var created bool
+	layout := paths.New(projectDir)
 
 	dirs := []string{
-		filepath.Join(projectDir, ".polaris"),
+		layout.State,
+		layout.Skills,
+		layout.ProofFlows,
 	}
 	for _, dir := range dirs {
 		made, err := ensureDir(dir)
@@ -28,18 +50,8 @@ func EnsureProjectStructure(projectDir string, w io.Writer) error {
 		path    string
 		content string
 	}{
-		{
-			path: filepath.Join(projectDir, ".polaris.toml"),
-			content: `mode = "supervised"
-
-[routing.defaults]
-provider = "claude"
-model = "claude-opus-5-5"
-
-[skills]
-paths = [".agents/skills"]
-`,
-		},
+		{path: layout.Config, content: scaffoldConfig},
+		{path: layout.GitignoreFile, content: scaffoldGitignore},
 	}
 
 	for _, f := range files {
@@ -57,7 +69,7 @@ paths = [".agents/skills"]
 	if created {
 		fmt.Fprint(w, `Polaris initialized.
 
-Created .polaris/ directory and .polaris.toml config.
+Created .polaris/ with config.toml, .gitignore, skills/ and proof/flows/.
 
 Next steps:
   Point your coding agent at INSTALL.md to set up skills and config.

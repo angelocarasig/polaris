@@ -13,6 +13,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/paths"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
@@ -65,7 +66,7 @@ func (s *steerableSession) Controller() loopruntime.AgentController { return s.c
 func newSteerTestLoop(t *testing.T, rt *mockRuntime) *Loop {
 	t.Helper()
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}

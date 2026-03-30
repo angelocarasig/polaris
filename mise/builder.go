@@ -14,6 +14,7 @@ import (
 	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/paths"
 )
 
 type Builder struct {
@@ -30,7 +31,7 @@ func NewBuilder(projectDir string, cfg config.Config) *Builder {
 	projectDir = strings.TrimSpace(projectDir)
 	return &Builder{
 		projectDir: projectDir,
-		runtimeDir: filepath.Join(projectDir, ".polaris"),
+		runtimeDir: paths.New(projectDir).State,
 		config:     cfg,
 		runner:     adapter.NewRunner(projectDir, cfg),
 		now:        time.Now,

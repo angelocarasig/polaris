@@ -31,14 +31,32 @@ func testServer(t *testing.T) (*Server, string) {
 
 	broker := NewSessionEventBroker()
 	fixed := time.Date(2026, 2, 25, 12, 0, 0, 0, time.UTC)
-	s := New(Options{
+	s, err := New(Options{
 		RuntimeDir:        dir,
 		Addr:              "127.0.0.1:0",
 		Now:               func() time.Time { return fixed },
 		LoopStateProvider: &staticProvider{state: loop.LoopState{Status: "running"}},
 		Broker:            broker,
 	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
 	return s, dir
+}
+
+func TestNewRequiresRuntimeDir(t *testing.T) {
+	for _, runtimeDir := range []string{"", "   "} {
+		s, err := New(Options{RuntimeDir: runtimeDir})
+		if err == nil {
+			t.Fatalf("New(RuntimeDir=%q) error = nil, want error", runtimeDir)
+		}
+		if err.Error() != "server: RuntimeDir is required" {
+			t.Fatalf("New(RuntimeDir=%q) error = %q, want %q", runtimeDir, err, "server: RuntimeDir is required")
+		}
+		if s != nil {
+			t.Fatalf("New(RuntimeDir=%q) server = %v, want nil", runtimeDir, s)
+		}
+	}
 }
 
 func TestGetSnapshot(t *testing.T) {
@@ -707,13 +725,16 @@ func TestSnapshotIncludesWarnings(t *testing.T) {
 	dir := t.TempDir()
 	fixed := time.Date(2026, 2, 25, 12, 0, 0, 0, time.UTC)
 
-	s := New(Options{
+	s, err := New(Options{
 		RuntimeDir:        dir,
 		Addr:              "127.0.0.1:0",
 		Now:               func() time.Time { return fixed },
 		LoopStateProvider: &staticProvider{state: loop.LoopState{Status: "running"}},
 		Warnings:          []string{"unknown runtime \"tmux\" (valid: process, sprites, cursor)"},
 	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
 
 	req := httptest.NewRequest("GET", "/api/snapshot", nil)
 	w := httptest.NewRecorder()

@@ -76,6 +76,39 @@ func TestSyncExpectedMarkdownCheckMode(t *testing.T) {
 	}
 }
 
+func TestSyncExpectedMarkdownSkipsPolarisWorktrees(t *testing.T) {
+	root := t.TempDir()
+	stale := md(
+		"---",
+		"schema_version: 1",
+		"expected_failure: false",
+		"bug: false",
+		"source_hash: pending",
+		"---",
+		"",
+		"## Expected",
+		"",
+		"```json",
+		`{"ok":true}`,
+		"```",
+	)
+	// A live worktree holds a full repo copy, including fixtures. Its stale
+	// expected.md must be neither checked nor rewritten.
+	for _, base := range []string{root, filepath.Join(root, "nested")} {
+		fixtureDir := filepath.Join(base, ".polaris", "worktrees", "order-1", "parse", "testdata", "sample")
+		writeFile(t, filepath.Join(fixtureDir, "expected.md"), stale)
+		writeFile(t, filepath.Join(fixtureDir, "state-01", "input.ndjson"), "a\n")
+	}
+
+	got, err := SyncExpectedMarkdown(root, true)
+	if err != nil {
+		t.Fatalf("check mode walked into .polaris/worktrees: %v (stale %v)", err, got)
+	}
+	if len(got) != 0 {
+		t.Fatalf("stale = %v, want none", got)
+	}
+}
+
 func TestSyncExpectedMarkdownIgnoresGitIgnoredInputs(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -107,7 +140,7 @@ func TestSyncExpectedMarkdownIgnoresGitIgnoredInputs(t *testing.T) {
 		t.Fatalf("seed sync fixtures: %v", err)
 	}
 
-	writeFile(t, filepath.Join(fixtureDir, "state-01", ".polaris", "orders.json"), "{}\n")
+	writeFile(t, filepath.Join(fixtureDir, "state-01", ".polaris", "state", "orders.json"), "{}\n")
 	stale, err := SyncExpectedMarkdown(root, true)
 	if err != nil {
 		t.Fatalf("check mode should ignore gitignored files, stale=%v err=%v", stale, err)

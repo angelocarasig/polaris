@@ -40,7 +40,7 @@ func Load(path string) (Config, ValidationResult, error) {
 	return config, validation, nil
 }
 
-// Parse parses a .polaris.toml payload and applies omitted-field defaults.
+// Parse parses a .polaris/config.toml payload and applies omitted-field defaults.
 func Parse(data []byte) (Config, error) {
 	config, _, err := parseWithDiagnostics(data)
 	return config, err
@@ -50,7 +50,7 @@ func parseWithDiagnostics(data []byte) (Config, []ConfigDiagnostic, error) {
 	var config Config
 	metadata, err := toml.Decode(string(data), &config)
 	if err != nil {
-		return Config{}, nil, fmt.Errorf("parse .polaris.toml: %w", err)
+		return Config{}, nil, fmt.Errorf("parse .polaris/config.toml: %w", err)
 	}
 
 	diagnostics := make([]ConfigDiagnostic, 0)

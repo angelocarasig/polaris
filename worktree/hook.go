@@ -17,7 +17,7 @@ type HookDenial struct {
 
 var (
 	reGitWorktree = regexp.MustCompile(`\bgit\s+worktree\s+(add|list|remove|prune|lock|unlock|move|repair)\b`)
-	reCdWorktrees = regexp.MustCompile(`^cd\s+.*\.worktrees/`)
+	reCdWorktrees = regexp.MustCompile(`^cd\s+.*\.polaris/worktrees/`)
 	reLikelyWrite = regexp.MustCompile(
 		`(?i)^\s*(git\s+(add|am|apply|checkout|cherry-pick|clean|commit|merge|mv|rebase|reset|restore|revert|rm|stash|switch)\b|pnpm\s+(add|install|remove|up|update)\b|npm\s+(ci|install|uninstall|update)\b|yarn\s+(add|install|remove|up)\b|cargo\s+(add|rm|remove)\b|go\s+(generate|mod)\b|mkdir\b|mv\b|rm\b|touch\b|cp\b)`,
 	)
@@ -75,12 +75,12 @@ func CheckCommandWithContext(cmd string, ctx HookContext) *HookDenial {
 	}
 	if reCdWorktrees.MatchString(cmd) {
 		return &HookDenial{
-			Reason: "NEVER cd into .worktrees/ — when the worktree is removed, the CWD is deleted and the shell dies permanently. Use subshells (cd .worktrees/... && cmd), git -C, go -C, or the worktree skill exec command instead.",
+			Reason: "NEVER cd into .polaris/worktrees/ — when the worktree is removed, the CWD is deleted and the shell dies permanently. Use subshells (cd .polaris/worktrees/... && cmd), git -C, go -C, or the worktree skill exec command instead.",
 		}
 	}
 	if ctx.Cook && ctx.InPrimaryCheckout && isLikelyWriteCommand(cmd) {
 		return &HookDenial{
-			Reason: "Cook write commands from the primary checkout are blocked. Use Skill(worktree) to create/use a linked worktree (usually `.worktrees/<name>`) for autonomous/significant edits. Primary checkout is only for interactive single-agent small changes.",
+			Reason: "Cook write commands from the primary checkout are blocked. Use Skill(worktree) to create/use a linked worktree (usually `.polaris/worktrees/<name>`) for autonomous/significant edits. Primary checkout is only for interactive single-agent small changes.",
 		}
 	}
 	return nil

@@ -111,7 +111,6 @@ export interface Stage {
   provider: string;
   model: string;
   runtime?: string;
-  group?: number /* int */;
   status: string;
   extra?: Record<string, unknown>;
   session_id?: string;

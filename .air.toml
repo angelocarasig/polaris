@@ -12,7 +12,7 @@ bin = "./bin/polaris"
 entrypoint = ["./bin/polaris", "start"]
 
 include_ext = ["go", "mod", "sum"]
-exclude_dir = [".git", ".worktrees", "node_modules", "dist", "target", "tmp"]
+exclude_dir = [".git", ".worktrees", ".polaris/worktrees","node_modules", "dist", "target", "tmp"]
 exclude_regex = ["_test\\.go"]
 log = "/tmp/air-polaris/build-errors.log"
 

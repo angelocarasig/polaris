@@ -10,7 +10,7 @@ import (
 func TestDefaultConfigValues(t *testing.T) {
 	config := DefaultConfig()
 
-	if got := strings.Join(config.Skills.Paths, ","); got != ".agents/skills" {
+	if got := strings.Join(config.Skills.Paths, ","); got != ".polaris/skills,~/.polaris/skills" {
 		t.Fatalf("skills.paths default = %q", got)
 	}
 	if config.Routing.Defaults.Provider != "claude" {

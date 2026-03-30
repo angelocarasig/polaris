@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/dispatcher"
 	"github.com/angelocarasig/polaris/internal/failure"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/loop"
 	"github.com/angelocarasig/polaris/worktree"
 )
@@ -207,7 +207,7 @@ func writeRepairPromptBlock(w io.Writer, prompt string) {
 func buildRepairPrompt(missing []missingScriptDiagnostic) string {
 	var builder strings.Builder
 	builder.WriteString("Repair Polaris adapter script configuration so `polaris start` no longer reports missing script paths.\n")
-	builder.WriteString("Fix each missing entry by either creating an executable script at that path or updating .polaris.toml to a valid executable path.\n")
+	builder.WriteString("Fix each missing entry by either creating an executable script at that path or updating .polaris/config.toml to a valid executable path.\n")
 	builder.WriteString("Keep the fix minimal and avoid broad refactors.\n\n")
 	builder.WriteString("Missing adapter scripts:\n")
 	for _, item := range missing {
@@ -281,14 +281,14 @@ func startRepairSession(
 	if err := worktreeApp.Create(name); err != nil {
 		return repairLaunchResult{}, fmt.Errorf("create repair worktree: %w", err)
 	}
-	worktreePath := filepath.Join(worktreeApp.Root, ".worktrees", name)
+	worktreePath := worktree.WorktreePath(worktreeApp.Root, name)
 
 	polarisBin, err := app.PolarisBinaryPath()
 	if err != nil {
 		_ = worktreeApp.Cleanup(name, worktree.CleanupOpts{Force: true})
 		return repairLaunchResult{}, err
 	}
-	runtimeDir := filepath.Join(worktreeApp.Root, ".polaris")
+	runtimeDir := paths.New(worktreeApp.Root).State
 	resolver := app.SkillResolver()
 	providerConfigs := app.ProviderConfigs()
 	d := dispatcher.NewProcessDispatcher(dispatcher.ProcessDispatcherConfig{

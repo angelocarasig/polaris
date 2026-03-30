@@ -119,7 +119,7 @@ func setupTestRepo(t *testing.T) string {
 	t.Cleanup(func() {
 		exec.Command("git", "-C", dir, "worktree", "prune", "--expire", "now").Run()
 		os.RemoveAll(filepath.Join(dir, ".git", "worktrees"))
-		os.RemoveAll(filepath.Join(dir, ".worktrees"))
+		os.RemoveAll(filepath.Join(dir, ".polaris", "worktrees"))
 	})
 
 	return dir
@@ -155,6 +155,9 @@ func gitOutputIn(t *testing.T, dir string, args ...string) string {
 
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +180,7 @@ func skipWorktreeIntegrationShort(t *testing.T) {
 func TestWorktreePath(t *testing.T) {
 	t.Parallel()
 	got := WorktreePath("/repo", "my-feature")
-	want := filepath.Join("/repo", ".worktrees", "my-feature")
+	want := filepath.Join("/repo", ".polaris", "worktrees", "my-feature")
 	if got != want {
 		t.Errorf("WorktreePath = %q, want %q", got, want)
 	}
@@ -191,11 +194,11 @@ func TestIsCWDInsideWorktree(t *testing.T) {
 		wtPath string
 		want   bool
 	}{
-		{"exact match", "/repo/.worktrees/feat", "/repo/.worktrees/feat", true},
-		{"subdirectory", "/repo/.worktrees/feat/src/main.go", "/repo/.worktrees/feat", true},
-		{"outside", "/repo/src", "/repo/.worktrees/feat", false},
-		{"prefix but not subdir", "/repo/.worktrees/feat-2", "/repo/.worktrees/feat", false},
-		{"root of repo", "/repo", "/repo/.worktrees/feat", false},
+		{"exact match", "/repo/.polaris/worktrees/feat", "/repo/.polaris/worktrees/feat", true},
+		{"subdirectory", "/repo/.polaris/worktrees/feat/src/main.go", "/repo/.polaris/worktrees/feat", true},
+		{"outside", "/repo/src", "/repo/.polaris/worktrees/feat", false},
+		{"prefix but not subdir", "/repo/.polaris/worktrees/feat-2", "/repo/.polaris/worktrees/feat", false},
+		{"root of repo", "/repo", "/repo/.polaris/worktrees/feat", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -220,7 +223,7 @@ func TestCheckCWDSafe(t *testing.T) {
 	})
 	t.Run("unsafe", func(t *testing.T) {
 		t.Parallel()
-		err := CheckCWDSafe("/repo/.worktrees/feat/src", "/repo", "feat")
+		err := CheckCWDSafe("/repo/.polaris/worktrees/feat/src", "/repo", "feat")
 		if err == nil {
 			t.Error("expected error for CWD inside worktree")
 		}
@@ -319,9 +322,9 @@ func TestCreate(t *testing.T) {
 		t.Error("branch not created")
 	}
 
-	// .worktrees/ should be gitignored
-	if err := exec.Command("git", "-C", dir, "check-ignore", "-q", ".worktrees").Run(); err != nil {
-		t.Error(".worktrees/ not gitignored")
+	// .polaris/worktrees/ should be gitignored (see TestCreateIgnoresWorktreesViaPolarisGitignore).
+	if err := exec.Command("git", "-C", dir, "check-ignore", "-q", wtPath).Run(); err != nil {
+		t.Error(".polaris/worktrees/ not gitignored")
 	}
 }
 
@@ -656,8 +659,8 @@ func TestReleaseMergeLockOwnership(t *testing.T) {
 	dir := t.TempDir()
 	app := &App{Root: dir}
 
-	if err := os.MkdirAll(filepath.Join(dir, ".worktrees"), 0755); err != nil {
-		t.Fatal(err)
+	if got, want := app.mergeLockPath(), filepath.Join(dir, ".polaris", "state", ".merge-lock"); got != want {
+		t.Fatalf("mergeLockPath = %q, want %q", got, want)
 	}
 
 	writeFile(t, app.mergeLockPath(), "99999\n0")
@@ -919,11 +922,6 @@ func TestAcquireMergeLockTimesOut(t *testing.T) {
 	// corrupt cleanup, live-process wait) terminate within the timeout.
 	dir := t.TempDir()
 	app := &App{Root: dir, MergeLockTimeout: 300 * time.Millisecond}
-
-	lockDir := filepath.Join(dir, ".worktrees")
-	if err := os.MkdirAll(lockDir, 0755); err != nil {
-		t.Fatal(err)
-	}
 
 	// Create a lock with the current PID (looks active — can't be cleaned up as stale)
 	writeFile(t, app.mergeLockPath(), fmt.Sprintf("%d\n%d", os.Getpid(), time.Now().Unix()))

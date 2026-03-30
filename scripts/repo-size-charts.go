@@ -93,7 +93,7 @@ func main() {
 
 	scope := "git-tracked files"
 	if *allFiles {
-		scope = "all on-disk files (excluding .git/.worktrees)"
+		scope = "all on-disk files (excluding .git, .worktrees and .polaris/worktrees)"
 	}
 
 	fmt.Printf("Repository: %s\n", repoRoot)
@@ -146,6 +146,9 @@ func collectPaths(repoRoot string, allFiles bool) ([]string, error) {
 		if d.IsDir() {
 			name := d.Name()
 			if name == ".git" || name == ".worktrees" {
+				return filepath.SkipDir
+			}
+			if rel, err := filepath.Rel(repoRoot, path); err == nil && filepath.ToSlash(rel) == ".polaris/worktrees" {
 				return filepath.SkipDir
 			}
 			return nil

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
@@ -46,7 +47,7 @@ func TestStageResultFromSessionMetaStatus(t *testing.T) {
 
 func TestEnqueueTerminalActiveCompletionsFromMeta(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -129,7 +130,7 @@ func TestEnqueueTerminalActiveCompletionsFromMeta(t *testing.T) {
 
 func TestEnqueueTerminalBootstrapCompletionFromMeta(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/taskreg"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/skill"
@@ -36,7 +37,7 @@ schedule: %q
 
 func TestScaleBurstCompletionProcessesAllOrders(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -103,7 +104,7 @@ func TestScaleBurstCompletionProcessesAllOrders(t *testing.T) {
 
 func TestScaleLoopStateSnapshotIncludesActiveSummary(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -151,7 +152,7 @@ func TestScaleLoopStateSnapshotIncludesActiveSummary(t *testing.T) {
 // lifecycle using MockRuntime through the Runtimes map path.
 func TestMockRuntimeDispatchAndComplete(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -212,7 +213,7 @@ func TestMockRuntimeDispatchAndComplete(t *testing.T) {
 // results are used to build the adopted session index during reconcile.
 func TestMockRuntimeRecoverBuildsAdoptedIndex(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -264,7 +265,7 @@ func TestMockRuntimeRecoverBuildsAdoptedIndex(t *testing.T) {
 
 func TestRecoverAdoptedSessionsUpdatesActiveSummary(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -336,7 +337,7 @@ func TestRecoverAdoptedSessionsUpdatesActiveSummary(t *testing.T) {
 
 func TestReconcileInjectsScheduleOrderOnStartup(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -376,7 +377,7 @@ func TestReconcileInjectsScheduleOrderOnStartup(t *testing.T) {
 
 func TestReconcileInjectsOopsBootstrapOrderWhenScheduleMissing(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -440,7 +441,7 @@ func TestReconcileInjectsOopsBootstrapOrderWhenScheduleMissing(t *testing.T) {
 
 func TestOopsBootstrapCompletionInjectsScheduleOrder(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -503,7 +504,7 @@ func TestOopsBootstrapCompletionInjectsScheduleOrder(t *testing.T) {
 
 func TestReconcileAndCycleDispatchBootstrapWhenNoScheduleOrOopsTaskType(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -568,7 +569,7 @@ func TestReconcileAndCycleDispatchBootstrapWhenNoScheduleOrOopsTaskType(t *testi
 
 func TestReconcileResetsStaleActiveScheduleStageAndCycleDispatches(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -632,7 +633,7 @@ func TestReconcileResetsStaleActiveScheduleStageAndCycleDispatches(t *testing.T)
 
 func TestReconcilePreservesActiveScheduleStageWhenRecovered(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -701,7 +702,7 @@ func TestReconcilePreservesActiveScheduleStageWhenRecovered(t *testing.T) {
 
 func TestReconcileResetsStaleActiveNonScheduleStageAndCycleDispatches(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -783,7 +784,7 @@ func TestReconcileResetsStaleActiveNonScheduleStageAndCycleDispatches(t *testing
 // but dispatches through the Runtimes map instead of the legacy Dispatcher fallback.
 func TestMockRuntimeScaleBurstViaRuntimes(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}

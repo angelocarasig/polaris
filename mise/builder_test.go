@@ -12,11 +12,12 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/paths"
 )
 
 func TestBuilderBuildWritesMiseJSON(t *testing.T) {
 	projectDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(projectDir, ".polaris"), 0o755); err != nil {
+	if err := os.MkdirAll(paths.New(projectDir).State, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 
@@ -28,7 +29,7 @@ func TestBuilderBuildWritesMiseJSON(t *testing.T) {
 		ClaimedAt:  time.Date(2026, 2, 22, 16, 0, 0, 0, time.UTC),
 	}}
 	ticketBytes, _ := json.Marshal(tickets)
-	if err := os.WriteFile(filepath.Join(projectDir, ".polaris", "tickets.json"), ticketBytes, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(paths.New(projectDir).State, "tickets.json"), ticketBytes, 0o644); err != nil {
 		t.Fatalf("write tickets: %v", err)
 	}
 
@@ -76,7 +77,7 @@ func TestBuilderBuildWritesMiseJSON(t *testing.T) {
 		t.Fatalf("tickets count = %d", len(brief.Tickets))
 	}
 
-	misePath := filepath.Join(projectDir, ".polaris", "mise.json")
+	misePath := filepath.Join(paths.New(projectDir).State, "mise.json")
 	if _, err := os.Stat(misePath); err != nil {
 		t.Fatalf("mise.json not written: %v", err)
 	}
@@ -139,7 +140,7 @@ func TestBuilderMissingSyncScriptWarnsAndContinues(t *testing.T) {
 
 func TestBuilderBacklogParseWarningsAreRecoverable(t *testing.T) {
 	projectDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(projectDir, ".polaris"), 0o755); err != nil {
+	if err := os.MkdirAll(paths.New(projectDir).State, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
 

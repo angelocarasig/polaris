@@ -23,7 +23,7 @@ func Validate(config Config) ValidationResult {
 			FieldPath: "routing.defaults",
 			Message:   "provider and model must both be configured",
 			Severity:  DiagnosticSeverityFatal,
-			Fix:       "Set routing.defaults.provider and routing.defaults.model in .polaris.toml.",
+			Fix:       "Set routing.defaults.provider and routing.defaults.model in .polaris/config.toml.",
 			Code:      DiagnosticCodeRoutingDefaultsMissing,
 		})
 	} else if !isKnownProvider(config.Routing.Defaults.Provider) {
@@ -31,7 +31,7 @@ func Validate(config Config) ValidationResult {
 			FieldPath: "routing.defaults.provider",
 			Message:   fmt.Sprintf("unknown provider %q (valid: claude, codex)", config.Routing.Defaults.Provider),
 			Severity:  DiagnosticSeverityFatal,
-			Fix:       "Set routing.defaults.provider to \"claude\" or \"codex\" in .polaris.toml.",
+			Fix:       "Set routing.defaults.provider to \"claude\" or \"codex\" in .polaris/config.toml.",
 			Code:      DiagnosticCodeProviderUnknown,
 		})
 	}
@@ -45,7 +45,7 @@ func Validate(config Config) ValidationResult {
 				FieldPath: "runtime.default",
 				Message:   fmt.Sprintf("unknown runtime %q (valid: process, sprites, cursor)", config.Runtime.Default),
 				Severity:  DiagnosticSeverityWarning,
-				Fix:       "Set runtime.default to \"process\", \"sprites\", or \"cursor\" in .polaris.toml.",
+				Fix:       "Set runtime.default to \"process\", \"sprites\", or \"cursor\" in .polaris/config.toml.",
 				Code:      DiagnosticCodeRuntimeDefaultUnknown,
 			})
 		}
@@ -81,7 +81,7 @@ func Validate(config Config) ValidationResult {
 			FieldPath: "adapters.backlog",
 			Message:   "no backlog adapter configured",
 			Severity:  DiagnosticSeverityRepairable,
-			Fix:       "Add [adapters.backlog] to .polaris.toml with adapter scripts.",
+			Fix:       "Add [adapters.backlog] to .polaris/config.toml with adapter scripts.",
 			Code:      DiagnosticCodeNoBacklogAdapter,
 		})
 	}
@@ -92,7 +92,7 @@ func Validate(config Config) ValidationResult {
 				FieldPath: fmt.Sprintf("adapters.%s.skill", adapterName),
 				Message:   "skill is not configured",
 				Severity:  DiagnosticSeverityRepairable,
-				Fix:       fmt.Sprintf("Set adapters.%s.skill in .polaris.toml.", adapterName),
+				Fix:       fmt.Sprintf("Set adapters.%s.skill in .polaris/config.toml.", adapterName),
 				Code:      DiagnosticCodeAdapterSkillMissing,
 				Meta: map[string]string{
 					"adapter": adapterName,

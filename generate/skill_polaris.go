@@ -14,10 +14,10 @@ func GenerateSkillContent() (string, error) {
 var skillContent = `---
 name: polaris
 description: >-
-  Operate the Polaris CLI — explain commands, find flags, create/edit .polaris.toml config.
+  Operate the Polaris CLI — explain commands, find flags, create/edit .polaris/config.toml config.
   Also covers writing skills for Polaris: the orders pipeline, task-type schedule fields,
   stage composition, and the orders-next.json schema. Use when running polaris commands,
-  editing .polaris.toml, writing or updating a skill's schedule field, authoring new
+  editing .polaris/config.toml, writing or updating a skill's schedule field, authoring new
   task-type skills, or asking "how to run polaris", "polaris help", "configure polaris".
 ---
 
@@ -27,8 +27,8 @@ Skills that run themselves. Write skills with a ` + "`" + `schedule:` + "`" + ` 
 
 ## How the Loop Works
 
-1. **Brief** — Polaris gathers project state into ` + "`.polaris/mise.json`" + ` (backlog, active agents, history, capacity, registered skills)
-2. **Schedule** — the scheduler agent reads mise, writes ` + "`.polaris/orders-next.json`" + `
+1. **Brief** — Polaris gathers project state into ` + "`.polaris/state/mise.json`" + ` (backlog, active agents, history, capacity, registered skills)
+2. **Schedule** — the scheduler agent reads mise, writes ` + "`.polaris/state/orders-next.json`" + `
 3. **Dispatch** — Polaris promotes orders and spawns agent sessions
 4. **Execute** — each agent runs in its own worktree with the assigned skill
 5. **Merge** — completed work merges back to main
@@ -49,13 +49,13 @@ schedule: "Follow-up stage after execute. Cross-provider review preferred."
 ---
 ` + "```" + `
 
-Skills live in ` + "`.agents/skills/`" + ` by default. Paths in ` + "`skills.paths`" + ` are searched in order; first match wins.
+Skills live in ` + "`.polaris/skills/`" + ` by default, then the shared ` + "`~/.polaris/skills/`" + `. Paths in ` + "`skills.paths`" + ` are searched in order; first match wins.
 
 For the full guide on writing skills, orders, and schedule fields, see [references/skill-authoring.md](references/skill-authoring.md).
 
 ## Configuration
 
-Polaris reads ` + "`.polaris.toml`" + ` at project root. Scaffolded on first ` + "`polaris start`" + `. Most projects only need:
+Polaris reads ` + "`.polaris/config.toml`" + ` in the project. Scaffolded on first ` + "`polaris start`" + `. Most projects only need:
 
 ` + "```toml" + `
 mode = "supervised"  # auto | supervised | manual
@@ -65,7 +65,7 @@ provider = "claude"
 model = "claude-opus-5-5"
 
 [skills]
-paths = [".agents/skills"]
+paths = [".polaris/skills", "~/.polaris/skills"]
 ` + "```" + `
 
 Full config reference: [references/configuration.md](references/configuration.md)
@@ -119,14 +119,14 @@ Full CLI reference: docs/reference/cli.md
 
 ## Troubleshooting
 
-1. **"fatal config diagnostics prevent start"** — Check ` + "`.polaris.toml`" + ` against ` + "`polaris schema`" + `.
+1. **"fatal config diagnostics prevent start"** — Check ` + "`.polaris/config.toml`" + ` against ` + "`polaris schema`" + `.
 2. **Missing adapter scripts** — Create scripts or update paths in config.
 3. **Stale worktrees** — ` + "`polaris worktree list`" + `, then ` + "`polaris worktree prune`" + `.
 
 ## References
 
 - [references/skill-authoring.md](references/skill-authoring.md) — writing skills: pipeline, orders schema, schedule fields, stage composition, full examples
-- [references/configuration.md](references/configuration.md) — full .polaris.toml config reference
+- [references/configuration.md](references/configuration.md) — full .polaris/config.toml config reference
 - docs/concepts/adapters.md — adapter setup, script contracts, provider examples
 - docs/concepts/scheduling.md — how the loop schedules and dispatches work
 - docs/concepts/skills.md — skill discovery, composition, scheduled vs general

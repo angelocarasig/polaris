@@ -1,12 +1,12 @@
 ---
 name: schedule
-description: Orders scheduler. Reads .polaris/mise.json, writes .polaris/orders-next.json. Schedules work orders based on backlog state, plan phases, session history, and task type schedules. Triggers when orders are empty, after backlog changes, when the loop re-evaluates, or when /schedule is invoked.
+description: Orders scheduler. Reads .polaris/state/mise.json, writes .polaris/state/orders-next.json. Schedules work orders based on backlog state, plan phases, session history, and task type schedules. Triggers when orders are empty, after backlog changes, when the loop re-evaluates, or when /schedule is invoked.
 schedule: "When orders are empty, after backlog changes, or when session history suggests re-evaluation"
 ---
 
 # Schedule
 
-Read `.polaris/mise.json`, write `.polaris/orders-next.json`.
+Read `.polaris/state/mise.json`, write `.polaris/state/orders-next.json`.
 The loop atomically promotes `orders-next.json` into `orders.json` — never write `orders.json` directly.
 Use `polaris schema mise` and `polaris schema orders` as the schema source of truth.
 
@@ -84,7 +84,7 @@ Always set `"runtime": "process"` on all stages. The `sprites` runtime is still 
 
 ## Output
 
-Write valid JSON to `.polaris/orders-next.json` matching `polaris schema orders`.
+Write valid JSON to `.polaris/state/orders-next.json` matching `polaris schema orders`.
 
 See [references/examples.md](references/examples.md) for order JSON examples and `extra_prompt` field usage.
 

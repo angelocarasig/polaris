@@ -18,13 +18,13 @@ func TestEnsureProjectStructureFreshDirectory(t *testing.T) {
 		t.Fatalf("EnsureProjectStructure: %v", err)
 	}
 
-	// Verify .polaris directory exists
-	info, err := os.Stat(filepath.Join(dir, ".polaris"))
+	// Verify the .polaris/state runtime directory exists
+	info, err := os.Stat(filepath.Join(dir, ".polaris", "state"))
 	if err != nil {
-		t.Fatalf("directory .polaris not created: %v", err)
+		t.Fatalf("directory .polaris/state not created: %v", err)
 	}
 	if !info.IsDir() {
-		t.Fatal(".polaris is not a directory")
+		t.Fatal(".polaris/state is not a directory")
 	}
 
 	// Verify brain/ is NOT created
@@ -32,13 +32,41 @@ func TestEnsureProjectStructureFreshDirectory(t *testing.T) {
 		t.Fatal("brain/ should not be created by EnsureProjectStructure")
 	}
 
-	// Verify .polaris.toml exists with expected content
-	data, err := os.ReadFile(filepath.Join(dir, ".polaris.toml"))
+	// Verify skills/ and proof/flows/ are created
+	for _, sub := range []string{"skills", filepath.Join("proof", "flows")} {
+		info, err := os.Stat(filepath.Join(dir, ".polaris", sub))
+		if err != nil {
+			t.Fatalf("directory .polaris/%s not created: %v", sub, err)
+		}
+		if !info.IsDir() {
+			t.Fatalf(".polaris/%s is not a directory", sub)
+		}
+	}
+
+	// Verify the legacy root config is NOT created
+	if _, err := os.Stat(filepath.Join(dir, ".polaris.toml")); err == nil {
+		t.Fatal("legacy .polaris.toml should not be created")
+	}
+
+	// Verify .polaris/.gitignore ignores state/ and worktrees/
+	ignore, err := os.ReadFile(filepath.Join(dir, ".polaris", ".gitignore"))
 	if err != nil {
-		t.Fatalf("file .polaris.toml not created: %v", err)
+		t.Fatalf("file .polaris/.gitignore not created: %v", err)
+	}
+	if string(ignore) != "state/\nworktrees/\n" {
+		t.Fatalf(".polaris/.gitignore = %q, want state/ and worktrees/ lines", ignore)
+	}
+
+	// Verify .polaris/config.toml exists with expected content
+	data, err := os.ReadFile(filepath.Join(dir, ".polaris", "config.toml"))
+	if err != nil {
+		t.Fatalf("file .polaris/config.toml not created: %v", err)
 	}
 	if !strings.Contains(string(data), `mode = "supervised"`) {
-		t.Fatalf(".polaris.toml missing expected content, got:\n%s", data)
+		t.Fatalf(".polaris/config.toml missing expected content, got:\n%s", data)
+	}
+	if strings.Contains(string(data), "[skills]") {
+		t.Fatalf(".polaris/config.toml should have no [skills] section, got:\n%s", data)
 	}
 
 	// Verify generated config is parseable
@@ -106,11 +134,11 @@ func TestEnsureProjectStructureRecreatesDeletedDirectory(t *testing.T) {
 		t.Fatalf("expected welcome message after directory deletion, got:\n%s", buf.String())
 	}
 
-	info, err := os.Stat(filepath.Join(dir, ".polaris"))
+	info, err := os.Stat(filepath.Join(dir, ".polaris", "state"))
 	if err != nil {
-		t.Fatalf(".polaris/ not recreated: %v", err)
+		t.Fatalf(".polaris/state/ not recreated: %v", err)
 	}
 	if !info.IsDir() {
-		t.Fatal(".polaris/ is not a directory after recreation")
+		t.Fatal(".polaris/state/ is not a directory after recreation")
 	}
 }

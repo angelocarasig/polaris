@@ -186,9 +186,9 @@ echo "edit: $@" >&2
 	chmodExec(t, filepath.Join(adapterDir, "backlog-add"))
 	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
 
-	// .polaris.toml — codex provider, auto mode, max_concurrency=1.
+	// .polaris/config.toml — codex provider, auto mode, max_concurrency=1.
 	// Server enabled on a fixed port so Playwright can hit the UI.
-	writeFile(t, filepath.Join(dir, ".polaris.toml"), `mode = "auto"
+	writeFile(t, filepath.Join(dir, ".polaris", "config.toml"), `mode = "auto"
 
 [routing.defaults]
 provider = "codex"
@@ -221,7 +221,7 @@ port = 13737
 `)
 
 	// Runtime directory.
-	mkdirAll(t, filepath.Join(dir, ".polaris"))
+	mkdirAll(t, filepath.Join(dir, ".polaris", "state"))
 
 	// Commit scaffolding.
 	run(t, dir, "git", "add", "-A")
@@ -270,9 +270,9 @@ func pollMilestones(t *testing.T, milestones []milestone, projectDir string) err
 	return nil
 }
 
-// ordersExist checks if .polaris/orders.json exists and has at least one order.
+// ordersExist checks if .polaris/state/orders.json exists and has at least one order.
 func ordersExist(projectDir string) (bool, error) {
-	path := filepath.Join(projectDir, ".polaris", "orders.json")
+	path := filepath.Join(projectDir, ".polaris", "state", "orders.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -289,9 +289,9 @@ func ordersExist(projectDir string) (bool, error) {
 	return len(orders.Orders) > 0, nil
 }
 
-// sessionDirExists checks if any session directory exists under .polaris/sessions/.
+// sessionDirExists checks if any session directory exists under .polaris/state/sessions/.
 func sessionDirExists(projectDir string) (bool, error) {
-	sessionsDir := filepath.Join(projectDir, ".polaris", "sessions")
+	sessionsDir := filepath.Join(projectDir, ".polaris", "state", "sessions")
 	entries, err := os.ReadDir(sessionsDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -311,7 +311,7 @@ func sessionDirExists(projectDir string) (bool, error) {
 // It supports both legacy canonical completion events and current result/meta
 // status forms used by newer runtimes.
 func sessionCompleted(projectDir string) (bool, error) {
-	sessionsDir := filepath.Join(projectDir, ".polaris", "sessions")
+	sessionsDir := filepath.Join(projectDir, ".polaris", "state", "sessions")
 	entries, err := os.ReadDir(sessionsDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -503,7 +503,7 @@ func copyDir(t *testing.T, src, dst string) {
 // tail reveals whether a completion event was emitted).
 func dumpSessionDiagnostics(t *testing.T, projectDir string) {
 	t.Helper()
-	sessionsDir := filepath.Join(projectDir, ".polaris", "sessions")
+	sessionsDir := filepath.Join(projectDir, ".polaris", "state", "sessions")
 	entries, err := os.ReadDir(sessionsDir)
 	if err != nil {
 		t.Logf("diagnostics: cannot read sessions dir: %v", err)

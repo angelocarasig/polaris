@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
@@ -120,12 +121,12 @@ func TestBuildSchedulePromptIncludesOrdersSchema(t *testing.T) {
 	taskTypes := buildOrderTaskTypesPrompt([]TaskType{
 		{Key: "execute", Schedule: "When ready"},
 	})
-	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", nil, nil)
+	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris/state", "", nil, nil)
 
-	if !strings.Contains(prompt, "/tmp/test/.polaris/orders-next.json") {
+	if !strings.Contains(prompt, "/tmp/test/.polaris/state/orders-next.json") {
 		t.Fatal("prompt should reference absolute path to orders-next.json")
 	}
-	if !strings.Contains(prompt, "/tmp/test/.polaris/mise.json") {
+	if !strings.Contains(prompt, "/tmp/test/.polaris/state/mise.json") {
 		t.Fatal("prompt should reference absolute path to mise.json")
 	}
 	if strings.Contains(prompt, "recovery pipeline") {
@@ -202,7 +203,7 @@ func TestScheduleOrderWithChefGuidance(t *testing.T) {
 
 func TestSpawnSchedulePersistsActiveStageStatus(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -250,7 +251,7 @@ func TestSpawnSchedulePersistsActiveStageStatus(t *testing.T) {
 
 func TestSpawnScheduleDispatchFailureMarksStageFailed(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}

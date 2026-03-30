@@ -1,6 +1,6 @@
 // Package statever provides schema version tracking for .polaris state files.
 //
-// A state marker file (.polaris/state.json) records the schema version and
+// A state marker file (.polaris/state/state.json) records the schema version and
 // generation timestamp. On startup the binary reads the marker and refuses
 // to proceed if the on-disk version is newer than what it supports.
 package statever
@@ -22,7 +22,7 @@ type SchemaVersion int
 // Current is the schema version produced by this binary.
 const Current SchemaVersion = 1
 
-// StateMarker is persisted to .polaris/state.json. It records the schema
+// StateMarker is persisted to .polaris/state/state.json. It records the schema
 // version and the time the marker was last written.
 type StateMarker struct {
 	SchemaVersion SchemaVersion `json:"schema_version"`

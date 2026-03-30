@@ -65,7 +65,6 @@ func TestProjectMapsAllLifecycleStatuses(t *testing.T) {
 				Status:     stageStatus,
 				Skill:      "skill",
 				Runtime:    "runtime",
-				Group:      1,
 			})
 		}
 		orderID := "order-" + string(rune('a'+i))
@@ -254,7 +253,7 @@ func TestProjectionHashIdenticalForIdenticalStates(t *testing.T) {
 				CreatedAt: now,
 				UpdatedAt: now,
 				Stages: []state.StageNode{
-					{StageIndex: 0, Skill: "x", Runtime: "go", Status: state.StagePending, Group: 1},
+					{StageIndex: 0, Skill: "x", Runtime: "go", Status: state.StagePending},
 				},
 			},
 			"a": {
@@ -263,7 +262,7 @@ func TestProjectionHashIdenticalForIdenticalStates(t *testing.T) {
 				CreatedAt: now,
 				UpdatedAt: now,
 				Stages: []state.StageNode{
-					{StageIndex: 0, Skill: "y", Runtime: "go", Status: state.StageCompleted, Group: 2},
+					{StageIndex: 0, Skill: "y", Runtime: "go", Status: state.StageCompleted},
 				},
 			},
 		},
@@ -372,7 +371,7 @@ func TestComputeDeltaDetectsAddedRemovedAndChangedOrders(t *testing.T) {
 				CreatedAt: now,
 				UpdatedAt: now,
 				Stages: []state.StageNode{
-					{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StagePending, Group: 1},
+					{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StagePending},
 				},
 			},
 			"order-b": {
@@ -381,7 +380,7 @@ func TestComputeDeltaDetectsAddedRemovedAndChangedOrders(t *testing.T) {
 				CreatedAt: now,
 				UpdatedAt: now,
 				Stages: []state.StageNode{
-					{StageIndex: 0, Skill: "debugging", Runtime: "go", Status: state.StageFailed, Group: 1},
+					{StageIndex: 0, Skill: "debugging", Runtime: "go", Status: state.StageFailed},
 				},
 			},
 		},
@@ -397,7 +396,7 @@ func TestComputeDeltaDetectsAddedRemovedAndChangedOrders(t *testing.T) {
 				CreatedAt: now,
 				UpdatedAt: now.Add(1 * time.Minute),
 				Stages: []state.StageNode{
-					{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StageRunning, Group: 1},
+					{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StageRunning},
 				},
 			},
 			"order-c": {
@@ -406,7 +405,7 @@ func TestComputeDeltaDetectsAddedRemovedAndChangedOrders(t *testing.T) {
 				CreatedAt: now,
 				UpdatedAt: now,
 				Stages: []state.StageNode{
-					{StageIndex: 0, Skill: "quality", Runtime: "go", Status: state.StagePending, Group: 2},
+					{StageIndex: 0, Skill: "quality", Runtime: "go", Status: state.StagePending},
 				},
 			},
 		},
@@ -539,7 +538,6 @@ func TestOrderProjectionMapsFromOrderNode(t *testing.T) {
 						Skill:      "execute",
 						Runtime:    "go",
 						Status:     state.StageCancelled,
-						Group:      9,
 					},
 				},
 			},
@@ -565,7 +563,7 @@ func TestOrderProjectionMapsFromOrderNode(t *testing.T) {
 		t.Fatalf("stage projection count = %d, want 1", len(order.Stages))
 	}
 	stage := order.Stages[0]
-	if stage.Skill != "execute" || stage.Runtime != "go" || stage.Status != string(state.StageCancelled) || stage.Group != 9 {
+	if stage.Skill != "execute" || stage.Runtime != "go" || stage.Status != string(state.StageCancelled) {
 		t.Fatalf("stage projection mismatch: %+v", stage)
 	}
 }
@@ -610,7 +608,7 @@ func TestProjectEdgeCases(t *testing.T) {
 			CreatedAt: now,
 			UpdatedAt: now,
 			Stages: []state.StageNode{
-				{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StagePending, Group: 1},
+				{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StagePending},
 			},
 		}
 	}
@@ -649,7 +647,7 @@ func TestProjectEdgeCases(t *testing.T) {
 						CreatedAt: now,
 						UpdatedAt: now,
 						Stages: []state.StageNode{
-							{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StagePending, Group: 1},
+							{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StagePending},
 						},
 					},
 				},
@@ -698,8 +696,8 @@ func TestProjectEdgeCases(t *testing.T) {
 						CreatedAt: now,
 						UpdatedAt: now,
 						Stages: []state.StageNode{
-							{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StageCompleted, Group: 1},
-							{StageIndex: 1, Skill: "quality", Runtime: "go", Status: state.StageSkipped, Group: 1},
+							{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StageCompleted},
+							{StageIndex: 1, Skill: "quality", Runtime: "go", Status: state.StageSkipped},
 						},
 					},
 					"failed": {
@@ -708,8 +706,8 @@ func TestProjectEdgeCases(t *testing.T) {
 						CreatedAt: now,
 						UpdatedAt: now,
 						Stages: []state.StageNode{
-							{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StageFailed, Group: 1},
-							{StageIndex: 1, Skill: "cleanup", Runtime: "go", Status: state.StageCancelled, Group: 1},
+							{StageIndex: 0, Skill: "execute", Runtime: "go", Status: state.StageFailed},
+							{StageIndex: 1, Skill: "cleanup", Runtime: "go", Status: state.StageCancelled},
 						},
 					},
 				},
@@ -764,7 +762,6 @@ func fixtureStateForProjection() state.State {
 						Status:     state.StageCompleted,
 						Skill:      "quality",
 						Runtime:    "go",
-						Group:      2,
 						Attempts: []state.AttemptNode{
 							{
 								AttemptID:    "att-2",
@@ -790,7 +787,6 @@ func fixtureStateForProjection() state.State {
 						Status:     state.StagePending,
 						Skill:      "execute",
 						Runtime:    "go",
-						Group:      1,
 						Attempts:   []state.AttemptNode{},
 					},
 				},

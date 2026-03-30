@@ -27,10 +27,16 @@ func TestCheckCommand(t *testing.T) {
 		{"git worktree add in pipeline", "git worktree add foo && echo done", HookContext{}, true, "worktree skill"},
 		{"git worktree with extra spaces", "git  worktree  add foo", HookContext{}, true, "worktree skill"},
 
-		// cd into .worktrees/ — denied
-		{"cd .worktrees/foo", "cd .worktrees/foo", HookContext{}, true, "NEVER cd"},
-		{"cd with path", "cd /repo/.worktrees/branch", HookContext{}, true, "NEVER cd"},
-		{"cd with relative path", "cd ../.worktrees/branch", HookContext{}, true, "NEVER cd"},
+		// cd into .polaris/worktrees/ — denied
+		{"cd .polaris/worktrees/x", "cd .polaris/worktrees/x", HookContext{}, true, "NEVER cd"},
+		{"cd with path", "cd /repo/.polaris/worktrees/branch", HookContext{}, true, "NEVER cd"},
+		{"cd with relative path", "cd ../.polaris/worktrees/branch", HookContext{}, true, "NEVER cd"},
+		{"deny message names new path", "cd .polaris/worktrees/x", HookContext{}, true, ".polaris/worktrees/"},
+
+		// Claude Code's own worktree folder and the old location stay allowed
+		{"cd .claude/worktrees/x", "cd .claude/worktrees/x", HookContext{}, false, ""},
+		{"cd .claude/worktrees/x && ls", "cd .claude/worktrees/x && ls", HookContext{}, false, ""},
+		{"cd old .worktrees/x", "cd .worktrees/x", HookContext{}, false, ""},
 
 		// allowed commands
 		{"plain git status", "git status", HookContext{}, false, ""},
@@ -40,8 +46,8 @@ func TestCheckCommand(t *testing.T) {
 		{"echo git worktree", "echo git worktree add", HookContext{}, true, "worktree skill"}, // \b matches after space
 		{"cd elsewhere", "cd /tmp/something", HookContext{}, false, ""},
 		{"cd home", "cd ~", HookContext{}, false, ""},
-		{"subshell cd into worktrees", "(cd .worktrees/foo && go test ./...)", HookContext{}, false, ""},
-		{"git -C worktrees", "git -C .worktrees/foo status", HookContext{}, false, ""},
+		{"subshell cd into worktrees", "(cd .polaris/worktrees/foo && go test ./...)", HookContext{}, false, ""},
+		{"git -C worktrees", "git -C .polaris/worktrees/foo status", HookContext{}, false, ""},
 		{"grep worktree", "grep -r worktree .", HookContext{}, false, ""},
 		{"empty command", "", HookContext{}, false, ""},
 
@@ -112,7 +118,7 @@ func TestRunHook(t *testing.T) {
 	})
 
 	t.Run("denies cd into worktrees", func(t *testing.T) {
-		input := `{"tool_name":"Bash","tool_input":{"command":"cd .worktrees/branch"}}`
+		input := `{"tool_name":"Bash","tool_input":{"command":"cd .polaris/worktrees/branch"}}`
 		var buf bytes.Buffer
 		err := RunHook(strings.NewReader(input), &buf)
 		if err != nil {

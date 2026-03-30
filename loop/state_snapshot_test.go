@@ -6,12 +6,13 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestStateIncludesBootstrapInFlightInActiveCooks(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	now := time.Date(2026, 3, 3, 5, 35, 0, 0, time.UTC)
 
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{

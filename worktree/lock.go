@@ -12,7 +12,7 @@ import (
 )
 
 func (a *App) mergeLockPath() string {
-	return filepath.Join(a.Root, ".worktrees", ".merge-lock")
+	return a.layout().MergeLock
 }
 
 func readMergeLockPID(lockPath string) (int, error) {

@@ -11,6 +11,20 @@ import (
 	"strings"
 )
 
+// polarisWorktreesRel is the Polaris worktrees directory relative to a
+// project root. Live worktrees hold full repo copies and must never be walked.
+var polarisWorktreesRel = filepath.Join(".polaris", "worktrees")
+
+// isPolarisWorktreesDir reports whether dir, relative to root, ends in
+// .polaris/worktrees.
+func isPolarisWorktreesDir(root, dir string) bool {
+	rel, err := filepath.Rel(root, dir)
+	if err != nil {
+		return false
+	}
+	return rel == polarisWorktreesRel || strings.HasSuffix(rel, string(filepath.Separator)+polarisWorktreesRel)
+}
+
 func SyncExpectedMarkdown(root string, checkOnly bool) ([]string, error) {
 	root = strings.TrimSpace(root)
 	if root == "" {
@@ -26,6 +40,9 @@ func SyncExpectedMarkdown(root string, checkOnly bool) ([]string, error) {
 		if d.IsDir() {
 			name := strings.TrimSpace(d.Name())
 			if name == ".git" || name == "bin" || name == ".worktrees" {
+				return filepath.SkipDir
+			}
+			if isPolarisWorktreesDir(root, path) {
 				return filepath.SkipDir
 			}
 			return nil

@@ -111,7 +111,6 @@ type StageNode struct {
 	Provider    string                     `json:"provider"`
 	Model       string                     `json:"model"`
 	Runtime     string                     `json:"runtime"`
-	Group       int                        `json:"group"`
 	Status      StageLifecycleStatus       `json:"status"`
 	Extra       map[string]json.RawMessage `json:"extra,omitempty"`
 	ExtraPrompt string                     `json:"extra_prompt"`

@@ -120,7 +120,7 @@ func scheduleBootstrapOopsOrder(cfg config.Config) Order {
 				Status:   StageStatusPending,
 				Prompt: strings.Join([]string{
 					"Schedule skill is missing. Bootstrap it now so Polaris can recover scheduler dispatch.",
-					"Create `.agents/skills/schedule/SKILL.md` with proper frontmatter including `schedule:`.",
+					"Create `.polaris/skills/schedule/SKILL.md` with proper frontmatter including `schedule:`.",
 					"Use `" + scheduleSkillExamplePath + "` as the primary example (also referenced as `" + scheduleSkillExampleHint + "`).",
 					"Adapt the scheduling rules to this project's backlog and workflow.",
 					"Commit the skill creation in your worktree.",
@@ -222,10 +222,10 @@ func (l *Loop) spawnSchedule(ctx context.Context, order Order, attempt int, resu
 func (l *Loop) spawnBootstrapIfNeeded(ctx context.Context, order Order) error {
 	if l.bootstrapExhausted {
 		failureMetadata := eventFailureMetadataForLoop(CycleFailureClassDegradeContinue, "", nil)
-		l.logger.Warn("bootstrap exhausted — create .agents/skills/schedule/SKILL.md manually or check bootstrap skill output for errors",
+		l.logger.Warn("bootstrap exhausted — create .polaris/skills/schedule/SKILL.md manually or check bootstrap skill output for errors",
 			"attempts", l.bootstrapAttempts)
 		_ = l.events.Emit(LoopEventBootstrapExhausted, BootstrapExhaustedPayload{
-			Reason:  fmt.Sprintf("bootstrap exhausted after %d attempts — create .agents/skills/schedule/SKILL.md manually or check bootstrap skill output for errors", l.bootstrapAttempts),
+			Reason:  fmt.Sprintf("bootstrap exhausted after %d attempts — create .polaris/skills/schedule/SKILL.md manually or check bootstrap skill output for errors", l.bootstrapAttempts),
 			Failure: &failureMetadata,
 		})
 		return nil

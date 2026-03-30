@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/angelocarasig/polaris/internal/paths"
 )
 
 // App holds the resolved git root and provides worktree operations.
@@ -56,9 +58,15 @@ func NewApp() (*App, error) {
 	return &App{Root: strings.TrimSpace(string(out))}, nil
 }
 
-// WorktreePath returns the on-disk path for a named worktree.
+// layout returns the Polaris path layout for the App's project root.
+func (a *App) layout() paths.Layout {
+	return paths.New(a.Root)
+}
+
+// WorktreePath returns the on-disk path for a named worktree:
+// <root>/.polaris/worktrees/<name>.
 func WorktreePath(root, name string) string {
-	return filepath.Join(root, ".worktrees", name)
+	return filepath.Join(paths.New(root).Worktrees, name)
 }
 
 // IsCWDInsideWorktree reports whether cwd is at or below wtPath.
@@ -235,14 +243,16 @@ func (a *App) resolveBranchName(name string) string {
 
 // WorktreeEntry is a non-main worktree discovered from git metadata.
 type WorktreeEntry struct {
-	Name   string // display name (last path component or relative path under .worktrees/)
+	Name   string // display name (last path component or relative path under .polaris/worktrees/)
 	Path   string // absolute on-disk path
 	Branch string // branch name (empty for detached HEAD)
 	Source string // "polaris", "claude", "cursor", or "other"
 }
 
 // allWorktreeEntries returns all non-main worktrees from git metadata,
-// including those under .worktrees/, .claude/worktrees/, and ~/.cursor/worktrees/.
+// including those under .polaris/worktrees/, .claude/worktrees/, and
+// ~/.cursor/worktrees/. Only paths strictly inside .polaris/worktrees/ are
+// classified as "polaris".
 func (a *App) allWorktreeEntries() ([]WorktreeEntry, error) {
 	out, err := a.gitOutput("worktree", "list", "--porcelain")
 	if err != nil {
@@ -250,7 +260,8 @@ func (a *App) allWorktreeEntries() ([]WorktreeEntry, error) {
 	}
 
 	mainRoot := canonicalPath(a.Root)
-	polarisRoot := canonicalPath(filepath.Join(a.Root, ".worktrees"))
+	layout := a.layout()
+	polarisRoot := canonicalPath(layout.Worktrees)
 	claudeRoot := canonicalPath(filepath.Join(a.Root, ".claude", "worktrees"))
 
 	home, _ := os.UserHomeDir()
@@ -273,8 +284,8 @@ func (a *App) allWorktreeEntries() ([]WorktreeEntry, error) {
 		entry := WorktreeEntry{Path: wtPath}
 
 		// Classify by location.
-		if rel, err := filepath.Rel(polarisRoot, wtPath); err == nil && !strings.HasPrefix(rel, "..") {
-			entry.Name = filepath.ToSlash(rel)
+		if layout.InWorktrees(wtPath) {
+			entry.Name = polarisWorktreeName(polarisRoot, wtPath)
 			entry.Source = "polaris"
 		} else if rel, err := filepath.Rel(claudeRoot, wtPath); err == nil && !strings.HasPrefix(rel, "..") {
 			entry.Name = filepath.ToSlash(rel)
@@ -304,7 +315,20 @@ func (a *App) allWorktreeEntries() ([]WorktreeEntry, error) {
 	return entries, nil
 }
 
-// managedWorktreeNames returns branch/worktree names managed under .worktrees/
+// polarisWorktreeName returns the display name of a worktree that lies inside
+// the Polaris worktrees directory: its path relative to that directory, with
+// "/" separators. Both paths are expected in canonical form; when they still
+// fail to relate (the worktrees dir is missing, so its symlinks could not be
+// resolved), the last path component is used.
+func polarisWorktreeName(worktreesDir, wtPath string) string {
+	rel, err := filepath.Rel(worktreesDir, wtPath)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return filepath.Base(wtPath)
+	}
+	return filepath.ToSlash(rel)
+}
+
+// managedWorktreeNames returns branch/worktree names managed under .polaris/worktrees/
 // as reported by git worktree metadata. Names are normalized with "/" separators
 // so slash-named branches (for example "feature/ui-polish") round-trip safely.
 func (a *App) managedWorktreeNames() ([]string, error) {
@@ -323,12 +347,15 @@ func (a *App) managedWorktreeNames() ([]string, error) {
 }
 
 // resolveWorktreePath returns the on-disk path for a worktree by name.
-// Checks .worktrees/<name> first, then searches all git worktree entries.
+// Checks .polaris/worktrees/<name> first, then searches all git worktree entries.
 func (a *App) resolveWorktreePath(name string) string {
 	// Fast path: standard polaris worktree.
+	// The fast path only accepts names that stay inside .polaris/worktrees/.
 	standard := WorktreePath(a.Root, name)
-	if _, err := os.Stat(standard); err == nil {
-		return standard
+	if a.layout().InWorktrees(standard) {
+		if _, err := os.Stat(standard); err == nil {
+			return standard
+		}
 	}
 
 	// Search all worktrees for a name match.

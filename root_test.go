@@ -1,12 +1,126 @@
 package main
 
 import (
+	"errors"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/spf13/cobra"
 )
+
+// legacyProject returns a git repo holding only a legacy .polaris.toml, and
+// restores the working directory afterwards (PersistentPreRunE chdirs).
+func legacyProject(t *testing.T) string {
+	t.Helper()
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(cwd) })
+
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".polaris.toml"), []byte("mode = \"supervised\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func executeRoot(t *testing.T, dir string, args ...string) error {
+	t.Helper()
+	root := NewRootCmd()
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	root.SetArgs(append([]string{"--project-dir", dir}, args...))
+	return root.Execute()
+}
+
+func TestLegacyLayoutGatedCommandsError(t *testing.T) {
+	cases := [][]string{
+		{"start", "--once"},
+		{"status"},
+		{"reset"},
+		{"event", "emit", "stage_message"},
+		{"skills", "list"},
+	}
+	for _, args := range cases {
+		t.Run(args[0], func(t *testing.T) {
+			dir := legacyProject(t)
+			err := executeRoot(t, dir, args...)
+			if !errors.Is(err, errLegacyLayout) {
+				t.Fatalf("%v: err = %v, want errLegacyLayout", args, err)
+			}
+			if _, statErr := os.Stat(filepath.Join(dir, ".polaris", "config.toml")); statErr == nil {
+				t.Fatalf("%v scaffolded .polaris/config.toml on a legacy project", args)
+			}
+		})
+	}
+}
+
+func TestLegacyLayoutExemptCommandsRun(t *testing.T) {
+	cases := [][]string{
+		{"version"},
+		{"schema", "list"},
+		{"worktree", "list"},
+	}
+	for _, args := range cases {
+		t.Run(args[0], func(t *testing.T) {
+			dir := legacyProject(t)
+			if err := executeRoot(t, dir, args...); err != nil {
+				t.Fatalf("%v on legacy project: %v", args, err)
+			}
+		})
+	}
+	// migrate is not registered until phase 14; check the gate directly.
+	t.Run("migrate", func(t *testing.T) {
+		if err := checkLegacyLayout("migrate", legacyProject(t)); err != nil {
+			t.Fatalf("migrate gated on legacy project: %v", err)
+		}
+	})
+}
+
+func TestCheckLegacyLayout(t *testing.T) {
+	write := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		name      string
+		legacy    bool
+		newConfig bool
+		wantErr   bool
+	}{
+		{"fresh project", false, false, false},
+		{"legacy only", true, false, true},
+		{"migrated", false, true, false},
+		{"both present", true, true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.legacy {
+				write(t, filepath.Join(dir, ".polaris.toml"))
+			}
+			if tc.newConfig {
+				write(t, filepath.Join(dir, ".polaris", "config.toml"))
+			}
+			err := checkLegacyLayout("start", dir)
+			if gotErr := errors.Is(err, errLegacyLayout); gotErr != tc.wantErr {
+				t.Fatalf("checkLegacyLayout = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
 
 func TestRootCommandRegistersAllSubcommands(t *testing.T) {
 	root := NewRootCmd()

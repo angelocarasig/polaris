@@ -12,6 +12,7 @@ import (
 	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/statever"
@@ -22,7 +23,7 @@ import (
 
 func TestMergeCookWorktreeUsesRemoteBranchSyncResult(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	sessionID := "session-a"
 	sessionPath := filepath.Join(runtimeDir, "sessions", sessionID)
 	if err := os.MkdirAll(sessionPath, 0o755); err != nil {
@@ -65,7 +66,7 @@ func TestMergeCookWorktreeUsesRemoteBranchSyncResult(t *testing.T) {
 
 func TestMergeCookWorktreeFallsBackToLocalMerge(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -99,7 +100,7 @@ func TestMergeCookWorktreeFallsBackToLocalMerge(t *testing.T) {
 
 func TestCycleMergeConflictMarksFailedAndSkips(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -162,7 +163,7 @@ func TestCycleMergeConflictMarksFailedAndSkips(t *testing.T) {
 
 func TestAutoMergeWithLocalChanges(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -210,7 +211,7 @@ func TestAutoMergeWithLocalChanges(t *testing.T) {
 
 func TestSupervisedMergeWithLocalChangesParksPendingReview(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -272,7 +273,7 @@ func TestSupervisedMergeWithLocalChangesParksPendingReview(t *testing.T) {
 
 func TestAutoAdvanceWithoutChanges(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -335,7 +336,7 @@ func TestAutoAdvanceWithoutChanges(t *testing.T) {
 
 func TestAutoMergeWithRemoteSyncResult(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -400,7 +401,7 @@ func TestAutoMergeWithRemoteSyncResult(t *testing.T) {
 
 func TestStageCompletedPersistsCanonicalMergeRecovery(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -464,7 +465,7 @@ func TestStageCompletedPersistsCanonicalMergeRecovery(t *testing.T) {
 
 func TestStageCompletedPersistsRemoteMergeRecovery(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -528,7 +529,7 @@ func TestStageCompletedPersistsRemoteMergeRecovery(t *testing.T) {
 
 func TestHandleAlreadyMergedStagePreservesTaskKeyInStageCompletedEvent(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -607,7 +608,7 @@ func TestHandleAlreadyMergedStagePreservesTaskKeyInStageCompletedEvent(t *testin
 
 func TestReconcileMergingStagesMissingMetadataFails(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -672,7 +673,7 @@ func TestReconcileMergingStagesMissingMetadataFails(t *testing.T) {
 
 func TestReconcileMergingStagesAdoptedSessionResetsToActive(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -739,7 +740,7 @@ func TestReconcileMergingStagesAdoptedSessionResetsToActive(t *testing.T) {
 
 func TestReconcileMergingStagesNoMergingStagesIsNoop(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}

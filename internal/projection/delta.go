@@ -177,13 +177,6 @@ func diffStage(basePath string, previous, current StageProjection) ([]DeltaChang
 		}
 		changes = append(changes, c)
 	}
-	if previous.Group != current.Group {
-		c, err := deltaSet(basePath+".group", current.Group)
-		if err != nil {
-			return nil, err
-		}
-		changes = append(changes, c)
-	}
 	return changes, nil
 }
 

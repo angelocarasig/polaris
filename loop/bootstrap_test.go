@@ -10,6 +10,7 @@ import (
 
 	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/taskreg"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
@@ -70,7 +71,7 @@ func bootstrapConfig(skillSearchPath string) config.Config {
 
 func TestMissingScheduleSkillTriggersBootstrap(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -126,7 +127,7 @@ func TestMissingScheduleSkillTriggersBootstrap(t *testing.T) {
 
 func TestBootstrapSessionUsesSystemPromptNotSkill(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -165,7 +166,7 @@ func TestBootstrapSessionUsesSystemPromptNotSkill(t *testing.T) {
 
 func TestFailedBootstrapIncrements(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -213,7 +214,7 @@ func TestFailedBootstrapIncrements(t *testing.T) {
 
 func TestBootstrapExhaustedAfterThreeFailures(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -262,7 +263,7 @@ func TestBootstrapExhaustedAfterThreeFailures(t *testing.T) {
 
 func TestBootstrapExhaustionEmitsFeedEvent(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -314,14 +315,14 @@ func TestBootstrapExhaustionEmitsFeedEvent(t *testing.T) {
 	if !strings.Contains(string(data), "bootstrap.exhausted") {
 		t.Fatal("expected bootstrap.exhausted event in loop-events.ndjson")
 	}
-	if !strings.Contains(string(data), "create .agents/skills/schedule/SKILL.md manually") {
+	if !strings.Contains(string(data), "create .polaris/skills/schedule/SKILL.md manually") {
 		t.Fatal("expected actionable message in bootstrap.exhausted event")
 	}
 }
 
 func TestSuccessfulBootstrapTriggersRebuild(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -377,7 +378,7 @@ func TestSuccessfulBootstrapTriggersRebuild(t *testing.T) {
 
 func TestLoopContinuesWithExhaustedBootstrap(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -488,7 +489,7 @@ func TestSystemPromptFieldOnDispatchRequest(t *testing.T) {
 
 func TestBootstrapInFlightDoesNotRebuildRegistryEveryCycle(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}

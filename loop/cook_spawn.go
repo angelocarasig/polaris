@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
@@ -248,7 +247,7 @@ func (l *Loop) handleCookDispatchFailure(cand dispatchCandidate, stage Stage, wo
 }
 
 func (l *Loop) worktreePath(name string) string {
-	return filepath.Join(l.projectDir, ".worktrees", name)
+	return worktree.WorktreePath(l.projectDir, name)
 }
 
 // resetWorktreeState discards uncommitted changes in a worktree so the next

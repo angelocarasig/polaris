@@ -30,10 +30,10 @@ func TestDiscoverLoadsOrderedStatesAndMetadata(t *testing.T) {
 		"```",
 	)
 	writeExpected(t, filepath.Join(root, "alpha"), alphaExpected)
-	writeFile(t, filepath.Join(root, "alpha", ".polaris.toml"), "[routing.defaults]\nprovider = \"claude\"\n")
+	writeFile(t, filepath.Join(root, "alpha", ".polaris", "config.toml"), "[routing.defaults]\nprovider = \"claude\"\n")
 	writeFile(t, filepath.Join(root, "alpha", "state-01", "input.ndjson"), "line-1\n")
-	writeFile(t, filepath.Join(root, "alpha", "state-02", ".polaris.toml"), "[routing.defaults]\nprovider = \"codex\"\n")
-	writeFile(t, filepath.Join(root, "alpha", "state-02", ".polaris", "orders.json"), "{}\n")
+	writeFile(t, filepath.Join(root, "alpha", "state-02", ".polaris", "config.toml"), "[routing.defaults]\nprovider = \"codex\"\n")
+	writeFile(t, filepath.Join(root, "alpha", "state-02", ".polaris", "state", "orders.json"), "{}\n")
 
 	betaExpected := md(
 		"---",
@@ -80,11 +80,14 @@ func TestDiscoverLoadsOrderedStatesAndMetadata(t *testing.T) {
 	if alpha.States[0].ID != "state-01" || alpha.States[1].ID != "state-02" {
 		t.Fatalf("state ordering = %#v", []string{alpha.States[0].ID, alpha.States[1].ID})
 	}
-	if alpha.States[1].ConfigScope.StateOverridePath == "" {
-		t.Fatal("missing state override path")
+	if got := alpha.States[1].ConfigScope.StateOverridePath; got != filepath.Join(root, "alpha", "state-02", ".polaris", "config.toml") {
+		t.Fatalf("state override path = %q", got)
 	}
-	if alpha.States[0].ConfigScope.BaseConfigPath == "" {
-		t.Fatal("missing base config path")
+	if alpha.States[0].ConfigScope.StateOverridePath != "" {
+		t.Fatalf("state-01 override path = %q, want empty", alpha.States[0].ConfigScope.StateOverridePath)
+	}
+	if got := alpha.States[0].ConfigScope.BaseConfigPath; got != filepath.Join(root, "alpha", ".polaris", "config.toml") {
+		t.Fatalf("base config path = %q", got)
 	}
 	if _, ok := alpha.Section("Expected"); !ok {
 		t.Fatal("missing expected section")
@@ -216,6 +219,92 @@ func TestValidateFixtureRootDetectsLayoutIssues(t *testing.T) {
 	}
 }
 
+func TestValidateFixtureRootRejectsLegacyPolarisLayout(t *testing.T) {
+	cases := []struct {
+		name    string
+		relPath string
+		message string
+	}{
+		{"root legacy config", ".polaris.toml", "legacy .polaris.toml is not supported"},
+		{"state legacy config", "state-01/.polaris.toml", "legacy .polaris.toml is not supported"},
+		{"state legacy runtime file", "state-01/.polaris/orders.json", "may only hold config.toml and state/**"},
+		{"root runtime file", ".polaris/state/orders.json", "root .polaris directory may only hold config.toml"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixtureDir := filepath.Join(root, "sample")
+			writeExpected(t, fixtureDir, md(
+				"---",
+				"schema_version: 1",
+				"expected_failure: false",
+				"bug: false",
+				"source_hash: pending",
+				"---",
+			))
+			writeFile(t, filepath.Join(fixtureDir, "state-01", "input.json"), "{}\n")
+			writeFile(t, filepath.Join(fixtureDir, filepath.FromSlash(tc.relPath)), "x\n")
+
+			issues, err := ValidateFixtureRoot(root)
+			if err != nil {
+				t.Fatalf("validate fixture root: %v", err)
+			}
+			messages := make([]string, 0, len(issues))
+			for _, issue := range issues {
+				messages = append(messages, issue.Message)
+			}
+			joined := strings.Join(messages, " | ")
+			if !strings.Contains(joined, tc.message) {
+				t.Fatalf("issues = %q, want one containing %q", joined, tc.message)
+			}
+		})
+	}
+}
+
+func TestApplyRuntimeSnapshotCopiesOnlyPolarisState(t *testing.T) {
+	root := t.TempDir()
+	fixtureDir := filepath.Join(root, "sample")
+	writeExpected(t, fixtureDir, md(
+		"---",
+		"schema_version: 1",
+		"expected_failure: false",
+		"bug: false",
+		"source_hash: pending",
+		"---",
+	))
+	writeFile(t, filepath.Join(fixtureDir, "state-01", "input.json"), "{}\n")
+	writeFile(t, filepath.Join(fixtureDir, "state-01", ".polaris", "config.toml"), "mode = \"auto\"\n")
+	writeFile(t, filepath.Join(fixtureDir, "state-01", ".polaris", "state", "orders.json"), "{\"orders\":[]}\n")
+	writeFile(t, filepath.Join(fixtureDir, "state-01", ".polaris", "state", "sessions", "s1", "meta.json"), "{}\n")
+	syncFixtures(t, root)
+
+	inventory, err := Discover(root)
+	if err != nil {
+		t.Fatalf("discover: %v", err)
+	}
+	runtimeDir := filepath.Join(t.TempDir(), "runtime")
+	ApplyRuntimeSnapshot(t, inventory.Cases[0].States[0], runtimeDir)
+
+	var copied []string
+	walkErr := filepath.WalkDir(runtimeDir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, relErr := filepath.Rel(runtimeDir, path)
+		if relErr != nil {
+			return relErr
+		}
+		copied = append(copied, filepath.ToSlash(rel))
+		return nil
+	})
+	if walkErr != nil {
+		t.Fatalf("walk runtime dir: %v", walkErr)
+	}
+	if got, want := strings.Join(copied, ","), "orders.json,sessions/s1/meta.json"; got != want {
+		t.Fatalf("copied runtime files = %q, want %q", got, want)
+	}
+}
+
 func TestDiscoverRejectsUnknownExpectedErrorKeys(t *testing.T) {
 	root := t.TempDir()
 	writeExpected(t, filepath.Join(root, "bad-error"), md(
@@ -300,7 +389,7 @@ func TestDiscoverIgnoresGitIgnoredStateRuntimeArtifacts(t *testing.T) {
 	runGit(t, root, "add", ".")
 	syncFixtures(t, root)
 
-	writeFile(t, filepath.Join(root, "sample", "state-01", ".polaris", "orders.json"), "{\"orders\":[]}\n")
+	writeFile(t, filepath.Join(root, "sample", "state-01", ".polaris", "state", "orders.json"), "{\"orders\":[]}\n")
 
 	inventory, err := Discover(root)
 	if err != nil {

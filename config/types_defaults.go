@@ -4,14 +4,16 @@ import (
 	"os"
 	"strings"
 
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 const (
-	DefaultConfigPath = ".polaris.toml"
+	// DefaultConfigPath is the project config path relative to the project root.
+	DefaultConfigPath = paths.ConfigRel
 )
 
-// Config is the top-level .polaris.toml contract for runtime wiring.
+// Config is the top-level .polaris/config.toml contract for runtime wiring.
 type Config struct {
 	Adapters    map[string]AdapterConfig `toml:"adapters"`
 	Routing     RoutingConfig            `toml:"routing"`
@@ -212,7 +214,7 @@ func defaultAdapters() map[string]AdapterConfig {
 }
 
 func defaultSkillPaths() []string {
-	return []string{".agents/skills"}
+	return []string{paths.SkillsRel, "~/.polaris/skills"}
 }
 
 func (c Config) AvailableRuntimes() []string {

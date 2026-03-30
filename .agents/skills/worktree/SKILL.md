@@ -12,7 +12,7 @@ description: >-
 
 ## Valid Workspace Definition
 
-- **Valid for significant or autonomous work**: linked checkout created via Skill(worktree) `create` (typically `.worktrees/<name>`)
+- **Valid for significant or autonomous work**: linked checkout created via Skill(worktree) `create` (typically `.polaris/worktrees/<name>`)
 - **Not valid by default**: primary checkout at repo root
 - **Allowed exception**: interactive, single-agent, small changes can run in primary checkout when that is the deliberate choice
 
@@ -34,7 +34,7 @@ Shows all worktrees with merge status. Run at session start to spot stale worktr
 polaris worktree create <name>
 ```
 
-Creates worktree + branch at `.worktrees/<name>`, symlinks `.claude/settings.local.json`, auto-detects package manager, installs deps.
+Creates worktree + branch at `.polaris/worktrees/<name>`, symlinks `.claude/settings.local.json`, auto-detects package manager, installs deps.
 
 ### Run commands inside a worktree
 
@@ -53,9 +53,9 @@ polaris worktree exec my-feature go build ./...
 For git operations, `git -C` also works and doesn't need `exec`:
 
 ```bash
-git -C <project-root>/.worktrees/<name> status
-git -C <project-root>/.worktrees/<name> add -A
-git -C <project-root>/.worktrees/<name> commit -m "message"
+git -C <project-root>/.polaris/worktrees/<name> status
+git -C <project-root>/.polaris/worktrees/<name> add -A
+git -C <project-root>/.polaris/worktrees/<name> commit -m "message"
 ```
 
 File reads/edits use absolute paths directly — no `exec` needed.
@@ -73,7 +73,7 @@ By default, the target is the integration branch, auto-detected from `origin/HEA
 
 If there are no commits to merge, it exits early and leaves the worktree/branch in place so you can decide whether to continue work or run cleanup.
 
-Merges are serialized via lockfile (`.worktrees/.merge-lock`). If another merge is in progress, the command waits with short retry intervals (default timeout: 5 minutes) and then proceeds automatically. Stale locks from crashed processes are detected and cleaned up automatically.
+Merges are serialized via lockfile (`.polaris/state/.merge-lock`). If another merge is in progress, the command waits with short retry intervals (default timeout: 5 minutes) and then proceeds automatically. Stale locks from crashed processes are detected and cleaned up automatically.
 
 ### Prune merged/patch-equivalent worktrees
 
@@ -84,7 +84,7 @@ polaris worktree prune
 Auto-cleans safe worktrees:
 - no commits ahead of integration branch, or patch-equivalent commits only
 - clean working tree (no uncommitted changes)
-- removes stale `.worktrees/<name>` directories that are no longer real worktrees
+- removes stale `.polaris/worktrees/<name>` directories that are no longer real worktrees
 
 ### Clean up without merging
 
@@ -96,7 +96,7 @@ Warns if there are unmerged commits. Use `--force` to discard them.
 
 ## Critical Safety Rules
 
-**NEVER `cd` into `.worktrees/`** — if the shell CWD is inside a worktree when it gets removed, the shell dies permanently (exit code 1, no recovery, session over). This applies to:
+**NEVER `cd` into `.polaris/worktrees/`** — if the shell CWD is inside a worktree when it gets removed, the shell dies permanently (exit code 1, no recovery, session over). This applies to:
 
 - Direct `cd /path/to/worktree && ...` in Bash tool calls
 - Any command that changes CWD as a side effect
@@ -130,8 +130,8 @@ polaris worktree merge sub-work --into lead-work
 
 ## Conventions
 
-- **Directory**: `.worktrees/` at project root (gitignored)
-- **Naming**: `.worktrees/<branch-name>`
+- **Directory**: `.polaris/worktrees/` at project root (gitignored)
+- **Naming**: `.polaris/worktrees/<branch-name>`
 - **Branches are ephemeral** — merge back to main and delete when done
 - **Brain vault is shared state** — never branch it. Teammates send results back to the lead.
 

@@ -13,6 +13,7 @@ import (
 	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/failure"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/statusfile"
 	"github.com/angelocarasig/polaris/mise"
@@ -135,7 +136,7 @@ func testOrder(id, taskKey, skill, provider, model string) Order {
 func processSingleControlCommand(t *testing.T, commandJSON string) ControlAck {
 	t.Helper()
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -186,7 +187,7 @@ func assertFailureStateMessage(t *testing.T, message string) {
 
 func TestCycleSpawnsCookFromOrders(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -220,7 +221,7 @@ func TestCycleSpawnsCookFromOrders(t *testing.T) {
 
 func TestCycleReusesExistingWorktree(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -230,7 +231,7 @@ func TestCycleReusesExistingWorktree(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	existingWorktree := filepath.Join(projectDir, ".worktrees", "42-0-execute")
+	existingWorktree := filepath.Join(projectDir, ".polaris", "worktrees", "42-0-execute")
 	if err := os.MkdirAll(existingWorktree, 0o755); err != nil {
 		t.Fatalf("mkdir existing worktree: %v", err)
 	}
@@ -263,7 +264,7 @@ func TestCycleReusesExistingWorktree(t *testing.T) {
 
 func TestCycleIgnoresDuplicateWorktreeCreateError(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -273,7 +274,7 @@ func TestCycleIgnoresDuplicateWorktreeCreateError(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	existingWorktree := filepath.Join(projectDir, ".worktrees", "42")
+	existingWorktree := filepath.Join(projectDir, ".polaris", "worktrees", "42")
 	rt := newMockRuntime()
 	wt := &fakeWorktree{createErr: errors.New("worktree '42' already exists at " + existingWorktree)}
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
@@ -299,7 +300,7 @@ func TestCycleIgnoresDuplicateWorktreeCreateError(t *testing.T) {
 
 func TestCycleSpawnFailureDoesNotCleanupReusedWorktree(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -309,7 +310,7 @@ func TestCycleSpawnFailureDoesNotCleanupReusedWorktree(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	if err := os.MkdirAll(filepath.Join(projectDir, ".worktrees", "42-0-execute"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(projectDir, ".polaris", "worktrees", "42-0-execute"), 0o755); err != nil {
 		t.Fatalf("mkdir existing worktree: %v", err)
 	}
 
@@ -351,7 +352,7 @@ func TestCycleSpawnFailureDoesNotCleanupReusedWorktree(t *testing.T) {
 
 func TestCycleSpawnFailureCleansUpNewWorktree(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -414,7 +415,7 @@ func TestCycleSpawnFailureCleansUpNewWorktree(t *testing.T) {
 
 func TestCycleDispatchFailureMarksStageFailed(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -473,7 +474,7 @@ func TestCycleDispatchFailureMarksStageFailed(t *testing.T) {
 
 func TestCycleCompletesCookAndMarksDone(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -529,7 +530,7 @@ func TestCycleCompletesCookAndMarksDone(t *testing.T) {
 
 func TestCycleMergeFailureForwardsToSchedulerWithoutCrashing(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -634,7 +635,7 @@ func TestCycleMergeFailureForwardsToSchedulerWithoutCrashing(t *testing.T) {
 
 func TestCycleEntersIdleWhenNoPlansRemain(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -672,7 +673,7 @@ func TestCycleEntersIdleWhenNoPlansRemain(t *testing.T) {
 
 func TestCycleIdleWakesWhenPlansAppear(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -717,7 +718,7 @@ func TestCycleIdleWakesWhenPlansAppear(t *testing.T) {
 
 func TestCycleBootstrapsScheduleUsesRegistrySkill(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -806,7 +807,7 @@ func TestCycleBootstrapsScheduleUsesRegistrySkill(t *testing.T) {
 
 func TestProcessControlCommandsPauseAndAck(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -923,7 +924,7 @@ func TestRemoveOrderMissingIDUsesFailureStateMessage(t *testing.T) {
 
 func TestRemoveOrderDeletesCanonicalOrder(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -977,7 +978,7 @@ func TestRemoveOrderDeletesCanonicalOrder(t *testing.T) {
 
 func TestSteerScheduleRegeneratesOrdersWithPromptRationale(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -1040,7 +1041,7 @@ func TestCookBaseNameDasherizesUnsafeTokens(t *testing.T) {
 
 func TestCycleRegistryErrorBlocksAfterThreeFailures(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -1097,20 +1098,25 @@ func TestReadSessionTargetAcceptsRichIDs(t *testing.T) {
 }
 
 func TestReadSessionTargetDetectsSchedulePrompt(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "prompt.txt")
-	content := "Use Skill(schedule) to refresh the queue from .polaris/mise.json."
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("write prompt: %v", err)
-	}
-	target := loopruntime.ReadSessionTarget(path)
-	if target != ScheduleTaskKey() {
-		t.Fatalf("target = %q", target)
+	for _, content := range []string{
+		"Use Skill(schedule) to refresh the queue from .polaris/state/mise.json.",
+		"Use Skill(schedule) to refresh the schedule from /tmp/proj/.polaris/state/mise.json.",
+		buildSchedulePrompt("schedule", "", Order{ID: "schedule"}, "", paths.New("/tmp/proj").State, "", nil, nil),
+	} {
+		path := filepath.Join(t.TempDir(), "prompt.txt")
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatalf("write prompt: %v", err)
+		}
+		target := loopruntime.ReadSessionTarget(path)
+		if target != ScheduleTaskKey() {
+			t.Fatalf("target = %q for prompt %q", target, content)
+		}
 	}
 }
 
 func TestCycleRemovesStaleAdoptedSlotsBeforeScheduling(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions", "stale-session"), 0o755); err != nil {
 		t.Fatalf("mkdir sessions: %v", err)
 	}
@@ -1154,7 +1160,7 @@ func TestCycleRemovesStaleAdoptedSlotsBeforeScheduling(t *testing.T) {
 
 func TestCycleStampsLoopStateWhenPaused(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -1193,7 +1199,7 @@ func TestCycleStampsLoopStateWhenPaused(t *testing.T) {
 
 func TestCycleStampsLoopStateWhenDraining(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		t.Fatalf("mkdir runtime: %v", err)
 	}
@@ -1232,7 +1238,7 @@ func TestCycleStampsLoopStateWhenDraining(t *testing.T) {
 
 func TestCycleCompletesAdoptedCookFromMetaState(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	sessionID := "adopted-session"
 	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions", sessionID), 0o755); err != nil {
 		t.Fatalf("mkdir session: %v", err)

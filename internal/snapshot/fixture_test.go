@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
 	"github.com/angelocarasig/polaris/loop"
@@ -45,7 +46,7 @@ func TestSnapshotDirectoryFixtures(t *testing.T) {
 			}
 
 			projectDir := t.TempDir()
-			runtimeDir := filepath.Join(projectDir, ".polaris")
+			runtimeDir := paths.New(projectDir).State
 			if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 				t.Fatalf("mkdir runtime: %v", err)
 			}
@@ -204,7 +205,6 @@ func fixtureProjection(orders orderx.OrdersFile, pendingReviews []loop.PendingRe
 				Provider:    stage.Provider,
 				Model:       stage.Model,
 				Runtime:     stage.Runtime,
-				Group:       stage.Group,
 				Status:      string(stage.Status),
 				Extra:       stage.Extra,
 				ExtraPrompt: stage.ExtraPrompt,

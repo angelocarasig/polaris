@@ -21,7 +21,7 @@ export function StageRail({ stages }: { stages: Stage[] }) {
         const stageKey =
           stage.session_id ||
           stage.task_key ||
-          `${stage.skill || "stage"}:${stage.provider}:${stage.model}:${stage.group ?? "none"}`;
+          `${stage.skill || "stage"}:${stage.provider}:${stage.model}`;
         return (
           <div
             key={stageKey}

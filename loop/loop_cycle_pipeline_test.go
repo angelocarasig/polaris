@@ -6,12 +6,13 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
 func TestCancelSupersededActiveCooksCancelsChangedStage(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{}); err != nil {
 		t.Fatalf("write orders: %v", err)
@@ -73,7 +74,7 @@ func TestCancelSupersededActiveCooksCancelsChangedStage(t *testing.T) {
 
 func TestCancelSupersededActiveCooksKeepsMatchingStage(t *testing.T) {
 	projectDir := t.TempDir()
-	runtimeDir := filepath.Join(projectDir, ".polaris")
+	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{}); err != nil {
 		t.Fatalf("write orders: %v", err)
