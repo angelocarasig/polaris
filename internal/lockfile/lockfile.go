@@ -7,6 +7,7 @@
 package lockfile
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -48,6 +49,25 @@ func TryLock(path string) (*Lock, error) {
 	_ = f.Sync()
 
 	return &Lock{file: f}, nil
+}
+
+// IsHeld reports whether another holder has the lock on path. Unlike
+// TryLock it never creates the file or writes to it: a missing file is not
+// held, and a successful probe lock is released at once.
+func IsHeld(path string) (bool, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("open lock file %s: %w", path, err)
+	}
+	defer f.Close()
+	locked, err := tryFlock(f.Fd())
+	if err != nil {
+		return false, fmt.Errorf("flock %s: %w", path, err)
+	}
+	return !locked, nil
 }
 
 // Close releases the advisory lock and closes the file.

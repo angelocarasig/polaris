@@ -1,0 +1,5 @@
+state/
+worktrees/
+brain/.obsidian/
+brain/vision/slides/node_modules/
+brain/vision/slides/dist/

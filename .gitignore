@@ -19,18 +19,7 @@ Thumbs.db
 .claude/settings.local.json
 .claude/worktrees/
 
-# Git worktrees
-.worktrees/
-
-# Polaris runtime state (not tracked)
-.polaris/*
-
-# Obsidian
-brain/.obsidian/
-
-# Slidev
-brain/vision/slides/node_modules/
-brain/vision/slides/dist/
+# Polaris runtime state, worktrees and brain tooling are ignored in .polaris/.gitignore
 
 # Node
 node_modules/
@@ -45,4 +34,3 @@ __pycache__/
 
 # Test artifacts
 e2e/ui/test-results/
-.worktrees/

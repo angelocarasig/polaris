@@ -67,6 +67,7 @@ func TestLegacyLayoutExemptCommandsRun(t *testing.T) {
 		{"version"},
 		{"schema", "list"},
 		{"worktree", "list"},
+		{"migrate"},
 	}
 	for _, args := range cases {
 		t.Run(args[0], func(t *testing.T) {
@@ -76,12 +77,6 @@ func TestLegacyLayoutExemptCommandsRun(t *testing.T) {
 			}
 		})
 	}
-	// migrate is not registered until phase 14; check the gate directly.
-	t.Run("migrate", func(t *testing.T) {
-		if err := checkLegacyLayout("migrate", legacyProject(t)); err != nil {
-			t.Fatalf("migrate gated on legacy project: %v", err)
-		}
-	})
 }
 
 func TestCheckLegacyLayout(t *testing.T) {
@@ -127,7 +122,7 @@ func TestRootCommandRegistersAllSubcommands(t *testing.T) {
 
 	expected := []string{
 		"start", "version", "skills", "schema", "status",
-		"worktree", "event", "reset",
+		"worktree", "event", "reset", "migrate",
 	}
 
 	found := map[string]bool{}

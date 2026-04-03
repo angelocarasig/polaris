@@ -48,27 +48,31 @@ fi
 
 # --- Stage: init (first-run scaffolding) ---
 
-mkdir -p brain/plans .polaris .agents/skills
+mkdir -p .polaris/brain/plans .polaris/skills
 
-cat > brain/index.md <<'EOF'
+cat > .polaris/.gitignore <<'EOF'
+state/
+worktrees/
+EOF
+
+cat > .polaris/brain/index.md <<'EOF'
 # Brain
 EOF
 
-cat > brain/todos.md <<'EOF'
+cat > .polaris/todos.md <<'EOF'
 # Todos
 
 <!-- next-id: 1 -->
 EOF
 
-cat > brain/principles.md <<'EOF'
+cat > .polaris/brain/principles.md <<'EOF'
 # Principles
 EOF
 
-cat > brain/plans/index.md <<'EOF'
+cat > .polaris/brain/plans/index.md <<'EOF'
 # Plans
 EOF
 
-mkdir -p .polaris
 cat > .polaris/config.toml <<'EOF'
 autonomy = "auto"
 
@@ -77,7 +81,7 @@ provider = "codex"
 model = "gpt-5.4"
 
 [skills]
-paths = [".agents/skills"]
+paths = [".polaris/skills"]
 EOF
 
 git add -A
@@ -90,7 +94,7 @@ fi
 
 # --- Stage: wip (todos + active plan) ---
 
-cat > brain/todos.md <<'EOF'
+cat > .polaris/todos.md <<'EOF'
 # Todos
 
 <!-- next-id: 6 -->
@@ -107,9 +111,9 @@ cat > brain/todos.md <<'EOF'
 5. [ ] Config hot-reload ignores nested keys — changes to [database.pool] require full restart ~small #bug
 EOF
 
-mkdir -p brain/plans/01-user-auth
+mkdir -p .polaris/brain/plans/01-user-auth
 
-cat > brain/plans/01-user-auth/overview.md <<'EOF'
+cat > .polaris/brain/plans/01-user-auth/overview.md <<'EOF'
 ---
 id: 1
 created: 2026-02-24
@@ -140,7 +144,7 @@ go test ./auth/... && go test ./middleware/...
 ```
 EOF
 
-cat > brain/plans/01-user-auth/phase-01-user-model-and-session-store.md <<'EOF'
+cat > .polaris/brain/plans/01-user-auth/phase-01-user-model-and-session-store.md <<'EOF'
 Back to [[plans/01-user-auth/overview]]
 
 # Phase 1: User model and session store
@@ -164,7 +168,7 @@ go test ./auth/...
 ```
 EOF
 
-cat > brain/plans/01-user-auth/phase-02-oauth2-flow.md <<'EOF'
+cat > .polaris/brain/plans/01-user-auth/phase-02-oauth2-flow.md <<'EOF'
 Back to [[plans/01-user-auth/overview]]
 
 # Phase 2: OAuth2 flow
@@ -187,7 +191,7 @@ go test ./auth/... -run TestOAuth
 ```
 EOF
 
-cat > brain/plans/01-user-auth/phase-03-session-middleware.md <<'EOF'
+cat > .polaris/brain/plans/01-user-auth/phase-03-session-middleware.md <<'EOF'
 Back to [[plans/01-user-auth/overview]]
 
 # Phase 3: Session middleware
@@ -210,7 +214,7 @@ go test ./middleware/...
 ```
 EOF
 
-cat > brain/plans/index.md <<'EOF'
+cat > .polaris/brain/plans/index.md <<'EOF'
 # Plans
 
 - [ ] [[plans/01-user-auth/overview]]
@@ -218,7 +222,7 @@ EOF
 
 # Copy core skills from the polaris repo
 for skill in schedule execute quality; do
-	cp -R "$POLARIS_ROOT/.agents/skills/$skill" ".agents/skills/$skill"
+	cp -R "$POLARIS_ROOT/.polaris/skills/$skill" ".polaris/skills/$skill"
 done
 
 git add -A
@@ -231,9 +235,9 @@ fi
 
 # --- Stage: full (archived plan + runtime state + session history) ---
 
-mkdir -p brain/archive/plans/00-project-setup
+mkdir -p .polaris/brain/archive/plans/00-project-setup
 
-cat > brain/archive/plans/00-project-setup/overview.md <<'EOF'
+cat > .polaris/brain/archive/plans/00-project-setup/overview.md <<'EOF'
 ---
 id: 0
 created: 2026-02-23
@@ -257,7 +261,7 @@ go build . && go test ./...
 ```
 EOF
 
-cat > brain/archive/plans/00-project-setup/phase-01-module-and-ci.md <<'EOF'
+cat > .polaris/brain/archive/plans/00-project-setup/phase-01-module-and-ci.md <<'EOF'
 Back to [[archive/plans/00-project-setup/overview]]
 
 # Phase 1: Module and CI
@@ -277,8 +281,9 @@ make ci
 ```
 EOF
 
-# Runtime state
-cat > .polaris/mise.json <<'EOF'
+# Runtime state (gitignored by .polaris/.gitignore)
+mkdir -p .polaris/state
+cat > .polaris/state/mise.json <<'EOF'
 {
   "project_dir": ".",
   "todos": [
@@ -293,7 +298,7 @@ cat > .polaris/mise.json <<'EOF'
 }
 EOF
 
-cat > .polaris/orders.json <<'EOF'
+cat > .polaris/state/orders.json <<'EOF'
 {
   "orders": [
     {
@@ -315,7 +320,7 @@ cat > .polaris/orders.json <<'EOF'
 }
 EOF
 
-cat > .polaris/status.json <<'EOF'
+cat > .polaris/state/status.json <<'EOF'
 {
   "active": [],
   "loop_state": "running",

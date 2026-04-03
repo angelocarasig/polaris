@@ -53,7 +53,7 @@ body:
       description: Exact steps to reproduce. Someone with zero context should be able to follow these.
       placeholder: |
         1. Create a project with a schedule and execute skill
-        2. Add a backlog item to brain/todos.md
+        2. Add a backlog item to .polaris/todos.md
         3. Run `polaris start`
         4. Wait for the scheduler to write orders-next.json
         5. Observe that orders.json never updates

@@ -1,4 +1,4 @@
-// Command gen-skill generates .agents/skills/polaris/SKILL.md from source metadata.
+// Command gen-skill generates .polaris/skills/polaris/SKILL.md from source metadata.
 package main
 
 import (
@@ -22,7 +22,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	outPath := filepath.Join(repoRoot, ".agents", "skills", "polaris", "SKILL.md")
+	outPath := filepath.Join(repoRoot, ".polaris", "skills", "polaris", "SKILL.md")
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 		fmt.Fprintf(os.Stderr, "create skill directory: %v\n", err)
 		os.Exit(1)

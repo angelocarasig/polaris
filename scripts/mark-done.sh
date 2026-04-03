@@ -1,8 +1,8 @@
 #!/usr/bin/env sh
 set -eu
 
-BRAIN="brain"
-TODOS="$BRAIN/todos.md"
+BRAIN=".polaris/brain"
+TODOS=".polaris/todos.md"
 ARCHIVE_TODOS="$BRAIN/archive/completed_todos.md"
 PLANS_DIR="$BRAIN/plans"
 ARCHIVE_PLANS="$BRAIN/archive/plans"

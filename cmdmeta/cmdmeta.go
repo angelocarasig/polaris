@@ -55,6 +55,9 @@ func Commands() []Command {
 			}},
 		}},
 		{Name: "reset", Short: "Clear all runtime state"},
+		{Name: "migrate", Short: "Convert a legacy project to the .polaris/ layout", Flags: []Flag{
+			{Name: "apply", Type: "bool", Desc: "Execute the migration plan instead of only printing it"},
+		}},
 	}
 }
 

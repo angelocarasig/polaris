@@ -4,12 +4,12 @@ Open-source AI coding framework. Skills as the only extension point, LLM-powered
 
 ## Brain
 
-The `brain/` directory is an Obsidian vault — persistent memory across sessions.
+The `.polaris/brain/` directory is an Obsidian vault — persistent memory across sessions.
 
 - **Read first.** Read brain files relevant to your task before acting.
 - **Write** after mistakes, corrections, or notable codebase learnings.
 - **Structure:** One topic per file. Directories with `[[wikilink]]` indexes — no inlined content.
-- **Maintain:** Delete outdated notes. Clean completed/abandoned plans from `brain/plans/`.
+- **Maintain:** Delete outdated notes. Clean completed/abandoned plans from `.polaris/brain/plans/`.
 
 ## Workflow
 

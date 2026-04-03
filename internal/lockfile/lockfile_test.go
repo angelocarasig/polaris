@@ -107,6 +107,38 @@ func TestTryLockReleaseThenReacquire(t *testing.T) {
 	second.Close()
 }
 
+func TestIsHeld(t *testing.T) {
+	dir := t.TempDir()
+
+	missing := filepath.Join(dir, "missing.lock")
+	if held, err := IsHeld(missing); err != nil || held {
+		t.Fatalf("IsHeld(missing) = %v, %v; want false, nil", held, err)
+	}
+	if _, err := os.Stat(missing); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("IsHeld created %s", missing)
+	}
+
+	free := filepath.Join(dir, "free.lock")
+	if err := os.WriteFile(free, []byte("12345\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := IsHeld(free); err != nil || held {
+		t.Fatalf("IsHeld(free) = %v, %v; want false, nil", held, err)
+	}
+	if data, _ := os.ReadFile(free); string(data) != "12345\n" {
+		t.Fatalf("IsHeld rewrote the lock file: %q", data)
+	}
+
+	lock, err := TryLock(free)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if held, err := IsHeld(free); err != nil || !held {
+		t.Fatalf("IsHeld(held) = %v, %v; want true, nil", held, err)
+	}
+}
+
 func TestCloseNilLock(t *testing.T) {
 	var lock *Lock
 	if err := lock.Close(); err != nil {

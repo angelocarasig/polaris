@@ -15,8 +15,8 @@ import (
 
 const scheduleOrderID = "schedule"
 const scheduleBootstrapOrderID = "oops-bootstrap-schedule"
-const scheduleSkillExamplePath = "https://github.com/angelocarasig/polaris/tree/main/.agents/skills/schedule/"
-const scheduleSkillExampleHint = "github.com/angelocarasig/polaris/.agents/skills/schedule/"
+const scheduleSkillExamplePath = "https://github.com/angelocarasig/polaris/tree/main/.polaris/skills/schedule/"
+const scheduleSkillExampleHint = "github.com/angelocarasig/polaris/.polaris/skills/schedule/"
 
 func isScheduleStage(stage Stage) bool {
 	return strings.EqualFold(strings.TrimSpace(stage.TaskKey), scheduleOrderID)

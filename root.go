@@ -53,6 +53,11 @@ func NewRootCmd() *cobra.Command {
 			if err := checkLegacyLayout(rootSubcommandName(cmd), dir); err != nil {
 				return err
 			}
+			// migrate works on the legacy layout itself; loading config here
+			// would read defaults and report diagnostics unrelated to it.
+			if rootSubcommandName(cmd) == "migrate" {
+				return nil
+			}
 			if rootSubcommandName(cmd) == "start" {
 				if err := startup.EnsureProjectStructure(".", os.Stderr); err != nil {
 					return err
@@ -82,6 +87,7 @@ func NewRootCmd() *cobra.Command {
 		newWorktreeCmd(&app),
 		newEventCmd(&app),
 		newResetCmd(&app),
+		newMigrateCmd(&app),
 	)
 
 	return root

@@ -2,7 +2,7 @@
 
 set -u
 
-PRINCIPLES_FILE="brain/principles/boundary-discipline.md"
+PRINCIPLES_FILE=".polaris/brain/principles/boundary-discipline.md"
 ERROR_COUNT=0
 WARN_COUNT=0
 
@@ -39,10 +39,10 @@ find . \
   \( \
     -path "./.git" -o \
     -path "./.claude/worktrees" -o \
-    -path "./.worktrees" -o \
+    -path "./.polaris/worktrees" -o \
     -path "./.polaris" -o \
     -path "./bin" -o \
-    -path "./brain" -o \
+    -path "./.polaris/brain" -o \
     -path "./old_polaris" \
   \) -prune -o \
   -type f -name "*.go" -print | sed 's#^\./##' | sort >"$GO_FILES"
@@ -101,7 +101,7 @@ find . \
   \( \
     -path "./.git" -o \
     -path "./.claude/worktrees" -o \
-    -path "./.worktrees" -o \
+    -path "./.polaris/worktrees" -o \
     -path "./.polaris" -o \
     -path "./bin" \
   \) -prune -o \

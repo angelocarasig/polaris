@@ -32,6 +32,7 @@ func TestGeneratedSkillContainsAllCommands(t *testing.T) {
 		"polaris schema",
 		"polaris event",
 		"polaris reset",
+		"polaris migrate",
 	}
 
 	for _, cmd := range requiredCommands {
@@ -86,6 +87,8 @@ func TestGeneratedSkillNoRemovedContracts(t *testing.T) {
 		"isScheduleTarget",
 		"steerFallbackRespawn",
 		"promptItemRegexp",
+		".polaris.toml",
+		".agents/skills",
 	}
 
 	for _, term := range removed {

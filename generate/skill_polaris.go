@@ -82,6 +82,8 @@ All commands accept ` + "`--project-dir`" + ` (default: current directory, env: 
 | ` + "`polaris start --once`" + ` | Run one scheduling cycle and exit |
 | ` + "`polaris status`" + ` | Show runtime status (active agents, queue depth, loop state) |
 | ` + "`polaris reset`" + ` | Clear all runtime state (refuses if loop is running) |
+| ` + "`polaris migrate`" + ` | Print the plan to convert a legacy project (root config file, ` + "`.agents/`" + `, ` + "`brain/`" + `, ` + "`.worktrees/`" + `) to the ` + "`.polaris/`" + ` layout |
+| ` + "`polaris migrate --apply`" + ` | Execute that plan (refuses while a Polaris lock is held or from a linked worktree) |
 
 ### Skills & Schemas
 

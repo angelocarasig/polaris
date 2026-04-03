@@ -427,7 +427,7 @@ func TestReconcileInjectsOopsBootstrapOrderWhenScheduleMissing(t *testing.T) {
 	if stage.TaskKey != "oops" || stage.Skill != "oops" {
 		t.Fatalf("bootstrap order stage = %#v, want oops task+skill", stage)
 	}
-	if !strings.Contains(stage.Prompt, "github.com/angelocarasig/polaris/.agents/skills/schedule/") {
+	if !strings.Contains(stage.Prompt, "github.com/angelocarasig/polaris/.polaris/skills/schedule/") {
 		t.Fatalf("bootstrap prompt missing schedule skill example reference: %q", stage.Prompt)
 	}
 
