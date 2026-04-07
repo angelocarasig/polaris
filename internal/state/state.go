@@ -20,6 +20,12 @@ const (
 	OrderCompleted OrderLifecycleStatus = "completed"
 	OrderFailed    OrderLifecycleStatus = "failed"
 	OrderCancelled OrderLifecycleStatus = "cancelled"
+	// OrderInReview means every stage finished and the order's PR waits for
+	// a tracker approval or rework decision. Neither terminal nor failed.
+	OrderInReview OrderLifecycleStatus = "in_review"
+	// OrderLanding means the order was approved and its land stage merges
+	// the PR. Neither terminal nor failed.
+	OrderLanding OrderLifecycleStatus = "landing"
 )
 
 // StageLifecycleStatus is the lifecycle status of a stage within an order.
@@ -100,6 +106,8 @@ type OrderNode struct {
 	CreatedAt time.Time            `json:"created_at"`
 	UpdatedAt time.Time            `json:"updated_at"`
 	Metadata  map[string]string    `json:"metadata"`
+	// Delivery is set for orders delivered as a PR; nil otherwise.
+	Delivery *OrderDeliveryNode `json:"delivery,omitempty"`
 }
 
 // StageNode represents a stage within an order.
@@ -116,6 +124,11 @@ type StageNode struct {
 	ExtraPrompt string                     `json:"extra_prompt"`
 	Attempts    []AttemptNode              `json:"attempts"`
 	Merge       *MergeRecoveryNode         `json:"merge,omitempty"`
+	// Kind is the stage's delivery role; empty means StageKindWork.
+	Kind StageKind `json:"kind,omitempty"`
+	// ReviewRound is the review round in which the stage was appended
+	// (0 for the original pipeline).
+	ReviewRound int `json:"review_round,omitempty"`
 }
 
 // AttemptNode represents a dispatch attempt for a stage.
@@ -232,6 +245,11 @@ func (s State) Clone() State {
 				metadataCopy[key] = value
 			}
 			orderCopy.Metadata = metadataCopy
+		}
+
+		if order.Delivery != nil {
+			deliveryCopy := *order.Delivery
+			orderCopy.Delivery = &deliveryCopy
 		}
 
 		if order.Stages != nil {
@@ -375,7 +393,8 @@ func (s *State) Validate() error {
 	seenAttemptIDs := make(map[string]string) // attemptID -> "order/stage" for error messages
 
 	for orderID, order := range s.Orders {
-		// Active order must have at least one non-terminal stage.
+		// Active order must have at least one non-terminal stage. Only
+		// OrderActive: in_review orders have every stage terminal.
 		if order.Status == OrderActive {
 			hasNonTerminal := false
 			for _, stage := range order.Stages {

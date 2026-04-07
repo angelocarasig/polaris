@@ -89,19 +89,48 @@ type Order struct {
 	Rationale string   `json:"rationale,omitempty"`
 	Stages    []Stage  `json:"stages"`
 	Status    string   `json:"status"`
+	// Delivery is set for orders delivered as a PR.
+	Delivery *OrderDelivery `json:"delivery,omitempty"`
+}
+
+// OrderDelivery mirrors the canonical delivery state of an order.
+type OrderDelivery struct {
+	Branch            string     `json:"branch"`
+	BaseSHA           string     `json:"base_sha"`
+	HeadSHA           string     `json:"head_sha"`
+	PRNumber          int        `json:"pr_number,omitempty"`
+	PRURL             string     `json:"pr_url,omitempty"`
+	PRDraft           bool       `json:"pr_draft,omitempty"`
+	ReviewRound       int        `json:"review_round"`
+	ReviewRequestedAt time.Time  `json:"review_requested_at,omitzero"`
+	Tracker           TrackerRef `json:"tracker,omitzero"`
+	LastExternalState string     `json:"last_external_state,omitempty"`
+	LastExternalRound int        `json:"last_external_round,omitempty"`
+	LastLandError     string     `json:"last_land_error,omitempty"`
+	SyncPending       bool       `json:"sync_pending,omitempty"`
+}
+
+// TrackerRef identifies the tracker issue an order delivers.
+type TrackerRef struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
+	Key      string `json:"key"`
+	URL      string `json:"url,omitempty"`
 }
 
 // Stage is a unit of work within an order in the snapshot.
 type Stage struct {
-	TaskKey   string                     `json:"task_key,omitempty"`
-	Prompt    string                     `json:"prompt,omitempty"`
-	Skill     string                     `json:"skill,omitempty"`
-	Provider  string                     `json:"provider"`
-	Model     string                     `json:"model"`
-	Runtime   string                     `json:"runtime,omitempty"`
-	Status    string                     `json:"status"`
-	Extra     map[string]json.RawMessage `json:"extra,omitempty"`
-	SessionID string                     `json:"session_id,omitempty"`
+	TaskKey     string                     `json:"task_key,omitempty"`
+	Prompt      string                     `json:"prompt,omitempty"`
+	Skill       string                     `json:"skill,omitempty"`
+	Provider    string                     `json:"provider"`
+	Model       string                     `json:"model"`
+	Runtime     string                     `json:"runtime,omitempty"`
+	Status      string                     `json:"status"`
+	Extra       map[string]json.RawMessage `json:"extra,omitempty"`
+	SessionID   string                     `json:"session_id,omitempty"`
+	Kind        string                     `json:"kind,omitempty"`
+	ReviewRound int                        `json:"review_round,omitempty"`
 }
 
 // EventLine is a single parsed event in a session trace.

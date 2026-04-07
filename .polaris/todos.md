@@ -4,7 +4,7 @@ priority: [120]
 
 # Todos
 
-<!-- next-id: 122 -->
+<!-- next-id: 124 -->
 <!-- completed todos live in archive/completed_todos.md -->
 <!-- completed plans live in archive/plans/ -->
 
@@ -15,3 +15,5 @@ priority: [120]
 ## Follow-ups
 
 121. [ ] Resolve the project root by walking up to the git top-level (or nearest `.polaris/`), so running from a subfolder neither skips the legacy-layout gate nor scaffolds a stray `.polaris/` (found in plan 120 phase 7 review)
+122. [ ] Investigate flaky `dispatcher` `TestProcessHandleSpawnAndDone` (stdout "" vs "hello\n", failed once then passed 4×; seen during plan 120 phase 32)
+123. [ ] `mode = "manual"` does not gate dispatch: orders still dispatch in manual mode (reproduced on main during plan 120 phase 16). Make the manual-mode dispatch gate real, with a test

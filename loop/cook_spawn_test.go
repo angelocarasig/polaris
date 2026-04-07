@@ -153,3 +153,66 @@ func TestDispatchSessionProcessStartFailureIsUnrecoverable(t *testing.T) {
 		t.Fatalf("error should carry typed process start failure, got %v", err)
 	}
 }
+
+func TestSpawnCookSetsSessionEnv(t *testing.T) {
+	orders := OrdersFile{
+		Orders: []Order{
+			{
+				ID:     "env-1",
+				Title:  "session env",
+				Status: OrderStatusActive,
+				Stages: []Stage{
+					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
+				},
+			},
+		},
+	}
+	env := newIntegrationEnv(t, orders)
+	seedCanonicalFromOrders(env.loop, orders)
+
+	if err := env.loop.Cycle(context.Background()); err != nil {
+		t.Fatalf("cycle: %v", err)
+	}
+	if len(env.rt.calls) != 1 {
+		t.Fatalf("dispatch calls = %d, want 1", len(env.rt.calls))
+	}
+
+	got := env.rt.calls[0].EnvVars
+	want := map[string]string{
+		"POLARIS_PROJECT_DIR": env.projectDir,
+		"POLARIS_ORDER_ID":    "env-1",
+		"POLARIS_STAGE_INDEX": "0",
+		"POLARIS_TASK_KEY":    "execute",
+		"POLARIS_SKILL_DIR":   "/skills/execute",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("EnvVars = %v, want %v", got, want)
+	}
+	for key, value := range want {
+		if got[key] != value {
+			t.Errorf("EnvVars[%s] = %q, want %q", key, got[key], value)
+		}
+	}
+}
+
+func TestCookSessionEnvOmitsUnregisteredSkillDir(t *testing.T) {
+	l := New(t.TempDir(), "polaris", config.DefaultConfig(), Dependencies{
+		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
+		Worktree: &fakeWorktree{},
+		Adapter:  &fakeAdapterRunner{},
+		Mise:     &fakeMise{},
+		Monitor:  fakeMonitor{},
+		Registry: testLoopRegistry(),
+	})
+
+	got := l.cookSessionEnv(
+		dispatchCandidate{OrderID: "o", StageIndex: 2},
+		Stage{TaskKey: "custom", Skill: "not-registered"},
+	)
+	if _, ok := got["POLARIS_SKILL_DIR"]; ok {
+		t.Fatalf("POLARIS_SKILL_DIR set for unregistered skill: %v", got)
+	}
+	if got["POLARIS_STAGE_INDEX"] != "2" || got["POLARIS_TASK_KEY"] != "custom" || got["POLARIS_ORDER_ID"] != "o" {
+		t.Fatalf("EnvVars = %v", got)
+	}
+}

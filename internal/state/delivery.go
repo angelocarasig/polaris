@@ -1,0 +1,47 @@
+package state
+
+import "time"
+
+// StageKind classifies what a stage does in the delivery pipeline.
+// The zero value means StageKindWork.
+type StageKind string
+
+const (
+	StageKindWork    StageKind = "work"
+	StageKindProof   StageKind = "proof"
+	StageKindRevise  StageKind = "revise"
+	StageKindLand    StageKind = "land"
+	StageKindResolve StageKind = "resolve"
+)
+
+// OrderDeliveryNode records an order's branch, PR and tracker link.
+// The proof manifest path is derived from paths.Layout.ProofState, not stored.
+type OrderDeliveryNode struct {
+	Branch  string `json:"branch"`
+	BaseSHA string `json:"base_sha"`
+	// HeadSHA is set only by local events (stage_completed, rebase_completed),
+	// never by GitHub observations.
+	HeadSHA  string `json:"head_sha"`
+	PRNumber int    `json:"pr_number,omitempty"`
+	PRURL    string `json:"pr_url,omitempty"`
+	PRDraft  bool   `json:"pr_draft,omitempty"`
+	// ReviewRound counts review cycles; 0 is the original pipeline.
+	ReviewRound       int        `json:"review_round"`
+	ReviewRequestedAt time.Time  `json:"review_requested_at,omitzero"`
+	Tracker           TrackerRef `json:"tracker,omitzero"`
+	// LastExternalState and LastExternalRound record the last tracker state
+	// applied, so an external event applies at most once per round.
+	LastExternalState string `json:"last_external_state,omitempty"`
+	LastExternalRound int    `json:"last_external_round,omitempty"`
+	LastLandError     string `json:"last_land_error,omitempty"`
+	// SyncPending marks a tracker or PR write still owed to the outside world.
+	SyncPending bool `json:"sync_pending,omitempty"`
+}
+
+// TrackerRef identifies the tracker issue an order delivers.
+type TrackerRef struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
+	Key      string `json:"key"`
+	URL      string `json:"url,omitempty"`
+}

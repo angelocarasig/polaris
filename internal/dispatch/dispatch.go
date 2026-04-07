@@ -72,7 +72,11 @@ func PlanDispatches(s state.State, maxConcurrent int, blockedOrders map[string]s
 			continue
 		}
 
-		if order.Status != state.OrderPending && order.Status != state.OrderActive {
+		// Landing orders dispatch so their land stage can run. In-review
+		// orders wait for an external decision and are skipped.
+		switch order.Status {
+		case state.OrderPending, state.OrderActive, state.OrderLanding:
+		default:
 			continue
 		}
 		if !ok {

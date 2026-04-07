@@ -100,6 +100,37 @@ export interface Order {
   rationale?: string;
   stages: Stage[];
   status: string;
+  /**
+   * Delivery is set for orders delivered as a PR.
+   */
+  delivery?: OrderDelivery;
+}
+/**
+ * OrderDelivery mirrors the canonical delivery state of an order.
+ */
+export interface OrderDelivery {
+  branch: string;
+  base_sha: string;
+  head_sha: string;
+  pr_number?: number /* int */;
+  pr_url?: string;
+  pr_draft?: boolean;
+  review_round: number /* int */;
+  review_requested_at?: string;
+  tracker?: TrackerRef;
+  last_external_state?: string;
+  last_external_round?: number /* int */;
+  last_land_error?: string;
+  sync_pending?: boolean;
+}
+/**
+ * TrackerRef identifies the tracker issue an order delivers.
+ */
+export interface TrackerRef {
+  provider: string;
+  id: string;
+  key: string;
+  url?: string;
 }
 /**
  * Stage is a unit of work within an order in the snapshot.
@@ -114,6 +145,8 @@ export interface Stage {
   status: string;
   extra?: Record<string, unknown>;
   session_id?: string;
+  kind?: string;
+  review_round?: number /* int */;
 }
 /**
  * EventLine is a single parsed event in a session trace.

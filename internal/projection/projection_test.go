@@ -568,6 +568,71 @@ func TestOrderProjectionMapsFromOrderNode(t *testing.T) {
 	}
 }
 
+func TestProjectPassesDeliveryStateThrough(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	delivery := &state.OrderDeliveryNode{
+		Branch:            "polaris/order-d",
+		BaseSHA:           "base111",
+		HeadSHA:           "head222",
+		PRNumber:          42,
+		PRURL:             "https://github.com/example/repo/pull/42",
+		ReviewRound:       1,
+		ReviewRequestedAt: now,
+		Tracker:           state.TrackerRef{Provider: "local", ID: "7", Key: "7"},
+	}
+	st := state.State{
+		Orders: map[string]state.OrderNode{
+			"order-d": {
+				OrderID:   "order-d",
+				Status:    state.OrderInReview,
+				CreatedAt: now,
+				UpdatedAt: now,
+				Stages: []state.StageNode{
+					{StageIndex: 0, Skill: "execute", Status: state.StageCompleted},
+					{StageIndex: 1, Skill: "revise", Status: state.StageCompleted, Kind: state.StageKindRevise, ReviewRound: 1},
+				},
+				Delivery: delivery,
+			},
+		},
+		SchemaVersion: statever.Current,
+		LastEventID:   "3",
+	}
+
+	bundle := mustProject(t, st, mode.ModeState{EffectiveMode: state.RunModeSupervised})
+
+	for name, orders := range map[string][]OrderProjection{
+		"orders_projection": bundle.OrdersProjection,
+		"snapshot_view":     bundle.SnapshotView.Orders,
+	} {
+		if len(orders) != 1 {
+			t.Fatalf("%s: order count = %d, want 1", name, len(orders))
+		}
+		order := orders[0]
+		if order.Status != string(state.OrderInReview) {
+			t.Fatalf("%s: status = %q, want in_review", name, order.Status)
+		}
+		if !reflect.DeepEqual(order.Delivery, delivery) {
+			t.Fatalf("%s: delivery = %+v, want %+v", name, order.Delivery, delivery)
+		}
+		if order.Delivery == delivery {
+			t.Fatalf("%s: delivery shares the canonical state pointer", name)
+		}
+		revise := order.Stages[1]
+		if revise.Kind != string(state.StageKindRevise) || revise.ReviewRound != 1 {
+			t.Fatalf("%s: revise stage kind/round = %q/%d, want revise/1", name, revise.Kind, revise.ReviewRound)
+		}
+		if order.Stages[0].Kind != "" || order.Stages[0].ReviewRound != 0 {
+			t.Fatalf("%s: work stage kind/round = %q/%d, want empty/0", name, order.Stages[0].Kind, order.Stages[0].ReviewRound)
+		}
+	}
+	if !reflect.DeepEqual(bundle.SnapshotView.ActiveOrderIDs, []string{"order-d"}) {
+		t.Fatalf("active order ids = %v, want [order-d]", bundle.SnapshotView.ActiveOrderIDs)
+	}
+	assertJSONRoundTrip(t, bundle.OrdersProjection[0])
+}
+
 func TestProjectionTypesJSONRoundTrip(t *testing.T) {
 	t.Parallel()
 

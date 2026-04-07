@@ -32,6 +32,13 @@ Pure reducer handlers for a delivered order's PR lifecycle.
   - Make `hasNonScheduleOrders` skip `in_review` orders, so they don't block scheduling or idling. `landing` still counts, because its `land` stage is live work.
   - Add a test for both.
   - Confirm that phase 19 removed the code that rebuilt `StageNode`s from legacy orders and dropped `Kind` and `ReviewRound`.
+  - **Status audit from the phase 21 review.** Check each of these handles `in_review` and `landing`, or was already deleted by phases 19 and 26:
+    - `loop/canonical_checkpoint.go` `legacyOrderStatusToCanonical`
+    - `loop/pending_review.go` `canonicalOrderStatusToLegacy`
+    - `internal/projection` `legacyOrderStatus`, plus `orderx.ValidateOrderStatus`
+    - `internal/dispatch` `RouteCompletion` and `AdvanceOrder`
+    - every place in the reducer that sets `OrderActive` (around `reducer.go:127,162,505,556,620`); they must not overwrite `landing`
+    - `loop/reconcile.go` `collectMergingStages`
 - **`internal/ingest/types.go`:** register `pr_opened`, `pr_updated`, `pr_merged`, `pr_closed`, `issue_cancelled_external`.
 - **New effect kinds:** `EffectPublishPR = "publish_pr"`, `EffectDeleteBranch = "delete_branch"`, `EffectGitHubClosePR = "github_close_pr"`. Their handlers arrive in phase 34. Until then they stay pending, because phase 20 only runs registered kinds.
 - **Duplicate events** are caught by state checks plus a matching `pr_number`, not by a list of keys.

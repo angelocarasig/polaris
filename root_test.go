@@ -174,6 +174,7 @@ func TestProjectDirFlagRegistered(t *testing.T) {
 }
 
 func TestResolveProjectDirDefaultsToCwd(t *testing.T) {
+	t.Setenv("POLARIS_PROJECT_DIR", "")
 	cwd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -227,6 +228,61 @@ func TestResolveProjectDirFlagBeatsEnv(t *testing.T) {
 	gotAbs, _ := filepath.EvalSymlinks(got)
 	if gotAbs != wantAbs {
 		t.Fatalf("flag should beat env: got %q, want %q", got, wantAbs)
+	}
+}
+
+// An agent session runs in a worktree with POLARIS_PROJECT_DIR pointing at
+// the main checkout: its polaris calls must reach the main project's state,
+// and CallerWD must keep the worktree for relative file arguments.
+func TestRootEnvProjectDirFromWorktree(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(cwd) })
+
+	projectDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(projectDir, ".polaris"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projectDir, ".polaris", "config.toml"), []byte("mode = \"supervised\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	worktreeDir := filepath.Join(projectDir, ".polaris", "worktrees", "order-1")
+	if err := os.MkdirAll(worktreeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(worktreeDir); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("POLARIS_PROJECT_DIR", projectDir)
+
+	app := &App{}
+	root := newRootCmd(app)
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	var runtimeDir string
+	root.AddCommand(&cobra.Command{
+		Use: "probe",
+		RunE: func(*cobra.Command, []string) error {
+			var err error
+			runtimeDir, err = app.RuntimeDir()
+			return err
+		},
+	})
+	root.SetArgs([]string{"probe"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("execute probe: %v", err)
+	}
+
+	if want := filepath.Join(projectDir, ".polaris", "state"); runtimeDir != want {
+		t.Fatalf("RuntimeDir() = %q, want %q", runtimeDir, want)
+	}
+	if app.CallerWD != worktreeDir {
+		t.Fatalf("CallerWD = %q, want %q", app.CallerWD, worktreeDir)
 	}
 }
 

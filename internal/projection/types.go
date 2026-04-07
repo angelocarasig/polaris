@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/statever"
 )
 
@@ -42,6 +43,8 @@ type OrderProjection struct {
 	Rationale string            `json:"rationale,omitempty"`
 	Stages    []StageProjection `json:"stages"`
 	Status    string            `json:"status"`
+	// Delivery is passed through unchanged from canonical state.
+	Delivery *state.OrderDeliveryNode `json:"delivery,omitempty"`
 }
 
 // StageProjection is the projected view of a stage.
@@ -55,6 +58,8 @@ type StageProjection struct {
 	Status      string                     `json:"status"`
 	Extra       map[string]json.RawMessage `json:"extra,omitempty"`
 	ExtraPrompt string                     `json:"extra_prompt,omitempty"`
+	Kind        string                     `json:"kind,omitempty"`
+	ReviewRound int                        `json:"review_round,omitempty"`
 }
 
 // SnapshotView is the projected payload used by the snapshot API.

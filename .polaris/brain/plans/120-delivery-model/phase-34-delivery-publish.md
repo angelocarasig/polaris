@@ -10,6 +10,10 @@ Back to [[plans/120-delivery-model/overview]]
 - Handle every GitHub-side effect the reducer emits.
 
 ## Changes
+- **Wire the GitHub client** (added from the phase 32 review). In `polaris start`:
+  - build a `github.Client` from `config.GitHub` and set `Dependencies.GitHub`
+  - call `github.CheckStartup` **only when delivery is in use**, meaning the project has a git remote matching `[github].remote`. Projects without delivery skip the checks.
+  - a failure is a fatal start error that carries the client's fix hint
 - **Reducer** (`stage_completed`), emitting only when `Delivery.HeadSHA` changed:
   - `open_draft_pr` when `Delivery.PRNumber == 0`
   - `push_branch` when `Delivery.PRNumber > 0`, so the draft PR shows progress

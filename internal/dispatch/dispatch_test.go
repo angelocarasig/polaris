@@ -250,6 +250,56 @@ func TestPlanDispatches(t *testing.T) {
 			wantRemaining: 0,
 		},
 		{
+			name: "landing order dispatches its pending land stage",
+			input: state.State{
+				Orders: map[string]state.OrderNode{
+					"order-a": {
+						OrderID: "order-a",
+						Status:  state.OrderLanding,
+						Stages: []state.StageNode{
+							{StageIndex: 0, Status: state.StageCompleted},
+							{StageIndex: 1, Status: state.StagePending, Kind: state.StageKindLand, TaskKey: "land"},
+						},
+						Delivery: &state.OrderDeliveryNode{Branch: "polaris/order-a"},
+					},
+				},
+			},
+			maxConcurrent: 1,
+			wantCand: []DispatchCandidate{
+				{OrderID: "order-a", StageIndex: 1, Runtime: "process"},
+			},
+			wantBlocked:   []BlockedCandidate{},
+			wantRemaining: 0,
+		},
+		{
+			name: "in_review order is skipped and does not use capacity",
+			input: state.State{
+				Orders: map[string]state.OrderNode{
+					"order-a": {
+						OrderID: "order-a",
+						Status:  state.OrderInReview,
+						Stages: []state.StageNode{
+							{StageIndex: 0, Status: state.StageCompleted},
+						},
+						Delivery: &state.OrderDeliveryNode{Branch: "polaris/order-a", PRNumber: 7},
+					},
+					"order-b": {
+						OrderID: "order-b",
+						Status:  state.OrderActive,
+						Stages: []state.StageNode{
+							{StageIndex: 0, Status: state.StagePending},
+						},
+					},
+				},
+			},
+			maxConcurrent: 1,
+			wantCand: []DispatchCandidate{
+				{OrderID: "order-b", StageIndex: 0, Runtime: "process"},
+			},
+			wantBlocked:   []BlockedCandidate{},
+			wantRemaining: 0,
+		},
+		{
 			name:          "empty state returns empty plan",
 			input:         state.State{},
 			maxConcurrent: 3,

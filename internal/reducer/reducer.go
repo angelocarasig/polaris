@@ -28,6 +28,8 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventModeChanged:                 reduceModeChanged,
 	ingest.EventMergeCompleted:              reduceMergeCompleted,
 	ingest.EventMergeFailed:                 reduceMergeFailed,
+	ingest.EventEffectCompleted:             reduceEffectCompleted,
+	ingest.EventEffectFailed:                reduceEffectFailed,
 	ingest.EventControlReceived:             reduceControlReceived,
 	ingest.EventSchedulePromoted:            reduceSchedulePromoted,
 	ingest.EventSessionAdopted:              reduceSessionAdopted,

@@ -362,6 +362,7 @@ func (l *Loop) Run(ctx context.Context) error {
 	ticker := time.NewTicker(l.pollInterval())
 	defer ticker.Stop()
 	cycleTrigger := make(chan struct{}, 1)
+	l.setEffectWake(cycleTrigger)
 	watchErr := make(chan error, 1)
 	go l.forwardRuntimeWatcher(ctx, watcher.Events, watcher.Errors, cycleTrigger, watchErr)
 
@@ -593,6 +594,9 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 	if err := l.drainMergeResults(ctx); err != nil {
 		return false, err
 	}
+	if err := l.drainEffects(ctx); err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
@@ -625,8 +629,9 @@ func (l *Loop) shutdownAndDrain() {
 }
 
 // emitEvent creates a StateEvent and applies it to the canonical state via the
-// reducer. Effects are logged but not executed — the loop already handles
-// execution via its existing paths.
+// reducer. Effects are recorded in the ledger; legacy kinds are deferred
+// because the loop performs them imperatively, and the effect executor
+// (drainEffects) runs the rest.
 func (l *Loop) emitEvent(eventType ingest.EventType, payload any) {
 	if err := l.emitEventChecked(eventType, payload); err != nil {
 		l.logger.Warn("canonical event apply failed", "type", string(eventType), "error", err)
@@ -650,10 +655,13 @@ func (l *Loop) emitEventChecked(eventType ingest.EventType, payload any) error {
 	if err != nil {
 		return fmt.Errorf("canonical reducer failed: %w", err)
 	}
-	l.canonical = next
 	if l.effectLedger == nil {
 		l.effectLedger = reducer.NewEffectLedger()
 	}
+	if err := reducer.ApplyLedgerEvent(l.effectLedger, evt); err != nil {
+		return fmt.Errorf("canonical effect ledger update failed: %w", err)
+	}
+	l.canonical = next
 	for _, effect := range effects {
 		l.effectLedger.Record(effect)
 	}

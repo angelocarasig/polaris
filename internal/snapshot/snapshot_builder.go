@@ -9,6 +9,7 @@ import (
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/loop"
 )
@@ -98,15 +99,17 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 		stages := make([]Stage, 0, len(order.Stages))
 		for _, stage := range order.Stages {
 			s := Stage{
-				TaskKey:   stage.TaskKey,
-				Prompt:    stage.Prompt,
-				Skill:     stage.Skill,
-				Provider:  stage.Provider,
-				Model:     stage.Model,
-				Runtime:   stage.Runtime,
-				Status:    stage.Status,
-				Extra:     cloneRawMap(stage.Extra),
-				SessionID: "",
+				TaskKey:     stage.TaskKey,
+				Prompt:      stage.Prompt,
+				Skill:       stage.Skill,
+				Provider:    stage.Provider,
+				Model:       stage.Model,
+				Runtime:     stage.Runtime,
+				Status:      stage.Status,
+				Extra:       cloneRawMap(stage.Extra),
+				SessionID:   "",
+				Kind:        stage.Kind,
+				ReviewRound: stage.ReviewRound,
 			}
 			if (stage.Status == string(orderx.StageStatusActive) || stage.Status == string(orderx.StageStatusMerging)) && activeSessionID != "" {
 				s.SessionID = activeSessionID
@@ -122,6 +125,7 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 			Rationale: order.Rationale,
 			Stages:    stages,
 			Status:    order.Status,
+			Delivery:  snapshotDelivery(order.Delivery),
 		})
 	}
 
@@ -171,6 +175,32 @@ func projectedPendingReviews(reviews []projection.PendingReviewProjection) []loo
 		})
 	}
 	return items
+}
+
+func snapshotDelivery(d *state.OrderDeliveryNode) *OrderDelivery {
+	if d == nil {
+		return nil
+	}
+	return &OrderDelivery{
+		Branch:            d.Branch,
+		BaseSHA:           d.BaseSHA,
+		HeadSHA:           d.HeadSHA,
+		PRNumber:          d.PRNumber,
+		PRURL:             d.PRURL,
+		PRDraft:           d.PRDraft,
+		ReviewRound:       d.ReviewRound,
+		ReviewRequestedAt: d.ReviewRequestedAt,
+		Tracker: TrackerRef{
+			Provider: d.Tracker.Provider,
+			ID:       d.Tracker.ID,
+			Key:      d.Tracker.Key,
+			URL:      d.Tracker.URL,
+		},
+		LastExternalState: d.LastExternalState,
+		LastExternalRound: d.LastExternalRound,
+		LastLandError:     d.LastLandError,
+		SyncPending:       d.SyncPending,
+	}
 }
 
 func cloneRawMap(src map[string]json.RawMessage) map[string]json.RawMessage {

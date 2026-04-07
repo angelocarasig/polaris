@@ -34,7 +34,23 @@ const (
 
 	// EffectCleanup cleans up worktrees/resources.
 	EffectCleanup EffectType = "cleanup"
+
+	// EffectNoopTest is a test-only effect kind. No production handler is
+	// registered for it; tests register one to exercise the executor.
+	EffectNoopTest EffectType = "noop_test"
 )
+
+// IsLegacyEffectType reports whether effectType is one the loop already
+// performs imperatively. The ledger records these as done-deferred and the
+// effect executor never runs them.
+func IsLegacyEffectType(effectType EffectType) bool {
+	switch effectType {
+	case EffectDispatch, EffectMerge, EffectWriteProjection, EffectAck, EffectCleanup:
+		return true
+	default:
+		return false
+	}
+}
 
 // Effect is a side effect planned by the reducer.
 type Effect struct {
@@ -60,6 +76,8 @@ type EffectResult struct {
 	Status    EffectResultStatus `json:"status"`
 	Error     string             `json:"error"`
 	Timestamp time.Time          `json:"timestamp"`
+	// Payload is the handler's result payload for a completed effect.
+	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
 // EffectLedgerStatus tracks effect lifecycle in durable state.
@@ -79,7 +97,10 @@ type EffectLedgerRecord struct {
 	Status        EffectLedgerStatus `json:"status"`
 	Attempts      int                `json:"attempts"`
 	LastAttemptAt time.Time          `json:"last_attempt_at"`
-	Result        *EffectResult      `json:"result"`
+	// RetryAt, when set on a pending record, is the earliest time the
+	// executor may start the next attempt.
+	RetryAt time.Time     `json:"retry_at"`
+	Result  *EffectResult `json:"result"`
 }
 
 func effectIDForEvent(eventID ingest.EventID, effectIndex int) string {

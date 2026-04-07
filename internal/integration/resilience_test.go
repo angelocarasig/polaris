@@ -104,34 +104,19 @@ func TestResilienceVerification(t *testing.T) {
 				t.Fatalf("dispatch effect unavailable before crash window B")
 			}
 			effectID := beforeCrash.dispatchEffectIDs[0]
-			if err := beforeCrash.ledger.MarkRunning(effectID); err != nil {
-				t.Fatalf("effect lifecycle transition failed before crash window B: %v", err)
-			}
 
 			snapshot := reducer.BuildSnapshot(beforeCrash.state, beforeCrash.ledger, baseAt.Add(3*time.Minute))
 			snapshot = writeReadSnapshot(t, snapshot)
 
+			// The loop launches dispatches imperatively, so the ledger records
+			// them as done-deferred: a restart never replays the launch.
 			recoveredLedger := ledgerFromRecords(snapshot.EffectLedger)
-			replayedExternalDispatches := 0
-			for _, rec := range recoveredLedger.InFlight() {
-				if rec.Effect.Type == reducer.EffectDispatch && rec.EffectID == effectID {
-					// External success already happened before crash; do not replay launch.
-					continue
-				}
-				if rec.Effect.Type == reducer.EffectDispatch {
-					replayedExternalDispatches++
-				}
+			if pending, running := len(recoveredLedger.Pending()), len(recoveredLedger.InFlight()); pending != 0 || running != 0 {
+				t.Fatalf("dispatch effects would replay after crash window B: pending=%d running=%d", pending, running)
 			}
-			if replayedExternalDispatches != 0 {
-				t.Fatalf("dispatch replay occurred after external success in crash window B: count=%d", replayedExternalDispatches)
-			}
-
-			if err := recoveredLedger.MarkDone(effectID, reducer.EffectResult{
-				EffectID:  effectID,
-				Status:    reducer.EffectResultCompleted,
-				Timestamp: baseAt.Add(3*time.Minute + time.Second),
-			}); err != nil {
-				t.Fatalf("effect result persistence failed during crash window B recovery: %v", err)
+			record, ok := recoveredLedger.Get(effectID)
+			if !ok || record.Status != reducer.EffectLedgerDone || record.Result == nil || record.Result.Status != reducer.EffectResultDeferred {
+				t.Fatalf("dispatch effect record after crash window B = %+v, want done/deferred", record)
 			}
 
 			recovered := applyEvents(t, snapshot.State, events[1:], recoveredLedger)
@@ -1114,32 +1099,7 @@ func writeReadSnapshot(t *testing.T, snapshot reducer.DurableSnapshot) reducer.D
 }
 
 func ledgerFromRecords(records []reducer.EffectLedgerRecord) *reducer.EffectLedger {
-	ledger := reducer.NewEffectLedger()
-	for _, rec := range records {
-		ledger.Record(rec.Effect)
-
-		switch rec.Status {
-		case reducer.EffectLedgerPending:
-			continue
-		case reducer.EffectLedgerRunning:
-			_ = ledger.MarkRunning(rec.EffectID)
-		case reducer.EffectLedgerDone:
-			_ = ledger.MarkRunning(rec.EffectID)
-			result := rec.Result
-			if result == nil {
-				result = &reducer.EffectResult{EffectID: rec.EffectID, Status: reducer.EffectResultCompleted}
-			}
-			_ = ledger.MarkDone(rec.EffectID, *result)
-		case reducer.EffectLedgerFailed:
-			_ = ledger.MarkRunning(rec.EffectID)
-			result := rec.Result
-			if result == nil {
-				result = &reducer.EffectResult{EffectID: rec.EffectID, Status: reducer.EffectResultFailed}
-			}
-			_ = ledger.MarkFailed(rec.EffectID, *result)
-		}
-	}
-	return ledger
+	return reducer.RestoreEffectLedger(records)
 }
 
 func writeInterruptedProjectionTemp(t *testing.T, dir string, bundle projection.ProjectionBundle) string {

@@ -75,6 +75,31 @@ func TestLoadSkillBundleClaudeIncludesReferences(t *testing.T) {
 	}
 }
 
+func TestLoadSkillBundleHeaderNamesSkillDirectory(t *testing.T) {
+	searchPath := t.TempDir()
+	skillDir := filepath.Join(searchPath, "demo-skill")
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatalf("mkdir skill: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("Core instructions"), 0o644); err != nil {
+		t.Fatalf("write SKILL.md: %v", err)
+	}
+
+	resolver := skill.Resolver{SearchPaths: []string{searchPath}}
+	loaded, err := loadSkillBundle(resolver, "claude", "demo-skill")
+	if err != nil {
+		t.Fatalf("load skill bundle: %v", err)
+	}
+	absSkillDir, err := filepath.Abs(skillDir)
+	if err != nil {
+		t.Fatalf("abs skill dir: %v", err)
+	}
+	wantHeader := "# Skill: demo-skill\nSkill directory: " + absSkillDir + "\n\n## SKILL.md"
+	if !strings.HasPrefix(loaded.SystemPrompt, wantHeader) {
+		t.Fatalf("bundle header = %q, want prefix %q", loaded.SystemPrompt, wantHeader)
+	}
+}
+
 func TestResolveTemplateVars(t *testing.T) {
 	tmpl := "run --session={{session}} --repo={{repo}} --prompt={{prompt}} --skill={{skill}} --brief={{brief}}"
 	vars := map[string]string{

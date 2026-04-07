@@ -12,13 +12,13 @@ func TestEffectLedgerLifecycleTransitions(t *testing.T) {
 
 	effectA := Effect{
 		EffectID:  "event-1-effect-0",
-		Type:      EffectDispatch,
+		Type:      EffectNoopTest,
 		Payload:   []byte(`{"order_id":"o1"}`),
 		CreatedAt: now,
 	}
 	effectB := Effect{
 		EffectID:  "event-2-effect-0",
-		Type:      EffectCleanup,
+		Type:      EffectNoopTest,
 		Payload:   []byte(`{"order_id":"o1"}`),
 		CreatedAt: now,
 	}
@@ -89,7 +89,7 @@ func TestEffectLedgerRejectsInvalidTransitions(t *testing.T) {
 	now := time.Date(2026, 2, 28, 19, 30, 0, 0, time.UTC)
 	effect := Effect{
 		EffectID:  "event-9-effect-0",
-		Type:      EffectAck,
+		Type:      EffectNoopTest,
 		Payload:   []byte(`{"order_id":"o1"}`),
 		CreatedAt: now,
 	}
@@ -132,7 +132,7 @@ func TestEffectLedgerRecordIsIdempotentForDuplicateEffectID(t *testing.T) {
 
 func TestEffectLedgerReturnsCopies(t *testing.T) {
 	ledger := NewEffectLedger()
-	effect := Effect{EffectID: "event-1-effect-0", Type: EffectAck, Payload: []byte(`{"x":1}`)}
+	effect := Effect{EffectID: "event-1-effect-0", Type: EffectNoopTest, Payload: []byte(`{"x":1}`)}
 	ledger.Record(effect)
 
 	all := ledger.All()

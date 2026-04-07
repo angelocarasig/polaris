@@ -43,7 +43,7 @@ func loadSkillBundle(
 	}
 
 	sections := []string{
-		fmt.Sprintf("# Skill: %s", skillName),
+		fmt.Sprintf("# Skill: %s\nSkill directory: %s", skillName, skillPath),
 		"## SKILL.md",
 		string(skill.StripFrontmatter(skillMarkdown)),
 	}

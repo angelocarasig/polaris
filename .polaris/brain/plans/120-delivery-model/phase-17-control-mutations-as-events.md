@@ -32,6 +32,14 @@ Every remaining caller of `mutateOrdersState`, and every direct write to canonic
   - `schedule.go:369` (`rescheduleForChefPrompt`): `order_removed` for each order, then `order_created` for the schedule order
   - `pending_review.go:161` (direct canonical write): `stage_review_rejected`, the existing event. Don't add a new one.
 
+- **Remaining legacy-first writers, found in phase 16:**
+  - `auditOrders` (`loop/order_audit.go`)
+  - `removeOrder`, which also deletes canonical orders directly
+  - `cancelSupersededCook` on the resume path
+  - the schedule injection in `advanceAndPersist` after the oops bootstrap order completes (`cook_completion.go`), which uses `prependOrder` plus `syncCanonicalOrderFromLegacy`. Use phase 16's `createScheduleOrder()` / `order_created`.
+
+  Convert all of them to events, and keep calling `refreshLegacyMirror` after each one.
+
 Command idempotency still comes from `processedIDs`, rebuilt from `control-ack.ndjson` (`control.go:30-50`), and the handlers' state checks make re-applying safe.
 
 ## Data structures

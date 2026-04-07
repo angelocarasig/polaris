@@ -11,6 +11,7 @@ import (
 
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/loop"
 	"github.com/angelocarasig/polaris/mise"
 )
@@ -546,6 +547,89 @@ func TestLoadSnapshotFromLoopState(t *testing.T) {
 	}
 	if len(snap.ActionNeeded) != 1 || snap.ActionNeeded[0] != "check order-1" {
 		t.Errorf("action_needed = %v", snap.ActionNeeded)
+	}
+}
+
+func TestLoadSnapshotPassesDeliveryStateThrough(t *testing.T) {
+	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	loopState := loop.LoopState{
+		Status: "running",
+		Projection: projection.SnapshotView{
+			Orders: []projection.OrderProjection{
+				{
+					ID:     "order-d",
+					Status: string(state.OrderInReview),
+					Stages: []projection.StageProjection{
+						{TaskKey: "execute", Status: "completed"},
+						{TaskKey: "revise", Status: "completed", Kind: string(state.StageKindRevise), ReviewRound: 1},
+					},
+					Delivery: &state.OrderDeliveryNode{
+						Branch:            "polaris/order-d",
+						BaseSHA:           "base111",
+						HeadSHA:           "head222",
+						PRNumber:          42,
+						PRURL:             "https://github.com/example/repo/pull/42",
+						PRDraft:           true,
+						ReviewRound:       1,
+						ReviewRequestedAt: now,
+						Tracker:           state.TrackerRef{Provider: "linear", ID: "uuid-1", Key: "POL-7", URL: "https://linear.app/x/POL-7"},
+						LastExternalState: "Rework",
+						LastExternalRound: 1,
+						LastLandError:     "conflict",
+						SyncPending:       true,
+					},
+				},
+				{ID: "order-plain", Status: "active", Stages: []projection.StageProjection{{TaskKey: "execute", Status: "pending"}}},
+			},
+		},
+	}
+
+	snap, err := LoadSnapshot(t.TempDir(), now, loopState)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+	if len(snap.Orders) != 2 {
+		t.Fatalf("order count = %d, want 2", len(snap.Orders))
+	}
+
+	got := snap.Orders[0]
+	if got.Status != "in_review" {
+		t.Errorf("status = %q, want in_review", got.Status)
+	}
+	want := &OrderDelivery{
+		Branch:            "polaris/order-d",
+		BaseSHA:           "base111",
+		HeadSHA:           "head222",
+		PRNumber:          42,
+		PRURL:             "https://github.com/example/repo/pull/42",
+		PRDraft:           true,
+		ReviewRound:       1,
+		ReviewRequestedAt: now,
+		Tracker:           TrackerRef{Provider: "linear", ID: "uuid-1", Key: "POL-7", URL: "https://linear.app/x/POL-7"},
+		LastExternalState: "Rework",
+		LastExternalRound: 1,
+		LastLandError:     "conflict",
+		SyncPending:       true,
+	}
+	if got.Delivery == nil || *got.Delivery != *want {
+		t.Errorf("delivery = %+v, want %+v", got.Delivery, want)
+	}
+	if got.Stages[1].Kind != "revise" || got.Stages[1].ReviewRound != 1 {
+		t.Errorf("revise stage kind/round = %q/%d, want revise/1", got.Stages[1].Kind, got.Stages[1].ReviewRound)
+	}
+
+	plain := snap.Orders[1]
+	if plain.Delivery != nil {
+		t.Errorf("plain order delivery = %+v, want nil", plain.Delivery)
+	}
+	data, err := json.Marshal(plain)
+	if err != nil {
+		t.Fatalf("marshal plain order: %v", err)
+	}
+	for _, field := range []string{`"delivery"`, `"kind"`, `"review_round"`} {
+		if strings.Contains(string(data), field) {
+			t.Errorf("plain order JSON must omit %s: %s", field, data)
+		}
 	}
 }
 

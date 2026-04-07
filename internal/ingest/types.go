@@ -40,6 +40,11 @@ const (
 	EventSessionAdopted EventType = "session_adopted"
 	EventMergeCompleted EventType = "merge_completed"
 	EventMergeFailed    EventType = "merge_failed"
+
+	// EventEffectCompleted and EventEffectFailed report effect executor
+	// results back to the main goroutine.
+	EventEffectCompleted EventType = "effect_completed"
+	EventEffectFailed    EventType = "effect_failed"
 )
 
 var allEventTypes = []EventType{
@@ -59,6 +64,8 @@ var allEventTypes = []EventType{
 	EventSessionAdopted,
 	EventMergeCompleted,
 	EventMergeFailed,
+	EventEffectCompleted,
+	EventEffectFailed,
 }
 
 var knownEventTypeSet = func() map[EventType]struct{} {

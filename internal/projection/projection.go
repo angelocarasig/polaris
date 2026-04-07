@@ -161,6 +161,7 @@ func projectOrders(s state.State) []OrderProjection {
 			Rationale: order.Rationale,
 			Stages:    projectStages(order.Stages),
 			Status:    projectOrderStatus(order.Status),
+			Delivery:  cloneDelivery(order.Delivery),
 		})
 	}
 	return orders
@@ -210,6 +211,8 @@ func projectStages(stages []state.StageNode) []StageProjection {
 			Status:      projectStageStatus(stage.Status),
 			Extra:       extra,
 			ExtraPrompt: stage.ExtraPrompt,
+			Kind:        string(stage.Kind),
+			ReviewRound: stage.ReviewRound,
 		})
 	}
 	return projected
@@ -315,9 +318,18 @@ func cloneOrderProjections(orders []OrderProjection) []OrderProjection {
 			Rationale: order.Rationale,
 			Stages:    stageCopy,
 			Status:    order.Status,
+			Delivery:  cloneDelivery(order.Delivery),
 		})
 	}
 	return cloned
+}
+
+func cloneDelivery(delivery *state.OrderDeliveryNode) *state.OrderDeliveryNode {
+	if delivery == nil {
+		return nil
+	}
+	out := *delivery
+	return &out
 }
 
 func clonePendingReviewProjections(reviews []PendingReviewProjection) []PendingReviewProjection {

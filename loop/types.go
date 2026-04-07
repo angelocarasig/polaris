@@ -209,6 +209,7 @@ type Loop struct {
 	canonical       state.State
 	canonicalLoaded bool
 	effectLedger    *reducer.EffectLedger
+	effects         *effectExecutor
 	eventCounter    atomic.Uint64
 
 	reconciledFailures []reconciledFailure

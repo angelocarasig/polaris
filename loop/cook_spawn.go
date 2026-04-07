@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
@@ -91,6 +92,7 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 		DisplayName:  opts.displayName,
 		Title:        order.Title,
 		RetryCount:   opts.attempt,
+		EnvVars:      l.cookSessionEnv(cand, stage),
 	}
 	attemptID := dispatchAttemptID(cand.OrderID, cand.StageIndex, opts.attempt)
 	l.emitEvent(ingest.EventDispatchRequested, map[string]any{
@@ -244,6 +246,24 @@ func (l *Loop) handleCookDispatchFailure(cand dispatchCandidate, stage Stage, wo
 	l.logger.Warn("cook dispatch failed; order marked failed",
 		"order", cand.OrderID, "stage", cand.StageIndex, "error", err, "class", envelope.Class)
 	return nil
+}
+
+// cookSessionEnv returns the environment an agent session needs to call
+// polaris from its worktree: the main checkout (so CLI writes land in the
+// project's .polaris/, not the worktree's), its own order and stage, and its
+// skill's folder (for scripts/). POLARIS_SKILL_DIR is omitted when the skill
+// isn't in the registry.
+func (l *Loop) cookSessionEnv(cand dispatchCandidate, stage Stage) map[string]string {
+	env := map[string]string{
+		"POLARIS_PROJECT_DIR": l.projectDir,
+		"POLARIS_ORDER_ID":    cand.OrderID,
+		"POLARIS_STAGE_INDEX": strconv.Itoa(cand.StageIndex),
+		"POLARIS_TASK_KEY":    stage.TaskKey,
+	}
+	if skillType, ok := l.registry.ByKey(strings.TrimSpace(stage.Skill)); ok && skillType.SkillPath != "" {
+		env["POLARIS_SKILL_DIR"] = skillType.SkillPath
+	}
+	return env
 }
 
 func (l *Loop) worktreePath(name string) string {

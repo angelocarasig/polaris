@@ -725,7 +725,7 @@ func TestCloneNilOrders(t *testing.T) {
 
 func TestOrderLifecycleStatusIsTerminal(t *testing.T) {
 	terminal := []OrderLifecycleStatus{OrderCompleted, OrderFailed, OrderCancelled}
-	nonTerminal := []OrderLifecycleStatus{OrderPending, OrderActive, ""}
+	nonTerminal := []OrderLifecycleStatus{OrderPending, OrderActive, OrderInReview, OrderLanding, ""}
 
 	for _, s := range terminal {
 		if !s.IsTerminal() {

@@ -17,11 +17,20 @@ type App struct {
 	Config     config.Config
 	Validation config.ValidationResult
 	projectDir string // resolved once in PersistentPreRunE
+	// CallerWD is the working directory polaris was invoked from, captured
+	// before PersistentPreRunE changes into the project directory. Commands
+	// resolve relative file arguments against it.
+	CallerWD string
 }
 
 // NewRootCmd builds the cobra command tree with a shared *App populated in PersistentPreRunE.
 func NewRootCmd() *cobra.Command {
-	var app App
+	return newRootCmd(&App{})
+}
+
+// newRootCmd builds the command tree around app, which PersistentPreRunE
+// populates. Tests pass their own app to inspect it.
+func newRootCmd(app *App) *cobra.Command {
 	var projectDirFlag string
 	var showVersion bool
 
@@ -45,6 +54,11 @@ func NewRootCmd() *cobra.Command {
 				return err
 			}
 			app.projectDir = dir
+			callerWD, err := os.Getwd()
+			if err != nil {
+				return fmt.Errorf("get current directory: %w", err)
+			}
+			app.CallerWD = callerWD
 			if err := os.Chdir(dir); err != nil {
 				return fmt.Errorf("change to project directory %s: %w", dir, err)
 			}
@@ -71,7 +85,7 @@ func NewRootCmd() *cobra.Command {
 			app.Validation = validation
 			return reportConfigDiagnostics(
 				cmd.Context(), os.Stderr, os.Stdin,
-				rootSubcommandName(cmd), &app, validation,
+				rootSubcommandName(cmd), app, validation,
 			)
 		},
 	}
@@ -79,15 +93,15 @@ func NewRootCmd() *cobra.Command {
 	root.Flags().BoolVar(&showVersion, "version", false, "Print polaris version")
 
 	root.AddCommand(
-		newStartCmd(&app),
-		newVersionCmd(&app),
-		newSkillsCmd(&app),
-		newSchemaCmd(&app),
-		newStatusCmd(&app),
-		newWorktreeCmd(&app),
-		newEventCmd(&app),
-		newResetCmd(&app),
-		newMigrateCmd(&app),
+		newStartCmd(app),
+		newVersionCmd(app),
+		newSkillsCmd(app),
+		newSchemaCmd(app),
+		newStatusCmd(app),
+		newWorktreeCmd(app),
+		newEventCmd(app),
+		newResetCmd(app),
+		newMigrateCmd(app),
 	)
 
 	return root
@@ -128,6 +142,9 @@ func fileExists(path string) bool {
 }
 
 // resolveProjectDir returns an absolute project directory from flag > env > cwd.
+// The loop sets POLARIS_PROJECT_DIR for agent sessions, whose working
+// directory is a worktree, so their polaris calls reach the main project's
+// .polaris/. An explicit --project-dir still wins.
 func resolveProjectDir(flag string) (string, error) {
 	dir := flag
 	if dir == "" {
