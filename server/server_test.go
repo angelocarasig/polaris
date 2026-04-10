@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/snapshot"
 	"github.com/angelocarasig/polaris/loop"
 	"github.com/gorilla/websocket"
@@ -776,6 +777,162 @@ func TestSessionEventsAfterFilter(t *testing.T) {
 	}
 	if len(events) != 0 {
 		t.Fatalf("event count = %d, want 0", len(events))
+	}
+}
+
+// proofSecret is written outside the proof directory; no proof request may
+// ever return it.
+const proofSecret = `{"secret":"outside-proof-dir"}`
+
+// proofServer returns a test server whose canonical state knows order-1,
+// with a proof directory holding a video and a screenshot, and a secret file
+// outside it. It returns the server, the runtime dir and the video bytes.
+func proofServer(t *testing.T) (*Server, string, []byte) {
+	t.Helper()
+	s, dir := testServer(t)
+	s.provider = &staticProvider{state: loop.LoopState{
+		Status: "running",
+		Projection: projection.SnapshotView{
+			Orders: []projection.OrderProjection{{ID: "order-1", Status: "in_review"}},
+		},
+	}}
+
+	proofDir := filepath.Join(dir, "proof", "order-1")
+	if err := os.MkdirAll(proofDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	video := make([]byte, 1000)
+	for i := range video {
+		video[i] = byte(i % 251)
+	}
+	writeTestFile(t, filepath.Join(proofDir, "p-0a1b.mp4"), video)
+	writeTestFile(t, filepath.Join(proofDir, "p-2c3d.png"), []byte("\x89PNG fake"))
+	writeTestFile(t, filepath.Join(proofDir, "p-4e5f.sh"), []byte("#!/bin/sh\n"))
+	writeTestFile(t, filepath.Join(dir, "secret.json"), []byte(proofSecret))
+	if err := os.Symlink(filepath.Join(dir, "secret.json"), filepath.Join(proofDir, "link.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	// A proof directory for an order canonical state does not know.
+	otherDir := filepath.Join(dir, "proof", "order-2")
+	if err := os.MkdirAll(otherDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(otherDir, "p-6a7b.png"), []byte("\x89PNG other"))
+	return s, dir, video
+}
+
+func writeTestFile(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func serveProof(t *testing.T, s *Server, target string, header http.Header) (*http.Response, []byte) {
+	t.Helper()
+	req := httptest.NewRequest("GET", target, nil)
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	w := httptest.NewRecorder()
+	s.httpServer.Handler.ServeHTTP(w, req)
+	resp := w.Result()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp, body
+}
+
+func TestProofFileServesScreenshot(t *testing.T) {
+	s, _, _ := proofServer(t)
+	resp, body := serveProof(t, s, "/api/proof/order-1/p-2c3d.png", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %q)", resp.StatusCode, body)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "image/png" {
+		t.Fatalf("Content-Type = %q, want image/png", got)
+	}
+	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("X-Content-Type-Options = %q, want nosniff", got)
+	}
+	if string(body) != "\x89PNG fake" {
+		t.Fatalf("body = %q", body)
+	}
+}
+
+func TestProofFileRangeRequest(t *testing.T) {
+	s, _, video := proofServer(t)
+	resp, body := serveProof(t, s, "/api/proof/order-1/p-0a1b.mp4", http.Header{"Range": {"bytes=100-199"}})
+	if resp.StatusCode != http.StatusPartialContent {
+		t.Fatalf("status = %d, want 206", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "video/mp4" {
+		t.Fatalf("Content-Type = %q, want video/mp4", got)
+	}
+	if got := resp.Header.Get("Content-Range"); got != "bytes 100-199/1000" {
+		t.Fatalf("Content-Range = %q, want bytes 100-199/1000", got)
+	}
+	if string(body) != string(video[100:200]) {
+		t.Fatalf("range body mismatch: got %d bytes", len(body))
+	}
+}
+
+func TestProofFileRejectsEscapes(t *testing.T) {
+	s, dir, _ := proofServer(t)
+	secretAbs := filepath.Join(dir, "secret.json")
+	cases := []struct {
+		name   string
+		target string
+	}{
+		{"dot-dot", "/api/proof/order-1/../secret.json"},
+		{"dot-dot twice", "/api/proof/order-1/../../secret.json"},
+		{"encoded dot-dot", "/api/proof/order-1/%2e%2e/secret.json"},
+		{"encoded dot-dot alone", "/api/proof/order-1/%2e%2e"},
+		{"encoded dot-dot as file", "/api/proof/order-1/%2e%2e%2fsecret.json"},
+		{"encoded dot-dot as order", "/api/proof/%2e%2e/secret.json"},
+		{"absolute path", "/api/proof/order-1/" + strings.ReplaceAll(secretAbs, "/", "%2f")},
+		{"absolute path unencoded", "/api/proof/order-1/" + secretAbs},
+		{"symlink out of folder", "/api/proof/order-1/link.json"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, body := serveProof(t, s, tc.target, nil)
+			// A path with extra segments misses the proof route and falls
+			// through to the UI page; that is the only 200 allowed.
+			if resp.StatusCode == http.StatusOK && !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+				t.Fatalf("status = 200 with Content-Type %q, want an error (body %q)", resp.Header.Get("Content-Type"), body)
+			}
+			if strings.Contains(string(body), "outside-proof-dir") {
+				t.Fatalf("response leaked the secret file: %q", body)
+			}
+		})
+	}
+}
+
+func TestProofFileRejectsUnknownOrderAndBadExtension(t *testing.T) {
+	s, _, _ := proofServer(t)
+	cases := []struct {
+		name   string
+		target string
+		status int
+	}{
+		{"unknown order", "/api/proof/order-2/p-6a7b.png", http.StatusNotFound},
+		{"bad extension", "/api/proof/order-1/p-4e5f.sh", http.StatusBadRequest},
+		{"missing file", "/api/proof/order-1/p-ffff.png", http.StatusNotFound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, body := serveProof(t, s, tc.target, nil)
+			if resp.StatusCode != tc.status {
+				t.Fatalf("status = %d, want %d (body %q)", resp.StatusCode, tc.status, body)
+			}
+			if strings.Contains(string(body), "PNG") || strings.Contains(string(body), "#!/bin/sh") {
+				t.Fatalf("response leaked file bytes: %q", body)
+			}
+			assertFailureStateMessage(t, string(body))
+		})
 	}
 }
 

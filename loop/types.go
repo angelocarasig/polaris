@@ -11,6 +11,7 @@ import (
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/dispatcher"
 	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/github"
 	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
@@ -149,7 +150,25 @@ type Monitor interface {
 	RunOnce(ctx context.Context) ([]monitor.SessionMeta, error)
 }
 
+// GitHub is the delivery boundary to GitHub, implemented by *github.Client.
+// The loop never merges; the land agent does.
+type GitHub interface {
+	Push(ctx context.Context, branch string) error
+	CreatePR(ctx context.Context, in github.CreatePRInput) (github.PRRef, error)
+	EditPR(ctx context.Context, number int, bodyFile string, attachments []github.Attachment) error
+	MarkReady(ctx context.Context, number int) error
+	MarkDraft(ctx context.Context, number int) error
+	ClosePR(ctx context.Context, number int) error
+	CommentPR(ctx context.Context, number int, body string) error
+	ViewPR(ctx context.Context, number int) (github.PRState, error)
+	LineComments(ctx context.Context, number int) ([]github.LineComment, error)
+	PRForBranch(ctx context.Context, branch string) (github.PRSummary, bool, error)
+	DeleteRemoteBranch(ctx context.Context, branch string) error
+	RemoteHead(ctx context.Context, base string) (string, error)
+}
+
 type Dependencies struct {
+	GitHub         GitHub // nil until delivery is wired
 	Runtimes       map[string]loopruntime.Runtime
 	Worktree       WorktreeManager
 	Adapter        AdapterRunner

@@ -357,6 +357,17 @@ func clonePendingReviewProjections(reviews []PendingReviewProjection) []PendingR
 	return cloned
 }
 
+// LegacyOrdersFile projects canonical state into the legacy orders.json shape.
+// It is the loop's temporary bridge for refreshing its in-memory legacy copy
+// from canonical state, and goes away with that copy.
+func LegacyOrdersFile(s state.State) orderx.OrdersFile {
+	return legacyOrdersFileProjection(ProjectionBundle{
+		OrdersProjection: projectOrders(s),
+		SnapshotView:     SnapshotView{ActionNeeded: append([]string(nil), s.ActionNeeded...)},
+		GeneratedAt:      projectionGeneratedAt(s, mode.ModeState{EffectiveMode: s.Mode, Epoch: s.ModeEpoch}),
+	})
+}
+
 func legacyOrdersFileProjection(bundle ProjectionBundle) orderx.OrdersFile {
 	orders := make([]orderx.Order, 0, len(bundle.OrdersProjection))
 	for _, order := range bundle.OrdersProjection {

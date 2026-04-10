@@ -33,7 +33,9 @@ type EffectHandler func(ctx context.Context, effect reducer.Effect) EffectResult
 
 // EffectResult is a handler's outcome. The executor applies it on the main
 // goroutine as an effect_completed or effect_failed event, followed by
-// FollowUp (if any) after a completion.
+// FollowUp (if any) after a completion. Only FollowUp's Type and Payload are
+// used: its ID, Source and Timestamp are replaced when the loop re-emits it.
+// A follow-up the reducer would reject is logged and dropped.
 type EffectResult struct {
 	EffectID string
 	Status   reducer.EffectResultStatus
@@ -154,6 +156,18 @@ func (l *Loop) applyEffectResult(result EffectResult) error {
 		if result.FollowUp == nil {
 			return nil
 		}
+		// A bad follow-up is the handler's bug, not the loop's: the effect
+		// itself completed, so warn and keep going. Only checkpoint
+		// persistence failures from the emit below stay hard errors.
+		if err := l.checkFollowUp(*result.FollowUp); err != nil {
+			l.logger.Warn("effect follow-up event rejected",
+				"effect_id", result.EffectID,
+				"type", string(record.Effect.Type),
+				"follow_up_type", result.FollowUp.Type,
+				"error", err,
+			)
+			return nil
+		}
 		return l.emitEventChecked(ingest.EventType(result.FollowUp.Type), result.FollowUp.Payload)
 	}
 
@@ -167,6 +181,55 @@ func (l *Loop) applyEffectResult(result EffectResult) error {
 		Error:    errText,
 		RetryAt:  effectRetryAt(record.Attempts, timeNowUTC(l.deps.Now)),
 	})
+}
+
+// checkFollowUp reports whether a follow-up event would be rejected: an
+// unregistered type (which the reducer would silently ignore), a payload that
+// isn't JSON, or a payload the reducer refuses. The reducer is pure, so a dry
+// run against the current state predicts the real apply.
+func (l *Loop) checkFollowUp(followUp ingest.StateEvent) error {
+	eventType := ingest.EventType(followUp.Type)
+	if !ingest.IsKnownEventType(eventType) {
+		return fmt.Errorf("unregistered event type %q", followUp.Type)
+	}
+	if !json.Valid(followUp.Payload) {
+		return fmt.Errorf("payload is not valid JSON")
+	}
+	probe := ingest.StateEvent{
+		ID:        ingest.EventID(l.eventCounter.Load() + 1),
+		Source:    string(ingest.SourceInternal),
+		Type:      followUp.Type,
+		Timestamp: timeNowUTC(l.deps.Now),
+		Payload:   followUp.Payload,
+	}
+	if _, _, err := reducer.Reduce(l.canonical, probe); err != nil {
+		return err
+	}
+	return nil
+}
+
+// waitForEffects waits up to timeout for running effect handlers to return.
+// It reports whether they all did. Handlers that miss the deadline stay
+// running in the ledger, and restore requeues them on the next start.
+func (l *Loop) waitForEffects(timeout time.Duration) bool {
+	if l.effects == nil {
+		return true
+	}
+	done := make(chan struct{})
+	go func() {
+		l.effects.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-time.After(timeout):
+		l.logger.Warn("shutdown effect handlers deadline exceeded; restore will requeue them",
+			"timeout", timeout,
+			"running_effects", len(l.effects.running),
+		)
+		return false
+	}
 }
 
 // effectRetryAt returns when the next attempt may start after attempts failed

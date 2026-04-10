@@ -14,6 +14,7 @@ Back to [[plans/120-delivery-model/overview]]
   - build a `github.Client` from `config.GitHub` and set `Dependencies.GitHub`
   - call `github.CheckStartup` **only when delivery is in use**, meaning the project has a git remote matching `[github].remote`. Projects without delivery skip the checks.
   - a failure is a fatal start error that carries the client's fix hint
+  - derive `owner/repo` from the `[github].remote` URL and pass `--repo` to `gh repo view` and to the `{owner}/{repo}` API calls. With several remotes and prompts disabled, gh's default-repo resolution can fail or pick the wrong repo (from the phase 32 review).
 - **Reducer** (`stage_completed`), emitting only when `Delivery.HeadSHA` changed:
   - `open_draft_pr` when `Delivery.PRNumber == 0`
   - `push_branch` when `Delivery.PRNumber > 0`, so the draft PR shows progress

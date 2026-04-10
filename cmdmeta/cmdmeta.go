@@ -54,6 +54,21 @@ func Commands() []Command {
 				{Name: "payload", Type: "string", Desc: "Event payload as JSON"},
 			}},
 		}},
+		{Name: "proof", Short: "Register and inspect an order's proof", Subcommands: []Command{
+			{Name: "add", Short: "Copy a proof file into the order's proof directory and record it", Flags: []Flag{
+				{Name: "kind", Type: "string", Desc: "Proof kind: video, screenshot, tests, docs or quality"},
+				{Name: "title", Type: "string", Desc: "Short title shown in the PR and review UI"},
+				{Name: "caption", Type: "string", Desc: "Optional caption"},
+				{Name: "meta-json", Type: "string", Desc: "JSON object file with kind-specific metadata, or - for stdin"},
+				{Name: "stage", Type: "string", Desc: "Stage task key (default: $POLARIS_TASK_KEY)"},
+			}},
+			{Name: "list", Short: "Print the order's proof manifest", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+			}},
+			{Name: "config", Short: "Print proof directories and settings for skill scripts", Flags: []Flag{
+				{Name: "json", Type: "bool", Desc: "Print as JSON"},
+			}},
+		}},
 		{Name: "reset", Short: "Clear all runtime state"},
 		{Name: "migrate", Short: "Convert a legacy project to the .polaris/ layout", Flags: []Flag{
 			{Name: "apply", Type: "bool", Desc: "Execute the migration plan instead of only printing it"},

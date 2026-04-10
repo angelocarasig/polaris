@@ -18,6 +18,10 @@ const (
 	defaultMaxConcurrency  = 4
 	defaultRuntimeName     = "process"
 	defaultServerPort      = 3000
+
+	defaultGitHubDraftPROnStart = true
+	defaultGitHubRemote         = "origin"
+	defaultGitHubBase           = "main"
 )
 
 // Load reads and validates config from disk.
@@ -103,6 +107,16 @@ func applyDefaultsFromMetadata(config *Config, metadata toml.MetaData, diagnosti
 
 	if !metadata.IsDefined("server", "port") {
 		config.Server.Port = defaultServerPort
+	}
+
+	if !metadata.IsDefined("github", "draft_pr_on_start") {
+		config.GitHub.DraftPROnStart = defaultGitHubDraftPROnStart
+	}
+	if !metadata.IsDefined("github", "remote") {
+		config.GitHub.Remote = defaultGitHubRemote
+	}
+	if !metadata.IsDefined("github", "base") {
+		config.GitHub.Base = defaultGitHubBase
 	}
 
 	if metadata.IsDefined("adapters") {
@@ -302,6 +316,23 @@ func normalizeParsedValues(config *Config, metadata toml.MetaData, diagnostics *
 		)
 		config.Server.Port = defaultServerPort
 	}
+
+	normalizeRequiredString(diagnostics, "github.remote", &config.GitHub.Remote, defaultGitHubRemote)
+	normalizeRequiredString(diagnostics, "github.base", &config.GitHub.Base, defaultGitHubBase)
+}
+
+// normalizeRequiredString trims value and falls back to fallback when it is
+// blank. Omitted fields are already defaulted, so a blank value here was set
+// explicitly and earns a diagnostic.
+func normalizeRequiredString(diagnostics *[]ConfigDiagnostic, fieldPath string, value *string, fallback string) {
+	trimmed := strings.TrimSpace(*value)
+	if trimmed == "" {
+		appendNormalizedValueDiagnostic(diagnostics, fieldPath,
+			fmt.Sprintf("%s is empty; using %q", fieldPath, fallback),
+		)
+		trimmed = fallback
+	}
+	*value = trimmed
 }
 
 func normalizeRuntimeMaxConcurrent(

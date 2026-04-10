@@ -1,0 +1,44 @@
+{
+  "baseRefName": "main",
+  "closedAt": null,
+  "comments": [
+    {
+      "id": "IC_kwDOAAABc84",
+      "author": {"login": "angelocarasig"},
+      "authorAssociation": "OWNER",
+      "body": "Please rename the helper.",
+      "createdAt": "2026-11-20T10:00:00Z",
+      "includesCreatedEdit": false,
+      "isMinimized": false,
+      "minimizedReason": "",
+      "reactionGroups": [],
+      "url": "https://github.com/angelocarasig/sandbox/pull/7#issuecomment-1",
+      "viewerDidAuthor": true
+    }
+  ],
+  "files": [
+    {"path": "main.go", "additions": 3, "deletions": 1},
+    {"path": "docs/readme.md", "additions": 10, "deletions": 0}
+  ],
+  "headRefName": "polaris/order-42",
+  "headRefOid": "1111111111111111111111111111111111111111",
+  "isDraft": true,
+  "mergeCommit": null,
+  "mergedAt": null,
+  "number": 7,
+  "reviews": [
+    {
+      "id": "PRR_kwDOAAABc84",
+      "author": {"login": "angelocarasig"},
+      "authorAssociation": "OWNER",
+      "body": "Looks close.",
+      "submittedAt": "2026-11-20T11:00:00Z",
+      "includesCreatedEdit": false,
+      "reactionGroups": [],
+      "state": "COMMENTED",
+      "commit": {"oid": "1111111111111111111111111111111111111111"}
+    }
+  ],
+  "state": "OPEN",
+  "url": "https://github.com/angelocarasig/sandbox/pull/7"
+}

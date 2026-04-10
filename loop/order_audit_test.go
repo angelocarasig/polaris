@@ -12,6 +12,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/taskreg"
 	"github.com/angelocarasig/polaris/mise"
@@ -136,10 +137,10 @@ func TestRegistryErrorResetOnRebuild(t *testing.T) {
 	}
 }
 
-func TestPrepareOrdersRescanRecoversMissingSkill(t *testing.T) {
-	// Simulate: orders has stages with both known and unknown task types.
-	// The unknown stage should be silently dropped during normalization,
-	// but a known stage alongside it should survive.
+func TestPrepareOrdersDropsIncomingUnknownTaskTypes(t *testing.T) {
+	// Simulate: the scheduler proposes orders with both known and unknown
+	// task types. Promotion normalizes the incoming orders, so the unknown
+	// order is silently dropped and the known one is created.
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
 	projectDir := t.TempDir()
@@ -148,22 +149,15 @@ func TestPrepareOrdersRescanRecoversMissingSkill(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
-
-	// Include both a known (execute) and unknown (deploy) order.
-	orders := OrdersFile{
-		GeneratedAt: time.Now().UTC(),
-		Orders: []Order{
-			{ID: "execute-1", Title: "execute task", Status: OrderStatusActive, Stages: []Stage{
-				{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "opus", Status: StageStatusPending},
-			}},
-			{ID: "deploy-1", Title: "deploy task", Status: OrderStatusActive, Stages: []Stage{
-				{TaskKey: "deploy", Skill: "deploy", Provider: "claude", Model: "opus", Status: StageStatusPending},
-			}},
-		},
-	}
-	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
+	if err := writeOrdersAtomic(ordersPath, OrdersFile{}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
+	writeCompactOrders(t, filepath.Join(runtimeDir, "orders-next.json"), orderx.CompactOrdersFile{
+		Orders: []orderx.CompactOrder{
+			{ID: "execute-1", Title: "execute task", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "opus"}}},
+			{ID: "deploy-1", Title: "deploy task", Stages: []orderx.CompactStage{{Do: "deploy", With: "claude", Model: "opus"}}},
+		},
+	})
 
 	cfg := config.DefaultConfig()
 
@@ -222,9 +216,11 @@ func TestPrepareOrdersRescanRecoversMissingSkill(t *testing.T) {
 	}
 }
 
-func TestPrepareOrdersRescanDropsGenuinelyUnknown(t *testing.T) {
-	// Simulate: orders has a stage with a task type that doesn't exist
-	// even after rebuild — should be dropped via auditOrders.
+func TestPrepareOrdersDoesNotRenormalizeExistingOrders(t *testing.T) {
+	// Simulate: existing orders include one whose task type is unknown.
+	// Existing orders were normalized at promotion and are canonical, so
+	// cycle preparation leaves them alone; only auditOrders (on registry
+	// rebuild) drops orders whose stages no longer resolve.
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
 	projectDir := t.TempDir()
@@ -249,20 +245,7 @@ func TestPrepareOrdersRescanDropsGenuinelyUnknown(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	// Create execute skill on disk so rebuild finds it.
-	for _, name := range []string{"execute", "schedule"} {
-		skillDir := filepath.Join(homeDir, ".polaris", "skills", name)
-		if err := os.MkdirAll(skillDir, 0o755); err != nil {
-			t.Fatalf("mkdir skill: %v", err)
-		}
-		content := "---\nname: " + name + "\ndescription: " + name + "\npolaris:\n  schedule: \"x\"\n---\n# " + name + "\n"
-		if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(content), 0o644); err != nil {
-			t.Fatalf("write SKILL.md: %v", err)
-		}
-	}
-
 	cfg := config.DefaultConfig()
-	cfg.Skills.Paths = []string{"~/.polaris/skills"}
 
 	l := &Loop{
 		projectDir: projectDir,
@@ -299,23 +282,14 @@ func TestPrepareOrdersRescanDropsGenuinelyUnknown(t *testing.T) {
 		t.Fatalf("prepareOrdersForCycle: %v", err)
 	}
 	if !shouldContinue {
-		t.Fatal("expected cycle to continue after dropping unknown orders")
+		t.Fatal("expected cycle to continue")
 	}
-	// bogus-1 should be gone, execute-1 should remain.
+	ids := make(map[string]bool, len(result.Orders))
 	for _, order := range result.Orders {
-		if order.ID == "bogus-1" {
-			t.Fatal("bogus-1 should have been dropped")
-		}
+		ids[order.ID] = true
 	}
-	// Verify execute-1 survived.
-	found := false
-	for _, order := range result.Orders {
-		if order.ID == "execute-1" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("execute-1 should still be in orders, got: %+v", result.Orders)
+	if !ids["execute-1"] || !ids["bogus-1"] || len(ids) != 2 {
+		t.Fatalf("orders = %+v, want execute-1 and bogus-1 unchanged", result.Orders)
 	}
 }
 

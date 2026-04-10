@@ -35,6 +35,8 @@ const (
 	EventStageReviewRejected         EventType = "stage_review_rejected"
 	EventOrderCompleted              EventType = "order_completed"
 	EventOrderFailed                 EventType = "order_failed"
+	EventOrderCreated                EventType = "order_created"
+	EventOrderAmended                EventType = "order_amended"
 
 	EventModeChanged    EventType = "mode_changed"
 	EventSessionAdopted EventType = "session_adopted"
@@ -60,6 +62,8 @@ var allEventTypes = []EventType{
 	EventStageReviewRejected,
 	EventOrderCompleted,
 	EventOrderFailed,
+	EventOrderCreated,
+	EventOrderAmended,
 	EventModeChanged,
 	EventSessionAdopted,
 	EventMergeCompleted,

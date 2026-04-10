@@ -98,6 +98,7 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("POST /api/control", s.handleControl)
 	mux.HandleFunc("GET /api/config", s.handleConfig)
 	mux.HandleFunc("GET /api/reviews/{id}/diff", s.handleReviewDiff)
+	mux.HandleFunc("GET /api/proof/{order}/{file}", s.handleProofFile)
 	mux.Handle("GET /", uiOrPlaceholder(opts.UI))
 
 	s.httpServer = &http.Server{

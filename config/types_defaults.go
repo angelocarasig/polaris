@@ -23,6 +23,17 @@ type Config struct {
 	Agents      AgentsConfig             `toml:"agents"`
 	Runtime     RuntimeConfig            `toml:"runtime"`
 	Server      ServerConfig             `toml:"server"`
+	GitHub      GitHubConfig             `toml:"github"`
+}
+
+// GitHubConfig controls how delivery orders reach GitHub through gh and git.
+type GitHubConfig struct {
+	// DraftPROnStart opens a draft PR after an order's first stage commit.
+	DraftPROnStart bool `toml:"draft_pr_on_start"`
+	// Remote is the git remote order branches are pushed to.
+	Remote string `toml:"remote"`
+	// Base is the branch PRs target.
+	Base string `toml:"base"`
 }
 
 type AdapterConfig struct {
@@ -195,6 +206,11 @@ func DefaultConfig() Config {
 		},
 		Server: ServerConfig{
 			Port: 3000,
+		},
+		GitHub: GitHubConfig{
+			DraftPROnStart: defaultGitHubDraftPROnStart,
+			Remote:         defaultGitHubRemote,
+			Base:           defaultGitHubBase,
 		},
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -447,5 +448,124 @@ func TestEffectRetryAt(t *testing.T) {
 	}
 	if got := effectRetryAt(effectMaxAttempts, now); !got.IsZero() {
 		t.Fatalf("attempts=%d: retry at %s, want none", effectMaxAttempts, got)
+	}
+}
+
+func TestEffectExecutorSurvivesRejectedFollowUp(t *testing.T) {
+	cases := []struct {
+		name     string
+		followUp ingest.StateEvent
+	}{
+		{"unregistered type", ingest.StateEvent{Type: "not_a_registered_event", Payload: json.RawMessage(`{}`)}},
+		{"invalid JSON payload", ingest.StateEvent{Type: string(ingest.EventModeChanged), Payload: json.RawMessage(`{"mode":`)}},
+		{"payload the reducer rejects", ingest.StateEvent{Type: string(ingest.EventModeChanged), Payload: json.RawMessage(`{"mode":5}`)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			logger, logs := newTestLogger()
+			l := newTestLoop(t, logger).loop
+			var calls atomic.Int32
+			handler := func(_ context.Context, effect reducer.Effect) EffectResult {
+				calls.Add(1)
+				result := EffectResult{Status: reducer.EffectResultCompleted}
+				if effect.EffectID == "e1" {
+					followUp := tc.followUp
+					result.FollowUp = &followUp
+				}
+				return result
+			}
+			if err := l.registerEffectHandler(reducer.EffectNoopTest, handler); err != nil {
+				t.Fatalf("register: %v", err)
+			}
+			l.effectLedger.Record(noopTestEffect("e1", "o1"))
+			l.effectLedger.Record(noopTestEffect("e2", "o1"))
+			modeBefore := l.canonical.Mode
+
+			// pumpEffects fails the test if drainEffects returns an error.
+			pumpEffects(t, l, 4)
+
+			if got := calls.Load(); got != 2 {
+				t.Fatalf("handler ran %d times, want 2", got)
+			}
+			for _, id := range []string{"e1", "e2"} {
+				if got := ledgerRecord(t, l, id).Status; got != reducer.EffectLedgerDone {
+					t.Fatalf("%s status = %s, want done", id, got)
+				}
+			}
+			if l.canonical.Mode != modeBefore {
+				t.Fatalf("rejected follow-up changed mode to %q", l.canonical.Mode)
+			}
+			entry, ok := logs.findEntry("effect follow-up event rejected")
+			if !ok {
+				t.Fatal("no warning logged for the rejected follow-up")
+			}
+			if entry.Level != slog.LevelWarn || entry.Attrs["effect_id"] != "e1" || entry.Attrs["type"] != string(reducer.EffectNoopTest) || entry.Attrs["error"] == nil {
+				t.Fatalf("warning = %+v, want effect_id, kind and error", entry)
+			}
+		})
+	}
+}
+
+func TestShutdownAndDrainWaitsForEffectHandlers(t *testing.T) {
+	l, _ := newEffectTestLoop(t)
+	var finished atomic.Bool
+	if err := l.registerEffectHandler(reducer.EffectNoopTest, func(context.Context, reducer.Effect) EffectResult {
+		time.Sleep(50 * time.Millisecond)
+		finished.Store(true)
+		return EffectResult{Status: reducer.EffectResultCompleted}
+	}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	l.effectLedger.Record(noopTestEffect("e1", ""))
+	if err := l.drainEffects(context.Background()); err != nil {
+		t.Fatalf("drain: %v", err)
+	}
+
+	l.shutdownAndDrain()
+
+	if !finished.Load() {
+		t.Fatal("shutdownAndDrain returned before the effect handler finished")
+	}
+}
+
+func TestWaitForEffectsLeavesSlowHandlerForRestore(t *testing.T) {
+	logger, logs := newTestLogger()
+	l := newTestLoop(t, logger).loop
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	if err := l.registerEffectHandler(reducer.EffectNoopTest, func(context.Context, reducer.Effect) EffectResult {
+		<-release
+		return EffectResult{Status: reducer.EffectResultCompleted}
+	}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	l.effectLedger.Record(noopTestEffect("e1", "o1"))
+	if err := l.drainEffects(context.Background()); err != nil {
+		t.Fatalf("drain: %v", err)
+	}
+
+	start := time.Now()
+	if l.waitForEffects(50 * time.Millisecond) {
+		t.Fatal("waitForEffects reported success while the handler is still running")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("waitForEffects took %s, want about the deadline", elapsed)
+	}
+	if !logs.hasMessage("shutdown effect handlers deadline exceeded; restore will requeue them") {
+		t.Fatal("missed deadline was not logged")
+	}
+
+	// The persisted checkpoint still shows the effect running; a restart
+	// requeues it.
+	snapshot, err := reducer.ReadSnapshot(l.canonicalSnapshotPath())
+	if err != nil {
+		t.Fatalf("read snapshot: %v", err)
+	}
+	if len(snapshot.EffectLedger) != 1 || snapshot.EffectLedger[0].Status != reducer.EffectLedgerRunning {
+		t.Fatalf("persisted ledger = %+v, want one running record", snapshot.EffectLedger)
+	}
+	restored := restoreEffectLedger(snapshot.EffectLedger)
+	if pending := restored.Pending(); len(pending) != 1 || pending[0].EffectID != "e1" {
+		t.Fatalf("restored pending = %+v, want e1 requeued", pending)
 	}
 }

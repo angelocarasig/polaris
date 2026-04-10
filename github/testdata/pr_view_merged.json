@@ -1,0 +1,15 @@
+{
+  "baseRefName": "main",
+  "closedAt": "2026-11-21T09:30:00Z",
+  "comments": [],
+  "files": [{"path": "main.go", "additions": 3, "deletions": 1}],
+  "headRefName": "polaris/order-42",
+  "headRefOid": "2222222222222222222222222222222222222222",
+  "isDraft": false,
+  "mergeCommit": {"oid": "3333333333333333333333333333333333333333"},
+  "mergedAt": "2026-11-21T09:30:00Z",
+  "number": 7,
+  "reviews": [],
+  "state": "MERGED",
+  "url": "https://github.com/angelocarasig/sandbox/pull/7"
+}

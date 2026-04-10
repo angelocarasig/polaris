@@ -39,6 +39,10 @@ Every remaining caller of `mutateOrdersState`, and every direct write to canonic
   - the schedule injection in `advanceAndPersist` after the oops bootstrap order completes (`cook_completion.go`), which uses `prependOrder` plus `syncCanonicalOrderFromLegacy`. Use phase 16's `createScheduleOrder()` / `order_created`.
 
   Convert all of them to events, and keep calling `refreshLegacyMirror` after each one.
+- **From the phase 16 review:**
+  - **Routing defaults for `enqueue`:** run `ApplyOrderRoutingDefaults`, and the same normalization as promotion, on the order before emitting `order_created`. The per-cycle defaults pass is gone.
+  - **Consistent promotion-failed event:** emit `LoopEventPromotionFailed` from `recoverFromOrdersValidationError` too, like the rejected-file path.
+  - **Incoming `failed` status:** reject an incoming order whose status is `failed` (or any terminal status) at promotion in `NormalizeAndValidateOrders`. Today `order_created` ignores the incoming status and would create a pending order.
 
 Command idempotency still comes from `processedIDs`, rebuilt from `control-ack.ndjson` (`control.go:30-50`), and the handlers' state checks make re-applying safe.
 

@@ -47,6 +47,7 @@ func TestLegacyLayoutGatedCommandsError(t *testing.T) {
 		{"reset"},
 		{"event", "emit", "stage_message"},
 		{"skills", "list"},
+		{"proof", "list"},
 	}
 	for _, args := range cases {
 		t.Run(args[0], func(t *testing.T) {
@@ -122,7 +123,7 @@ func TestRootCommandRegistersAllSubcommands(t *testing.T) {
 
 	expected := []string{
 		"start", "version", "skills", "schema", "status",
-		"worktree", "event", "reset", "migrate",
+		"worktree", "event", "reset", "migrate", "proof",
 	}
 
 	found := map[string]bool{}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/taskreg"
 	"github.com/angelocarasig/polaris/mise"
 )
@@ -283,139 +284,116 @@ func isOrdersNextRejectedError(err error) bool {
 	return errors.As(err, &target)
 }
 
-// consumeOrdersNext atomically promotes orders-next.json into orders.json.
-//
-// Returns the merged in-memory result; the caller persists it and removes
-// orders-next.json after a successful write for crash safety.
-type mergeResult struct {
-	Orders         OrdersFile
-	Promoted       bool
+// ordersValidationError reports scheduler orders that parsed but failed
+// validation. The loop asks the scheduler to repair them.
+type ordersValidationError struct {
+	cause        error
+	archivedPath string
+}
+
+func (e ordersValidationError) Error() string {
+	if e.cause == nil {
+		return "orders validation failed"
+	}
+	return e.cause.Error()
+}
+
+func (e ordersValidationError) Unwrap() error {
+	return e.cause
+}
+
+// OrderIntent says how an incoming scheduler order applies to canonical state.
+type OrderIntent string
+
+const (
+	// OrderIntentCreated creates a new order, or replaces a terminal one.
+	OrderIntentCreated OrderIntent = "created"
+	// OrderIntentAmended amends a live order's not-yet-started stages.
+	OrderIntentAmended OrderIntent = "amended"
+)
+
+// IncomingOrder is a normalized scheduler order plus how it applies to
+// canonical state.
+type IncomingOrder struct {
+	Order  Order
+	Intent OrderIntent
+}
+
+// promotion is the parsed content of orders-next.json.
+type promotion struct {
+	Orders []IncomingOrder
+	// Promoted reports that orders-next.json existed and was valid.
+	Promoted bool
+	// EmptyPromotion reports that the scheduler proposed no orders at all.
 	EmptyPromotion bool
 }
 
-// Reads and validates orders-next.json, merges into the provided orders, and
-// returns the merged result. If the loop crashes after writing orders.json but
-// before deleting orders-next.json, the next cycle
-// re-promotes idempotently — duplicate order IDs across the two files are
-// skipped (not rejected), except when replacing a failed order with a new
-// active proposal for explicit restart.
-func consumeOrdersNext(nextPath string, existing OrdersFile) (mergeResult, error) {
+// consumeOrdersNext reads orders-next.json, normalizes and validates the
+// incoming orders against the registry and config, and classifies each one
+// against canonical state. It does not change any state: the caller turns the
+// result into order_created / order_amended events and removes
+// orders-next.json once they are applied. Re-reading the same file after a
+// crash is idempotent, because a duplicate create of a live order is a no-op
+// and re-applying an amendment converges.
+//
+// An unparseable or invalid file is renamed to .bad so it doesn't block
+// future cycles, and an ordersNextRejectedError is returned.
+func consumeOrdersNext(nextPath string, canonical state.State, reg taskreg.Registry, cfg config.Config) (promotion, error) {
 	nextData, err := os.ReadFile(nextPath)
 	if os.IsNotExist(err) {
-		return mergeResult{}, nil
+		return promotion{}, nil
 	}
 	if err != nil {
-		return mergeResult{}, fmt.Errorf("read orders-next: %w", err)
+		return promotion{}, fmt.Errorf("read orders-next: %w", err)
+	}
+
+	reject := func(err error) (promotion, error) {
+		// Preserve the file for debugging rather than deleting it.
+		_ = os.Rename(nextPath, nextPath+".bad")
+		cause := fmt.Errorf("invalid orders-next.json (renamed to .bad): %w", err)
+		return promotion{}, ordersNextRejectedError{cause: cause}
 	}
 
 	compact, err := orderx.ParseCompactOrders(nextData)
 	if err != nil {
-		// Rename invalid proposal so it doesn't block future cycles.
-		// Preserve the file for debugging rather than deleting it.
-		_ = os.Rename(nextPath, nextPath+".bad")
-		cause := fmt.Errorf("invalid orders-next.json (renamed to .bad): %w", err)
-		return mergeResult{}, ordersNextRejectedError{cause: cause}
+		return reject(err)
 	}
 	incoming, err := orderx.ExpandCompactOrders(compact)
 	if err != nil {
-		_ = os.Rename(nextPath, nextPath+".bad")
-		cause := fmt.Errorf("invalid orders-next.json (renamed to .bad): %w", err)
-		return mergeResult{}, ordersNextRejectedError{cause: cause}
+		return reject(err)
 	}
-
 	emptyPromotion := len(incoming.Orders) == 0
 
-	// Build index of existing order IDs for dedup/replacement decisions.
-	existingIndex := make(map[string]int, len(existing.Orders))
-	for i, order := range existing.Orders {
-		existingIndex[order.ID] = i
+	normalized, _, err := NormalizeAndValidateOrders(incoming, reg, cfg)
+	if err != nil {
+		_ = os.Rename(nextPath, nextPath+".bad")
+		return promotion{}, ordersValidationError{cause: err, archivedPath: nextPath + ".bad"}
 	}
+	normalized, _ = ApplyOrderRoutingDefaults(normalized, reg, cfg)
 
-	// Merge incoming orders. Duplicates are skipped for crash-safe idempotency,
-	// except:
-	// 1) a failed existing order can be replaced by a new active proposal
-	// 2) an active existing order can be amended by a new active proposal
-	for _, order := range incoming.Orders {
-		idx, exists := existingIndex[order.ID]
-		if exists {
-			if shouldReplaceFailedOrder(existing.Orders[idx], order) {
-				existing.Orders[idx] = order
-				continue
-			}
-			merged, replaced := mergeAmendedActiveOrder(existing.Orders[idx], order)
-			if replaced {
-				existing.Orders[idx] = merged
-			}
-			continue
-		}
-		existing.Orders = append(existing.Orders, order)
-		existingIndex[order.ID] = len(existing.Orders) - 1
+	orders := make([]IncomingOrder, 0, len(normalized.Orders))
+	for _, order := range normalized.Orders {
+		orders = append(orders, IncomingOrder{
+			Order:  order,
+			Intent: incomingOrderIntent(canonical, order.ID),
+		})
 	}
-
-	return mergeResult{
-		Orders:         existing,
+	return promotion{
+		Orders:         orders,
 		Promoted:       true,
 		EmptyPromotion: emptyPromotion,
 	}, nil
 }
 
-func shouldReplaceFailedOrder(existing Order, incoming Order) bool {
-	return existing.Status == OrderStatusFailed && incoming.Status == OrderStatusActive
-}
-
-func shouldAmendActiveOrder(existing Order, incoming Order) bool {
-	return existing.Status == OrderStatusActive && incoming.Status == OrderStatusActive
-}
-
-func mergeAmendedActiveOrder(existing Order, incoming Order) (Order, bool) {
-	if !shouldAmendActiveOrder(existing, incoming) {
-		return existing, false
+// incomingOrderIntent creates orders that are unknown or terminal and amends
+// the rest. The reducer refuses amendments to orders that aren't pending or
+// active.
+func incomingOrderIntent(canonical state.State, orderID string) OrderIntent {
+	existing, ok := canonical.Orders[orderID]
+	if !ok || existing.Status.IsTerminal() {
+		return OrderIntentCreated
 	}
-	currentIndex, currentStage := activeStageForOrder(existing)
-	if currentIndex < 0 || currentStage == nil {
-		return existing, false
-	}
-
-	merged := incoming
-	completedPrefix := slices.Clone(existing.Stages[:currentIndex])
-	matchIndex := firstMatchingStageIndex(incoming.Stages, *currentStage)
-	if matchIndex >= 0 {
-		merged.Stages = append(completedPrefix, *currentStage)
-		merged.Stages = append(merged.Stages, incoming.Stages[matchIndex+1:]...)
-	} else {
-		sharedPrefix := matchingPrefixLen(existing.Stages[:currentIndex], incoming.Stages)
-		merged.Stages = append(completedPrefix, incoming.Stages[sharedPrefix:]...)
-	}
-	if len(merged.Stages) == 0 {
-		return existing, false
-	}
-	merged.Status = existing.Status
-	if reflect.DeepEqual(existing, merged) {
-		return existing, false
-	}
-	return merged, true
-}
-
-func firstMatchingStageIndex(stages []Stage, target Stage) int {
-	for i := range stages {
-		if sameStageDefinition(stages[i], target) {
-			return i
-		}
-	}
-	return -1
-}
-
-func matchingPrefixLen(existingPrefix []Stage, incoming []Stage) int {
-	limit := len(existingPrefix)
-	if len(incoming) < limit {
-		limit = len(incoming)
-	}
-	for i := 0; i < limit; i++ {
-		if !sameStageDefinition(existingPrefix[i], incoming[i]) {
-			return i
-		}
-	}
-	return limit
+	return OrderIntentAmended
 }
 
 func sameStageDefinition(a Stage, b Stage) bool {

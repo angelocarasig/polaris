@@ -102,6 +102,7 @@ func newRootCmd(app *App) *cobra.Command {
 		newEventCmd(app),
 		newResetCmd(app),
 		newMigrateCmd(app),
+		newProofCmd(app),
 	)
 
 	return root
@@ -121,6 +122,7 @@ var legacyCheckedCommands = map[string]bool{
 	"reset":  true,
 	"event":  true,
 	"skills": true,
+	"proof":  true,
 }
 
 // checkLegacyLayout returns errLegacyLayout when command is gated and the

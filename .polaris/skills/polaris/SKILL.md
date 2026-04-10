@@ -104,6 +104,24 @@ All commands accept `--project-dir` (default: current directory, env: `POLARIS_P
 | `polaris event emit <type> --payload <json>` | Emit with a JSON payload |
 | `polaris event emit <type> --session <id>` | Emit to a specific session's event log |
 
+### Proof
+
+Run inside an agent session: these read `POLARIS_ORDER_ID` and write to the main project's `.polaris/state/proof/<order>/`, never to canonical state.
+
+| Command | Description |
+|---------|-------------|
+| `polaris proof add <file> --kind <kind> --title <title>` | Copy a file into the order's proof directory and append it to `manifest.json`. Kinds: `video`, `screenshot`, `tests`, `docs`, `quality` |
+| `polaris proof add <file> ... --caption <text>` | Add a caption |
+| `polaris proof add <file> ... --meta-json <file\|->` | Attach kind-specific metadata (a JSON object; `-` reads stdin) |
+| `polaris proof add <file> ... --stage <task_key>` | Override the stage (default: `POLARIS_TASK_KEY`) |
+| `polaris proof list` | Print the current order's proof manifest |
+| `polaris proof list --order <id>` | Print another order's manifest |
+| `polaris proof config --json` | Print `ios`, `flows_dir`, `state_dir`, `proof_dir` and `baseline_dir` for skill scripts |
+
+Relative paths resolve from the directory you run the command in. Each item is stamped with the worktree's `HEAD` and gets `meta.dirty = true` when the worktree has uncommitted changes, so commit before registering proof. Videos and screenshots must be 10 MB or less; `docs` and `quality` take a markdown file.
+
+Meta schemas: `tests` takes `{passed, failed, skipped, duration_s, coverage_pct, coverage_delta_pct?, failures: [{name, message, file, line}]}`; `docs` takes `{files: [{path, summary}]}`.
+
 Full CLI reference: docs/reference/cli.md
 
 ## Troubleshooting

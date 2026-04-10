@@ -33,6 +33,7 @@ func TestGeneratedSkillContainsAllCommands(t *testing.T) {
 		"polaris event",
 		"polaris reset",
 		"polaris migrate",
+		"polaris proof",
 	}
 
 	for _, cmd := range requiredCommands {

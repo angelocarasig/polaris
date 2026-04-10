@@ -1,0 +1,21 @@
+[
+  {
+    "id": 101,
+    "body": "Off-by-one here.",
+    "path": "main.go",
+    "line": 12,
+    "original_line": 12,
+    "created_at": "2026-11-20T12:00:00Z",
+    "user": {"login": "angelocarasig", "id": 1}
+  }
+][
+  {
+    "id": 102,
+    "body": "This line moved.",
+    "path": "docs/readme.md",
+    "line": null,
+    "original_line": 4,
+    "created_at": "2026-11-20T12:05:00Z",
+    "user": {"login": "reviewer-bot", "id": 2}
+  }
+]

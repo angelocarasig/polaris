@@ -625,6 +625,7 @@ func (l *Loop) shutdownAndDrain() {
 		}
 	}
 
+	l.waitForEffects(shutdownDeadline)
 	_ = l.drainCompletions(context.Background())
 }
 

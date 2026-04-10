@@ -10,6 +10,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/orderx"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/taskreg"
 	"github.com/angelocarasig/polaris/skill"
 )
@@ -24,28 +25,6 @@ func writeCompactOrders(t *testing.T, path string, compact orderx.CompactOrdersF
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatalf("write compact orders: %v", err)
 	}
-}
-
-func consumeOrdersNextAndPersist(t *testing.T, nextPath, ordersPath string) mergeResult {
-	t.Helper()
-
-	existing, err := orderx.ReadOrders(ordersPath)
-	if err != nil {
-		t.Fatalf("read existing orders: %v", err)
-	}
-	result, err := consumeOrdersNext(nextPath, existing)
-	if err != nil {
-		t.Fatalf("consumeOrdersNext: %v", err)
-	}
-	if result.Promoted {
-		if err := orderx.WriteOrdersAtomic(ordersPath, result.Orders); err != nil {
-			t.Fatalf("write promoted orders: %v", err)
-		}
-		if err := os.Remove(nextPath); err != nil && !os.IsNotExist(err) {
-			t.Fatalf("remove orders-next.json: %v", err)
-		}
-	}
-	return result
 }
 
 func TestReadWriteOrdersRoundTrip(t *testing.T) {
@@ -200,7 +179,7 @@ func TestConsumeOrdersNextMissingReturnsNoop(t *testing.T) {
 	dir := t.TempDir()
 	nextPath := filepath.Join(dir, "orders-next.json")
 
-	result, err := consumeOrdersNext(nextPath, orderx.OrdersFile{})
+	result, err := consumeOrdersNext(nextPath, state.State{}, promotionTestRegistry(), config.DefaultConfig())
 	if err != nil {
 		t.Fatalf("consumeOrdersNext: %v", err)
 	}
@@ -492,7 +471,7 @@ func TestConsumeOrdersNextInvalidNextJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := consumeOrdersNext(nextPath, orderx.OrdersFile{})
+	result, err := consumeOrdersNext(nextPath, state.State{}, promotionTestRegistry(), config.DefaultConfig())
 	if err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}

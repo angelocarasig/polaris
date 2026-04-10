@@ -6,6 +6,7 @@ import (
 	stderrors "errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -245,8 +246,8 @@ func TestRecoverFromOrdersValidationErrorSchedulesRepair(t *testing.T) {
   "orders": [
     {
       "id": "108",
-      "title": "invalid status",
-      "status": "bogus",
+      "title": "existing order",
+      "status": "active",
       "stages": [
         {
           "task_key": "execute",
@@ -262,6 +263,10 @@ func TestRecoverFromOrdersValidationErrorSchedulesRepair(t *testing.T) {
 	if err := os.WriteFile(ordersPath, ordersData, 0o644); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
+	archivedPath := filepath.Join(runtimeDir, "orders-next.json.bad")
+	if err := os.WriteFile(archivedPath, []byte(`{"orders":[]}`), 0o644); err != nil {
+		t.Fatalf("write archived orders-next: %v", err)
+	}
 
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
@@ -273,12 +278,28 @@ func TestRecoverFromOrdersValidationErrorSchedulesRepair(t *testing.T) {
 		Now:      time.Now,
 	})
 
-	prepared, err := l.recoverFromOrdersValidationError(stderrors.New(`order "108": unknown order status "bogus"`))
+	err := l.recoverFromOrdersValidationError(ordersValidationError{
+		cause:        stderrors.New(`order "108" appears more than once`),
+		archivedPath: archivedPath,
+	})
 	if err != nil {
 		t.Fatalf("recoverFromOrdersValidationError: %v", err)
 	}
-	if len(prepared.Orders) != 1 || prepared.Orders[0].ID != scheduleOrderID {
-		t.Fatalf("prepared orders = %+v, want single schedule repair order", prepared.Orders)
+	if _, ok := l.canonical.Orders["108"]; !ok {
+		t.Fatalf("canonical orders = %+v, want existing order 108 kept", l.canonical.Orders)
+	}
+	if _, ok := l.canonical.Orders[scheduleOrderID]; !ok {
+		t.Fatalf("canonical orders = %+v, want schedule repair order created", l.canonical.Orders)
+	}
+	prepared, err := l.currentOrders()
+	if err != nil {
+		t.Fatalf("current orders: %v", err)
+	}
+	if !hasScheduleOrder(prepared) || len(prepared.Orders) != 2 {
+		t.Fatalf("legacy mirror = %+v, want existing order plus schedule repair order", prepared.Orders)
+	}
+	if !strings.Contains(l.lastPromotionError, archivedPath) {
+		t.Fatalf("repair message = %q, want archived path %q", l.lastPromotionError, archivedPath)
 	}
 
 	envelope := requireLastLoopFailureEnvelope(t, l)
@@ -296,14 +317,6 @@ func TestRecoverFromOrdersValidationErrorSchedulesRepair(t *testing.T) {
 	}
 	if envelope.AgentMistake.SchedulerReason != SchedulerMistakeReasonOrdersNextRejected {
 		t.Fatalf("scheduler reason = %q, want %q", envelope.AgentMistake.SchedulerReason, SchedulerMistakeReasonOrdersNextRejected)
-	}
-
-	archived, err := filepath.Glob(ordersPath + ".bad.*")
-	if err != nil {
-		t.Fatalf("glob archived bad orders: %v", err)
-	}
-	if len(archived) == 0 {
-		t.Fatalf("expected archived bad orders snapshot at %s.bad.*", ordersPath)
 	}
 }
 
