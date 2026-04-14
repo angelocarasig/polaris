@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/internal/state"
 )
 
 // controlAdvance force-completes the active stage of an order.
@@ -62,6 +64,10 @@ func (l *Loop) controlAdvance(orderID string) error {
 		}); err != nil {
 			return err
 		}
+		l.refreshLegacyMirror()
+		if err := l.writeProjectionState(); err != nil {
+			return err
+		}
 		return l.advanceAndPersist(context.Background(), cook)
 	}
 	return fmt.Errorf("order %q not found", orderID)
@@ -79,39 +85,36 @@ func (l *Loop) controlAddStage(cmd ControlCommand) error {
 		return fmt.Errorf("add-stage requires task_key")
 	}
 
-	return l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		for i := range orders.Orders {
-			if orders.Orders[i].ID != orderID {
-				continue
-			}
-			changed := false
-			newStage := Stage{
-				TaskKey:  taskKey,
-				Prompt:   strings.TrimSpace(cmd.Prompt),
-				Skill:    strings.TrimSpace(cmd.Skill),
-				Provider: strings.TrimSpace(cmd.Provider),
-				Model:    strings.TrimSpace(cmd.Model),
-				Status:   StageStatusPending,
-			}
-			// Insert after the last completed or failed stage.
-			insertAt := 0
-			for j, s := range orders.Orders[i].Stages {
-				if s.Status == StageStatusCompleted || s.Status == StageStatusFailed {
-					insertAt = j + 1
-				}
-			}
-			stages := orders.Orders[i].Stages
-			stages = append(stages[:insertAt], append([]Stage{newStage}, stages[insertAt:]...)...)
-			orders.Orders[i].Stages = stages
-			changed = true
-			// Ensure order is active so the new stage can be dispatched.
-			if orders.Orders[i].Status == OrderStatusFailed {
-				orders.Orders[i].Status = OrderStatusActive
-			}
-			return changed, nil
-		}
-		return false, fmt.Errorf("order %q not found", orderID)
-	})
+	order, ok, err := l.canonicalOrder(orderID)
+	if err != nil {
+		return err
+	}
+	if !ok || order.Status == state.OrderCompleted || order.Status == state.OrderCancelled {
+		return fmt.Errorf("order %q not found", orderID)
+	}
+
+	// Give the stage the same routing defaults a promoted stage gets.
+	routed, _ := ApplyOrderRoutingDefaults(OrdersFile{Orders: []Order{{
+		ID:     orderID,
+		Status: OrderStatusActive,
+		Stages: []Stage{{
+			TaskKey:  taskKey,
+			Prompt:   strings.TrimSpace(cmd.Prompt),
+			Skill:    strings.TrimSpace(cmd.Skill),
+			Provider: strings.TrimSpace(cmd.Provider),
+			Model:    strings.TrimSpace(cmd.Model),
+			Status:   StageStatusPending,
+		}},
+	}}}, l.registry, l.config)
+	stage := canonicalStageNodes(routed.Orders[0].Stages, l.registry)[0]
+
+	if err := l.emitOrderEvent(ingest.EventStageAdded, reducer.StageAddedPayload{
+		OrderID: orderID,
+		Stage:   stage,
+	}); err != nil {
+		return err
+	}
+	return l.writeProjectionState()
 }
 
 // controlParkReview parks an order for human review. The scheduler uses this

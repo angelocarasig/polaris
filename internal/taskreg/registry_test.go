@@ -3,6 +3,7 @@ package taskreg
 import (
 	"testing"
 
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/skill"
 )
 
@@ -47,6 +48,46 @@ func TestNewFromSkillsExcludesUtilitySkills(t *testing.T) {
 	}
 	if _, ok := reg.ByKey("debugging"); ok {
 		t.Fatal("utility skill should not be in registry")
+	}
+}
+
+func TestNewFromSkillsRegistersStageKindOnlySkillAsUnschedulable(t *testing.T) {
+	skills := append(testSkills(), skill.SkillMeta{
+		Name:        "land",
+		Path:        "/skills/land",
+		Frontmatter: skill.Frontmatter{Name: "land", StageKind: "land"},
+	})
+	reg := NewFromSkills(skills)
+
+	land, ok := reg.ByKey("land")
+	if !ok {
+		t.Fatal("stage_kind-only skill should be registered")
+	}
+	if land.Schedulable {
+		t.Fatal("stage_kind-only skill should not be schedulable")
+	}
+	if land.StageKind != state.StageKindLand {
+		t.Fatalf("stage kind = %q, want land", land.StageKind)
+	}
+	if _, ok := reg.ResolveStage(StageInput{TaskKey: "land"}); !ok {
+		t.Fatal("land stage should resolve")
+	}
+
+	execute, _ := reg.ByKey("execute")
+	if !execute.Schedulable || execute.StageKind != "" {
+		t.Fatalf("execute = %+v, want schedulable with empty stage kind", execute)
+	}
+
+	for _, tt := range reg.Schedulable() {
+		if tt.Key == "land" {
+			t.Fatal("Schedulable() must leave out land")
+		}
+	}
+	if got := len(reg.Schedulable()); got != 3 {
+		t.Fatalf("schedulable types = %d, want 3", got)
+	}
+	if got := len(reg.All()); got != 4 {
+		t.Fatalf("registered types = %d, want 4", got)
 	}
 }
 

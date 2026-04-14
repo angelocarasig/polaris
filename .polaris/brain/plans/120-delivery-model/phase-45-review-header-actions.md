@@ -26,7 +26,7 @@ Use `make-interfaces-feel-better`.
   - the acknowledgement means "queued"; the state change itself comes from the poller (phase 33), so there's one path
   - with the local tracker, `tracker_transition` writes `tracker-local.json`, so it all works without Linear
   - **delete** `merge`, `reject` and `request-changes`, the old `stage_review_*` reducer handlers, `loop/pending_review.go`, `PendingReviews` in state, projection and snapshot, `pending-review.json`, the `tygo.yaml` loop package, `generated-loop-types.ts` and `buildReview`
-  - keep `park-review`
+  - keep `park-review`, and add both `park-review` and `add-stage` to the server's `parseControlRequest` allow-list. The loop handles them, but the REST and WebSocket API rejected them as "unknown action" (from the phase 17 review).
   - point the diff endpoint at the order worktree (phase 47 finishes this)
 - **New `ui/src/components/ReviewHeader.tsx`:**
   - the issue key and title, linking to the tracker, with a status pill

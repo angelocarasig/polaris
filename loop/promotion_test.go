@@ -38,14 +38,14 @@ func promotionTestRegistry() taskreg.Registry {
 
 // applyPromotion reduces a promotion into canonical state the same way the
 // loop does: one order_created or order_amended event per incoming order.
-func applyPromotion(t *testing.T, canonical state.State, result promotion) state.State {
+func applyPromotion(t *testing.T, canonical state.State, result promotion, reg taskreg.Registry) state.State {
 	t.Helper()
 	for i, incoming := range result.Orders {
 		eventType := ingest.EventOrderCreated
-		var payload any = orderCreatedPayload(incoming.Order)
+		var payload any = orderCreatedPayload(incoming.Order, reg)
 		if incoming.Intent == OrderIntentAmended {
 			eventType = ingest.EventOrderAmended
-			payload = orderAmendedPayload(incoming.Order)
+			payload = orderAmendedPayload(incoming.Order, reg)
 		}
 		raw, err := json.Marshal(payload)
 		if err != nil {
@@ -75,13 +75,13 @@ func consumeOrdersNextAndPersist(t *testing.T, nextPath, ordersPath string) prom
 	if err != nil {
 		t.Fatalf("read existing orders: %v", err)
 	}
-	canonical := synthesizeCanonicalState(existing, nil, state.RunModeAuto, time.Now().UTC())
+	canonical := synthesizeCanonicalState(existing, nil, state.RunModeAuto, time.Now().UTC(), promotionTestRegistry())
 	result, err := consumeOrdersNext(nextPath, canonical, promotionTestRegistry(), config.DefaultConfig())
 	if err != nil {
 		t.Fatalf("consumeOrdersNext: %v", err)
 	}
 	if result.Promoted {
-		canonical = applyPromotion(t, canonical, result)
+		canonical = applyPromotion(t, canonical, result, promotionTestRegistry())
 		if err := orderx.WriteOrdersAtomic(ordersPath, projection.LegacyOrdersFile(canonical)); err != nil {
 			t.Fatalf("write promoted orders: %v", err)
 		}
@@ -201,6 +201,109 @@ func TestConsumeOrdersNextNormalizesIncomingOrders(t *testing.T) {
 	if result.EmptyPromotion {
 		t.Fatal("a non-empty proposal must not count as an empty promotion")
 	}
+}
+
+func TestPromotionCopiesStageKindFromRegistry(t *testing.T) {
+	dir := t.TempDir()
+	nextPath := filepath.Join(dir, "orders-next.json")
+	writeCompactOrders(t, nextPath, orderx.CompactOrdersFile{
+		Orders: []orderx.CompactOrder{{ID: "deliver", Stages: []orderx.CompactStage{
+			{Do: "execute", With: "claude", Model: "claude-opus-5-5"},
+			{Do: "verify", With: "claude", Model: "claude-opus-5-5"},
+			{Do: "land", With: "claude", Model: "claude-opus-5-5"},
+		}}},
+	})
+	reg := taskreg.NewFromSkills([]skill.SkillMeta{
+		{Name: "execute", Path: "/skills/execute", Frontmatter: skill.Frontmatter{Schedule: "test"}},
+		{Name: "verify", Path: "/skills/verify", Frontmatter: skill.Frontmatter{Schedule: "test", StageKind: "proof"}},
+		{Name: "land", Path: "/skills/land", Frontmatter: skill.Frontmatter{StageKind: "land"}},
+	})
+
+	result, err := consumeOrdersNext(nextPath, state.State{}, reg, config.DefaultConfig())
+	if err != nil {
+		t.Fatalf("consumeOrdersNext: %v", err)
+	}
+	canonical := applyPromotion(t, state.State{}, result, reg)
+
+	order, ok := canonical.Orders["deliver"]
+	if !ok {
+		t.Fatal("deliver order missing from canonical state")
+	}
+	want := []state.StageKind{"", state.StageKindProof, state.StageKindLand}
+	if len(order.Stages) != len(want) {
+		t.Fatalf("stages = %+v, want %d stages (the unschedulable land stage must survive validation)", order.Stages, len(want))
+	}
+	for i, kind := range want {
+		if order.Stages[i].Kind != kind {
+			t.Errorf("stage %d (%s) kind = %q, want %q", i, order.Stages[i].TaskKey, order.Stages[i].Kind, kind)
+		}
+	}
+}
+
+// stageKindTestRegistry has a schedulable execute skill and a land skill
+// registered only through stage_kind.
+func stageKindTestRegistry() taskreg.Registry {
+	return taskreg.NewFromSkills([]skill.SkillMeta{
+		{Name: "schedule", Path: "/skills/schedule", Frontmatter: skill.Frontmatter{Schedule: "test"}},
+		{Name: "execute", Path: "/skills/execute", Frontmatter: skill.Frontmatter{Schedule: "test"}},
+		{Name: "land", Path: "/skills/land", Frontmatter: skill.Frontmatter{StageKind: "land"}},
+	})
+}
+
+func assertStageKinds(t *testing.T, label string, stages []state.StageNode, want []state.StageKind) {
+	t.Helper()
+	if len(stages) != len(want) {
+		t.Fatalf("%s: stages = %+v, want %d stages", label, stages, len(want))
+	}
+	for i, kind := range want {
+		if stages[i].Kind != kind {
+			t.Errorf("%s: stage %d (%s) kind = %q, want %q", label, i, stages[i].TaskKey, stages[i].Kind, kind)
+		}
+	}
+}
+
+func TestStageKindSurvivesLegacyOrderSync(t *testing.T) {
+	l, runtimeDir := newPromotionTestLoop(t, OrdersFile{})
+	l.registry = stageKindTestRegistry()
+	writeCompactOrders(t, filepath.Join(runtimeDir, "orders-next.json"), orderx.CompactOrdersFile{
+		Orders: []orderx.CompactOrder{{ID: "deliver", Stages: []orderx.CompactStage{
+			{Do: "execute", With: "claude", Model: "claude-opus-5-5"},
+			{Do: "land", With: "claude", Model: "claude-opus-5-5"},
+		}}},
+	})
+	if _, _, err := l.prepareOrdersForCycle(mise.Brief{}, nil, false); err != nil {
+		t.Fatalf("prepareOrdersForCycle: %v", err)
+	}
+	want := []state.StageKind{"", state.StageKindLand}
+	assertStageKinds(t, "after promotion", l.canonical.Orders["deliver"].Stages, want)
+
+	// A legacy write rebuilds every stage node from legacy stages, which
+	// carry no kind. The canonical kind must survive it.
+	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
+		for i := range orders.Orders {
+			if orders.Orders[i].ID == "deliver" {
+				orders.Orders[i].Stages[0].Status = StageStatusCompleted
+				return true, nil
+			}
+		}
+		return false, nil
+	}); err != nil {
+		t.Fatalf("mutateOrdersState: %v", err)
+	}
+	deliver := l.canonical.Orders["deliver"]
+	if deliver.Stages[0].Status != state.StageCompleted {
+		t.Fatalf("stage 0 status = %q, want the legacy write applied", deliver.Stages[0].Status)
+	}
+	assertStageKinds(t, "after legacy sync", deliver.Stages, want)
+}
+
+func TestSynthesizeCanonicalStateSetsStageKind(t *testing.T) {
+	legacy := OrdersFile{Orders: []Order{{ID: "deliver", Status: OrderStatusActive, Stages: []Stage{
+		{TaskKey: "execute", Status: StageStatusCompleted},
+		{TaskKey: "land", Status: StageStatusPending},
+	}}}}
+	canonical := synthesizeCanonicalState(legacy, nil, state.RunModeAuto, time.Now().UTC(), stageKindTestRegistry())
+	assertStageKinds(t, "synthesized", canonical.Orders["deliver"].Stages, []state.StageKind{"", state.StageKindLand})
 }
 
 func TestConsumeOrdersNextRejectsDuplicateIncomingIDs(t *testing.T) {
@@ -346,5 +449,17 @@ func TestPrepareOrdersValidationErrorKeepsCanonicalOrders(t *testing.T) {
 	}
 	if l.lastPromotionError == "" {
 		t.Fatal("expected a repair message for the next schedule prompt")
+	}
+
+	events := findEvents(readNDJSON(t, filepath.Join(runtimeDir, "loop-events.ndjson")), LoopEventPromotionFailed)
+	if len(events) != 1 {
+		t.Fatalf("promotion.failed events = %d, want 1", len(events))
+	}
+	var payload PromotionFailedPayload
+	if err := json.Unmarshal(events[0].Payload, &payload); err != nil {
+		t.Fatalf("parse promotion.failed payload: %v", err)
+	}
+	if payload.AgentMistake == nil || payload.Failure == nil {
+		t.Fatalf("payload = %+v, want agent mistake and failure metadata", payload)
 	}
 }

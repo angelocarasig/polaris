@@ -26,6 +26,8 @@ Use the `skill-creator` skill. Evaluate `alleneubank/claude-code@axe-ios-simulat
   - steps: run the scripts below in order through `$POLARIS_SKILL_DIR/scripts/…`, then write a one-line caption for each output
 - **`library/skills/verify-ios/scripts/`** read `state_dir`, `proof_dir`, `flows_dir` and `ios` from `polaris proof config --json` (phase 28); `$STATE` below means `state_dir`:
   - **`sim.sh up|down`:** `xcrun simctl clone <golden> polaris-$POLARIS_ORDER_ID`, boot, `axe doctor --udid`. `down` deletes the clone, always, via a `trap` in the caller.
+    - **Readiness gate (required, from the phase 36 spike):** `simctl bootstatus -b` returning does **not** mean AXe can connect. After launching, poll `axe displays --udid` and then `axe describe-ui --udid` every 2s for up to 60s. On timeout, fail the stage with a clear "simulator not AXe-ready" error. Without the gate, 2 of 2 runs at N=2 failed with "Timed out creating the simulator remote automation session".
+    - **Concurrency:** set the default for iOS proof stages to 2 parallel simulators (see `.polaris/brain/codebase/ios-simulator-capacity.md`). If the loop has no per-skill limit, document the recommendation in the skill and the `[proof.ios]` docs.
   - **`build.sh`:** `xcodebuild build -scheme … -destination "id=$UDID" -derivedDataPath $STATE/derived/$POLARIS_ORDER_ID CODE_SIGNING_ALLOWED=NO`. The app path is `Build/Products/Debug-iphonesimulator/*.app`. Then `simctl install` and `simctl launch`.
   - **`demo.sh <flow-file>`:**
     - starts `axe record-video --udid $UDID --fps 15 --output raw.mp4` in the background

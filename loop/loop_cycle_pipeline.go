@@ -143,24 +143,11 @@ func (l *Loop) cancelSupersededCook(orderID string, cook *cookHandle, resume boo
 		CompletedAt: l.deps.Now(),
 	})
 	delete(l.cooks.activeCooksByOrder, orderID)
-	if resume {
-		if err := l.ensureOrderStageStatus(orderID, cook.stageIndex, StageStatusPending); err != nil {
-			return err
-		}
-		orders, err := l.currentOrders()
-		if err != nil {
-			return err
-		}
-		for _, order := range orders.Orders {
-			if order.ID != orderID {
-				continue
-			}
-			l.syncCanonicalOrderFromLegacy(order)
-			if err := l.persistCanonicalCheckpoint(); err != nil {
-				return err
-			}
-			break
-		}
+	if resume && l.canonicalLoaded {
+		// The order_amended event that superseded this cook already replaced
+		// its stage with a fresh pending one, so the order resumes from
+		// canonical state without a further write.
+		l.refreshLegacyMirror()
 	}
 	l.cleanupCookWorktree(cook)
 	return nil
@@ -315,6 +302,13 @@ func (l *Loop) recoverFromOrdersValidationError(validationErr ordersValidationEr
 		repairMessage += "\nInvalid orders snapshot: " + archivedPath
 	}
 	l.lastPromotionError = repairMessage
+	mistake := newSchedulerMistakeEnvelope(SchedulerMistakeReasonOrdersNextRejected)
+	failureMetadata := eventFailureMetadataForLoop(CycleFailureClassDegradeContinue, "", &mistake)
+	_ = l.events.Emit(LoopEventPromotionFailed, PromotionFailedPayload{
+		Reason:       validationErr.Error(),
+		AgentMistake: &mistake,
+		Failure:      &failureMetadata,
+	})
 	l.scheduleNothingUntil = time.Time{}
 	// Let a live schedule order complete so the repair schedule can run.
 	l.schedulePromoted = true

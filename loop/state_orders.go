@@ -12,6 +12,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/internal/taskreg"
 )
 
 func (l *Loop) loadOrdersState() error {
@@ -61,10 +62,8 @@ func (l *Loop) refreshLegacyMirror() {
 // refreshes the legacy mirror from the result. Callers write the projection
 // files once their batch of events is applied.
 func (l *Loop) emitOrderEvent(eventType ingest.EventType, payload any) error {
-	if !l.canonicalLoaded {
-		if err := l.loadOrBootstrapCanonical(); err != nil {
-			return err
-		}
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		return err
 	}
 	if err := l.emitEventChecked(eventType, payload); err != nil {
 		return fmt.Errorf("apply %s: %w", eventType, err)
@@ -73,41 +72,74 @@ func (l *Loop) emitOrderEvent(eventType ingest.EventType, payload any) error {
 	return nil
 }
 
+// emitOrderEventApplied is emitOrderEvent that also reports whether the event
+// changed canonical state. Handlers that find nothing to do leave
+// LastEventID untouched.
+func (l *Loop) emitOrderEventApplied(eventType ingest.EventType, payload any) (bool, error) {
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		return false, err
+	}
+	before := l.canonical.LastEventID
+	if err := l.emitOrderEvent(eventType, payload); err != nil {
+		return false, err
+	}
+	return l.canonical.LastEventID != before, nil
+}
+
+// ensureCanonicalLoaded loads canonical state from its snapshot, or
+// bootstraps it from the legacy files, if it isn't loaded yet.
+func (l *Loop) ensureCanonicalLoaded() error {
+	if l.canonicalLoaded {
+		return nil
+	}
+	return l.loadOrBootstrapCanonical()
+}
+
+// canonicalOrder returns the canonical order with the given ID.
+func (l *Loop) canonicalOrder(orderID string) (state.OrderNode, bool, error) {
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		return state.OrderNode{}, false, err
+	}
+	order, ok := l.canonical.Orders[strings.TrimSpace(orderID)]
+	return order, ok, nil
+}
+
 // emitOrderCreated creates order, or replaces it if its canonical copy is
 // terminal. A create for a live order is a no-op.
 func (l *Loop) emitOrderCreated(order Order) error {
-	return l.emitOrderEvent(ingest.EventOrderCreated, orderCreatedPayload(order))
+	return l.emitOrderEvent(ingest.EventOrderCreated, orderCreatedPayload(order, l.registry))
 }
 
 // emitOrderAmended amends a live order's stages and metadata from a new
 // scheduler proposal.
 func (l *Loop) emitOrderAmended(order Order) error {
-	return l.emitOrderEvent(ingest.EventOrderAmended, orderAmendedPayload(order))
+	return l.emitOrderEvent(ingest.EventOrderAmended, orderAmendedPayload(order, l.registry))
 }
 
-func orderCreatedPayload(order Order) reducer.OrderCreatedPayload {
+func orderCreatedPayload(order Order, reg taskreg.Registry) reducer.OrderCreatedPayload {
 	return reducer.OrderCreatedPayload{
 		OrderID:   strings.TrimSpace(order.ID),
 		Title:     strings.TrimSpace(order.Title),
 		Plan:      slices.Clone(order.Plan),
 		Rationale: strings.TrimSpace(order.Rationale),
-		Stages:    canonicalStageNodes(order.Stages),
+		Stages:    canonicalStageNodes(order.Stages, reg),
 	}
 }
 
-func orderAmendedPayload(order Order) reducer.OrderAmendedPayload {
+func orderAmendedPayload(order Order, reg taskreg.Registry) reducer.OrderAmendedPayload {
 	return reducer.OrderAmendedPayload{
 		OrderID:   strings.TrimSpace(order.ID),
 		Title:     strings.TrimSpace(order.Title),
 		Plan:      slices.Clone(order.Plan),
 		Rationale: strings.TrimSpace(order.Rationale),
-		Stages:    canonicalStageNodes(order.Stages),
+		Stages:    canonicalStageNodes(order.Stages, reg),
 	}
 }
 
 // canonicalStageNodes converts scheduler stages into canonical stage nodes,
-// using the same field normalization as the legacy sync.
-func canonicalStageNodes(stages []Stage) []state.StageNode {
+// using the same field normalization as the legacy sync. Each stage's Kind is
+// copied from its skill's stage_kind in the registry.
+func canonicalStageNodes(stages []Stage, reg taskreg.Registry) []state.StageNode {
 	nodes := make([]state.StageNode, 0, len(stages))
 	for i, stage := range stages {
 		nodes = append(nodes, state.StageNode{
@@ -121,9 +153,23 @@ func canonicalStageNodes(stages []Stage) []state.StageNode {
 			Runtime:     nonEmpty(stage.Runtime, "process"),
 			Extra:       cloneLegacyExtra(stage.Extra),
 			ExtraPrompt: strings.TrimSpace(stage.ExtraPrompt),
+			Kind:        stageKindFor(stage, reg),
 		})
 	}
 	return nodes
+}
+
+// stageKindFor returns the stage_kind of the stage's task type, or empty
+// (work) when the task type is unregistered or has no stage_kind.
+func stageKindFor(stage Stage, reg taskreg.Registry) state.StageKind {
+	tt, ok := reg.ResolveStage(taskreg.StageInput{
+		TaskKey: stage.TaskKey,
+		Skill:   stage.Skill,
+	})
+	if !ok {
+		return ""
+	}
+	return tt.StageKind
 }
 
 func (l *Loop) writeProjectedMirrorState(orders OrdersFile) error {
@@ -158,7 +204,7 @@ func (l *Loop) ensureCanonicalLoadedFromBridge() error {
 		})
 	}
 	now := timeNowUTC(l.deps.Now)
-	l.canonical = synthesizeCanonicalState(l.orders, pendingReview, state.RunMode(l.config.Mode), now)
+	l.canonical = synthesizeCanonicalState(l.orders, pendingReview, state.RunMode(l.config.Mode), now, l.registry)
 	l.effectLedger = reducer.NewEffectLedger()
 	l.eventCounter.Store(0)
 	l.canonicalLoaded = true

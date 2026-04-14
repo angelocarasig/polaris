@@ -209,14 +209,19 @@ func (l *Loop) handleCookDispatchFailure(cand dispatchCandidate, stage Stage, wo
 	}
 
 	reason := "dispatch failed: " + envelope.Error()
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		updated, err := failStage(*orders, cand.OrderID, reason)
-		if err != nil {
-			return false, err
-		}
-		*orders = updated
-		return true, nil
+	if err := l.ensureCanonicalOrderFromOrders(cand.OrderID); err != nil {
+		return err
+	}
+	if err := l.emitOrderEvent(ingest.EventStageFailed, map[string]any{
+		"order_id":      cand.OrderID,
+		"stage_index":   cand.StageIndex,
+		"attempt_id":    attemptID,
+		"worktree_name": worktreeName,
+		"error":         reason,
 	}); err != nil {
+		return err
+	}
+	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
 	cook := &cookHandle{
@@ -227,13 +232,6 @@ func (l *Loop) handleCookDispatchFailure(cand dispatchCandidate, stage Stage, wo
 		},
 	}
 	l.recordStageFailure(cook, reason, OrderFailureClassStageTerminal, nil)
-	l.emitEvent(ingest.EventStageFailed, map[string]any{
-		"order_id":      cand.OrderID,
-		"stage_index":   cand.StageIndex,
-		"attempt_id":    attemptID,
-		"worktree_name": worktreeName,
-		"error":         reason,
-	})
 	l.forwardToScheduler(cook, "dispatch_failed", reason, nil)
 	l.classifyOrderHard(
 		"cycle.dispatch_terminal",

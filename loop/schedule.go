@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/schemadoc"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
@@ -150,7 +153,7 @@ func (l *Loop) spawnSchedule(ctx context.Context, order Order, attempt int, resu
 		return l.spawnBootstrapIfNeeded(ctx, order)
 	}
 
-	taskTypesPrompt := buildOrderTaskTypesPrompt(l.registry.All())
+	taskTypesPrompt := buildOrderTaskTypesPrompt(l.registry.Schedulable())
 	promotionError := l.lastPromotionError
 	l.lastPromotionError = ""
 	failures := l.reconciledFailures
@@ -360,19 +363,37 @@ func buildOrderTaskTypesPrompt(taskTypes []TaskType) string {
 	return b.String()
 }
 
+// rescheduleForChefPrompt replaces every order with a fresh schedule order
+// that carries the chef's prompt. It changes nothing when that schedule order
+// is already the only order and hasn't started.
 func (l *Loop) rescheduleForChefPrompt(prompt string) error {
-	next := OrdersFile{
-		Orders: []Order{
-			scheduleOrder(l.config, prompt),
-		},
+	next := scheduleOrder(l.config, prompt)
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		return err
 	}
-	return l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		if reflect.DeepEqual(*orders, next) {
-			return false, nil
+	visible := projection.LegacyOrdersFile(l.canonical).Orders
+	if len(visible) == 1 && len(l.canonical.Orders) == 1 &&
+		reflect.DeepEqual(orderCreatedPayload(visible[0], l.registry), orderCreatedPayload(next, l.registry)) {
+		return nil
+	}
+
+	ids := make([]string, 0, len(l.canonical.Orders))
+	for id := range l.canonical.Orders {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		if err := l.emitOrderEvent(ingest.EventOrderRemoved, reducer.OrderRemovedPayload{
+			OrderID: id,
+			Reason:  "rescheduled for chef prompt",
+		}); err != nil {
+			return err
 		}
-		*orders = next
-		return true, nil
-	})
+	}
+	if err := l.emitOrderCreated(next); err != nil {
+		return err
+	}
+	return l.writeProjectionState()
 }
 
 func ordersSchemaPrompt() string {

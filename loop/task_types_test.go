@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/angelocarasig/polaris/internal/taskreg"
@@ -62,6 +63,21 @@ func TestResolveByIDPrefixNoLongerMatches(t *testing.T) {
 		ID: "schedule-20260222-123456",
 	}); ok {
 		t.Fatal("ID prefix fallback should not resolve — require explicit task_key")
+	}
+}
+
+func TestTaskTypeSummariesLeaveOutUnschedulableTypes(t *testing.T) {
+	reg := taskreg.NewFromSkills([]skill.SkillMeta{
+		{Name: "execute", Path: "/skills/execute", Frontmatter: skill.Frontmatter{Schedule: "When ready"}},
+		{Name: "land", Path: "/skills/land", Frontmatter: skill.Frontmatter{StageKind: "land"}},
+	})
+
+	summaries := registryToTaskTypeSummaries(reg)
+	if len(summaries) != 1 || summaries[0].Key != "execute" {
+		t.Fatalf("summaries = %+v, want only execute", summaries)
+	}
+	if prompt := buildOrderTaskTypesPrompt(reg.Schedulable()); strings.Contains(prompt, "land") {
+		t.Fatalf("schedule prompt lists unschedulable land:\n%s", prompt)
 	}
 }
 

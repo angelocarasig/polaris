@@ -34,6 +34,7 @@
 - [[codebase/codex-temp-gomodcache-can-break-go-resolution]]
 - [[codebase/failed-target-auto-repair-for-requeued-orders]]
 - [[codebase/fixture-directories]]
+- [[codebase/ios-simulator-capacity]]
 - [[codebase/loop-test-overlap-matrix]]
 - [[codebase/merge-recovery-synthetic-cooks-must-preserve-task-key]]
 - [[codebase/orders-lifecycle-defaults-on-promotion]]

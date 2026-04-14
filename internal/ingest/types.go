@@ -37,6 +37,12 @@ const (
 	EventOrderFailed                 EventType = "order_failed"
 	EventOrderCreated                EventType = "order_created"
 	EventOrderAmended                EventType = "order_amended"
+	EventOrderEdited                 EventType = "order_edited"
+	EventOrderCancelled              EventType = "order_cancelled"
+	EventOrderRequeued               EventType = "order_requeued"
+	EventOrdersReordered             EventType = "orders_reordered"
+	EventStageAdded                  EventType = "stage_added"
+	EventOrderRemoved                EventType = "order_removed"
 
 	EventModeChanged    EventType = "mode_changed"
 	EventSessionAdopted EventType = "session_adopted"
@@ -64,6 +70,12 @@ var allEventTypes = []EventType{
 	EventOrderFailed,
 	EventOrderCreated,
 	EventOrderAmended,
+	EventOrderEdited,
+	EventOrderCancelled,
+	EventOrderRequeued,
+	EventOrdersReordered,
+	EventStageAdded,
+	EventOrderRemoved,
 	EventModeChanged,
 	EventSessionAdopted,
 	EventMergeCompleted,

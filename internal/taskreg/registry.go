@@ -1,15 +1,22 @@
 package taskreg
 
 import (
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/skill"
 )
 
-// TaskType is one schedulable task kind, discovered from skill frontmatter.
+// TaskType is one registered task kind, discovered from skill frontmatter.
 type TaskType struct {
 	Key       string // skill name (e.g., "schedule", "execute", "deploy")
 	Schedule  string // one-line guidance for schedule skill
 	SkillPath string // absolute path to skill directory
+	// StageKind is the skill's delivery role; empty means state.StageKindWork.
+	StageKind state.StageKind
+	// Schedulable reports that the scheduler may schedule this type (the
+	// skill has schedule frontmatter). Unschedulable types are stages only
+	// the reducer adds, such as revise, land and resolve.
+	Schedulable bool
 }
 
 // StageInput contains stage fields needed for task resolution.
@@ -26,17 +33,19 @@ type Registry struct {
 }
 
 // NewFromSkills builds a registry from discovered skill metadata.
-// Only skills with schedule frontmatter are included.
+// Only skills with schedule frontmatter or a stage_kind are included.
 func NewFromSkills(skills []skill.SkillMeta) Registry {
 	types := make([]TaskType, 0, len(skills))
 	for _, s := range skills {
-		if !s.Frontmatter.IsTaskType() {
+		if !s.Frontmatter.IsRegistered() {
 			continue
 		}
 		types = append(types, TaskType{
-			Key:       s.Name,
-			Schedule:  s.Frontmatter.Schedule,
-			SkillPath: s.Path,
+			Key:         s.Name,
+			Schedule:    s.Frontmatter.Schedule,
+			SkillPath:   s.Path,
+			StageKind:   state.StageKind(s.Frontmatter.StageKind),
+			Schedulable: s.Frontmatter.IsTaskType(),
 		})
 	}
 	reg := Registry{
@@ -55,6 +64,18 @@ func NewFromSkills(skills []skill.SkillMeta) Registry {
 func (r Registry) All() []TaskType {
 	out := make([]TaskType, len(r.types))
 	copy(out, r.types)
+	return out
+}
+
+// Schedulable returns the task types the scheduler may schedule, in
+// registration order.
+func (r Registry) Schedulable() []TaskType {
+	out := make([]TaskType, 0, len(r.types))
+	for _, tt := range r.types {
+		if tt.Schedulable {
+			out = append(out, tt)
+		}
+	}
 	return out
 }
 

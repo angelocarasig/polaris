@@ -912,7 +912,7 @@ func TestRemoveOrderMissingIDUsesFailureStateMessage(t *testing.T) {
 		Now:      time.Now,
 	})
 
-	err := l.removeOrder("")
+	err := l.removeOrder("", "test")
 	if err == nil {
 		t.Fatal("expected removeOrder to fail for empty ID")
 	}
@@ -958,7 +958,7 @@ func TestRemoveOrderDeletesCanonicalOrder(t *testing.T) {
 	}
 	l.canonicalLoaded = true
 
-	if err := l.removeOrder(scheduleOrderID); err != nil {
+	if err := l.removeOrder(scheduleOrderID, "test"); err != nil {
 		t.Fatalf("removeOrder: %v", err)
 	}
 	if _, ok := l.canonical.Orders[scheduleOrderID]; ok {

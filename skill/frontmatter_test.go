@@ -36,6 +36,56 @@ Instructions here.
 	}
 }
 
+func TestParseFrontmatterStageKind(t *testing.T) {
+	tests := []struct {
+		name           string
+		yaml           string
+		wantKind       string
+		wantTaskType   bool
+		wantRegistered bool
+	}{
+		{name: "stage kind only", yaml: "stage_kind: land", wantKind: "land", wantRegistered: true},
+		{name: "schedule and stage kind", yaml: "schedule: \"After execute\"\nstage_kind: proof", wantKind: "proof", wantTaskType: true, wantRegistered: true},
+		{name: "schedule only", yaml: "schedule: \"After execute\"", wantTaskType: true, wantRegistered: true},
+		{name: "neither", yaml: "description: utility"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			content := []byte("---\nname: x\n" + tc.yaml + "\n---\n# Body\n")
+			fm, _, err := ParseFrontmatter(content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fm.StageKind != tc.wantKind {
+				t.Errorf("stage kind = %q, want %q", fm.StageKind, tc.wantKind)
+			}
+			if fm.IsTaskType() != tc.wantTaskType {
+				t.Errorf("IsTaskType() = %v, want %v", fm.IsTaskType(), tc.wantTaskType)
+			}
+			if fm.IsRegistered() != tc.wantRegistered {
+				t.Errorf("IsRegistered() = %v, want %v", fm.IsRegistered(), tc.wantRegistered)
+			}
+		})
+	}
+}
+
+func TestParseFrontmatterAcceptsEveryStageKind(t *testing.T) {
+	for _, kind := range []string{"work", "proof", "revise", "land", "resolve"} {
+		content := []byte("---\nname: x\nstage_kind: " + kind + "\n---\n")
+		if _, _, err := ParseFrontmatter(content); err != nil {
+			t.Errorf("stage_kind %q: %v", kind, err)
+		}
+	}
+}
+
+func TestParseFrontmatterRejectsUnknownStageKind(t *testing.T) {
+	content := []byte("---\nname: x\nstage_kind: deploy\n---\n")
+	_, _, err := ParseFrontmatter(content)
+	if err == nil || !strings.Contains(err.Error(), "stage_kind") {
+		t.Fatalf("err = %v, want invalid stage_kind error", err)
+	}
+}
+
 func TestParseFrontmatterWithoutSchedule(t *testing.T) {
 	content := []byte(`---
 name: debugging

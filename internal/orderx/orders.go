@@ -195,8 +195,9 @@ func NormalizeAndValidateOrders(
 		if err := ValidateOrderStatus(orders[i].Status); err != nil {
 			return of, false, fmt.Errorf("order %q: %w", id, err)
 		}
-		// Completed orders should never persist — the loop removes them.
-		if orders[i].Status == OrderStatusCompleted {
+		// Incoming orders start fresh: order_created ignores the incoming
+		// status, so a terminal one would silently become pending.
+		if orders[i].Status == OrderStatusCompleted || orders[i].Status == OrderStatusFailed {
 			return of, false, fmt.Errorf("order %q has terminal status %q", id, orders[i].Status)
 		}
 

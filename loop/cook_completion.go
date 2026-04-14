@@ -12,6 +12,7 @@ import (
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/mode"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 )
@@ -159,7 +160,7 @@ func (l *Loop) handleScheduleCompletion(cook *cookHandle) error {
 	_ = l.events.Emit(LoopEventScheduleCompleted, ScheduleCompletedPayload{
 		SessionID: cook.session.ID(),
 	})
-	return l.removeOrder(cook.orderID)
+	return l.removeOrder(cook.orderID, "schedule completed")
 }
 
 // processStageMessage reads stage_message events from the session and handles
@@ -220,12 +221,12 @@ func (l *Loop) handleStageFailure(ctx context.Context, cook *cookHandle, resultS
 		if _, statErr := os.Stat(l.deps.OrdersNextFile); statErr == nil {
 			l.logger.Info("schedule wrote orders-next before failing, treating as complete",
 				"session", cook.session.ID())
-			return l.removeOrder(cook.orderID)
+			return l.removeOrder(cook.orderID, "schedule wrote orders-next before failing")
 		}
 		if l.schedulePromoted {
 			l.logger.Info("schedule already promoted, removing schedule order",
 				"session", cook.session.ID())
-			return l.removeOrder(cook.orderID)
+			return l.removeOrder(cook.orderID, "schedule already promoted")
 		}
 	}
 
@@ -312,28 +313,14 @@ func (l *Loop) advanceAndPersist(ctx context.Context, cook *cookHandle, message 
 		})
 		if strings.EqualFold(strings.TrimSpace(cook.orderID), scheduleBootstrapOrderID) {
 			if l.ensureSkillFresh(scheduleOrderID) {
-				if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-					if hasScheduleOrder(*orders) || hasScheduleBootstrapOrder(*orders) {
-						return false, nil
-					}
-					prependOrder(orders, scheduleOrder(l.config, ""))
-					return true, nil
-				}); err != nil {
-					return err
-				}
 				orders, err := l.currentOrders()
 				if err != nil {
 					return err
 				}
-				for _, order := range orders.Orders {
-					if order.ID != scheduleOrderID {
-						continue
-					}
-					l.syncCanonicalOrderFromLegacy(order)
-					if err := l.persistCanonicalCheckpoint(); err != nil {
+				if !hasScheduleOrder(orders) && !hasScheduleBootstrapOrder(orders) {
+					if _, err := l.createScheduleOrder(); err != nil {
 						return err
 					}
-					break
 				}
 				l.scheduleNothingUntil = time.Time{}
 				l.logger.Info("schedule bootstrap completed, injected schedule order")
@@ -461,36 +448,26 @@ func (l *Loop) readStageYield(sessionID string) *event.StageYieldPayload {
 	return &payload
 }
 
-// removeOrder removes an order from orders.json by ID.
-func (l *Loop) removeOrder(id string) error {
+// removeOrder deletes an order from canonical state with an order_removed
+// event and rewrites the projections.
+func (l *Loop) removeOrder(id string, reason string) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return fmt.Errorf("remove order ID missing")
 	}
-	removed := false
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		filtered := make([]Order, 0, len(orders.Orders))
-		for _, order := range orders.Orders {
-			if order.ID == id {
-				removed = true
-				continue
-			}
-			filtered = append(filtered, order)
-		}
-		if !removed {
-			return false, nil
-		}
-		orders.Orders = filtered
-		return true, nil
-	}); err != nil {
+	removed, err := l.emitOrderEventApplied(ingest.EventOrderRemoved, reducer.OrderRemovedPayload{
+		OrderID: id,
+		Reason:  reason,
+	})
+	if err != nil {
 		return err
 	}
-	if removed {
-		delete(l.canonical.Orders, id)
-		if err := l.persistCanonicalCheckpoint(); err != nil {
-			return err
-		}
-		l.logger.Info("order removed", "order", id)
+	if !removed {
+		return nil
 	}
+	if err := l.writeProjectionState(); err != nil {
+		return err
+	}
+	l.logger.Info("order removed", "order", id, "reason", reason)
 	return nil
 }

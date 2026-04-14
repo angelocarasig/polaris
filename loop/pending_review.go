@@ -154,18 +154,26 @@ func (l *Loop) reconcilePendingReview() error {
 		return nil
 	}
 	pruned := false
-	for id := range l.cooks.pendingReview {
-		if _, ok := l.canonical.Orders[id]; !ok {
-			l.logger.Warn("pruning stale pending review", "order", id)
-			delete(l.cooks.pendingReview, id)
-			delete(l.canonical.PendingReviews, id)
-			pruned = true
+	for id, review := range l.cooks.pendingReview {
+		if _, ok := l.canonical.Orders[id]; ok {
+			continue
 		}
-	}
-	if pruned {
-		if err := l.persistCanonicalCheckpoint(); err != nil {
+		l.logger.Warn("pruning stale pending review", "order", id)
+		delete(l.cooks.pendingReview, id)
+		stageIndex := 0
+		if review != nil {
+			stageIndex = review.stageIndex
+		}
+		if err := l.emitEventChecked(ingest.EventStageReviewRejected, map[string]any{
+			"order_id":    id,
+			"stage_index": stageIndex,
+			"reason":      "order no longer exists",
+		}); err != nil {
 			return err
 		}
+		pruned = true
+	}
+	if pruned {
 		return l.syncPendingReviewProjection()
 	}
 	return nil

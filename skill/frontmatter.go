@@ -13,10 +13,39 @@ type Frontmatter struct {
 	Description string `yaml:"description"`
 	Model       string `yaml:"model,omitempty"`
 	Schedule    string `yaml:"schedule,omitempty"`
+	// StageKind is the skill's delivery role: work, proof, revise, land or
+	// resolve. A skill with a stage kind but no schedule is a registered
+	// stage that only the reducer adds; the scheduler never sees it.
+	StageKind string `yaml:"stage_kind,omitempty"`
 }
 
-// IsTaskType returns true if this skill has schedule frontmatter.
+// stageKinds lists the allowed stage_kind values. They mirror
+// state.StageKind.
+var stageKinds = map[string]struct{}{
+	"work":    {},
+	"proof":   {},
+	"revise":  {},
+	"land":    {},
+	"resolve": {},
+}
+
+// IsTaskType returns true if this skill has schedule frontmatter, meaning the
+// scheduler may schedule it.
 func (f Frontmatter) IsTaskType() bool { return f.Schedule != "" }
+
+// IsRegistered returns true if this skill is a valid stage task type: it has
+// schedule frontmatter or a stage_kind.
+func (f Frontmatter) IsRegistered() bool { return f.IsTaskType() || f.StageKind != "" }
+
+func validateStageKind(kind string) error {
+	if kind == "" {
+		return nil
+	}
+	if _, ok := stageKinds[kind]; !ok {
+		return fmt.Errorf("invalid stage_kind %q: want work, proof, revise, land or resolve", kind)
+	}
+	return nil
+}
 
 var frontmatterSep = []byte("---")
 
@@ -55,6 +84,9 @@ func ParseFrontmatter(content []byte) (Frontmatter, []byte, error) {
 
 	var fm Frontmatter
 	if err := yaml.Unmarshal(yamlBlock, &fm); err != nil {
+		return Frontmatter{}, nil, fmt.Errorf("parse frontmatter: %w", err)
+	}
+	if err := validateStageKind(fm.StageKind); err != nil {
 		return Frontmatter{}, nil, fmt.Errorf("parse frontmatter: %w", err)
 	}
 

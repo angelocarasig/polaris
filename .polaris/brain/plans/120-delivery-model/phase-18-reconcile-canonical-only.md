@@ -21,6 +21,7 @@ Startup reconciliation reads only `l.canonical` and changes state only through e
     - It **skips orders that have `Delivery` set** (from phase 21 onwards; guard on the nil field so this compiles now). Those stay `failed`, keep their branch, PR and tracker link, and resume on the same branch through `requeue`.
   - `handleAlreadyAdoptedStage` (`:438`, direct write) emits `session_adopted`
 - **`internal/ingest/types.go`** and **`internal/reducer/reducer.go`:** add `stage_reset` and `order_archived`.
+- **Empty-snapshot guard (from the phase 17 review):** `emitEvent` with canonical state not yet loaded persists an empty snapshot, which a later `loadOrBootstrapCanonical` then trusts. `spawnSchedule`'s `dispatch_requested` can trigger this. Make `emitEvent` load or bootstrap canonical state first, or refuse when it isn't loaded, and add a test.
 - **`server/server.go:294`:** keeps reading `pending-review.json`, which is a projection. Just confirm that.
 
 ## Data structures

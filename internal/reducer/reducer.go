@@ -27,6 +27,12 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventOrderFailed:                 reduceOrderFailed,
 	ingest.EventOrderCreated:                reduceOrderCreated,
 	ingest.EventOrderAmended:                reduceOrderAmended,
+	ingest.EventOrderEdited:                 reduceOrderEdited,
+	ingest.EventOrderCancelled:              reduceOrderCancelled,
+	ingest.EventOrderRequeued:               reduceOrderRequeued,
+	ingest.EventOrdersReordered:             reduceOrdersReordered,
+	ingest.EventStageAdded:                  reduceStageAdded,
+	ingest.EventOrderRemoved:                reduceOrderRemoved,
 	ingest.EventModeChanged:                 reduceModeChanged,
 	ingest.EventMergeCompleted:              reduceMergeCompleted,
 	ingest.EventMergeFailed:                 reduceMergeFailed,
@@ -692,6 +698,16 @@ func reduceStageReviewRejected(current state.State, event ingest.StateEvent) (st
 	var payload reviewPayload
 	if err := decodeEventPayload(event, &payload); err != nil {
 		return current, nil, fmt.Errorf("reduce stage_review_rejected: %w", err)
+	}
+	if _, orderExists := current.Orders[payload.OrderID]; !orderExists {
+		// A review left behind by a removed order: drop it.
+		if _, orphaned := current.PendingReviews[payload.OrderID]; !orphaned {
+			return current, nil, nil
+		}
+		next := current.Clone()
+		delete(next.PendingReviews, payload.OrderID)
+		next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+		return next, nil, nil
 	}
 	order, _, ok := current.LookupStage(payload.OrderID, payload.StageIndex)
 	if !ok || order.Status.IsTerminal() {

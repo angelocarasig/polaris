@@ -2,10 +2,13 @@ package loop
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 )
@@ -29,6 +32,8 @@ func (l *Loop) controlMode(value string) error {
 	}
 }
 
+// controlEnqueue creates a single-stage order. The order is normalized and
+// given routing defaults exactly as a promoted scheduler order is.
 func (l *Loop) controlEnqueue(cmd ControlCommand) error {
 	orderID := strings.TrimSpace(cmd.OrderID)
 	if orderID == "" {
@@ -39,8 +44,15 @@ func (l *Loop) controlEnqueue(cmd ControlCommand) error {
 	if taskKey == "" {
 		taskKey = "execute"
 	}
+	existing, exists, err := l.canonicalOrder(orderID)
+	if err != nil {
+		return err
+	}
+	if exists && !existing.Status.IsTerminal() {
+		return fmt.Errorf("order %q already exists", orderID)
+	}
 
-	newOrder := Order{
+	incoming := OrdersFile{Orders: []Order{{
 		ID:     orderID,
 		Title:  titleFromPrompt(prompt, 8),
 		Status: OrderStatusActive,
@@ -52,32 +64,23 @@ func (l *Loop) controlEnqueue(cmd ControlCommand) error {
 			Model:    strings.TrimSpace(cmd.Model),
 			Status:   StageStatusPending,
 		}},
+	}}}
+	normalized, _, err := NormalizeAndValidateOrders(incoming, l.registry, l.config)
+	if err != nil {
+		return fmt.Errorf("enqueue: %w", err)
 	}
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		orders.Orders = append(orders.Orders, newOrder)
-		return true, nil
-	}); err != nil {
+	if len(normalized.Orders) == 0 {
+		return fmt.Errorf("enqueue: order %q has no stage the task registry resolves", orderID)
+	}
+	normalized, _ = ApplyOrderRoutingDefaults(normalized, l.registry, l.config)
+
+	if err := l.emitOrderCreated(normalized.Orders[0]); err != nil {
 		return err
 	}
-
-	// Emit V2 canonical state event for new order promotion.
-	stages := make([]map[string]any, len(newOrder.Stages))
-	for i, s := range newOrder.Stages {
-		stages[i] = map[string]any{
-			"stage_index": i,
-			"status":      "pending",
-			"skill":       s.Skill,
-			"runtime":     s.Runtime,
-		}
-	}
-	l.emitEvent(ingest.EventSchedulePromoted, map[string]any{
-		"order_id": orderID,
-		"stages":   stages,
-	})
-
-	return nil
+	return l.writeProjectionState()
 }
 
+// controlEditItem edits an order's title and its first pending stage.
 func (l *Loop) controlEditItem(cmd ControlCommand) error {
 	orderID := strings.TrimSpace(cmd.OrderID)
 	if orderID == "" {
@@ -86,106 +89,78 @@ func (l *Loop) controlEditItem(cmd ControlCommand) error {
 	if _, active := l.cooks.activeCooksByOrder[orderID]; active {
 		return fmt.Errorf("order %q is currently cooking", orderID)
 	}
-	return l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		for i := range orders.Orders {
-			if orders.Orders[i].ID != orderID {
-				continue
-			}
-			changed := false
+	order, ok, err := l.canonicalOrder(orderID)
+	if err != nil {
+		return err
+	}
+	if !ok || (order.Status.IsTerminal() && order.Status != state.OrderFailed) {
+		return fmt.Errorf("order %q not found", orderID)
+	}
+	stageIndex := reducer.EditableStageIndex(order)
+	if stageIndex < 0 {
+		return fmt.Errorf("order %q has no editable stage", orderID)
+	}
 
-			// Edit order-level fields.
-			if title := strings.TrimSpace(cmd.Prompt); title != "" {
-				nextTitle := titleFromPrompt(title, 8)
-				if orders.Orders[i].Title != nextTitle {
-					orders.Orders[i].Title = nextTitle
-					changed = true
-				}
-			}
-
-			// Edit stage-level fields on the current pending stage.
-			stageIdx, stage := activeStageForOrder(orders.Orders[i])
-			if stageIdx < 0 || stage == nil {
-				return false, fmt.Errorf("order %q has no editable stage", orderID)
-			}
-			if prompt := strings.TrimSpace(cmd.Prompt); prompt != "" && orders.Orders[i].Stages[stageIdx].Prompt != prompt {
-				orders.Orders[i].Stages[stageIdx].Prompt = prompt
-				changed = true
-			}
-			if taskKey := strings.TrimSpace(cmd.TaskKey); taskKey != "" && orders.Orders[i].Stages[stageIdx].TaskKey != taskKey {
-				orders.Orders[i].Stages[stageIdx].TaskKey = taskKey
-				changed = true
-			}
-			if provider := strings.TrimSpace(cmd.Provider); provider != "" && orders.Orders[i].Stages[stageIdx].Provider != provider {
-				orders.Orders[i].Stages[stageIdx].Provider = provider
-				changed = true
-			}
-			if model := strings.TrimSpace(cmd.Model); model != "" && orders.Orders[i].Stages[stageIdx].Model != model {
-				orders.Orders[i].Stages[stageIdx].Model = model
-				changed = true
-			}
-			if skill := strings.TrimSpace(cmd.Skill); skill != "" && orders.Orders[i].Stages[stageIdx].Skill != skill {
-				orders.Orders[i].Stages[stageIdx].Skill = skill
-				changed = true
-			}
-			return changed, nil
-		}
-		return false, fmt.Errorf("order %q not found", orderID)
-	})
+	prompt := strings.TrimSpace(cmd.Prompt)
+	title := ""
+	if prompt != "" {
+		title = titleFromPrompt(prompt, 8)
+	}
+	if _, err := l.emitOrderEventApplied(ingest.EventOrderEdited, reducer.OrderEditedPayload{
+		OrderID:    orderID,
+		StageIndex: stageIndex,
+		Title:      title,
+		Prompt:     prompt,
+		TaskKey:    strings.TrimSpace(cmd.TaskKey),
+		Provider:   strings.TrimSpace(cmd.Provider),
+		Model:      strings.TrimSpace(cmd.Model),
+		Skill:      strings.TrimSpace(cmd.Skill),
+	}); err != nil {
+		return err
+	}
+	return l.writeProjectionState()
 }
 
+// controlSkip cancels an order's remaining stages and the order itself.
 func (l *Loop) controlSkip(orderID string) error {
 	orderID = strings.TrimSpace(orderID)
 	if orderID == "" {
 		return fmt.Errorf("skip requires order_id")
 	}
-	return l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		updated, err := cancelOrder(*orders, orderID)
-		if err != nil {
-			return false, err
-		}
-		*orders = updated
-		return true, nil
-	})
+	if _, ok, err := l.canonicalOrder(orderID); err != nil {
+		return err
+	} else if !ok {
+		return fmt.Errorf("order %q not found", orderID)
+	}
+	if err := l.emitOrderEvent(ingest.EventOrderCancelled, reducer.OrderCancelledPayload{
+		OrderID: orderID,
+		Reason:  "skipped by control command",
+	}); err != nil {
+		return err
+	}
+	return l.writeProjectionState()
 }
 
+// controlRequeue resets an order's failed and cancelled stages to pending.
 func (l *Loop) controlRequeue(orderID string) error {
 	orderID = strings.TrimSpace(orderID)
 	if orderID == "" {
 		return fmt.Errorf("requeue requires order_id")
 	}
-
-	// Reset failed/cancelled stages to pending and reactivate the order.
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		for i := range orders.Orders {
-			if orders.Orders[i].ID != orderID {
-				continue
-			}
-			wasFailed := orders.Orders[i].Status == OrderStatusFailed
-			orders.Orders[i].Status = OrderStatusActive
-			changed := resetStages(&orders.Orders[i].Stages)
-			updated := changed || wasFailed
-			if !updated {
-				return false, fmt.Errorf("order %q not in failed state", orderID)
-			}
-			return true, nil
-		}
-		return false, fmt.Errorf("order %q not found", orderID)
-	}); err != nil {
+	if _, ok, err := l.canonicalOrder(orderID); err != nil {
 		return err
+	} else if !ok {
+		return fmt.Errorf("order %q not found", orderID)
 	}
-	orders, err := l.currentOrders()
+	applied, err := l.emitOrderEventApplied(ingest.EventOrderRequeued, reducer.OrderRequeuedPayload{OrderID: orderID})
 	if err != nil {
 		return err
 	}
-	for _, order := range orders.Orders {
-		if order.ID != orderID {
-			continue
-		}
-		l.syncCanonicalOrderFromLegacy(order)
-		if err := l.persistCanonicalCheckpoint(); err != nil {
-			return err
-		}
-		break
+	if !applied {
+		return fmt.Errorf("order %q not in failed state", orderID)
+	}
+	if err := l.writeProjectionState(); err != nil {
+		return err
 	}
 	_ = l.events.Emit(LoopEventOrderRequeued, OrderRequeuedPayload{
 		OrderID: orderID,
@@ -193,20 +168,7 @@ func (l *Loop) controlRequeue(orderID string) error {
 	return nil
 }
 
-// resetStages resets all failed/cancelled stages to pending and reports whether
-// any stage changed.
-func resetStages(stages *[]Stage) bool {
-	changed := false
-	for i := range *stages {
-		switch (*stages)[i].Status {
-		case StageStatusFailed, StageStatusCancelled:
-			(*stages)[i].Status = StageStatusPending
-			changed = true
-		}
-	}
-	return changed
-}
-
+// controlReorder moves an order to a new position in the visible queue.
 func (l *Loop) controlReorder(cmd ControlCommand) error {
 	orderID := strings.TrimSpace(cmd.OrderID)
 	if orderID == "" {
@@ -220,32 +182,30 @@ func (l *Loop) controlReorder(cmd ControlCommand) error {
 		}
 		newIndex = n
 	}
-	return l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		srcIdx := -1
-		for i := range orders.Orders {
-			if orders.Orders[i].ID == orderID {
-				srcIdx = i
-				break
-			}
-		}
-		if srcIdx < 0 {
-			return false, fmt.Errorf("order %q not found", orderID)
-		}
-		targetIdx := newIndex
-		if targetIdx < 0 {
-			targetIdx = 0
-		}
-		if targetIdx >= len(orders.Orders) {
-			targetIdx = len(orders.Orders) - 1
-		}
-		if srcIdx == targetIdx {
-			return false, nil
-		}
-		order := orders.Orders[srcIdx]
-		orders.Orders = append(orders.Orders[:srcIdx], orders.Orders[srcIdx+1:]...)
-		orders.Orders = append(orders.Orders[:targetIdx], append([]Order{order}, orders.Orders[targetIdx:]...)...)
-		return true, nil
-	})
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		return err
+	}
+
+	visible := projection.LegacyOrdersFile(l.canonical).Orders
+	ids := make([]string, 0, len(visible))
+	for _, order := range visible {
+		ids = append(ids, order.ID)
+	}
+	srcIdx := slices.Index(ids, orderID)
+	if srcIdx < 0 {
+		return fmt.Errorf("order %q not found", orderID)
+	}
+	targetIdx := min(max(newIndex, 0), len(ids)-1)
+	if srcIdx == targetIdx {
+		return nil
+	}
+	ids = slices.Delete(ids, srcIdx, srcIdx+1)
+	ids = slices.Insert(ids, targetIdx, orderID)
+
+	if err := l.emitOrderEvent(ingest.EventOrdersReordered, reducer.OrdersReorderedPayload{OrderIDs: ids}); err != nil {
+		return err
+	}
+	return l.writeProjectionState()
 }
 
 func (l *Loop) controlSetMaxConcurrency(value string) error {

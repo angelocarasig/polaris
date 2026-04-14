@@ -417,7 +417,7 @@ func TestLogOrderRemoved(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	if err := tc.loop.removeOrder("item-1"); err != nil {
+	if err := tc.loop.removeOrder("item-1", "test"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 

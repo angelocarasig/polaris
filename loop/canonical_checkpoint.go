@@ -15,6 +15,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/statever"
+	"github.com/angelocarasig/polaris/internal/taskreg"
 )
 
 func (l *Loop) canonicalSnapshotPath() string {
@@ -77,7 +78,7 @@ func (l *Loop) bootstrapCanonicalFromLegacy() error {
 		now = l.deps.Now().UTC()
 	}
 
-	l.canonical = synthesizeCanonicalState(orders, pendingReview, state.RunMode(l.config.Mode), now)
+	l.canonical = synthesizeCanonicalState(orders, pendingReview, state.RunMode(l.config.Mode), now, l.registry)
 	l.effectLedger = reducer.NewEffectLedger()
 	l.eventCounter.Store(0)
 	l.canonicalLoaded = true
@@ -100,11 +101,14 @@ func (l *Loop) persistCanonicalCheckpoint() error {
 	return reducer.WriteSnapshotAtomic(path, snapshot)
 }
 
+// synthesizeCanonicalState bootstraps canonical state from legacy orders.
+// Legacy stages carry no stage kind, so each stage's Kind comes from reg.
 func synthesizeCanonicalState(
 	orders OrdersFile,
 	pendingReview []PendingReviewItem,
 	mode state.RunMode,
 	now time.Time,
+	reg taskreg.Registry,
 ) state.State {
 	reviewByOrder := make(map[string]PendingReviewItem, len(pendingReview))
 	for _, item := range pendingReview {
@@ -137,6 +141,7 @@ func synthesizeCanonicalState(
 				Runtime:     strings.TrimSpace(stage.Runtime),
 				Extra:       cloneLegacyExtra(stage.Extra),
 				ExtraPrompt: strings.TrimSpace(stage.ExtraPrompt),
+				Kind:        stageKindFor(stage, reg),
 			}
 			stageNode.Merge = canonicalMergeRecoveryFromLegacyStage(stage, stageStatus)
 			if stageNode.Runtime == "" {
@@ -310,6 +315,14 @@ func (l *Loop) syncCanonicalOrderFromLegacyAt(order Order, sequence int) {
 				mergeCopy := *node.Stages[i].Merge
 				stageNode.Merge = &mergeCopy
 			}
+			// Legacy stages carry no stage kind: keep the canonical one
+			// when the stage at this index is still the same task.
+			if node.Stages[i].TaskKey == stageNode.TaskKey {
+				stageNode.Kind = node.Stages[i].Kind
+			}
+		}
+		if stageNode.Kind == "" {
+			stageNode.Kind = stageKindFor(stage, l.registry)
 		}
 		if mergeRecovery := canonicalMergeRecoveryFromLegacyStage(stage, stageNode.Status); mergeRecovery != nil {
 			stageNode.Merge = mergeRecovery

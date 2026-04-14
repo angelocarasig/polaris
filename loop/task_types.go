@@ -18,8 +18,11 @@ func RepairTaskSkill() string {
 	return "debugging"
 }
 
+// registryToTaskTypeSummaries lists the schedulable task types for mise.json.
+// Unschedulable types (revise, land, resolve) are left out, so the scheduler
+// never sees them.
 func registryToTaskTypeSummaries(reg taskreg.Registry) []mise.TaskTypeSummary {
-	all := reg.All()
+	all := reg.Schedulable()
 	summaries := make([]mise.TaskTypeSummary, len(all))
 	for i, tt := range all {
 		summaries[i] = mise.TaskTypeSummary{

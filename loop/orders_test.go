@@ -603,6 +603,22 @@ func TestNormalizeAndValidateOrdersPreservesScheduleOrderWithoutTaskType(t *test
 	}
 }
 
+func TestNormalizeAndValidateOrdersRejectsTerminalStatus(t *testing.T) {
+	for _, status := range []orderx.OrderStatus{OrderStatusFailed, OrderStatusCompleted} {
+		t.Run(string(status), func(t *testing.T) {
+			input := OrdersFile{Orders: []Order{{
+				ID:     "done-1",
+				Status: status,
+				Stages: []Stage{{TaskKey: "execute", Skill: "execute", Status: StageStatusPending}},
+			}}}
+			_, _, err := NormalizeAndValidateOrders(input, testLoopRegistry(), config.DefaultConfig())
+			if err == nil || !strings.Contains(err.Error(), "terminal status") {
+				t.Fatalf("err = %v, want terminal status rejection", err)
+			}
+		})
+	}
+}
+
 // --- Stage lifecycle function tests ---
 
 func makeStage(status orderx.StageStatus) Stage {

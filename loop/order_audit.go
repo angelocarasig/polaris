@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/taskreg"
 )
 
@@ -40,40 +42,33 @@ func diffRegistryKeys(old, new taskreg.Registry) RegistryDiff {
 }
 
 // auditOrders checks each order's stages against the current registry.
-// Orders with no resolvable stages are dropped. Emits order.dropped events.
+// Orders with no resolvable stages are removed with order_removed events.
+// Emits order.dropped events.
 func (l *Loop) auditOrders() {
+	orders, err := l.currentOrders()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "order-audit: read orders: %v\n", err)
+		return
+	}
 	var droppedIDs []string
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		kept := make([]Order, 0, len(orders.Orders))
-		for _, order := range orders.Orders {
-			hasValid := false
-			for _, stage := range order.Stages {
-				if isScheduleOrder(order) && isScheduleStage(stage) {
-					hasValid = true
-					break
-				}
-				input := taskreg.StageInput{
-					TaskKey: stage.TaskKey,
-					Skill:   stage.Skill,
-				}
-				if _, ok := l.registry.ResolveStage(input); ok {
-					hasValid = true
-					break
-				}
-			}
-			if hasValid {
-				kept = append(kept, order)
-			} else {
-				droppedIDs = append(droppedIDs, order.ID)
-				fmt.Fprintf(os.Stderr, "dropped order %q: no stages resolve\n", order.ID)
-			}
+	for _, order := range orders.Orders {
+		if l.orderHasResolvableStage(order) {
+			continue
 		}
-		if len(droppedIDs) == 0 {
-			return false, nil
+		if err := l.emitOrderEvent(ingest.EventOrderRemoved, reducer.OrderRemovedPayload{
+			OrderID: order.ID,
+			Reason:  "no stages resolve",
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "order-audit: remove order %q: %v\n", order.ID, err)
+			return
 		}
-		orders.Orders = kept
-		return true, nil
-	}); err != nil {
+		droppedIDs = append(droppedIDs, order.ID)
+		fmt.Fprintf(os.Stderr, "dropped order %q: no stages resolve\n", order.ID)
+	}
+	if len(droppedIDs) == 0 {
+		return
+	}
+	if err := l.writeProjectionState(); err != nil {
 		fmt.Fprintf(os.Stderr, "order-audit: write orders: %v\n", err)
 		return
 	}
@@ -84,4 +79,19 @@ func (l *Loop) auditOrders() {
 			Reason:  "no stages resolve",
 		})
 	}
+}
+
+func (l *Loop) orderHasResolvableStage(order Order) bool {
+	for _, stage := range order.Stages {
+		if isScheduleOrder(order) && isScheduleStage(stage) {
+			return true
+		}
+		if _, ok := l.registry.ResolveStage(taskreg.StageInput{
+			TaskKey: stage.TaskKey,
+			Skill:   stage.Skill,
+		}); ok {
+			return true
+		}
+	}
+	return false
 }

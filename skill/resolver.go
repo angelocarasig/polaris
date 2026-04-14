@@ -194,6 +194,22 @@ func (r Resolver) DiscoverTaskTypes() ([]SkillMeta, error) {
 	return types, nil
 }
 
+// DiscoverRegistered returns skills that are valid stage task types: those
+// with schedule frontmatter or a stage_kind.
+func (r Resolver) DiscoverRegistered() ([]SkillMeta, error) {
+	all, err := r.ListWithMeta()
+	if err != nil {
+		return nil, err
+	}
+	types := make([]SkillMeta, 0)
+	for _, m := range all {
+		if m.Frontmatter.IsRegistered() {
+			types = append(types, m)
+		}
+	}
+	return types, nil
+}
+
 func readSkillFrontmatter(skillPath string) (Frontmatter, error) {
 	data, err := os.ReadFile(filepath.Join(skillPath, "SKILL.md"))
 	if err != nil {

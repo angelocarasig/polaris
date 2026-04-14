@@ -210,6 +210,38 @@ func TestListIgnoresDirectoryWithoutSkillFile(t *testing.T) {
 	}
 }
 
+func TestDiscoverRegisteredIncludesStageKindSkills(t *testing.T) {
+	dir := t.TempDir()
+	mustMkdirAll(t, filepath.Join(dir, "execute"))
+	mustWriteFile(t, filepath.Join(dir, "execute", "SKILL.md"), "---\nname: execute\nschedule: \"When ready\"\n---\n")
+	mustMkdirAll(t, filepath.Join(dir, "land"))
+	mustWriteFile(t, filepath.Join(dir, "land", "SKILL.md"), "---\nname: land\nstage_kind: land\n---\n")
+	mustMkdirAll(t, filepath.Join(dir, "debugging"))
+	mustWriteFile(t, filepath.Join(dir, "debugging", "SKILL.md"), "---\nname: debugging\n---\n")
+
+	resolver := Resolver{SearchPaths: []string{dir}}
+
+	registered, err := resolver.DiscoverRegistered()
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, m := range registered {
+		names[m.Name] = true
+	}
+	if len(registered) != 2 || !names["execute"] || !names["land"] {
+		t.Fatalf("registered = %v, want execute and land", names)
+	}
+
+	taskTypes, err := resolver.DiscoverTaskTypes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(taskTypes) != 1 || taskTypes[0].Name != "execute" {
+		t.Fatalf("task types = %+v, want only execute", taskTypes)
+	}
+}
+
 func TestDiscoverTaskTypesFiltersCorrectly(t *testing.T) {
 	dir := t.TempDir()
 
