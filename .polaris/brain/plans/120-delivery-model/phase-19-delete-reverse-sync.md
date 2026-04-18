@@ -22,6 +22,7 @@ Back to [[plans/120-delivery-model/overview]]
 - **Keep** `bootstrapCanonicalFromLegacy` / `synthesizeCanonicalState` as the one-time import, used only when `state.snapshot.json` is absent. Fixtures seed through it: 23 fixture `orders.json` files.
 - **Replace** `l.orders` and `currentOrders()` with reads of `l.canonical`. `dispatchCandidate.Stage` becomes `state.StageNode`, or a single `legacyStageFromNode` adapter in one file.
 - **`orders.json`** is written only by `writeProjectionState`.
+- **Stale dispatch candidates (from the phase 18 review):** dispatch candidates are taken from an orders copy made *before* `auditOrders` removes orders in the same cycle. The result was "canonical order X missing from orders state", a system-hard failure. Once `l.orders` is replaced by canonical reads, plan dispatch from the post-audit canonical state, and add a test where audit removes an order in the same cycle that would have dispatched it.
 - **`internal/snapshot/snapshot_builder.go:112`:** compare against the canonical `running`, `dispatching` and `review`, not legacy `active` and `merging`.
 - **Fixture:** `orders-next-promotion-with-inflight-cook/state-02/.polaris/state/orders.json` is a mid-run seed that's now ignored. Convert it or re-record it, and explain why in the commit.
 

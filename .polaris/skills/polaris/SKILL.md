@@ -78,6 +78,8 @@ All commands accept `--project-dir` (default: current directory, env: `POLARIS_P
 |---------|-------------|
 | `polaris skills` | List resolved skills |
 | `polaris skills list` | List all resolved skills |
+| `polaris skills install` | Link each skill in `<project>/library/skills` into `~/.polaris/skills` as an absolute symlink. Re-running changes nothing; refuses if a real folder or another link has the same name |
+| `polaris skills install --from <dir>` | Link from another skills library |
 | `polaris schema <target>` | Print schema docs for a target |
 | `polaris schema list` | List available schema targets (`mise`, `orders`, `status`) |
 

@@ -8,7 +8,10 @@ model = "claude-opus-5-5"
 # model = "claude-opus-5-5"
 
 [skills]
-paths = [".polaris/skills"]
+# library/skills holds the shared delivery skills (schedule, plan, execute,
+# quality, reflect). Listing it here keeps this repo on its own checkout's
+# copies instead of whatever ~/.polaris/skills links to.
+paths = [".polaris/skills", "library/skills", "~/.polaris/skills"]
 
 [agents.claude]
 path = "~/.claude"

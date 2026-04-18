@@ -4,6 +4,7 @@ description: >-
   Implementation methodology for executing tasks. Handles scoping, decomposition, worktree workflow,
   verification, and commit conventions. Triggers: "execute", "implement", "build this", "code this".
 schedule: "When backlog items with linked plans are ready for implementation"
+stage_kind: work
 ---
 
 # Execute

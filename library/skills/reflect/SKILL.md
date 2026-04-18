@@ -5,6 +5,7 @@ description: >-
   or corrections, or when significant codebase knowledge was gained. Triggers: "reflect",
   "remember this".
 schedule: "Follow-up stage after quality — capture learnings from the completed execute→quality cycle."
+stage_kind: work
 ---
 
 # Reflect

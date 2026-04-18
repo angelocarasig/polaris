@@ -11,6 +11,7 @@ How to hand plan 120 to implementation subagents. The **orchestrator** is the Cl
 - [ ] **Stop `pnpm dev`** in the herdr pane before wave 1. The dev server rebuilds on every merge and would run half-migrated code against this repo's state.
 - [ ] Prerequisites P1–P4 (see the overview): note which exist. Phases whose runtime check needs a missing prerequisite land on static checks only, and that check is re-run at gate 53 or 54.
 - [ ] `go test ./...` baseline: only the schema tests fail (fixed by phase 2).
+- Note (from phase 37): run `polaris skills install` only from the **main checkout**. Links made from a worktree point into it and break when it's cleaned up. This repo also links the five library skills into `.polaris/skills/` with relative symlinks, so interactive Claude sessions still see them.
 
 ## 2. Waves
 

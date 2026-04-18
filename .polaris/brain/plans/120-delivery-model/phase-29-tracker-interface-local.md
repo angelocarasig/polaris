@@ -43,7 +43,7 @@ Replace the shell adapter system with a typed `Tracker` interface, and ship a `l
   - the `backlog` rows in `generate/skill_polaris.go:123,130`
   - `.polaris/config.toml` (remove `[adapters.backlog]`)
 - **Fixtures:** the 27 `loop/testdata` mise inputs with a `backlog` key change `"status":"open"` → `"state":"todo"` and `"done"` → `"done"`. Re-hash them, and explain in the commit.
-- **`.polaris/skills/schedule/SKILL.md:37,39,47`:**
+- **`library/skills/schedule/SKILL.md:37,39,47`** (moved there in phase 37):
   - the field names follow the new `Issue` JSON
   - delete the nonexistent `polaris adapter run backlog add` reference
   - infrastructure orders use a slug ID, and standalone orders have no tracker effect

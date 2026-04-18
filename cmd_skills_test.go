@@ -44,6 +44,140 @@ func TestSkillsListRespectsPrecedence(t *testing.T) {
 	}
 }
 
+// writeLibrary creates a skills library with the named skills, plus a stray
+// file and a folder without SKILL.md that install must skip.
+func writeLibrary(t *testing.T, names ...string) string {
+	t.Helper()
+	lib := t.TempDir()
+	for _, name := range names {
+		mustMkdirAll(t, filepath.Join(lib, name))
+		mustWriteFile(t, filepath.Join(lib, name, "SKILL.md"), "---\nname: "+name+"\ndescription: test\n---\n")
+	}
+	mustWriteFile(t, filepath.Join(lib, "skills_test.go"), "package skills_test\n")
+	mustMkdirAll(t, filepath.Join(lib, "notaskill"))
+	return lib
+}
+
+func TestSkillsInstallLinksAndIsIdempotent(t *testing.T) {
+	lib := writeLibrary(t, "execute", "schedule")
+	dest := filepath.Join(t.TempDir(), ".polaris", "skills")
+
+	var out strings.Builder
+	if err := runSkillsInstall(&out, lib, dest); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	for _, name := range []string{"execute", "schedule"} {
+		target, err := os.Readlink(filepath.Join(dest, name))
+		if err != nil {
+			t.Fatalf("readlink %s: %v", name, err)
+		}
+		if target != filepath.Join(lib, name) || !filepath.IsAbs(target) {
+			t.Fatalf("%s links to %q, want absolute %q", name, target, filepath.Join(lib, name))
+		}
+		if !strings.Contains(out.String(), "linked "+filepath.Join(dest, name)+" -> "+target) {
+			t.Fatalf("output does not report %s: %q", name, out.String())
+		}
+	}
+	for _, skipped := range []string{"notaskill", "skills_test.go"} {
+		if _, err := os.Lstat(filepath.Join(dest, skipped)); !os.IsNotExist(err) {
+			t.Fatalf("%s was linked: %v", skipped, err)
+		}
+	}
+
+	before, err := os.ReadDir(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := runSkillsInstall(&out, lib, dest); err != nil {
+		t.Fatalf("second install: %v", err)
+	}
+	if strings.Contains(out.String(), "linked /") || !strings.Contains(out.String(), "0 linked, 2 already linked") {
+		t.Fatalf("second install output = %q, want nothing newly linked", out.String())
+	}
+	after, err := os.ReadDir(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before) {
+		t.Fatalf("second install changed %s: %d entries, then %d", dest, len(before), len(after))
+	}
+
+	infos, err := (&App{Config: config.Config{Skills: config.SkillsConfig{Paths: []string{dest}}}}).SkillResolver().List()
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(infos) != 2 {
+		t.Fatalf("resolved %d linked skills, want 2: %#v", len(infos), infos)
+	}
+}
+
+func TestSkillsInstallRefusesConflicts(t *testing.T) {
+	cases := map[string]func(t *testing.T, link string){
+		"real folder": func(t *testing.T, link string) {
+			mustMkdirAll(t, link)
+			mustWriteFile(t, filepath.Join(link, "SKILL.md"), "# mine")
+		},
+		"other link": func(t *testing.T, link string) {
+			if err := os.Symlink(t.TempDir(), link); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			lib := writeLibrary(t, "execute", "schedule")
+			dest := t.TempDir()
+			setup(t, filepath.Join(dest, "schedule"))
+
+			var out strings.Builder
+			err := runSkillsInstall(&out, lib, dest)
+			if err == nil || !strings.Contains(err.Error(), filepath.Join(dest, "schedule")) {
+				t.Fatalf("err = %v, want a conflict naming %s", err, filepath.Join(dest, "schedule"))
+			}
+			if _, statErr := os.Lstat(filepath.Join(dest, "execute")); !os.IsNotExist(statErr) {
+				t.Fatalf("install linked execute despite the conflict: %v", statErr)
+			}
+		})
+	}
+}
+
+func TestSkillsInstallCommandUsesHomeAndProjectLibrary(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := legacyProject(t)
+	if err := os.Remove(filepath.Join(dir, ".polaris.toml")); err != nil {
+		t.Fatal(err)
+	}
+	mustMkdirAll(t, filepath.Join(dir, ".polaris"))
+	mustWriteFile(t, filepath.Join(dir, ".polaris", "config.toml"), "")
+	mustMkdirAll(t, filepath.Join(dir, "library", "skills", "reflect"))
+	mustWriteFile(t, filepath.Join(dir, "library", "skills", "reflect", "SKILL.md"), "---\nname: reflect\ndescription: test\n---\n")
+
+	if err := executeRoot(t, dir, "skills", "install"); err != nil {
+		t.Fatalf("skills install: %v", err)
+	}
+	target, err := os.Readlink(filepath.Join(home, ".polaris", "skills", "reflect"))
+	if err != nil {
+		t.Fatalf("readlink: %v", err)
+	}
+	if want := filepath.Join(dir, "library", "skills", "reflect"); target != want {
+		t.Fatalf("link target = %q, want %q", target, want)
+	}
+
+	// With the default skill paths, skills list resolves the library skill
+	// through the ~/.polaris/skills link.
+	var listErr error
+	output := captureStdout(t, func() { listErr = executeRoot(t, dir, "skills", "list") })
+	if listErr != nil {
+		t.Fatalf("skills list: %v", listErr)
+	}
+	shared := filepath.Join(home, ".polaris", "skills")
+	if want := "reflect\t" + shared + "\ttrue\t" + filepath.Join(shared, "reflect") + "\n"; !strings.Contains(output, want) {
+		t.Fatalf("skills list = %q, want line %q", output, want)
+	}
+}
+
 func captureStdout(t *testing.T, fn func()) string {
 	t.Helper()
 

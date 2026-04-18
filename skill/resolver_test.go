@@ -210,6 +210,35 @@ func TestListIgnoresDirectoryWithoutSkillFile(t *testing.T) {
 	}
 }
 
+func TestListFollowsSymlinkedSkillDirectories(t *testing.T) {
+	library := t.TempDir()
+	shared := t.TempDir()
+
+	mustMkdirAll(t, filepath.Join(library, "schedule"))
+	mustWriteFile(t, filepath.Join(library, "schedule", "SKILL.md"), "# schedule")
+	mustWriteFile(t, filepath.Join(library, "notes.md"), "# not a skill")
+	if err := os.Symlink(filepath.Join(library, "schedule"), filepath.Join(shared, "schedule")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	if err := os.Symlink(filepath.Join(library, "notes.md"), filepath.Join(shared, "notes")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	if err := os.Symlink(filepath.Join(library, "missing"), filepath.Join(shared, "dangling")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+
+	skills, err := Resolver{SearchPaths: []string{shared}}.List()
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(skills) != 1 || skills[0].Name != "schedule" {
+		t.Fatalf("skills = %#v, want only the linked schedule skill", skills)
+	}
+	if skills[0].Path != filepath.Join(shared, "schedule") {
+		t.Fatalf("path = %q, want the link path %q", skills[0].Path, filepath.Join(shared, "schedule"))
+	}
+}
+
 func TestDiscoverRegisteredIncludesStageKindSkills(t *testing.T) {
 	dir := t.TempDir()
 	mustMkdirAll(t, filepath.Join(dir, "execute"))

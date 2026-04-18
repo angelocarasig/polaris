@@ -47,6 +47,7 @@ func TestLegacyLayoutGatedCommandsError(t *testing.T) {
 		{"reset"},
 		{"event", "emit", "stage_message"},
 		{"skills", "list"},
+		{"skills", "install"},
 		{"proof", "list"},
 	}
 	for _, args := range cases {
@@ -319,14 +320,11 @@ func TestSkillsCommandRegistersSubcommands(t *testing.T) {
 		t.Fatal("skills command not registered")
 	}
 
-	found := false
+	expected := map[string]bool{"list": true, "install": true}
 	for _, cmd := range sk.Commands() {
-		if cmd.Name() == "list" {
-			found = true
-			break
-		}
+		delete(expected, cmd.Name())
 	}
-	if !found {
-		t.Fatal("skills list subcommand not registered")
+	for name := range expected {
+		t.Fatalf("skills %q subcommand not registered", name)
 	}
 }

@@ -2,6 +2,7 @@
 name: quality
 description: Post-cook quality gate. Reviews completed cook work for correctness, scope discipline, and principle compliance. Emits stage_message events with findings. Triggers after execute stages, on '/quality', 'review this', 'check the work', 'assess quality'.
 schedule: "Follow-up stage after execute."
+stage_kind: proof
 ---
 
 # Quality

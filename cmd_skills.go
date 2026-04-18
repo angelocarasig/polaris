@@ -1,8 +1,12 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/angelocarasig/polaris/cmdmeta"
 	"github.com/angelocarasig/polaris/skill"
@@ -14,8 +18,119 @@ func newSkillsCmd(app *App) *cobra.Command {
 		Use:   "skills",
 		Short: cmdmeta.Short("skills"),
 	}
-	cmd.AddCommand(newSkillsListCmd(app))
+	cmd.AddCommand(newSkillsListCmd(app), newSkillsInstallCmd(app))
 	return cmd
+}
+
+// librarySkillsRel is the shared skills library inside the Polaris repo.
+const librarySkillsRel = "library/skills"
+
+func newSkillsInstallCmd(app *App) *cobra.Command {
+	var from string
+	cmd := &cobra.Command{
+		Use:   "install",
+		Short: cmdmeta.Short("skills", "install"),
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			projectDir, err := app.ProjectDir()
+			if err != nil {
+				return err
+			}
+			src := filepath.Join(projectDir, librarySkillsRel)
+			if cmd.Flags().Changed("from") {
+				callerWD, err := app.callerDir()
+				if err != nil {
+					return err
+				}
+				src = resolveAgainst(callerWD, from)
+			}
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return fmt.Errorf("resolve home directory: %w", err)
+			}
+			return runSkillsInstall(cmd.OutOrStdout(), src, filepath.Join(home, ".polaris", "skills"))
+		},
+	}
+	cmd.Flags().StringVar(&from, "from", "", "Skills library to link from (default: <project>/library/skills)")
+	return cmd
+}
+
+// skillLink is one symlink runSkillsInstall creates or finds in place.
+type skillLink struct {
+	name, target, link string
+	exists             bool
+}
+
+// runSkillsInstall links every skill folder in src into dest as an absolute
+// symlink. Links that already point at the right folder are left alone, so
+// running it again changes nothing. It checks every name before creating
+// anything and refuses when dest holds a real file or folder, or a symlink to
+// somewhere else, under a library skill's name.
+func runSkillsInstall(out io.Writer, src, dest string) error {
+	src, err := filepath.Abs(src)
+	if err != nil {
+		return fmt.Errorf("resolve %s: %w", src, err)
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return fmt.Errorf("read skills library: %w", err)
+	}
+
+	var links []skillLink
+	var conflicts []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		target := filepath.Join(src, entry.Name())
+		if info, err := os.Stat(filepath.Join(target, "SKILL.md")); err != nil || info.IsDir() {
+			continue
+		}
+		l := skillLink{name: entry.Name(), target: target, link: filepath.Join(dest, entry.Name())}
+		info, err := os.Lstat(l.link)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+		case err != nil:
+			return fmt.Errorf("stat %s: %w", l.link, err)
+		case info.Mode()&os.ModeSymlink == 0:
+			conflicts = append(conflicts, fmt.Sprintf("%s is not a symlink", l.link))
+			continue
+		default:
+			current, err := os.Readlink(l.link)
+			if err != nil {
+				return fmt.Errorf("read link %s: %w", l.link, err)
+			}
+			if current != target {
+				conflicts = append(conflicts, fmt.Sprintf("%s links to %s, not %s", l.link, current, target))
+				continue
+			}
+			l.exists = true
+		}
+		links = append(links, l)
+	}
+	if len(conflicts) > 0 {
+		return fmt.Errorf("skills install: remove these, then run it again:\n  %s", strings.Join(conflicts, "\n  "))
+	}
+	if len(links) == 0 {
+		return fmt.Errorf("no skills found in %s", src)
+	}
+
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return fmt.Errorf("create %s: %w", dest, err)
+	}
+	linked := 0
+	for _, l := range links {
+		if l.exists {
+			continue
+		}
+		if err := os.Symlink(l.target, l.link); err != nil {
+			return fmt.Errorf("link %s: %w", l.name, err)
+		}
+		fmt.Fprintf(out, "linked %s -> %s\n", l.link, l.target)
+		linked++
+	}
+	fmt.Fprintf(out, "%d linked, %d already linked, in %s\n", linked, len(links)-linked, dest)
+	return nil
 }
 
 func newSkillsListCmd(app *App) *cobra.Command {

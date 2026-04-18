@@ -88,7 +88,10 @@ func (r Resolver) List() ([]SkillInfo, error) {
 		}
 
 		for _, entry := range entries {
-			if !entry.IsDir() {
+			// Follow symlinks: polaris skills install links library skills
+			// into ~/.polaris/skills. hasSkillFile below stats through the
+			// link, so a link to a file or a dangling link is skipped.
+			if !entry.IsDir() && entry.Type()&os.ModeSymlink == 0 {
 				continue
 			}
 			name := entry.Name()
