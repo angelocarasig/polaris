@@ -304,3 +304,59 @@ func TestProofConfigJSON(t *testing.T) {
 		t.Fatalf("proof_dir outside a session = %v, %v; want null", got["proof_dir"], err)
 	}
 }
+
+func TestProofConfigInvalidIOS(t *testing.T) {
+	s := newProofSession(t)
+	writeTestFile(t, filepath.Join(s.project, ".polaris", "config.toml"),
+		"[proof.ios]\nworkspace = \"App.xcworkspace\"\n")
+	out, err := runProofCmd(t, "", "config", "--json")
+	if err != nil {
+		t.Fatalf("proof config with invalid [proof.ios]: %v, want it to still run", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	if v, ok := got["ios"]; !ok || v != nil {
+		t.Fatalf("ios = %v (present %v), want null", v, ok)
+	}
+
+	out, err = runProofCmd(t, "", "config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "ios:          (invalid: scheme is required") {
+		t.Fatalf("text output does not surface the [proof.ios] problem:\n%s", out)
+	}
+}
+
+func TestProofConfigJSONIOS(t *testing.T) {
+	s := newProofSession(t)
+	writeTestFile(t, filepath.Join(s.project, ".polaris", "config.toml"),
+		"[proof.ios]\nworkspace = \"App.xcworkspace\"\nscheme = \"App\"\n")
+	out, err := runProofCmd(t, "", "config", "--json")
+	if err != nil {
+		t.Fatalf("proof config: %v", err)
+	}
+	var got struct {
+		IOS map[string]any `json:"ios"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	want := map[string]any{
+		"workspace":        "App.xcworkspace",
+		"project":          "",
+		"scheme":           "App",
+		"bundle_id":        "",
+		"golden_simulator": "Golden",
+	}
+	if len(got.IOS) != len(want) {
+		t.Fatalf("ios = %v, want exactly %v", got.IOS, want)
+	}
+	for k, v := range want {
+		if got.IOS[k] != v {
+			t.Errorf("ios.%s = %v, want %v", k, got.IOS[k], v)
+		}
+	}
+}

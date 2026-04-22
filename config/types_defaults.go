@@ -24,6 +24,33 @@ type Config struct {
 	Runtime     RuntimeConfig            `toml:"runtime"`
 	Server      ServerConfig             `toml:"server"`
 	GitHub      GitHubConfig             `toml:"github"`
+	Proof       ProofConfig              `toml:"proof"`
+}
+
+// ProofConfig configures proof stages. Flows always come from
+// paths.Layout.ProofFlows, so they are not configurable here.
+type ProofConfig struct {
+	// IOS is the [proof.ios] section; nil when the project has no iOS proof.
+	IOS *IOSProofConfig `toml:"ios"`
+}
+
+// IOSProofConfig is the [proof.ios] section read by the verify-ios skill
+// through `polaris proof config --json`. Parsing validates it: exactly one of
+// Workspace and Project is set, and Scheme is set. An invalid section becomes
+// a proof_ios_invalid warning and is dropped (Proof.IOS is nil).
+type IOSProofConfig struct {
+	// Workspace is the .xcworkspace path, relative to the project root.
+	Workspace string `toml:"workspace" json:"workspace"`
+	// Project is the .xcodeproj path, relative to the project root.
+	Project string `toml:"project" json:"project"`
+	// Scheme is the shared Xcode scheme to build.
+	Scheme string `toml:"scheme" json:"scheme"`
+	// BundleID is the app's bundle identifier. When empty, the skill reads
+	// PRODUCT_BUNDLE_IDENTIFIER from xcodebuild -showBuildSettings -json.
+	BundleID string `toml:"bundle_id" json:"bundle_id"`
+	// GoldenSimulator is the simulator each order clones. Polaris never
+	// modifies it.
+	GoldenSimulator string `toml:"golden_simulator" json:"golden_simulator"`
 }
 
 // GitHubConfig controls how delivery orders reach GitHub through gh and git.
@@ -148,6 +175,7 @@ const (
 	DiagnosticCodeConfigFieldRemoved     = "config_field_removed"
 	DiagnosticCodeConfigFieldUnknown     = "config_field_unknown"
 	DiagnosticCodeConfigValueNormalized  = "config_value_normalized"
+	DiagnosticCodeProofIOSInvalid        = "proof_ios_invalid"
 )
 
 type ValidationResult struct {

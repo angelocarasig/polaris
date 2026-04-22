@@ -1,0 +1,28 @@
+{
+  "runner": "gotest",
+  "passed": 3,
+  "failed": 3,
+  "skipped": 1,
+  "duration_s": 0.38,
+  "coverage_pct": 50,
+  "failures": [
+    {
+      "name": "example.com/calc/broken",
+      "message": "cannot use \"not a number\" (untyped string constant) as int value in variable declaration",
+      "file": "broken/broken_test.go",
+      "line": 6
+    },
+    {
+      "name": "example.com/calc/calc.TestSub/positive",
+      "message": "Sub(5, 3) = 3, want 2",
+      "file": "calc/calc_test.go",
+      "line": 14
+    },
+    {
+      "name": "example.com/calc/panics.TestPanics",
+      "message": "panic: assignment to entry in nil map [recovered, repanicked]\n\ngoroutine 21 [running]:\ntesting.tRunner.func1.2({0x104c18500, 0x104c594b0})\n\t/opt/homebrew/Cellar/go/1.27.4/libexec/src/testing/testing.go:2125 +0x1a0\ntesting.tRunner.func1()\n\t/opt/homebrew/Cellar/go/1.27.4/libexec/src/testing/testing.go:2128 +0x2c8\npanic({0x104c18500?, 0x104c594b0?})\n\t/opt/homebrew/Cellar/go/1.27.4/libexec/src/runtime/panic.go:859 +0x120\nexample.com/calc/panics.TestPanics(0x390534ce4248?)\n\t/work/calc/panics/panics_test.go:7 +0x34\ntesting.tRunner(0x390534ce4248, 0x104c3b510)\n\t/opt/homebrew/Cellar/go/1.27.4/libexec/src/testing/testing.go:2195 +0xc4\ncreated by testing.(*T).Run in goroutine 1\n\t/opt/homebrew/Cellar/go/1.27.4/libexec/src/testing/testing.go:2260 +0x3b8",
+      "file": "panics/panics_test.go",
+      "line": 7
+    }
+  ]
+}

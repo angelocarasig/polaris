@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Hand-written in the shape vitest's junit reporter and jest-junit emit. -->
+<testsuites name="vitest tests" tests="6" failures="1" errors="1" skipped="1" time="2.345">
+    <testsuite name="src/cart.test.ts" timestamp="2026-11-28T15:00:00.000Z" hostname="mac" tests="4" failures="1" errors="0" skipped="1" time="1.2">
+        <testcase classname="src/cart.test.ts" name="cart &gt; adds an item" time="0.004">
+        </testcase>
+        <testcase classname="src/cart.test.ts" name="cart &gt; totals | rounds to cents" time="0.010">
+            <failure message="expected 10.005 to be 10.01 // Object.is equality" type="AssertionError">
+AssertionError: expected 10.005 to be 10.01 // Object.is equality
+ ❯ src/cart.test.ts:27:31
+            </failure>
+        </testcase>
+        <testcase classname="src/cart.test.ts" name="cart &gt; applies coupons" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="src/cart.test.ts" name="cart &gt; empties" time="0.001">
+        </testcase>
+    </testsuite>
+    <testsuite name="Checkout" tests="2" failures="0" errors="1" skipped="0" time="1.145">
+        <testcase classname="Checkout submits the order" name="Checkout submits the order" file="src/checkout.test.tsx" time="0.5">
+            <error message="">TypeError: Cannot read properties of undefined (reading &apos;id&apos;)
+    at submit (/work/shop/src/checkout.tsx:41:12)
+    at Object.&lt;anonymous&gt; (/work/shop/src/checkout.test.tsx:18:5)</error>
+        </testcase>
+        <testcase classname="Checkout" name="shows the total" time="0.6">
+        </testcase>
+    </testsuite>
+</testsuites>

@@ -7,10 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/monitor"
@@ -99,14 +102,7 @@ func (l *Loop) recoverAdoptedSessions(ctx context.Context) error {
 	l.cooks.adoptedTargets = map[string]string{}
 	l.cooks.adoptedSessions = l.cooks.adoptedSessions[:0]
 
-	orders, err := l.currentOrders()
-	if err != nil {
-		return l.classifySystemHard(
-			"reconcile.orders_for_adoption",
-			"reconcile load orders for session adoption failed",
-			err,
-		)
-	}
+	orders := projection.LegacyOrdersFile(l.canonical)
 	orderMap := make(map[string]Order, len(orders.Orders))
 	for _, o := range orders.Orders {
 		orderMap[o.ID] = o
@@ -148,169 +144,135 @@ func (l *Loop) recoverAdoptedSessions(ctx context.Context) error {
 	return nil
 }
 
+// staleDispatchReason is recorded on an attempt that startup reconciliation
+// found dispatching or running with no live session.
+const staleDispatchReason = "restart cleared stale dispatch"
+
+// ensureScheduleOrderPresent creates a schedule order when canonical state
+// has no live schedule or schedule-bootstrap order. Without a schedule task
+// type but with oops available, it creates the bootstrap order and moves it
+// to the front of the queue.
 func (l *Loop) ensureScheduleOrderPresent() error {
-	injectedOrderID := ""
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		if hasScheduleOrder(*orders) || hasScheduleBootstrapOrder(*orders) {
-			return false, nil
-		}
-		if l.hasTaskType(scheduleOrderID) {
-			orders.Orders = append(orders.Orders, scheduleOrder(l.config, ""))
-			injectedOrderID = scheduleOrderID
-			return true, nil
-		}
-		if l.hasTaskType("oops") {
-			prependOrder(orders, scheduleBootstrapOopsOrder(l.config))
-			injectedOrderID = scheduleBootstrapOrderID
-			return true, nil
-		}
-		orders.Orders = append(orders.Orders, scheduleOrder(l.config, ""))
-		injectedOrderID = scheduleOrderID
-		return true, nil
+	if hasLiveCanonicalOrder(l.canonical, scheduleOrderID) || hasLiveCanonicalOrder(l.canonical, scheduleBootstrapOrderID) {
+		return nil
+	}
+	order := scheduleOrder(l.config, "")
+	bootstrap := !l.hasTaskType(scheduleOrderID) && l.hasTaskType("oops")
+	if bootstrap {
+		order = scheduleBootstrapOopsOrder(l.config)
+	}
+	created, err := l.emitOrderEventApplied(ingest.EventOrderCreated, orderCreatedPayload(order, l.registry))
+	if err != nil {
+		return err
+	}
+	if !created {
+		return nil
+	}
+	if !bootstrap {
+		l.logger.Info("startup injected schedule order")
+		return l.writeProjectionState()
+	}
+	if err := l.emitOrderEvent(ingest.EventOrdersReordered, reducer.OrdersReorderedPayload{
+		OrderIDs: []string{scheduleBootstrapOrderID},
 	}); err != nil {
 		return err
 	}
-	switch injectedOrderID {
-	case scheduleOrderID:
-		if orders, err := l.currentOrders(); err == nil {
-			for _, order := range orders.Orders {
-				if order.ID == scheduleOrderID {
-					l.trackCanonicalOrder(order)
-					break
-				}
-			}
-		}
-		l.logger.Info("startup injected schedule order")
-	case scheduleBootstrapOrderID:
-		if orders, err := l.currentOrders(); err == nil {
-			for _, order := range orders.Orders {
-				if order.ID == scheduleBootstrapOrderID {
-					l.trackCanonicalOrder(order)
-					break
-				}
-			}
-		}
-		l.logger.Info("startup injected schedule bootstrap order")
-	}
-	return nil
+	l.logger.Info("startup injected schedule bootstrap order")
+	return l.writeProjectionState()
 }
 
+// hasLiveCanonicalOrder reports whether s holds a non-terminal order with
+// the given ID, compared case-insensitively.
+func hasLiveCanonicalOrder(s state.State, orderID string) bool {
+	for id, order := range s.Orders {
+		if strings.EqualFold(strings.TrimSpace(id), orderID) && !order.Status.IsTerminal() {
+			return true
+		}
+	}
+	return false
+}
+
+// canonicalOrdersBySequence returns the canonical orders in queue order:
+// by sequence, then by ID.
+func canonicalOrdersBySequence(s state.State) []state.OrderNode {
+	orders := make([]state.OrderNode, 0, len(s.Orders))
+	for _, order := range s.Orders {
+		orders = append(orders, order)
+	}
+	slices.SortFunc(orders, func(a, b state.OrderNode) int {
+		if a.Sequence != b.Sequence {
+			return a.Sequence - b.Sequence
+		}
+		return strings.Compare(a.OrderID, b.OrderID)
+	})
+	return orders
+}
+
+// reconcileStaleDispatchStages emits stage_reset for every stage a previous
+// process left dispatching or running, unless a live session was adopted for
+// its order. Stages in review or merging are left for their own recovery.
 func (l *Loop) reconcileStaleDispatchStages() error {
 	changed := false
-	now := timeNowUTC(l.deps.Now)
-	for orderID, order := range l.canonical.Orders {
+	for _, order := range canonicalOrdersBySequence(l.canonical) {
 		if order.Status.IsTerminal() {
 			continue
 		}
-		if _, adopted := l.cooks.adoptedTargets[orderID]; adopted {
+		if _, adopted := l.cooks.adoptedTargets[order.OrderID]; adopted {
 			continue
 		}
-		orderChanged := false
-		for i := range order.Stages {
-			stage := order.Stages[i]
+		for i, stage := range order.Stages {
 			if stage.Status != state.StageDispatching && stage.Status != state.StageRunning {
 				continue
 			}
-			stage.Status = state.StagePending
-			if len(stage.Attempts) > 0 {
-				last := len(stage.Attempts) - 1
-				if stage.Attempts[last].Status == state.AttemptLaunching || stage.Attempts[last].Status == state.AttemptRunning {
-					stage.Attempts[last].Status = state.AttemptCancelled
-					stage.Attempts[last].CompletedAt = now
-					if strings.TrimSpace(stage.Attempts[last].Error) == "" {
-						stage.Attempts[last].Error = "restart cleared stale dispatch"
-					}
-				}
+			if err := l.emitOrderEvent(ingest.EventStageReset, reducer.StageResetPayload{
+				OrderID:    order.OrderID,
+				StageIndex: i,
+				Reason:     staleDispatchReason,
+			}); err != nil {
+				return err
 			}
-			order.Stages[i] = stage
-			orderChanged = true
 			changed = true
-			if strings.EqualFold(strings.TrimSpace(orderID), scheduleOrderID) {
-				l.logger.Info("startup reset stale canonical schedule stage", "order", orderID, "stage", i)
+			if strings.EqualFold(strings.TrimSpace(order.OrderID), scheduleOrderID) {
+				l.logger.Info("startup reset stale canonical schedule stage", "order", order.OrderID, "stage", i)
 			} else {
-				l.logger.Info("startup reset stale canonical dispatch stage", "order", orderID, "stage", i)
+				l.logger.Info("startup reset stale canonical dispatch stage", "order", order.OrderID, "stage", i)
 			}
 		}
-		if !orderChanged {
-			continue
-		}
-		order.Status = state.OrderPending
-		order.UpdatedAt = now
-		l.canonical.Orders[orderID] = order
 	}
 	if !changed {
 		return nil
 	}
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		ordersChanged := false
-		for oi := range orders.Orders {
-			order := &orders.Orders[oi]
-			if _, adopted := l.cooks.adoptedTargets[order.ID]; adopted {
-				continue
-			}
-			for si := range order.Stages {
-				if order.Stages[si].Status != StageStatusActive {
-					continue
-				}
-				order.Stages[si].Status = StageStatusPending
-				ordersChanged = true
-			}
-		}
-		return ordersChanged, nil
-	}); err != nil {
-		return err
-	}
-	return l.persistCanonicalCheckpoint()
+	return l.writeProjectionState()
 }
 
-// reconcileFailedOrders removes failed orders from orders.json and stores
-// summaries so the scheduler can decide whether to re-queue the work.
+// reconcileFailedOrders archives failed orders with order_archived and stores
+// summaries so the scheduler can decide whether to re-queue the work. The
+// schedule order is kept, and so are delivery orders: they keep their
+// branch, PR and tracker link, and resume on the same branch through requeue.
 func (l *Loop) reconcileFailedOrders() error {
-	orders, err := l.currentOrders()
-	if err != nil {
-		return err
-	}
-
 	var failures []reconciledFailure
-	for _, order := range orders.Orders {
-		if order.Status != OrderStatusFailed {
+	for _, order := range canonicalOrdersBySequence(l.canonical) {
+		if order.Status != state.OrderFailed || order.Delivery != nil {
 			continue
 		}
-		if isScheduleOrder(order) {
+		if strings.EqualFold(strings.TrimSpace(order.OrderID), scheduleOrderID) {
 			continue
 		}
-		f := reconciledFailure{
-			OrderID: order.ID,
-			Title:   order.Title,
-		}
-		for _, stage := range order.Stages {
-			if stage.Status == StageStatusFailed {
-				f.TaskKey = stage.TaskKey
-				f.Reason = extraString(stage.Extra, "failure_reason")
-				break
-			}
-		}
-		if f.Reason == "" && f.TaskKey != "" {
-			f.Reason = "stage " + f.TaskKey + " failed"
-		}
-		failures = append(failures, f)
+		failures = append(failures, failureSummary(order))
 	}
 
 	if len(failures) == 0 {
 		return nil
 	}
 
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		kept := orders.Orders[:0]
-		for _, order := range orders.Orders {
-			if order.Status == OrderStatusFailed && !isScheduleOrder(order) {
-				continue
-			}
-			kept = append(kept, order)
+	for _, f := range failures {
+		if err := l.emitOrderEvent(ingest.EventOrderArchived, reducer.OrderArchivedPayload{
+			OrderID: f.OrderID,
+		}); err != nil {
+			return err
 		}
-		orders.Orders = kept
-		return true, nil
-	}); err != nil {
+	}
+	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
 
@@ -320,6 +282,25 @@ func (l *Loop) reconcileFailedOrders() error {
 			"order", f.OrderID, "title", f.Title, "task_key", f.TaskKey)
 	}
 	return nil
+}
+
+// failureSummary describes a failed order by its first failed stage.
+func failureSummary(order state.OrderNode) reconciledFailure {
+	f := reconciledFailure{
+		OrderID: order.OrderID,
+		Title:   order.Title,
+	}
+	for _, stage := range order.Stages {
+		if stage.Status == state.StageFailed {
+			f.TaskKey = stage.TaskKey
+			f.Reason = extraString(stage.Extra, "failure_reason")
+			break
+		}
+	}
+	if f.Reason == "" && f.TaskKey != "" {
+		f.Reason = "stage " + f.TaskKey + " failed"
+	}
+	return f
 }
 
 func timeNowUTC(nowFn func() time.Time) time.Time {
@@ -423,20 +404,19 @@ func (l *Loop) failMissingMetadataStage(md mergeRecoveryStage) error {
 		"merging stage missing merge metadata after crash")
 }
 
-// handleAlreadyAdoptedStage resets a merging stage back to active when a live
-// session was recovered for the order.
+// handleAlreadyAdoptedStage hands a merging stage back to the live session
+// recovered for its order: session_adopted puts the stage back to running and
+// drops the interrupted merge.
 func (l *Loop) handleAlreadyAdoptedStage(md mergeRecoveryStage) error {
 	l.logger.Info("merging stage has live session, resetting to active",
 		"order", md.orderID, "stage", md.stage.StageIndex)
-	order := l.canonical.Orders[md.orderID]
-	stage := order.Stages[md.stage.StageIndex]
-	stage.Status = state.StageRunning
-	stage.Merge = nil
-	order.Stages[md.stage.StageIndex] = stage
-	order.Status = state.OrderActive
-	order.UpdatedAt = timeNowUTC(l.deps.Now)
-	l.canonical.Orders[md.orderID] = order
-	if err := l.persistCanonicalCheckpoint(); err != nil {
+	sessionID := l.cooks.adoptedTargets[md.orderID]
+	if err := l.emitEventChecked(ingest.EventSessionAdopted, map[string]any{
+		"order_id":    md.orderID,
+		"stage_index": md.stage.StageIndex,
+		"attempt_id":  "adopted-" + sessionID,
+		"session_id":  sessionID,
+	}); err != nil {
 		return err
 	}
 	return l.mirrorLegacyOrderFromCanonical(md.orderID)

@@ -33,6 +33,8 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventOrdersReordered:             reduceOrdersReordered,
 	ingest.EventStageAdded:                  reduceStageAdded,
 	ingest.EventOrderRemoved:                reduceOrderRemoved,
+	ingest.EventStageReset:                  reduceStageReset,
+	ingest.EventOrderArchived:               reduceOrderArchived,
 	ingest.EventModeChanged:                 reduceModeChanged,
 	ingest.EventMergeCompleted:              reduceMergeCompleted,
 	ingest.EventMergeFailed:                 reduceMergeFailed,
@@ -505,8 +507,14 @@ func reduceSessionAdopted(current state.State, event ingest.StateEvent) (state.S
 		})
 	}
 
-	if stage.Status == state.StagePending || stage.Status == state.StageDispatching {
+	switch stage.Status {
+	case state.StagePending, state.StageDispatching:
 		stage.Status = state.StageRunning
+	case state.StageMerging:
+		// A live session owns the stage again, so the interrupted merge
+		// is dropped; the stage merges when the session completes.
+		stage.Status = state.StageRunning
+		stage.Merge = nil
 	}
 
 	order.Stages[payload.StageIndex] = stage

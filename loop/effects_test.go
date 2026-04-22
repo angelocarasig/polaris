@@ -42,6 +42,11 @@ func newEffectTestLoop(t *testing.T) (*Loop, *fakeEffectClock) {
 	tc := newTestLoop(t, logger)
 	clock := &fakeEffectClock{now: time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)}
 	tc.loop.deps.Now = clock.Now
+	// Load canonical state up front, as the running loop does, so the first
+	// event doesn't bootstrap a fresh ledger over the one the test seeds.
+	if err := tc.loop.ensureCanonicalLoaded(); err != nil {
+		t.Fatalf("load canonical: %v", err)
+	}
 	return tc.loop, clock
 }
 
@@ -464,6 +469,9 @@ func TestEffectExecutorSurvivesRejectedFollowUp(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			logger, logs := newTestLogger()
 			l := newTestLoop(t, logger).loop
+			if err := l.ensureCanonicalLoaded(); err != nil {
+				t.Fatalf("load canonical: %v", err)
+			}
 			var calls atomic.Int32
 			handler := func(_ context.Context, effect reducer.Effect) EffectResult {
 				calls.Add(1)

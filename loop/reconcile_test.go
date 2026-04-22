@@ -61,8 +61,8 @@ func TestReconcileFailedOrdersArchivesAndSummarizes(t *testing.T) {
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		t.Fatalf("ensureCanonicalLoaded: %v", err)
 	}
 	if err := l.reconcileFailedOrders(); err != nil {
 		t.Fatalf("reconcileFailedOrders: %v", err)
@@ -132,8 +132,8 @@ func TestReconcileFailedOrdersSkipsScheduleOrder(t *testing.T) {
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		t.Fatalf("ensureCanonicalLoaded: %v", err)
 	}
 	if err := l.reconcileFailedOrders(); err != nil {
 		t.Fatalf("reconcileFailedOrders: %v", err)
@@ -186,8 +186,8 @@ func TestReconcileFailedOrdersNoopWhenNoFailures(t *testing.T) {
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		t.Fatalf("ensureCanonicalLoaded: %v", err)
 	}
 	if err := l.reconcileFailedOrders(); err != nil {
 		t.Fatalf("reconcileFailedOrders: %v", err)

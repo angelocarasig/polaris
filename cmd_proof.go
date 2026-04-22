@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/angelocarasig/polaris/cmdmeta"
+	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/proof"
 	"github.com/spf13/cobra"
@@ -167,12 +168,12 @@ func newProofListCmd(app *App) *cobra.Command {
 // proofConfig is the `polaris proof config --json` output, for skill scripts
 // that cannot parse TOML.
 type proofConfig struct {
-	// IOS is the [proof.ios] config section; null until that section exists.
-	IOS         any     `json:"ios"`
-	FlowsDir    string  `json:"flows_dir"`
-	StateDir    string  `json:"state_dir"`
-	ProofDir    *string `json:"proof_dir"`
-	BaselineDir string  `json:"baseline_dir"`
+	// IOS is the [proof.ios] config section; null when it is not configured.
+	IOS         *config.IOSProofConfig `json:"ios"`
+	FlowsDir    string                 `json:"flows_dir"`
+	StateDir    string                 `json:"state_dir"`
+	ProofDir    *string                `json:"proof_dir"`
+	BaselineDir string                 `json:"baseline_dir"`
 }
 
 func newProofConfigCmd(app *App) *cobra.Command {
@@ -188,6 +189,7 @@ func newProofConfigCmd(app *App) *cobra.Command {
 			}
 			layout := paths.New(projectDir)
 			cfg := proofConfig{
+				IOS:         app.Config.Proof.IOS,
 				FlowsDir:    layout.ProofFlows,
 				StateDir:    layout.State,
 				BaselineDir: filepath.Join(layout.State, proofBaselineRel),
@@ -211,12 +213,36 @@ func newProofConfigCmd(app *App) *cobra.Command {
 			fmt.Fprintf(w, "state_dir:    %s\n", cfg.StateDir)
 			fmt.Fprintf(w, "proof_dir:    %s\n", proofDir)
 			fmt.Fprintf(w, "baseline_dir: %s\n", cfg.BaselineDir)
-			fmt.Fprintln(w, "ios:          (not configured)")
+			if ios := cfg.IOS; ios != nil {
+				fmt.Fprintln(w, "ios:")
+				fmt.Fprintf(w, "  workspace:        %s\n", ios.Workspace)
+				fmt.Fprintf(w, "  project:          %s\n", ios.Project)
+				fmt.Fprintf(w, "  scheme:           %s\n", ios.Scheme)
+				fmt.Fprintf(w, "  bundle_id:        %s\n", ios.BundleID)
+				fmt.Fprintf(w, "  golden_simulator: %s\n", ios.GoldenSimulator)
+			} else if msg := iosConfigProblem(app.Validation); msg != "" {
+				fmt.Fprintf(w, "ios:          (invalid: %s)\n", msg)
+			} else {
+				fmt.Fprintln(w, "ios:          (not configured)")
+			}
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print as JSON")
 	return cmd
+}
+
+// iosConfigProblem returns the message of the warning that dropped an invalid
+// [proof.ios] section, or "" when there is none. The root command already
+// prints every config diagnostic on stderr; this repeats it where ios would
+// otherwise just read "not configured".
+func iosConfigProblem(validation config.ValidationResult) string {
+	for _, d := range validation.Diagnostics {
+		if d.Code == config.DiagnosticCodeProofIOSInvalid {
+			return d.Message
+		}
+	}
+	return ""
 }
 
 // proofDir returns the main project's state/proof/<order> directory.

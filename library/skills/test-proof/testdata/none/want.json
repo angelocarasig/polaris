@@ -1,0 +1,10 @@
+{
+  "runner": "none",
+  "passed": 0,
+  "failed": 0,
+  "skipped": 0,
+  "duration_s": 0,
+  "coverage_pct": null,
+  "failures": [],
+  "note": "no test runner detected"
+}

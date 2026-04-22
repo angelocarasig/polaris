@@ -98,6 +98,26 @@ Cloud runtime using Cursor background agents.
 | `port` | int | `3000` | Web UI server port |
 | `enabled` | bool | auto | Start server (auto-starts in interactive terminals when omitted) |
 
+## `[proof.ios]`
+
+Turns on the `verify-ios` proof stage. Omit it in projects without an iOS app. It needs exactly one of `workspace` and `project`, and `scheme`; otherwise Polaris prints a `proof.ios` config warning and ignores the section. Flows always come from `.polaris/proof/flows/`.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `workspace` | string | — | `.xcworkspace` path, relative to the project root (or set `project`) |
+| `project` | string | — | `.xcodeproj` path, relative to the project root (or set `workspace`) |
+| `scheme` | string | required | Shared scheme to build |
+| `bundle_id` | string | from build settings | App bundle ID; when empty, `PRODUCT_BUNDLE_IDENTIFIER` from `xcodebuild -showBuildSettings` |
+| `golden_simulator` | string | `"Golden"` | Simulator each order clones as `polaris-<order>`; never modified |
+
+```toml
+[proof.ios]
+workspace = "App.xcworkspace"
+scheme = "App"
+```
+
+Run at most 2 iOS proof stages at once per Mac (each boots its own simulator; 4 swaps heavily, 6 fails). There is no per-skill limit yet, so keep `concurrency.max_concurrency` low on iOS projects. `polaris proof config --json` prints this section for skill scripts.
+
 ## `[adapters.<name>]`
 
 Adapters bridge external systems into the backlog. See `docs/concepts/adapters.md` for the full guide.

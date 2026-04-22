@@ -1,0 +1,23 @@
+{
+  "runner": "junit",
+  "passed": 3,
+  "failed": 2,
+  "skipped": 1,
+  "duration_s": 2.35,
+  "coverage_pct": 82.08,
+  "coverage_delta_pct": 1.58,
+  "failures": [
+    {
+      "name": "cart > totals | rounds to cents",
+      "message": "expected 10.005 to be 10.01 // Object.is equality",
+      "file": "src/cart.test.ts",
+      "line": 27
+    },
+    {
+      "name": "Checkout submits the order",
+      "message": "TypeError: Cannot read properties of undefined (reading 'id')\n    at submit (/work/shop/src/checkout.tsx:41:12)\n    at Object.<anonymous> (/work/shop/src/checkout.test.tsx:18:5)",
+      "file": "src/checkout.test.tsx",
+      "line": 18
+    }
+  ]
+}

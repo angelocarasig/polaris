@@ -1,0 +1,20 @@
+{
+	"Dir": "/work/calc/broken",
+	"ImportPath": "example.com/calc/broken"
+}
+{
+	"Dir": "/work/calc/calc",
+	"ImportPath": "example.com/calc/calc"
+}
+{
+	"Dir": "/work/calc/empty",
+	"ImportPath": "example.com/calc/empty"
+}
+{
+	"Dir": "/work/calc/panics",
+	"ImportPath": "example.com/calc/panics"
+}
+{
+	"Dir": "/work/calc/greet",
+	"ImportPath": "example.com/calc/greet"
+}

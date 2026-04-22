@@ -1,0 +1,10 @@
+mode: set
+example.com/calc/greet/greet.go:6.2,6.16 1 1
+example.com/calc/greet/greet.go:7.3,8.1 1 0
+example.com/calc/greet/greet.go:9.2,9.25 1 1
+example.com/calc/empty/empty.go:5.17,5.17 0 0
+example.com/calc/calc/calc.go:5.26,5.40 1 1
+example.com/calc/calc/calc.go:8.26,8.44 1 1
+example.com/calc/calc/calc.go:12.2,12.12 1 0
+example.com/calc/calc/calc.go:13.3,14.1 1 0
+example.com/calc/calc/calc.go:15.2,15.20 1 0

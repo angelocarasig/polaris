@@ -180,6 +180,30 @@ enabled = true
 
 ---
 
+### `[proof.ios]`
+
+Turns on the `verify-ios` proof stage, which builds the app, runs a demo flow from `.polaris/proof/flows/` on a cloned simulator, and attaches the video and screenshots to the PR. Omit it in projects without an iOS app. The section needs exactly one of `workspace` and `project`, and `scheme`. Otherwise Polaris prints a `proof.ios` config warning and ignores the section, so the project still starts without iOS proof.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `workspace` | string | — | `.xcworkspace` path, relative to the project root. Set this or `project` |
+| `project` | string | — | `.xcodeproj` path, relative to the project root. Set this or `workspace` |
+| `scheme` | string | — | Shared Xcode scheme to build (required) |
+| `bundle_id` | string | from build settings | App bundle ID. When empty, read from `PRODUCT_BUNDLE_IDENTIFIER` in `xcodebuild -showBuildSettings` |
+| `golden_simulator` | string | `"Golden"` | Simulator each order clones as `polaris-<order>`. Polaris never boots, changes or deletes it |
+
+```toml
+[proof.ios]
+workspace = "App.xcworkspace"
+scheme = "App"
+```
+
+::: warning Simulator capacity
+Each iOS proof stage boots its own simulator. Run at most 2 at once on one Mac: on a 32 GB machine, 4 pushed swap up by 6 GB and 6 failed. Polaris has no per-skill limit yet, so keep `max_concurrency` low on iOS projects.
+:::
+
+---
+
 ### `[adapters.<name>]`
 
 Adapters bridge external systems (issue trackers, project boards) into Polaris's backlog. Each adapter is a named table mapping a skill to a set of shell scripts.

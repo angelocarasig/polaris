@@ -44,6 +44,11 @@ const (
 	EventStageAdded                  EventType = "stage_added"
 	EventOrderRemoved                EventType = "order_removed"
 
+	// EventStageReset and EventOrderArchived are emitted by startup
+	// reconciliation.
+	EventStageReset    EventType = "stage_reset"
+	EventOrderArchived EventType = "order_archived"
+
 	EventModeChanged    EventType = "mode_changed"
 	EventSessionAdopted EventType = "session_adopted"
 	EventMergeCompleted EventType = "merge_completed"
@@ -76,6 +81,8 @@ var allEventTypes = []EventType{
 	EventOrdersReordered,
 	EventStageAdded,
 	EventOrderRemoved,
+	EventStageReset,
+	EventOrderArchived,
 	EventModeChanged,
 	EventSessionAdopted,
 	EventMergeCompleted,

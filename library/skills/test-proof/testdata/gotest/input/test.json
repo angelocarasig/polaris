@@ -1,0 +1,67 @@
+{"ImportPath":"example.com/calc/broken [example.com/calc/broken.test]","Action":"build-output","Output":"# example.com/calc/broken [example.com/calc/broken.test]\n"}
+{"ImportPath":"example.com/calc/broken [example.com/calc/broken.test]","Action":"build-output","Output":"broken/broken_test.go:6:14: cannot use \"not a number\" (untyped string constant) as int value in variable declaration\n"}
+{"ImportPath":"example.com/calc/broken [example.com/calc/broken.test]","Action":"build-fail"}
+{"Time":"2026-11-29T02:27:23.110875+11:00","Action":"start","Package":"example.com/calc/broken"}
+{"Time":"2026-11-29T02:27:23.110961+11:00","Action":"output","Package":"example.com/calc/broken","Output":"FAIL\texample.com/calc/broken [build failed]\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.111155+11:00","Action":"fail","Package":"example.com/calc/broken","Elapsed":0,"FailedBuild":"example.com/calc/broken [example.com/calc/broken.test]"}
+{"Time":"2026-11-29T02:27:23.157461+11:00","Action":"start","Package":"example.com/calc/calc"}
+{"Time":"2026-11-29T02:27:23.157491+11:00","Action":"start","Package":"example.com/calc/empty"}
+{"Time":"2026-11-29T02:27:23.157525+11:00","Action":"start","Package":"example.com/calc/greet"}
+{"Time":"2026-11-29T02:27:23.157557+11:00","Action":"run","Package":"example.com/calc/greet","Test":"TestHello"}
+{"Time":"2026-11-29T02:27:23.157566+11:00","Action":"output","Package":"example.com/calc/greet","Test":"TestHello","Output":"=== RUN   TestHello\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.157586+11:00","Action":"output","Package":"example.com/calc/greet","Test":"TestHello","Output":"--- PASS: TestHello (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.157593+11:00","Action":"pass","Package":"example.com/calc/greet","Test":"TestHello","Elapsed":0}
+{"Time":"2026-11-29T02:27:23.157598+11:00","Action":"output","Package":"example.com/calc/greet","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.157604+11:00","Action":"output","Package":"example.com/calc/greet","Output":"coverage: 66.7% of statements\n"}
+{"Time":"2026-11-29T02:27:23.157608+11:00","Action":"output","Package":"example.com/calc/greet","Output":"ok  \texample.com/calc/greet\t(cached)\tcoverage: 66.7% of statements\n"}
+{"Time":"2026-11-29T02:27:23.157612+11:00","Action":"pass","Package":"example.com/calc/greet","Elapsed":0}
+{"Time":"2026-11-29T02:27:23.178924+11:00","Action":"start","Package":"example.com/calc/panics"}
+{"Time":"2026-11-29T02:27:23.232594+11:00","Action":"output","Package":"example.com/calc/empty","Output":"\texample.com/calc/empty\t\t"}
+{"Time":"2026-11-29T02:27:23.232613+11:00","Action":"pass","Package":"example.com/calc/empty","Elapsed":0.075}
+{"Time":"2026-11-29T02:27:23.486732+11:00","Action":"run","Package":"example.com/calc/panics","Test":"TestPanics"}
+{"Time":"2026-11-29T02:27:23.486879+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"=== RUN   TestPanics\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.48692+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"--- FAIL: TestPanics (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.486967+11:00","Action":"run","Package":"example.com/calc/calc","Test":"TestAdd"}
+{"Time":"2026-11-29T02:27:23.486992+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestAdd","Output":"=== RUN   TestAdd\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.487005+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestAdd","Output":"--- PASS: TestAdd (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.487016+11:00","Action":"pass","Package":"example.com/calc/calc","Test":"TestAdd","Elapsed":0}
+{"Time":"2026-11-29T02:27:23.487027+11:00","Action":"run","Package":"example.com/calc/calc","Test":"TestSub"}
+{"Time":"2026-11-29T02:27:23.487035+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestSub","Output":"=== RUN   TestSub\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.487044+11:00","Action":"run","Package":"example.com/calc/calc","Test":"TestSub/positive"}
+{"Time":"2026-11-29T02:27:23.487069+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestSub/positive","Output":"=== RUN   TestSub/positive\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.487079+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestSub/positive","Output":"    calc_test.go:14: Sub(5, 3) = 3, want 2\n","OutputType":"error"}
+{"Time":"2026-11-29T02:27:23.487107+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestSub/positive","Output":"--- FAIL: TestSub/positive (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.487117+11:00","Action":"fail","Package":"example.com/calc/calc","Test":"TestSub/positive","Elapsed":0}
+{"Time":"2026-11-29T02:27:23.487127+11:00","Action":"run","Package":"example.com/calc/calc","Test":"TestSub/zero"}
+{"Time":"2026-11-29T02:27:23.487134+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestSub/zero","Output":"=== RUN   TestSub/zero\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.487143+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestSub/zero","Output":"--- PASS: TestSub/zero (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.487152+11:00","Action":"pass","Package":"example.com/calc/calc","Test":"TestSub/zero","Elapsed":0}
+{"Time":"2026-11-29T02:27:23.48716+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestSub","Output":"--- FAIL: TestSub (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.487167+11:00","Action":"fail","Package":"example.com/calc/calc","Test":"TestSub","Elapsed":0}
+{"Time":"2026-11-29T02:27:23.487174+11:00","Action":"run","Package":"example.com/calc/calc","Test":"TestDiv"}
+{"Time":"2026-11-29T02:27:23.487181+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestDiv","Output":"=== RUN   TestDiv\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.487188+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestDiv","Output":"    calc_test.go:25: division not ready\n"}
+{"Time":"2026-11-29T02:27:23.487196+11:00","Action":"output","Package":"example.com/calc/calc","Test":"TestDiv","Output":"--- SKIP: TestDiv (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.487204+11:00","Action":"skip","Package":"example.com/calc/calc","Test":"TestDiv","Elapsed":0}
+{"Time":"2026-11-29T02:27:23.48721+11:00","Action":"output","Package":"example.com/calc/calc","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.489168+11:00","Action":"output","Package":"example.com/calc/calc","Output":"coverage: 40.0% of statements\n"}
+{"Time":"2026-11-29T02:27:23.489833+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"panic: assignment to entry in nil map [recovered, repanicked]\n"}
+{"Time":"2026-11-29T02:27:23.489848+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"\n"}
+{"Time":"2026-11-29T02:27:23.489859+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"goroutine 21 [running]:\n"}
+{"Time":"2026-11-29T02:27:23.489881+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"testing.tRunner.func1.2({0x104c18500, 0x104c594b0})\n"}
+{"Time":"2026-11-29T02:27:23.489898+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"\t/opt/homebrew/Cellar/go/1.27.4/libexec/src/testing/testing.go:2125 +0x1a0\n"}
+{"Time":"2026-11-29T02:27:23.489908+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"testing.tRunner.func1()\n"}
+{"Time":"2026-11-29T02:27:23.489923+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"\t/opt/homebrew/Cellar/go/1.27.4/libexec/src/testing/testing.go:2128 +0x2c8\n"}
+{"Time":"2026-11-29T02:27:23.489936+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"panic({0x104c18500?, 0x104c594b0?})\n"}
+{"Time":"2026-11-29T02:27:23.489957+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"\t/opt/homebrew/Cellar/go/1.27.4/libexec/src/runtime/panic.go:859 +0x120\n"}
+{"Time":"2026-11-29T02:27:23.489977+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"example.com/calc/panics.TestPanics(0x390534ce4248?)\n"}
+{"Time":"2026-11-29T02:27:23.489987+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"\t/work/calc/panics/panics_test.go:7 +0x34\n"}
+{"Time":"2026-11-29T02:27:23.490019+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"testing.tRunner(0x390534ce4248, 0x104c3b510)\n"}
+{"Time":"2026-11-29T02:27:23.490042+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"\t/opt/homebrew/Cellar/go/1.27.4/libexec/src/testing/testing.go:2195 +0xc4\n"}
+{"Time":"2026-11-29T02:27:23.490052+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"created by testing.(*T).Run in goroutine 1\n"}
+{"Time":"2026-11-29T02:27:23.490061+11:00","Action":"output","Package":"example.com/calc/panics","Test":"TestPanics","Output":"\t/opt/homebrew/Cellar/go/1.27.4/libexec/src/testing/testing.go:2260 +0x3b8\n"}
+{"Time":"2026-11-29T02:27:23.490456+11:00","Action":"output","Package":"example.com/calc/calc","Output":"FAIL\texample.com/calc/calc\t0.333s\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.490481+11:00","Action":"fail","Package":"example.com/calc/calc","Elapsed":0.333}
+{"Time":"2026-11-29T02:27:23.490972+11:00","Action":"fail","Package":"example.com/calc/panics","Test":"TestPanics","Elapsed":0}
+{"Time":"2026-11-29T02:27:23.490997+11:00","Action":"output","Package":"example.com/calc/panics","Output":"FAIL\texample.com/calc/panics\t0.312s\n","OutputType":"frame"}
+{"Time":"2026-11-29T02:27:23.491015+11:00","Action":"fail","Package":"example.com/calc/panics","Elapsed":0.312}

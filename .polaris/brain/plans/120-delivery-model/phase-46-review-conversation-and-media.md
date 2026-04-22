@@ -22,7 +22,7 @@ Use `make-interfaces-feel-better` and `react-best-practices`.
 - **New `ui/src/components/ProofMedia.tsx`:**
   - `<video controls preload="metadata">` with `/api/proof/...` URLs
   - a screenshot gallery with a keyboard-accessible lightbox
-  - `TestsTable`, which renders from the `tests` Meta (phase 28 schema), not from markdown
+  - `TestsTable`, which renders from the `tests` Meta (phase 28 schema), not from markdown. Phase 39 emits `coverage_pct: null` when coverage wasn't measured (show "—", not 0%) and an extra `runner` key (`xcresult`, `gotest`, `junit` or `none`) worth showing as a label.
 - **`ui/src/test-utils.ts`:** add `buildProofItem` and `buildDelivery`.
 - **`ui/src/polaris.css`:** styles alongside the existing `.review-*` rules (around `:1978`).
 

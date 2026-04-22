@@ -151,35 +151,35 @@ For each DONE report:
 | 13 | fixture-layout | ✅ |
 | 14 | migrate-command | ✅ (+ 14b robustness fixes) |
 | 15 | dogfood-cutover | ✅ |
-| 16 | promotion-as-events | ☐ |
-| 17 | control-mutations-as-events | ☐ |
-| 18 | reconcile-canonical-only | ☐ |
+| 16 | promotion-as-events | ✅ |
+| 17 | control-mutations-as-events | ✅ |
+| 18 | reconcile-canonical-only | ✅ |
 | 19 | delete-reverse-sync | ☐ |
-| 20 | effect-executor | ☐ |
-| 21 | delivery-state-types | ☐ |
-| 22 | stage-kind-registry | ☐ |
+| 20 | effect-executor | ✅ (+ 20b follow-up error fix) |
+| 21 | delivery-state-types | ✅ |
+| 22 | stage-kind-registry | ✅ |
 | 23 | reducer-pr-lifecycle | ☐ |
 | 24 | reducer-review-rounds | ☐ |
 | 25 | order-worktree | ☐ |
 | 26 | retire-local-merge | ☐ |
-| 27 | session-env | ☐ |
-| 28 | proof-manifest-cli | ☐ |
+| 27 | session-env | ✅ |
+| 28 | proof-manifest-cli | ✅ |
 | 29 | tracker-interface-local | ☐ |
 | 30 | linear-read | ☐ |
 | 31 | linear-write | ☐ |
-| 32 | github-client | ☐ |
+| 32 | github-client | ✅ |
 | 33 | external-poller | ☐ |
 | 34 | delivery-publish | ☐ |
 | 35 | main-advanced | ☐ |
-| 36 | simulator-spike | ☐ |
-| 37 | skills-library | ☐ |
-| 38 | verify-ios-skill | ☐ |
-| 39 | test-proof-skill | ☐ |
-| 40 | docs-and-revise-skills | ☐ |
+| 36 | simulator-spike | ✅ |
+| 37 | skills-library | ✅ |
+| 38 | verify-ios-skill | ✅ (+ invalid `[proof.ios]` warns instead of failing) |
+| 39 | test-proof-skill | ✅ (+ golden-simulator destination guard) |
+| 40 | docs-and-revise-skills | ✅ |
 | 41 | land-and-resolve-skills | ☐ |
 | 42 | schedule-skill-pipeline | ☐ |
 | 43 | ui-delivery-types | ☐ |
-| 44 | proof-media-route | ☐ |
+| 44 | proof-media-route | ✅ |
 | 45 | review-header-actions | ☐ |
 | 46 | review-conversation-and-media | ☐ |
 | 47 | files-changed-diff | ☐ |

@@ -22,6 +22,8 @@ const (
 	defaultGitHubDraftPROnStart = true
 	defaultGitHubRemote         = "origin"
 	defaultGitHubBase           = "main"
+
+	defaultIOSGoldenSimulator = "Golden"
 )
 
 // Load reads and validates config from disk.
@@ -61,7 +63,46 @@ func parseWithDiagnostics(data []byte) (Config, []ConfigDiagnostic, error) {
 	applyDefaultsFromMetadata(&config, metadata, &diagnostics)
 	appendUndecodedDiagnostics(metadata, &diagnostics)
 	normalizeParsedValues(&config, metadata, &diagnostics)
+	if problem := normalizeIOSProof(config.Proof.IOS, metadata, &diagnostics); problem != "" {
+		// A section that cannot drive xcodebuild is dropped with a warning,
+		// so the project still starts and verify-ios reports it unconfigured.
+		diagnostics = append(diagnostics, ConfigDiagnostic{
+			FieldPath: "proof.ios",
+			Message:   problem + "; [proof.ios] ignored",
+			Severity:  DiagnosticSeverityWarning,
+			Fix:       "Set exactly one of proof.ios.workspace and proof.ios.project, and proof.ios.scheme, in .polaris/config.toml.",
+			Code:      DiagnosticCodeProofIOSInvalid,
+		})
+		config.Proof.IOS = nil
+	}
 	return config, diagnostics, nil
+}
+
+// normalizeIOSProof trims and validates [proof.ios] when it is present. It
+// returns why the section is unusable, or "" when it is absent or valid.
+func normalizeIOSProof(ios *IOSProofConfig, metadata toml.MetaData, diagnostics *[]ConfigDiagnostic) string {
+	if ios == nil {
+		return ""
+	}
+	ios.Workspace = strings.TrimSpace(ios.Workspace)
+	ios.Project = strings.TrimSpace(ios.Project)
+	ios.Scheme = strings.TrimSpace(ios.Scheme)
+	ios.BundleID = strings.TrimSpace(ios.BundleID)
+	if metadata.IsDefined("proof", "ios", "golden_simulator") {
+		normalizeRequiredString(diagnostics, "proof.ios.golden_simulator", &ios.GoldenSimulator, defaultIOSGoldenSimulator)
+	} else {
+		ios.GoldenSimulator = defaultIOSGoldenSimulator
+	}
+
+	switch {
+	case ios.Workspace == "" && ios.Project == "":
+		return "set workspace or project"
+	case ios.Workspace != "" && ios.Project != "":
+		return "set only one of workspace and project"
+	case ios.Scheme == "":
+		return "scheme is required"
+	}
+	return ""
 }
 
 func applyDefaultsFromMetadata(config *Config, metadata toml.MetaData, diagnostics *[]ConfigDiagnostic) {

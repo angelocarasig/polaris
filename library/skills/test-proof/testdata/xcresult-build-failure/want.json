@@ -1,0 +1,16 @@
+{
+  "runner": "xcresult",
+  "passed": 0,
+  "failed": 1,
+  "skipped": 0,
+  "duration_s": 1.21,
+  "coverage_pct": null,
+  "failures": [
+    {
+      "name": "xcodebuild (build)",
+      "message": "/work/Calc/Sources/Calc/Broken.swift:1:49: error: cannot convert value of type 'String' to specified type 'Int'",
+      "file": "Sources/Calc/Broken.swift",
+      "line": 1
+    }
+  ]
+}

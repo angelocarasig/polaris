@@ -65,10 +65,6 @@ func (l *Loop) hasTaskType(taskKey string) bool {
 	return ok
 }
 
-func prependOrder(orders *OrdersFile, order Order) {
-	orders.Orders = append([]Order{order}, orders.Orders...)
-}
-
 func (l *Loop) hasActiveScheduleCook() bool {
 	for _, cook := range l.cooks.activeCooksByOrder {
 		if isScheduleStage(cook.stage) {

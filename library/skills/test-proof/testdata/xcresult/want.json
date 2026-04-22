@@ -1,0 +1,17 @@
+{
+  "runner": "xcresult",
+  "passed": 1,
+  "failed": 1,
+  "skipped": 1,
+  "duration_s": 8.56,
+  "coverage_pct": 66.67,
+  "coverage_delta_pct": -3.83,
+  "failures": [
+    {
+      "name": "CalcTests/testSubFailsOnPurpose()",
+      "message": "XCTAssertEqual failed: (\"2\") is not equal to (\"3\") - sub is off by one",
+      "file": "Tests/CalcTests/CalcTests.swift",
+      "line": 10
+    }
+  ]
+}

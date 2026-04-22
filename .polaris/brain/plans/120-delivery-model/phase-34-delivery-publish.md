@@ -34,7 +34,7 @@ Back to [[plans/120-delivery-model/overview]]
     1. Summary
     2. Demo, with the newest video **alone in its own paragraph** as `![demo](demo.mp4)` so it plays inline
     3. Screenshots
-    4. Tests (a table from tests `Meta`, failures first)
+    4. Tests (a table from tests `Meta`, failures first; `coverage_pct` may be `null` when unmeasured, so render "—", per phase 39)
     5. Docs (from docs `Meta`)
     6. Quality review
     7. A footer with "Fixes <KEY>", the round number and `<!-- polaris:pr-body -->`

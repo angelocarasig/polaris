@@ -640,6 +640,12 @@ func (l *Loop) emitEvent(eventType ingest.EventType, payload any) {
 }
 
 func (l *Loop) emitEventChecked(eventType ingest.EventType, payload any) error {
+	// Reducing onto unloaded canonical state would persist an empty snapshot,
+	// which the next loadOrBootstrapCanonical then trusts over the legacy
+	// files. Load or bootstrap first; the load also restores eventCounter.
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		return fmt.Errorf("load canonical state before %s: %w", eventType, err)
+	}
 	id := l.eventCounter.Add(1)
 	raw, err := json.Marshal(payload)
 	if err != nil {
