@@ -24,7 +24,7 @@ source_hash: df35bfb94b8b7f083083a9c83026d4445066a66d5e53d9d0b3dca096ad281dd9
           "skill": "execute",
           "provider": "claude",
           "model": "claude-sonnet-5-5",
-          "status": "active"
+          "status": "review"
         }
       ],
       "status": "active"

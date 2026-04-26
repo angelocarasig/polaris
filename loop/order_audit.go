@@ -45,7 +45,7 @@ func diffRegistryKeys(old, new taskreg.Registry) RegistryDiff {
 // Orders with no resolvable stages are removed with order_removed events.
 // Emits order.dropped events.
 func (l *Loop) auditOrders() {
-	orders, err := l.currentOrders()
+	orders, err := l.ordersView()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "order-audit: read orders: %v\n", err)
 		return

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
-	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
@@ -102,7 +101,7 @@ func (l *Loop) recoverAdoptedSessions(ctx context.Context) error {
 	l.cooks.adoptedTargets = map[string]string{}
 	l.cooks.adoptedSessions = l.cooks.adoptedSessions[:0]
 
-	orders := projection.LegacyOrdersFile(l.canonical)
+	orders := legacyOrdersView(l.canonical)
 	orderMap := make(map[string]Order, len(orders.Orders))
 	for _, o := range orders.Orders {
 		orderMap[o.ID] = o
@@ -353,7 +352,7 @@ func (l *Loop) reconcileMergingStages() error {
 func (l *Loop) collectMergingStages() ([]mergeRecoveryStage, error) {
 	var result []mergeRecoveryStage
 	for orderID, order := range l.canonical.Orders {
-		if order.Status != state.OrderActive {
+		if order.Status != state.OrderActive && order.Status != state.OrderLanding {
 			continue
 		}
 		for _, stage := range order.Stages {
@@ -419,7 +418,7 @@ func (l *Loop) handleAlreadyAdoptedStage(md mergeRecoveryStage) error {
 	}); err != nil {
 		return err
 	}
-	return l.mirrorLegacyOrderFromCanonical(md.orderID)
+	return l.writeProjectionState()
 }
 
 // handleAlreadyMergedStage advances a merging stage whose branch is already
@@ -529,7 +528,7 @@ func (l *Loop) failMergingStage(orderID string, stageIdx int, reason string) err
 	}); err != nil {
 		return err
 	}
-	if err := l.mirrorLegacyOrderFromCanonical(orderID); err != nil {
+	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
 	l.recordStageFailure(cook, reason, OrderFailureClassStageTerminal, nil)

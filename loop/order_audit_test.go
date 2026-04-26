@@ -427,8 +427,8 @@ func TestAuditOrdersPreservesScheduleOrderWhenScheduleTaskTypeMissing(t *testing
 		},
 	}
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	l.auditOrders()
 

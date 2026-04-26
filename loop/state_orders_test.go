@@ -1,105 +1,117 @@
 package loop
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/statever"
+	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
-func TestMutateOrdersStateSkipsWriteWhenUnchanged(t *testing.T) {
-	dir := t.TempDir()
-	ordersPath := filepath.Join(dir, "orders.json")
-
-	seed := OrdersFile{
-		GeneratedAt: time.Now().Truncate(time.Second),
-		Orders: []Order{
-			makeOrder("1", OrderStatusActive, []Stage{
-				makeStage(StageStatusPending),
-			}),
-		},
-	}
-	if err := writeOrdersAtomic(ordersPath, seed); err != nil {
-		t.Fatalf("seed write: %v", err)
+// orders.json is a projection only. Junk written to it mid-run never reaches
+// canonical state, and the next projection write replaces it.
+func TestJunkOrdersJSONMidRunLeavesCanonicalUnchanged(t *testing.T) {
+	projectDir := t.TempDir()
+	runtimeDir := paths.New(projectDir).State
+	ordersPath := filepath.Join(runtimeDir, "orders.json")
+	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{
+		testOrder("real", "execute", "execute", "claude", "claude-opus-5-5"),
+	}}); err != nil {
+		t.Fatalf("write orders: %v", err)
 	}
 
-	l := &Loop{
-		deps: Dependencies{OrdersFile: ordersPath},
+	rt := newMockRuntime()
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
+		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
+		Worktree:   &fakeWorktree{},
+		Adapter:    &fakeAdapterRunner{},
+		Mise:       &fakeMise{},
+		Monitor:    fakeMonitor{},
+		Registry:   testLoopRegistry(),
+		Now:        time.Now,
+		OrdersFile: ordersPath,
+	})
+	if err := l.Cycle(context.Background()); err != nil {
+		t.Fatalf("cycle 1: %v", err)
 	}
-
-	// Load orders so currentOrders() doesn't need to read from disk.
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if len(rt.calls) != 1 {
+		t.Fatalf("cycle 1 dispatch calls = %d, want 1", len(rt.calls))
 	}
+	before := l.canonical.Clone()
 
-	// Record the file's mtime before the no-op mutate.
-	infoBefore, err := os.Stat(ordersPath)
-	if err != nil {
-		t.Fatalf("stat before: %v", err)
+	cases := map[string]string{
+		"unparseable": "{not json",
+		"foreign orders": `{"orders":[{"id":"ghost","status":"active","stages":[` +
+			`{"task_key":"execute","skill":"execute","provider":"claude","model":"claude-opus-5-5","status":"pending"}]}]}`,
 	}
-	mtimeBefore := infoBefore.ModTime()
-
-	// Sleep briefly so any write would produce a different mtime.
-	time.Sleep(50 * time.Millisecond)
-
-	// Call mutateOrdersState with a mutator that returns changed=false.
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		return false, nil
-	}); err != nil {
-		t.Fatalf("mutateOrdersState: %v", err)
-	}
-
-	// Verify the file was NOT written (mtime unchanged).
-	infoAfter, err := os.Stat(ordersPath)
-	if err != nil {
-		t.Fatalf("stat after: %v", err)
-	}
-	if !infoAfter.ModTime().Equal(mtimeBefore) {
-		t.Fatalf("file was written despite changed=false: mtime before=%v, after=%v",
-			mtimeBefore, infoAfter.ModTime())
+	for name, junk := range cases {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(ordersPath, []byte(junk), 0o644); err != nil {
+				t.Fatalf("write junk orders.json: %v", err)
+			}
+			if err := l.Cycle(context.Background()); err != nil {
+				t.Fatalf("cycle: %v", err)
+			}
+			if !reflect.DeepEqual(l.canonical.Orders, before.Orders) {
+				t.Fatalf("canonical orders changed after junk orders.json\ngot:  %+v\nwant: %+v", l.canonical.Orders, before.Orders)
+			}
+			if len(rt.calls) != 1 {
+				t.Fatalf("dispatch calls = %d, want 1 (no cook for the junk order)", len(rt.calls))
+			}
+			onDisk, err := readOrders(ordersPath)
+			if err != nil {
+				t.Fatalf("orders.json not rewritten by the projection: %v", err)
+			}
+			if want := legacyOrdersView(l.canonical).Orders; !reflect.DeepEqual(onDisk.Orders, want) {
+				t.Fatalf("orders.json = %+v, want the projection of canonical state %+v", onDisk.Orders, want)
+			}
+		})
 	}
 }
 
-func TestMutateOrdersStateWritesWhenChanged(t *testing.T) {
-	dir := t.TempDir()
-	ordersPath := filepath.Join(dir, "orders.json")
+// With state.snapshot.json present, a restart ignores orders.json entirely.
+func TestRestartWithSnapshotIgnoresOrdersJSON(t *testing.T) {
+	projectDir := t.TempDir()
+	runtimeDir := paths.New(projectDir).State
+	ordersPath := filepath.Join(runtimeDir, "orders.json")
+	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{
+		testOrder("real", "execute", "execute", "claude", "claude-opus-5-5"),
+	}}); err != nil {
+		t.Fatalf("write orders: %v", err)
+	}
+	newLoop := func() *Loop {
+		return New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
+			Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
+			Worktree:   &fakeWorktree{},
+			Adapter:    &fakeAdapterRunner{},
+			Mise:       &fakeMise{},
+			Monitor:    fakeMonitor{},
+			Registry:   testLoopRegistry(),
+			Now:        time.Now,
+			OrdersFile: ordersPath,
+		})
+	}
+	first := newLoop()
+	if err := first.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
+	if err := os.WriteFile(ordersPath, []byte("{not json"), 0o644); err != nil {
+		t.Fatalf("write junk orders.json: %v", err)
+	}
 
-	seed := OrdersFile{
-		GeneratedAt: time.Now().Truncate(time.Second),
-		Orders: []Order{
-			makeOrder("1", OrderStatusActive, []Stage{
-				makeStage(StageStatusPending),
-			}),
-		},
+	restarted := newLoop()
+	if err := restarted.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("restart with junk orders.json: %v", err)
 	}
-	if err := writeOrdersAtomic(ordersPath, seed); err != nil {
-		t.Fatalf("seed write: %v", err)
-	}
-
-	l := &Loop{
-		deps: Dependencies{OrdersFile: ordersPath},
-	}
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
-	}
-
-	// Mutate with changed=true.
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		orders.Orders[0].Title = "updated"
-		return true, nil
-	}); err != nil {
-		t.Fatalf("mutateOrdersState: %v", err)
-	}
-
-	// Verify the mutation was persisted.
-	got, err := readOrders(ordersPath)
-	if err != nil {
-		t.Fatalf("readOrders: %v", err)
-	}
-	if got.Orders[0].Title != "updated" {
-		t.Fatalf("title = %q, want %q", got.Orders[0].Title, "updated")
+	if !reflect.DeepEqual(restarted.canonical.Orders, first.canonical.Orders) {
+		t.Fatalf("restarted canonical orders = %+v, want the snapshot's %+v", restarted.canonical.Orders, first.canonical.Orders)
 	}
 }
 
@@ -113,15 +125,12 @@ func TestFlushStateWritesStateMarker(t *testing.T) {
 			OrdersFile: filepath.Join(dir, "orders.json"),
 			Now:        func() time.Time { return now },
 		},
-		ordersLoaded: true,
-		orders: OrdersFile{
-			GeneratedAt: now,
-			Orders: []Order{
-				makeOrder("1", OrderStatusActive, []Stage{makeStage(StageStatusPending)}),
-			},
-		},
 		cooks: cookTracker{pendingReview: map[string]*pendingReviewCook{}},
 	}
+	l.canonical = synthesizeCanonicalState(OrdersFile{Orders: []Order{
+		makeOrder("1", OrderStatusActive, []Stage{makeStage(StageStatusPending)}),
+	}}, nil, state.RunModeSupervised, now, l.registry)
+	l.canonicalLoaded = true
 
 	if err := l.flushState(); err != nil {
 		t.Fatalf("flushState: %v", err)

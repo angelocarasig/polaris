@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/paths"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
@@ -40,6 +41,24 @@ func TestHasNonScheduleOrders(t *testing.T) {
 			orders: OrdersFile{
 				Orders: []Order{
 					{ID: "42", Status: OrderStatusActive, Stages: []Stage{{TaskKey: "execute", Status: StageStatusPending}}},
+				},
+			},
+			want: true,
+		},
+		{
+			name: "in_review order waits on review and does not count",
+			orders: OrdersFile{
+				Orders: []Order{
+					{ID: "42", Status: orderx.OrderStatusInReview, Stages: []Stage{{TaskKey: "execute", Status: StageStatusCompleted}}},
+				},
+			},
+			want: false,
+		},
+		{
+			name: "landing order runs its land stage and counts",
+			orders: OrdersFile{
+				Orders: []Order{
+					{ID: "42", Status: orderx.OrderStatusLanding, Stages: []Stage{{TaskKey: "land", Status: StageStatusActive}}},
 				},
 			},
 			want: true,

@@ -488,7 +488,7 @@ func TestLoadSnapshotFromLoopState(t *testing.T) {
 					ID:    "order-1",
 					Title: "Test order",
 					Stages: []projection.StageProjection{
-						{TaskKey: "execute", Status: "active"},
+						{TaskKey: "execute", Status: "running"},
 					},
 					Status: "active",
 				},
@@ -723,5 +723,53 @@ func TestLoadSnapshotNilSlicesMarshalAsEmptyArrays(t *testing.T) {
 		if strings.Contains(jsonStr, needle) {
 			t.Errorf("%s is null in JSON, want []", field)
 		}
+	}
+}
+
+// Projected stage statuses are canonical. The order's active cook belongs to
+// its dispatching, running or in-review stage; any other stage falls back to
+// the session that completed it.
+func TestLoadSnapshotStageSessionByCanonicalStatus(t *testing.T) {
+	now := time.Date(2026, 2, 26, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		status state.StageLifecycleStatus
+		want   string
+	}{
+		{state.StageDispatching, "cook-live"},
+		{state.StageRunning, "cook-live"},
+		{state.StageReview, "cook-live"},
+		{state.StageMerging, "cook-done"},
+		{state.StageCompleted, "cook-done"},
+		{state.StagePending, "cook-done"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.status), func(t *testing.T) {
+			loopState := loop.LoopState{
+				Status: "running",
+				ActiveCooks: []loop.CookSummary{
+					{SessionID: "cook-live", OrderID: "order-1", TaskKey: "review", Status: "running"},
+				},
+				RecentHistory: []mise.HistoryItem{
+					{SessionID: "cook-done", OrderID: "order-1", TaskKey: "execute", Status: "completed", CompletedAt: now},
+				},
+				Projection: projection.SnapshotView{
+					Orders: []projection.OrderProjection{{
+						ID:     "order-1",
+						Status: string(state.OrderActive),
+						Stages: []projection.StageProjection{
+							{TaskKey: "execute", Status: string(tt.status)},
+						},
+					}},
+				},
+			}
+
+			snap, err := LoadSnapshot(t.TempDir(), now, loopState)
+			if err != nil {
+				t.Fatalf("LoadSnapshot: %v", err)
+			}
+			if got := snap.Orders[0].Stages[0].SessionID; got != tt.want {
+				t.Fatalf("stage session_id = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

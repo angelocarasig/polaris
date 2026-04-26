@@ -58,6 +58,14 @@ const (
 	// results back to the main goroutine.
 	EventEffectCompleted EventType = "effect_completed"
 	EventEffectFailed    EventType = "effect_failed"
+
+	// PR lifecycle events for delivered orders. The external poller emits
+	// them from GitHub and tracker observations.
+	EventPROpened               EventType = "pr_opened"
+	EventPRUpdated              EventType = "pr_updated"
+	EventPRMerged               EventType = "pr_merged"
+	EventPRClosed               EventType = "pr_closed"
+	EventIssueCancelledExternal EventType = "issue_cancelled_external"
 )
 
 var allEventTypes = []EventType{
@@ -89,6 +97,11 @@ var allEventTypes = []EventType{
 	EventMergeFailed,
 	EventEffectCompleted,
 	EventEffectFailed,
+	EventPROpened,
+	EventPRUpdated,
+	EventPRMerged,
+	EventPRClosed,
+	EventIssueCancelledExternal,
 }
 
 var knownEventTypeSet = func() map[EventType]struct{} {

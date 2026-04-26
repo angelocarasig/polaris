@@ -35,7 +35,7 @@ Pure reducer handlers for a delivered order's PR lifecycle.
   - **Status audit from the phase 21 review.** Check each of these handles `in_review` and `landing`, or was already deleted by phases 19 and 26:
     - `loop/canonical_checkpoint.go` `legacyOrderStatusToCanonical`. This is now the one-time import only; an imported order is never `in_review` or `landing`, so it only needs to not break.
     - `loop/canonical_view.go` `legacyOrderStatus` / `legacyOrderFromNode`, the single canonical-to-legacy adapter that dispatch reads since phase 19. `canonicalOrderStatusToLegacy`, `RouteCompletion` and `AdvanceOrder` were deleted by phase 19.
-    - `internal/projection` `legacyOrderStatus`, plus `orderx.ValidateOrderStatus`
+    - `internal/projection` `legacyOrderStatus`, plus `orderx.ValidateOrderStatus`. This is the same mapping as `loop/canonical_view.go`, from the phase 19 review. When you add `in_review` and `landing`, share one mapping, or add a parity test over every canonical stage and order status, so the `orders.json` writer and the loop can't drift.
     - `loop/orders.go` `advanceOrder`, `failStage`, `busyTargets` and `activeOrderIDs`: legacy helpers that only tests use after phase 19. Delete them if they're still test-only.
     - every place in the reducer that sets `OrderActive` (around `reducer.go:127,162,505,556,620`); they must not overwrite `landing`
     - `loop/reconcile.go` `collectMergingStages`

@@ -205,7 +205,7 @@ func TestPlanCycleSpawnsSkipsPendingReviewTargets(t *testing.T) {
 	})
 	l.cooks.pendingReview["42"] = &pendingReviewCook{cookIdentity: cookIdentity{orderID: "42"}}
 
-	plan, err := l.planCycleSpawns(orders, mise.Brief{}, l.config.Concurrency.MaxConcurrency)
+	plan, err := l.planCycleSpawns(mise.Brief{}, l.config.Concurrency.MaxConcurrency)
 	if err != nil {
 		t.Fatalf("planCycleSpawns: %v", err)
 	}

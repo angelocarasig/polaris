@@ -17,6 +17,17 @@ Every description of how Polaris works matches the new model, so nothing reads l
   - **cookbook examples**
   - **`docs/.vitepress/config.ts`:** remove the `poteto.github.io` base and links
 - **`INSTALL.md`:** rewrite for the new layout, with no `poteto` references.
+- **Stale adapter references (from the phase 29 review):**
+  - `docs/concepts/scheduling.md:24`
+  - `INSTALL.md:132,153`
+  - `library/skills/quality/SKILL.md:74` ("file as backlog items via the backlog adapter")
+  - `library/skills/schedule/references/examples.md`
+  - the commented `[routing.tags.urgent]` example in `.polaris/config.toml`, a removed field
+- **Dead code left by phase 29, to delete if still unused:**
+  - `LoopEventSyncDegraded` / `SyncDegradedPayload` and the `sync.degraded` cases in `mise/builder.go` and `internal/snapshot/feed_events.go`
+  - `config.DiagnosticSeverityRepairable` and `ValidationResult.Repairables()`
+  - `FailureClassBackendRecoverable`
+  - the test-only `loop/orders.go` helpers `dispatchableStages` and `cancelOrder`
 - **`examples/minimal` and `examples/multi-skill`:** convert to `.polaris/config.toml`, `.polaris/todos.md` and `.polaris/skills`. Add **`examples/ios-linear/`** showing `[tracker.linear]` and `[proof.ios]` plus a sample AXe flow. Add a Go test that parses every example config.
 - **`.polaris/brain/architecture.md`:** rewrite the data-flow, merge and review sections for delivery, using `claude-opus-5-5`.
 - **"How Polaris Works" explainer:** it's a published claude.ai page (artifact `d98eacbc-2327-493b-93e9-ad9592ce0109`), not a repo file. Hand back a short list of the sections to change so the orchestrating session republishes it. Subagents don't publish.

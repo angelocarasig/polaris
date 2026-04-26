@@ -413,9 +413,7 @@ func TestLogOrderRemoved(t *testing.T) {
 	tc := newTestLoop(t, logger)
 
 	orders := OrdersFile{Orders: []Order{testOrder("item-1", "execute", "execute", "claude", "claude-opus-5-5")}}
-	if err := tc.loop.writeOrdersState(orders); err != nil {
-		t.Fatalf("write orders: %v", err)
-	}
+	seedCanonicalState(tc.loop, orders)
 
 	if err := tc.loop.removeOrder("item-1", "test"); err != nil {
 		t.Fatalf("remove: %v", err)

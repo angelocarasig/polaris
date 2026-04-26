@@ -15,8 +15,6 @@ import (
 	"github.com/angelocarasig/polaris/internal/mode"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/projection"
-	"github.com/angelocarasig/polaris/internal/state"
-	"github.com/angelocarasig/polaris/internal/statever"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/worktree"
@@ -200,59 +198,6 @@ func normalizeCanonicalStageStatus(status string) string {
 	}
 }
 
-func seedCanonicalFromOrders(l *Loop, orders OrdersFile) {
-	canonicalOrders := make(map[string]state.OrderNode, len(orders.Orders))
-	for _, order := range orders.Orders {
-		stages := make([]state.StageNode, 0, len(order.Stages))
-		for i, stage := range order.Stages {
-			stages = append(stages, state.StageNode{
-				StageIndex: i,
-				Status:     legacyStageToCanonicalStatus(string(stage.Status)),
-				Skill:      stage.Skill,
-				Runtime:    stage.Runtime,
-			})
-		}
-		canonicalOrders[order.ID] = state.OrderNode{
-			OrderID: order.ID,
-			Status:  legacyOrderToCanonicalStatus(string(order.Status)),
-			Stages:  stages,
-		}
-	}
-	l.canonical = state.State{
-		Orders:        canonicalOrders,
-		Mode:          l.canonical.Mode,
-		ModeEpoch:     l.canonical.ModeEpoch,
-		SchemaVersion: statever.Current,
-	}
-	l.canonicalLoaded = true
-}
-
-func legacyOrderToCanonicalStatus(status string) state.OrderLifecycleStatus {
-	switch strings.TrimSpace(status) {
-	case string(OrderStatusFailed):
-		return state.OrderFailed
-	default:
-		return state.OrderActive
-	}
-}
-
-func legacyStageToCanonicalStatus(status string) state.StageLifecycleStatus {
-	switch strings.TrimSpace(status) {
-	case string(StageStatusActive):
-		return state.StageRunning
-	case string(StageStatusMerging):
-		return state.StageMerging
-	case string(StageStatusCompleted):
-		return state.StageCompleted
-	case string(StageStatusFailed):
-		return state.StageFailed
-	case string(StageStatusCancelled):
-		return state.StageCancelled
-	default:
-		return state.StagePending
-	}
-}
-
 type integrationOpt func(*integrationCfg)
 
 type integrationCfg struct {
@@ -332,7 +277,7 @@ func TestIntegrationSuccessPipeline(t *testing.T) {
 		ic.cfg.Mode = "auto"
 	})
 	l, deps := env.loop, env
-	seedCanonicalFromOrders(l, orders)
+	seedCanonicalState(l, orders)
 
 	// Cycle 1: dispatch stage 0 (execute).
 	if err := l.Cycle(context.Background()); err != nil {
@@ -443,7 +388,7 @@ func TestIntegrationMergeConflictResolution(t *testing.T) {
 		ic.mergeErr = &worktree.MergeConflictError{Branch: "polaris/conflict-session"}
 	})
 	l := env.loop
-	seedCanonicalFromOrders(l, orders)
+	seedCanonicalState(l, orders)
 
 	// Cycle 1: dispatch execute stage.
 	if err := l.Cycle(context.Background()); err != nil {

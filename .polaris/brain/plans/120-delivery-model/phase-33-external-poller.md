@@ -26,6 +26,8 @@ Turn tracker and GitHub state into reducer events, once each, including anything
   | Issue cancelled | `issue_cancelled_external` (the reducer emits the PR close itself; the poller never emits effects) |
   | PR draft flag changed | `pr_updated` (draft only; the poller never sets `HeadSHA`) |
 
+  - **Live cooks (from the phase 23 review):** the reducer marks an `active` order's stages cancelled on `pr_closed` or `issue_cancelled_external`, but nothing stops a cook that is still running. After applying either event, kill the order's live sessions the way the `order_cancelled` control path does, and add a test where a PR is closed mid-cook.
+
   - **"Changed after":** compare `Issue.StateChangedAt` with `Delivery.ReviewRequestedAt`.
     - **Local tracker:** from `tracker-local.json` `changed_at` (phase 29).
     - **Linear:** from `history(first: 1) { nodes { createdAt toState { id } } }`. Check this field against the schema first. If it doesn't exist, use `issue.updatedAt` together with the state change, and record that choice as a deviation.

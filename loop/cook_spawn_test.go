@@ -168,7 +168,7 @@ func TestSpawnCookSetsSessionEnv(t *testing.T) {
 		},
 	}
 	env := newIntegrationEnv(t, orders)
-	seedCanonicalFromOrders(env.loop, orders)
+	seedCanonicalState(env.loop, orders)
 
 	if err := env.loop.Cycle(context.Background()); err != nil {
 		t.Fatalf("cycle: %v", err)

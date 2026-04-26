@@ -53,6 +53,8 @@ func TestProjectMapsAllLifecycleStatuses(t *testing.T) {
 		state.OrderCompleted,
 		state.OrderFailed,
 		state.OrderCancelled,
+		state.OrderInReview,
+		state.OrderLanding,
 	}
 
 	orders := make(map[string]state.OrderNode, len(orderStatuses))
@@ -98,6 +100,66 @@ func TestProjectMapsAllLifecycleStatuses(t *testing.T) {
 		orderID := "order-" + string(rune('a'+i))
 		if gotOrders[orderID] != string(orderStatus) {
 			t.Fatalf("order %s status = %q, want %q", orderID, gotOrders[orderID], orderStatus)
+		}
+	}
+}
+
+// TestLegacyStatusMappingCoversCanonicalStatuses pins the one canonical to
+// legacy mapping that orders.json and the loop's canonical view share: the
+// orders.json path through projected strings must agree with it, and every
+// result must be a valid legacy status.
+func TestLegacyStatusMappingCoversCanonicalStatuses(t *testing.T) {
+	t.Parallel()
+
+	orderCases := map[state.OrderLifecycleStatus]struct {
+		want   orderx.OrderStatus
+		hidden bool
+	}{
+		state.OrderPending:   {want: orderx.OrderStatusActive},
+		state.OrderActive:    {want: orderx.OrderStatusActive},
+		state.OrderInReview:  {want: orderx.OrderStatusInReview},
+		state.OrderLanding:   {want: orderx.OrderStatusLanding},
+		state.OrderCompleted: {want: orderx.OrderStatusCompleted, hidden: true},
+		state.OrderFailed:    {want: orderx.OrderStatusFailed},
+		state.OrderCancelled: {want: orderx.OrderStatusCompleted, hidden: true},
+	}
+	for status, tc := range orderCases {
+		got := LegacyOrderStatus(status)
+		if got != tc.want {
+			t.Errorf("LegacyOrderStatus(%q) = %q, want %q", status, got, tc.want)
+		}
+		if err := orderx.ValidateOrderStatus(got); err != nil {
+			t.Errorf("LegacyOrderStatus(%q) = %q is not a valid legacy status: %v", status, got, err)
+		}
+		if viaProjection := legacyOrderStatus(projectOrderStatus(status)); viaProjection != got {
+			t.Errorf("orders.json status for %q = %q, canonical view = %q", status, viaProjection, got)
+		}
+		if LegacyOrderHidden(status) != tc.hidden || legacyOrderRemoves(projectOrderStatus(status)) != tc.hidden {
+			t.Errorf("hidden(%q) disagrees, want %t", status, tc.hidden)
+		}
+	}
+
+	stageCases := map[state.StageLifecycleStatus]orderx.StageStatus{
+		state.StagePending:     orderx.StageStatusPending,
+		state.StageDispatching: orderx.StageStatusActive,
+		state.StageRunning:     orderx.StageStatusActive,
+		state.StageReview:      orderx.StageStatusActive,
+		state.StageMerging:     orderx.StageStatusMerging,
+		state.StageCompleted:   orderx.StageStatusCompleted,
+		state.StageFailed:      orderx.StageStatusFailed,
+		state.StageSkipped:     orderx.StageStatusCancelled,
+		state.StageCancelled:   orderx.StageStatusCancelled,
+	}
+	for status, want := range stageCases {
+		got := LegacyStageStatus(status)
+		if got != want {
+			t.Errorf("LegacyStageStatus(%q) = %q, want %q", status, got, want)
+		}
+		if err := orderx.ValidateStageStatus(got); err != nil {
+			t.Errorf("LegacyStageStatus(%q) = %q is not a valid legacy status: %v", status, got, err)
+		}
+		if viaProjection := legacyStageStatus(projectStageStatus(status)); viaProjection != got {
+			t.Errorf("orders.json status for stage %q = %q, canonical view = %q", status, viaProjection, got)
 		}
 	}
 }

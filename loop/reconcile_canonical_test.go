@@ -10,7 +10,6 @@ import (
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/paths"
-	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/statever"
@@ -48,7 +47,7 @@ func newRestartFixture(t *testing.T, s state.State) restartFixture {
 		t.Fatalf("write snapshot: %v", err)
 	}
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	if err := writeOrdersAtomic(ordersPath, projection.LegacyOrdersFile(s)); err != nil {
+	if err := writeOrdersAtomic(ordersPath, legacyOrdersView(s)); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
 	f := restartFixture{

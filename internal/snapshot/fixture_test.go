@@ -13,6 +13,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
 	"github.com/angelocarasig/polaris/loop"
 	"github.com/angelocarasig/polaris/mise"
@@ -192,12 +193,42 @@ func loadFixtureLoopState(t *testing.T, runtimeDir string) loop.LoopState {
 	return state
 }
 
+// fixtureStageStatus maps a fixture's legacy stage status to the canonical
+// status the projection carries, as the one-time import does: an active
+// stage is running, or in review when a pending review names it.
+func fixtureStageStatus(status orderx.StageStatus, inReview bool) string {
+	switch status {
+	case orderx.StageStatusActive:
+		if inReview {
+			return string(state.StageReview)
+		}
+		return string(state.StageRunning)
+	case orderx.StageStatusMerging:
+		return string(state.StageMerging)
+	case orderx.StageStatusCompleted:
+		return string(state.StageCompleted)
+	case orderx.StageStatusFailed:
+		return string(state.StageFailed)
+	case orderx.StageStatusCancelled:
+		return string(state.StageCancelled)
+	default:
+		return string(state.StagePending)
+	}
+}
+
+// fixtureProjection builds the snapshot view a loop would publish for the
+// fixture's legacy orders.json and pending-review.json.
 func fixtureProjection(orders orderx.OrdersFile, pendingReviews []loop.PendingReviewItem) projection.SnapshotView {
+	reviewStage := make(map[string]int, len(pendingReviews))
+	for _, review := range pendingReviews {
+		reviewStage[review.OrderID] = review.StageIndex
+	}
 	projectedOrders := make([]projection.OrderProjection, 0, len(orders.Orders))
 	activeOrderIDs := make([]string, 0, len(orders.Orders))
 	for _, order := range orders.Orders {
 		stages := make([]projection.StageProjection, 0, len(order.Stages))
-		for _, stage := range order.Stages {
+		for i, stage := range order.Stages {
+			reviewIndex, hasReview := reviewStage[order.ID]
 			stages = append(stages, projection.StageProjection{
 				TaskKey:     stage.TaskKey,
 				Prompt:      stage.Prompt,
@@ -205,7 +236,7 @@ func fixtureProjection(orders orderx.OrdersFile, pendingReviews []loop.PendingRe
 				Provider:    stage.Provider,
 				Model:       stage.Model,
 				Runtime:     stage.Runtime,
-				Status:      string(stage.Status),
+				Status:      fixtureStageStatus(stage.Status, hasReview && reviewIndex == i),
 				Extra:       stage.Extra,
 				ExtraPrompt: stage.ExtraPrompt,
 			})

@@ -33,10 +33,12 @@ func BenchmarkPlanCycleSpawnsScale(b *testing.B) {
 				Registry: testLoopRegistry(),
 			})
 
+			seedCanonicalState(l, orders)
+
 			brief := mise.Brief{}
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				_, _ = l.planCycleSpawns(orders, brief, size)
+				_, _ = l.planCycleSpawns(brief, size)
 			}
 		})
 	}

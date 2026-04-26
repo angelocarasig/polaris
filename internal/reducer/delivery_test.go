@@ -1,0 +1,425 @@
+package reducer
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/state"
+)
+
+const deliveryOrderID = "d1"
+
+// deliveryState returns one delivery order in status, with stages shaped to
+// match that status, and a PR numbered prNumber (0 for none).
+func deliveryState(status state.OrderLifecycleStatus, prNumber int) state.State {
+	running := func(index int, kind state.StageKind) state.StageNode {
+		return state.StageNode{StageIndex: index, TaskKey: "execute", Kind: kind, Status: state.StageRunning, Attempts: []state.AttemptNode{
+			{AttemptID: "attempt-" + string(rune('a'+index)), SessionID: "session", Status: state.AttemptRunning},
+		}}
+	}
+	var stages []state.StageNode
+	switch status {
+	case state.OrderPending:
+		stages = []state.StageNode{stageNode(0, "execute", "", state.StagePending)}
+	case state.OrderActive:
+		stages = []state.StageNode{running(0, state.StageKindWork)}
+	case state.OrderInReview, state.OrderCompleted:
+		stages = []state.StageNode{stageNode(0, "execute", "", state.StageCompleted)}
+	case state.OrderLanding:
+		stages = []state.StageNode{stageNode(0, "execute", "", state.StageCompleted), running(1, state.StageKindLand)}
+	case state.OrderFailed:
+		stages = []state.StageNode{stageNode(0, "execute", "", state.StageFailed)}
+	case state.OrderCancelled:
+		stages = []state.StageNode{stageNode(0, "execute", "", state.StageCancelled)}
+	}
+	return state.State{
+		Orders: map[string]state.OrderNode{
+			deliveryOrderID: {
+				OrderID: deliveryOrderID,
+				Status:  status,
+				Stages:  stages,
+				Delivery: &state.OrderDeliveryNode{
+					Branch:   "polaris/d1",
+					BaseSHA:  "base",
+					HeadSHA:  "head",
+					PRNumber: prNumber,
+				},
+			},
+		},
+		LastEventID: "10",
+	}
+}
+
+var allOrderStatuses = []state.OrderLifecycleStatus{
+	state.OrderPending,
+	state.OrderActive,
+	state.OrderInReview,
+	state.OrderLanding,
+	state.OrderCompleted,
+	state.OrderFailed,
+	state.OrderCancelled,
+}
+
+// TestDeliveryTransitionTable applies every PR lifecycle event to a delivery
+// order in every status. Each result must validate, and applying the same
+// event again must change nothing.
+func TestDeliveryTransitionTable(t *testing.T) {
+	type outcome struct {
+		status  state.OrderLifecycleStatus
+		effects []EffectType
+	}
+	noop := func(status state.OrderLifecycleStatus) outcome { return outcome{status: status} }
+	deleteOnly := []EffectType{EffectDeleteBranch}
+	closeAndDelete := []EffectType{EffectGitHubClosePR, EffectDeleteBranch}
+
+	events := []struct {
+		name      ingest.EventType
+		prNumber  int // PR the order starts with
+		payload   map[string]any
+		transform func(state.OrderLifecycleStatus) outcome
+		check     func(*testing.T, state.OrderNode, state.OrderLifecycleStatus)
+	}{
+		{
+			name:     ingest.EventPROpened,
+			prNumber: 0,
+			payload:  map[string]any{"order_id": deliveryOrderID, "pr_number": 9, "pr_url": "https://github.com/o/r/pull/9", "draft": true},
+			transform: func(s state.OrderLifecycleStatus) outcome {
+				return noop(s)
+			},
+			check: func(t *testing.T, order state.OrderNode, from state.OrderLifecycleStatus) {
+				want := 9
+				if from.IsTerminal() {
+					want = 0
+				}
+				if order.Delivery.PRNumber != want {
+					t.Fatalf("pr_number = %d, want %d", order.Delivery.PRNumber, want)
+				}
+				if want > 0 && (order.Delivery.PRURL != "https://github.com/o/r/pull/9" || !order.Delivery.PRDraft) {
+					t.Fatalf("delivery = %+v, want url and draft set", *order.Delivery)
+				}
+			},
+		},
+		{
+			name:     ingest.EventPRUpdated,
+			prNumber: 7,
+			payload:  map[string]any{"order_id": deliveryOrderID, "pr_number": 7, "draft": true},
+			transform: func(s state.OrderLifecycleStatus) outcome {
+				return noop(s)
+			},
+			check: func(t *testing.T, order state.OrderNode, from state.OrderLifecycleStatus) {
+				if order.Delivery.PRDraft == from.IsTerminal() {
+					t.Fatalf("pr_draft = %t from %q", order.Delivery.PRDraft, from)
+				}
+			},
+		},
+		{
+			name:     ingest.EventPRMerged,
+			prNumber: 7,
+			payload:  map[string]any{"order_id": deliveryOrderID, "pr_number": 7, "merge_sha": "merged"},
+			transform: func(s state.OrderLifecycleStatus) outcome {
+				if s == state.OrderInReview || s == state.OrderLanding {
+					return outcome{status: state.OrderCompleted, effects: deleteOnly}
+				}
+				return noop(s)
+			},
+		},
+		{
+			name:     ingest.EventPRClosed,
+			prNumber: 7,
+			payload:  map[string]any{"order_id": deliveryOrderID, "pr_number": 7},
+			transform: func(s state.OrderLifecycleStatus) outcome {
+				if s.IsTerminal() {
+					return noop(s)
+				}
+				return outcome{status: state.OrderCancelled, effects: deleteOnly}
+			},
+		},
+		{
+			name:     ingest.EventIssueCancelledExternal,
+			prNumber: 7,
+			payload:  map[string]any{"order_id": deliveryOrderID},
+			transform: func(s state.OrderLifecycleStatus) outcome {
+				if s.IsTerminal() {
+					return noop(s)
+				}
+				return outcome{status: state.OrderCancelled, effects: closeAndDelete}
+			},
+		},
+	}
+
+	for _, ev := range events {
+		for _, from := range allOrderStatuses {
+			t.Run(string(ev.name)+"/"+string(from), func(t *testing.T) {
+				current := deliveryState(from, ev.prNumber)
+				want := ev.transform(from)
+
+				next, effects, err := Reduce(current, mustStateEvent(11, ev.name, ev.payload, fixtureTime()))
+				if err != nil {
+					t.Fatalf("reduce: %v", err)
+				}
+				if err := next.Validate(); err != nil {
+					t.Fatalf("validate: %v", err)
+				}
+				order := next.Orders[deliveryOrderID]
+				if order.Status != want.status {
+					t.Fatalf("status = %q, want %q", order.Status, want.status)
+				}
+				assertEffectTypes(t, effects, want.effects...)
+				if order.Status.IsTerminal() {
+					for _, stage := range order.Stages {
+						if !stage.Status.IsTerminal() {
+							t.Fatalf("stage %d is %q in a %q order", stage.StageIndex, stage.Status, order.Status)
+						}
+					}
+				}
+				if ev.check != nil {
+					ev.check(t, order, from)
+				}
+
+				again, effects, err := Reduce(next, mustStateEvent(12, ev.name, ev.payload, fixtureTime()))
+				if err != nil {
+					t.Fatalf("reduce again: %v", err)
+				}
+				if len(effects) != 0 || !reflect.DeepEqual(again, next) {
+					t.Fatalf("second %s changed state or emitted %d effects", ev.name, len(effects))
+				}
+			})
+		}
+	}
+}
+
+func TestPRMergedFromLandingSkipsUnfinishedLandStage(t *testing.T) {
+	next, _, err := Reduce(deliveryState(state.OrderLanding, 7), mustStateEvent(11, ingest.EventPRMerged,
+		map[string]any{"order_id": deliveryOrderID, "pr_number": 7}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if got := next.Orders[deliveryOrderID].Stages[1].Status; got != state.StageSkipped {
+		t.Fatalf("land stage = %q, want skipped", got)
+	}
+}
+
+func TestPREventsIgnoreOtherPRNumbers(t *testing.T) {
+	for _, eventType := range []ingest.EventType{ingest.EventPRUpdated, ingest.EventPRMerged, ingest.EventPRClosed} {
+		t.Run(string(eventType), func(t *testing.T) {
+			current := deliveryState(state.OrderInReview, 7)
+			next, effects, err := Reduce(current, mustStateEvent(11, eventType,
+				map[string]any{"order_id": deliveryOrderID, "pr_number": 8, "draft": true}, fixtureTime()))
+			if err != nil {
+				t.Fatalf("reduce: %v", err)
+			}
+			if len(effects) != 0 || !reflect.DeepEqual(next, current) {
+				t.Fatalf("event for another PR changed state or emitted %d effects", len(effects))
+			}
+		})
+	}
+}
+
+func TestPROpenedKeepsExistingPR(t *testing.T) {
+	current := deliveryState(state.OrderActive, 7)
+	next, _, err := Reduce(current, mustStateEvent(11, ingest.EventPROpened,
+		map[string]any{"order_id": deliveryOrderID, "pr_number": 9, "pr_url": "u", "draft": true}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if !reflect.DeepEqual(next, current) {
+		t.Fatalf("pr_opened replaced an existing PR: %+v", *next.Orders[deliveryOrderID].Delivery)
+	}
+}
+
+func TestPRUpdatedNeverChangesHeadSHA(t *testing.T) {
+	next, _, err := Reduce(deliveryState(state.OrderInReview, 7), mustStateEvent(11, ingest.EventPRUpdated,
+		map[string]any{"order_id": deliveryOrderID, "pr_number": 7, "draft": true, "head_sha": "remote"}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	delivery := next.Orders[deliveryOrderID].Delivery
+	if !delivery.PRDraft || delivery.HeadSHA != "head" {
+		t.Fatalf("delivery = %+v, want draft set and head_sha kept", *delivery)
+	}
+}
+
+func TestIssueCancelledExternalWithoutPRSkipsClosePR(t *testing.T) {
+	next, effects, err := Reduce(deliveryState(state.OrderActive, 0), mustStateEvent(11, ingest.EventIssueCancelledExternal,
+		map[string]any{"order_id": deliveryOrderID}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if got := next.Orders[deliveryOrderID].Status; got != state.OrderCancelled {
+		t.Fatalf("status = %q, want cancelled", got)
+	}
+	assertEffectTypes(t, effects, EffectDeleteBranch)
+}
+
+func TestIssueCancelledExternalIgnoresNonDeliveryOrder(t *testing.T) {
+	current := deliveryState(state.OrderActive, 0)
+	order := current.Orders[deliveryOrderID]
+	order.Delivery = nil
+	current.Orders[deliveryOrderID] = order
+	next, effects, err := Reduce(current, mustStateEvent(11, ingest.EventIssueCancelledExternal,
+		map[string]any{"order_id": deliveryOrderID}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if len(effects) != 0 || !reflect.DeepEqual(next, current) {
+		t.Fatalf("non-delivery order changed or emitted %d effects", len(effects))
+	}
+}
+
+func stageCompletedEvent(stageIndex int, headSHA string) ingest.StateEvent {
+	return mustStateEvent(11, ingest.EventStageCompleted, map[string]any{
+		"order_id": deliveryOrderID, "stage_index": stageIndex, "mergeable": false, "head_sha": headSHA,
+	}, fixtureTime())
+}
+
+func TestStageCompletedMovesDeliveryOrderToReview(t *testing.T) {
+	next, effects, err := Reduce(deliveryState(state.OrderActive, 0), stageCompletedEvent(0, "new-head"))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if err := next.Validate(); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	order := next.Orders[deliveryOrderID]
+	if order.Status != state.OrderInReview {
+		t.Fatalf("status = %q, want in_review", order.Status)
+	}
+	if order.Delivery.HeadSHA != "new-head" || !order.Delivery.ReviewRequestedAt.Equal(fixtureTime()) {
+		t.Fatalf("delivery = %+v, want head_sha and review_requested_at set", *order.Delivery)
+	}
+	assertEffectTypes(t, effects, EffectPublishPR)
+
+	again, effects, err := Reduce(next, stageCompletedEvent(0, "newer-head"))
+	if err != nil {
+		t.Fatalf("reduce again: %v", err)
+	}
+	if len(effects) != 0 || !reflect.DeepEqual(again, next) {
+		t.Fatal("second stage_completed changed state")
+	}
+}
+
+func TestStageCompletedWithoutChangesCompletesDeliveryOrder(t *testing.T) {
+	next, effects, err := Reduce(deliveryState(state.OrderActive, 0), stageCompletedEvent(0, "base"))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if got := next.Orders[deliveryOrderID].Status; got != state.OrderCompleted {
+		t.Fatalf("status = %q, want completed", got)
+	}
+	assertEffectTypes(t, effects, EffectWriteProjection, EffectAck)
+}
+
+func TestStageCompletedWithoutDeliveryCompletesOrder(t *testing.T) {
+	current := deliveryState(state.OrderActive, 0)
+	order := current.Orders[deliveryOrderID]
+	order.Delivery = nil
+	current.Orders[deliveryOrderID] = order
+	next, effects, err := Reduce(current, stageCompletedEvent(0, "new-head"))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if got := next.Orders[deliveryOrderID].Status; got != state.OrderCompleted {
+		t.Fatalf("status = %q, want completed", got)
+	}
+	assertEffectTypes(t, effects, EffectWriteProjection, EffectAck)
+}
+
+func TestStageCompletedKeepsLandingOrderLanding(t *testing.T) {
+	next, effects, err := Reduce(deliveryState(state.OrderLanding, 7), stageCompletedEvent(1, ""))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if err := next.Validate(); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	order := next.Orders[deliveryOrderID]
+	if order.Status != state.OrderLanding || order.Stages[1].Status != state.StageCompleted {
+		t.Fatalf("order = %q, land stage = %q; want landing and completed", order.Status, order.Stages[1].Status)
+	}
+	if order.Delivery.HeadSHA != "head" {
+		t.Fatalf("head_sha = %q, want unchanged without a payload head", order.Delivery.HeadSHA)
+	}
+	assertEffectTypes(t, effects)
+}
+
+func TestMergeCompletedMovesDeliveryOrderToReview(t *testing.T) {
+	current := deliveryState(state.OrderActive, 0)
+	order := current.Orders[deliveryOrderID]
+	order.Stages[0].Status = state.StageMerging
+	order.Stages[0].Attempts[0].Status = state.AttemptCompleted
+	order.Stages[0].Merge = &state.MergeRecoveryNode{WorktreeName: "wt", Mode: "local"}
+	current.Orders[deliveryOrderID] = order
+
+	next, effects, err := Reduce(current, mustStateEvent(11, ingest.EventMergeCompleted,
+		map[string]any{"order_id": deliveryOrderID, "stage_index": 0}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if got := next.Orders[deliveryOrderID].Status; got != state.OrderInReview {
+		t.Fatalf("status = %q, want in_review", got)
+	}
+	assertEffectTypes(t, effects, EffectPublishPR)
+}
+
+// TestLandingSurvivesStageActivation checks that every handler that marks an
+// order active leaves a landing order landing while its land stage runs.
+func TestLandingSurvivesStageActivation(t *testing.T) {
+	landingWithPendingLand := func() state.State {
+		current := deliveryState(state.OrderLanding, 7)
+		order := current.Orders[deliveryOrderID]
+		order.Stages[1] = state.StageNode{StageIndex: 1, TaskKey: "land", Kind: state.StageKindLand, Status: state.StagePending}
+		current.Orders[deliveryOrderID] = order
+		return current
+	}
+	landingWithMergingLand := func() state.State {
+		current := deliveryState(state.OrderLanding, 7)
+		order := current.Orders[deliveryOrderID]
+		order.Stages = append(order.Stages, state.StageNode{StageIndex: 2, TaskKey: "reflect", Status: state.StagePending})
+		order.Stages[1].Status = state.StageMerging
+		order.Stages[1].Attempts[0].Status = state.AttemptCompleted
+		order.Stages[1].Merge = &state.MergeRecoveryNode{WorktreeName: "wt", Mode: "local"}
+		current.Orders[deliveryOrderID] = order
+		return current
+	}
+
+	cases := []struct {
+		name    string
+		current state.State
+		event   ingest.EventType
+		payload map[string]any
+	}{
+		{"dispatch_requested", landingWithPendingLand(), ingest.EventDispatchRequested,
+			map[string]any{"order_id": deliveryOrderID, "stage_index": 1, "attempt_id": "land-1"}},
+		{"dispatch_completed", landingWithPendingLand(), ingest.EventDispatchCompleted,
+			map[string]any{"order_id": deliveryOrderID, "stage_index": 1, "attempt_id": "land-1", "session_id": "s"}},
+		{"session_adopted", landingWithPendingLand(), ingest.EventSessionAdopted,
+			map[string]any{"order_id": deliveryOrderID, "stage_index": 1, "attempt_id": "land-1", "session_id": "s"}},
+		{"stage_review_parked", landingWithPendingLand(), ingest.EventStageReviewParked,
+			map[string]any{"order_id": deliveryOrderID, "stage_index": 1}},
+		{"merge_completed", landingWithMergingLand(), ingest.EventMergeCompleted,
+			map[string]any{"order_id": deliveryOrderID, "stage_index": 1}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			next, _, err := Reduce(tc.current, mustStateEvent(11, tc.event, tc.payload, fixtureTime()))
+			if err != nil {
+				t.Fatalf("reduce: %v", err)
+			}
+			if got := next.Orders[deliveryOrderID].Status; got != state.OrderLanding {
+				t.Fatalf("status = %q, want landing", got)
+			}
+		})
+	}
+}
+
+func TestDispatchActivatesPendingOrder(t *testing.T) {
+	next, _, err := Reduce(deliveryState(state.OrderPending, 0), mustStateEvent(11, ingest.EventDispatchRequested,
+		map[string]any{"order_id": deliveryOrderID, "stage_index": 0}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if got := next.Orders[deliveryOrderID].Status; got != state.OrderActive {
+		t.Fatalf("status = %q, want active", got)
+	}
+}

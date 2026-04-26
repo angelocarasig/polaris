@@ -32,7 +32,7 @@ func (l *Loop) readSessionStatus(sessionID string) (string, bool, error) {
 }
 
 func (l *Loop) buildAdoptedCook(targetID string, sessionID string, status string) (*cookHandle, bool, error) {
-	orders, err := l.currentOrders()
+	orders, err := l.ordersView()
 	if err != nil {
 		return nil, false, err
 	}

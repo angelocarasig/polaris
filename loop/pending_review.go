@@ -10,8 +10,6 @@ import (
 
 	"github.com/angelocarasig/polaris/internal/filex"
 	"github.com/angelocarasig/polaris/internal/ingest"
-	"github.com/angelocarasig/polaris/internal/orderx"
-	"github.com/angelocarasig/polaris/internal/state"
 )
 
 type PendingReviewItem struct {
@@ -61,13 +59,13 @@ func ReadPendingReview(runtimeDir string) ([]PendingReviewItem, error) {
 }
 
 func (l *Loop) parkPendingReview(cook *cookHandle, reason string) error {
-	if err := l.ensureCanonicalOrderFromOrders(cook.orderID); err != nil {
+	if err := l.requireCanonicalOrder(cook.orderID); err != nil {
 		return err
 	}
 	if err := l.emitEventChecked(ingest.EventStageReviewParked, l.reviewPayloadForCook(cook, reason)); err != nil {
 		return err
 	}
-	if err := l.mirrorLegacyOrderFromCanonical(cook.orderID); err != nil {
+	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
 	return l.syncPendingReviewProjection()
@@ -186,31 +184,6 @@ func (l *Loop) syncPendingReviewProjection() error {
 	return l.writePendingReview()
 }
 
-func (l *Loop) ensureCanonicalOrderFromOrders(orderID string) error {
-	if err := l.ensureCanonicalLoadedFromBridge(); err != nil {
-		return err
-	}
-	orderID = strings.TrimSpace(orderID)
-	if orderID == "" {
-		return fmt.Errorf("canonical sync requires order_id")
-	}
-	if _, ok := l.canonical.Orders[orderID]; ok {
-		return nil
-	}
-	orders, err := l.currentOrders()
-	if err != nil {
-		return err
-	}
-	for _, order := range orders.Orders {
-		if order.ID != orderID {
-			continue
-		}
-		l.syncCanonicalOrderFromLegacy(order)
-		return l.persistCanonicalCheckpoint()
-	}
-	return fmt.Errorf("canonical order %q missing from orders state", orderID)
-}
-
 func (l *Loop) reviewPayloadForCook(cook *cookHandle, reason string) map[string]any {
 	sessionID := ""
 	if cook.session != nil {
@@ -236,76 +209,4 @@ func (l *Loop) reviewPayloadForCook(cook *cookHandle, reason string) map[string]
 		"skill":         cook.stage.Skill,
 		"plan":          append([]string(nil), cook.plan...),
 	}
-}
-
-func canonicalStageStatusToLegacy(status state.StageLifecycleStatus) orderx.StageStatus {
-	switch status {
-	case state.StageDispatching, state.StageRunning, state.StageReview:
-		return StageStatusActive
-	case state.StageMerging:
-		return StageStatusMerging
-	case state.StageCompleted:
-		return StageStatusCompleted
-	case state.StageFailed:
-		return StageStatusFailed
-	case state.StageCancelled, state.StageSkipped:
-		return StageStatusCancelled
-	default:
-		return StageStatusPending
-	}
-}
-
-func canonicalOrderStatusToLegacy(status state.OrderLifecycleStatus) (orderx.OrderStatus, bool) {
-	switch status {
-	case state.OrderCompleted, state.OrderCancelled:
-		return "", true
-	case state.OrderFailed:
-		return OrderStatusFailed, false
-	default:
-		return OrderStatusActive, false
-	}
-}
-
-func (l *Loop) mirrorLegacyOrderFromCanonical(orderID string) error {
-	orderID = strings.TrimSpace(orderID)
-	if orderID == "" {
-		return fmt.Errorf("mirror canonical order requires order_id")
-	}
-	node, exists := l.canonical.Orders[orderID]
-	legacyStatus, remove := canonicalOrderStatusToLegacy(node.Status)
-	if !exists {
-		remove = true
-	}
-	return l.mutateProjectedMirrorState(func(orders *OrdersFile) (bool, error) {
-		for i := range orders.Orders {
-			if orders.Orders[i].ID != orderID {
-				continue
-			}
-			if remove {
-				orders.Orders = append(orders.Orders[:i], orders.Orders[i+1:]...)
-				return true, nil
-			}
-			changed := false
-			if orders.Orders[i].Status != legacyStatus {
-				orders.Orders[i].Status = legacyStatus
-				changed = true
-			}
-			limit := len(orders.Orders[i].Stages)
-			if len(node.Stages) < limit {
-				limit = len(node.Stages)
-			}
-			for si := 0; si < limit; si++ {
-				legacyStage := canonicalStageStatusToLegacy(node.Stages[si].Status)
-				if orders.Orders[i].Stages[si].Status != legacyStage {
-					orders.Orders[i].Stages[si].Status = legacyStage
-					changed = true
-				}
-			}
-			return changed, nil
-		}
-		if remove {
-			return false, nil
-		}
-		return false, fmt.Errorf("mirror canonical order %q missing from orders state", orderID)
-	})
 }

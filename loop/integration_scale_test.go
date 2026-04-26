@@ -246,8 +246,8 @@ func TestMockRuntimeRecoverBuildsAdoptedIndex(t *testing.T) {
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
@@ -307,8 +307,8 @@ func TestRecoverAdoptedSessionsUpdatesActiveSummary(t *testing.T) {
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
@@ -359,8 +359,8 @@ func TestReconcileInjectsScheduleOrderOnStartup(t *testing.T) {
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
@@ -409,8 +409,8 @@ func TestReconcileInjectsOopsBootstrapOrderWhenScheduleMissing(t *testing.T) {
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
@@ -473,8 +473,8 @@ func TestOopsBootstrapCompletionInjectsScheduleOrder(t *testing.T) {
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
@@ -534,8 +534,8 @@ func TestReconcileAndCycleDispatchBootstrapWhenNoScheduleOrOopsTaskType(t *testi
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
@@ -608,8 +608,8 @@ func TestReconcileResetsStaleActiveScheduleStageAndCycleDispatches(t *testing.T)
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
@@ -681,8 +681,8 @@ func TestReconcilePreservesActiveScheduleStageWhenRecovered(t *testing.T) {
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
@@ -742,8 +742,8 @@ func TestReconcileResetsStaleActiveNonScheduleStageAndCycleDispatches(t *testing
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)

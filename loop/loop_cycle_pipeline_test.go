@@ -59,7 +59,10 @@ func TestCancelSupersededActiveCooksCancelsChangedStage(t *testing.T) {
 		}},
 	}
 
-	l.cancelSupersededActiveCooks(orders)
+	seedCanonicalState(l, orders)
+	if err := l.cancelSupersededActiveCooks(); err != nil {
+		t.Fatalf("cancelSupersededActiveCooks: %v", err)
+	}
 
 	if _, ok := l.cooks.activeCooksByOrder["97"]; ok {
 		t.Fatal("expected superseded active cook to be removed")
@@ -102,6 +105,7 @@ func TestCancelSupersededActiveCooksKeepsMatchingStage(t *testing.T) {
 				Prompt:   "steady prompt",
 				Provider: "codex",
 				Model:    "gpt-5.4",
+				Runtime:  "process",
 				Status:   StageStatusActive,
 			},
 		},
@@ -121,7 +125,10 @@ func TestCancelSupersededActiveCooksKeepsMatchingStage(t *testing.T) {
 		}},
 	}
 
-	l.cancelSupersededActiveCooks(orders)
+	seedCanonicalState(l, orders)
+	if err := l.cancelSupersededActiveCooks(); err != nil {
+		t.Fatalf("cancelSupersededActiveCooks: %v", err)
+	}
 
 	if _, ok := l.cooks.activeCooksByOrder["97"]; !ok {
 		t.Fatal("expected matching active cook to stay running")

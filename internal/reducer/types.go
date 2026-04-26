@@ -35,6 +35,15 @@ const (
 	// EffectCleanup cleans up worktrees/resources.
 	EffectCleanup EffectType = "cleanup"
 
+	// EffectPublishPR pushes an order branch and opens or updates its PR.
+	EffectPublishPR EffectType = "publish_pr"
+
+	// EffectDeleteBranch deletes a finished order's branch and worktree.
+	EffectDeleteBranch EffectType = "delete_branch"
+
+	// EffectGitHubClosePR closes an order's PR on GitHub.
+	EffectGitHubClosePR EffectType = "github_close_pr"
+
 	// EffectNoopTest is a test-only effect kind. No production handler is
 	// registered for it; tests register one to exercise the executor.
 	EffectNoopTest EffectType = "noop_test"

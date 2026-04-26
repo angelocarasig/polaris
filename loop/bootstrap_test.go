@@ -389,7 +389,7 @@ func TestLoopContinuesWithExhaustedBootstrap(t *testing.T) {
 	if err := os.MkdirAll(executeSkillDir, 0o755); err != nil {
 		t.Fatalf("mkdir execute skill: %v", err)
 	}
-	executeContent := "---\nname: execute\ndescription: Execute tasks\npolaris:\n  schedule: \"When ready\"\n---\n# Execute\n"
+	executeContent := "---\nname: execute\ndescription: Execute tasks\nschedule: \"When ready\"\n---\n# Execute\n"
 	if err := os.WriteFile(filepath.Join(executeSkillDir, "SKILL.md"), []byte(executeContent), 0o644); err != nil {
 		t.Fatalf("write execute SKILL.md: %v", err)
 	}

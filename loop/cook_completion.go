@@ -246,7 +246,7 @@ func (l *Loop) handleStageFailure(ctx context.Context, cook *cookHandle, resultS
 }
 
 func (l *Loop) failStage(_ context.Context, cook *cookHandle, reason string) error {
-	if err := l.ensureCanonicalOrderFromOrders(cook.orderID); err != nil {
+	if err := l.requireCanonicalOrder(cook.orderID); err != nil {
 		return err
 	}
 	if err := l.emitEventChecked(ingest.EventStageFailed, map[string]any{
@@ -258,7 +258,7 @@ func (l *Loop) failStage(_ context.Context, cook *cookHandle, reason string) err
 	}); err != nil {
 		return err
 	}
-	if err := l.mirrorLegacyOrderFromCanonical(cook.orderID); err != nil {
+	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
 	if err := l.syncPendingReviewProjection(); err != nil {
@@ -282,14 +282,14 @@ func (l *Loop) failStage(_ context.Context, cook *cookHandle, reason string) err
 // advanceAndPersist advances the order stage and persists the result.
 // The optional message is included in the stage.completed event payload.
 func (l *Loop) advanceAndPersist(ctx context.Context, cook *cookHandle, message ...*string) error {
-	if err := l.ensureCanonicalOrderFromOrders(cook.orderID); err != nil {
+	if err := l.requireCanonicalOrder(cook.orderID); err != nil {
 		return err
 	}
 	orderStatus := state.OrderLifecycleStatus("")
 	if order, ok := l.canonical.Orders[cook.orderID]; ok {
 		orderStatus = order.Status
 	}
-	if err := l.mirrorLegacyOrderFromCanonical(cook.orderID); err != nil {
+	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
 	if err := l.syncPendingReviewProjection(); err != nil {
@@ -313,7 +313,7 @@ func (l *Loop) advanceAndPersist(ctx context.Context, cook *cookHandle, message 
 		})
 		if strings.EqualFold(strings.TrimSpace(cook.orderID), scheduleBootstrapOrderID) {
 			if l.ensureSkillFresh(scheduleOrderID) {
-				orders, err := l.currentOrders()
+				orders, err := l.ordersView()
 				if err != nil {
 					return err
 				}

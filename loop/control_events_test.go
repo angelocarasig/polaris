@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/angelocarasig/polaris/internal/orderx"
-	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/mise"
 )
@@ -26,18 +25,11 @@ func pendingStage(taskKey string) Stage {
 	return Stage{TaskKey: taskKey, Skill: taskKey, Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending}
 }
 
-// assertMirrorMatchesCanonical checks the legacy mirror and orders.json both
-// equal the projection of canonical state.
-func assertMirrorMatchesCanonical(t *testing.T, l *Loop, runtimeDir string) {
+// assertOrdersJSONMatchesCanonical checks orders.json equals the projection of
+// canonical state.
+func assertOrdersJSONMatchesCanonical(t *testing.T, l *Loop, runtimeDir string) {
 	t.Helper()
-	want := projection.LegacyOrdersFile(l.canonical).Orders
-	mirror, err := l.currentOrders()
-	if err != nil {
-		t.Fatalf("current orders: %v", err)
-	}
-	if !reflect.DeepEqual(mirror.Orders, want) {
-		t.Fatalf("legacy mirror diverged from canonical\nmirror: %+v\nwant: %+v", mirror.Orders, want)
-	}
+	want := legacyOrdersView(l.canonical).Orders
 	onDisk, err := orderx.ReadOrders(filepath.Join(runtimeDir, "orders.json"))
 	if err != nil {
 		t.Fatalf("read orders.json: %v", err)
@@ -64,7 +56,7 @@ func TestControlEnqueueAppliesRoutingDefaults(t *testing.T) {
 	if stage.TaskKey != "execute" || stage.Provider != "claude" || stage.Model != "claude-opus-5-5" || stage.Runtime != "process" {
 		t.Fatalf("stage = %+v, want execute with routing defaults", stage)
 	}
-	assertMirrorMatchesCanonical(t, l, runtimeDir)
+	assertOrdersJSONMatchesCanonical(t, l, runtimeDir)
 }
 
 func TestControlEnqueueRejectsLiveDuplicateAndUnknownTaskType(t *testing.T) {
@@ -116,7 +108,7 @@ func TestControlSkipCancelsCanonicalOrder(t *testing.T) {
 	if order.Stages[0].Status != state.StageCompleted || order.Stages[1].Status != state.StageCancelled {
 		t.Fatalf("stages = %+v, want completed then cancelled", order.Stages)
 	}
-	assertMirrorMatchesCanonical(t, l, runtimeDir)
+	assertOrdersJSONMatchesCanonical(t, l, runtimeDir)
 
 	if err := l.controlSkip("missing"); err == nil {
 		t.Fatal("expected an error for a missing order")
@@ -137,7 +129,7 @@ func TestControlRequeueTwiceFailsWithoutChange(t *testing.T) {
 	if order.Status != state.OrderPending || order.Stages[0].Status != state.StagePending {
 		t.Fatalf("order = %+v, want pending", order)
 	}
-	assertMirrorMatchesCanonical(t, l, runtimeDir)
+	assertOrdersJSONMatchesCanonical(t, l, runtimeDir)
 
 	before := l.canonical.Clone()
 	err := l.controlRequeue("42")
@@ -159,7 +151,7 @@ func TestControlReorderSetsSequence(t *testing.T) {
 	if err := l.controlReorder(ControlCommand{OrderID: "a", Value: "9"}); err != nil {
 		t.Fatalf("controlReorder: %v", err)
 	}
-	orders, err := l.currentOrders()
+	orders, err := l.ordersView()
 	if err != nil {
 		t.Fatalf("current orders: %v", err)
 	}
@@ -169,7 +161,7 @@ func TestControlReorderSetsSequence(t *testing.T) {
 	if got := l.canonical.Orders["a"].Sequence; got != 2 {
 		t.Fatalf("sequence of a = %d, want 2", got)
 	}
-	assertMirrorMatchesCanonical(t, l, runtimeDir)
+	assertOrdersJSONMatchesCanonical(t, l, runtimeDir)
 }
 
 func TestControlAddStageReopensFailedOrder(t *testing.T) {
@@ -194,7 +186,7 @@ func TestControlAddStageReopensFailedOrder(t *testing.T) {
 	if added.TaskKey != "quality" || added.Prompt != "check it" || added.Status != state.StagePending || added.Provider != "claude" {
 		t.Fatalf("added stage = %+v", added)
 	}
-	assertMirrorMatchesCanonical(t, l, runtimeDir)
+	assertOrdersJSONMatchesCanonical(t, l, runtimeDir)
 }
 
 func TestRemoveOrderMissingIsNoop(t *testing.T) {
@@ -248,7 +240,7 @@ func TestRescheduleForChefPromptReplacesOrdersOnce(t *testing.T) {
 	if !ok || schedule.Rationale != "Chef steer: focus on auth" || schedule.Status != state.OrderPending {
 		t.Fatalf("schedule order = %+v", schedule)
 	}
-	assertMirrorMatchesCanonical(t, l, runtimeDir)
+	assertOrdersJSONMatchesCanonical(t, l, runtimeDir)
 
 	before := l.canonical.Clone()
 	if err := l.rescheduleForChefPrompt("focus on auth"); err != nil {
@@ -265,7 +257,7 @@ func TestPromotionSupersedingActiveCookResumesFromCanonical(t *testing.T) {
 			{TaskKey: "execute", Skill: "execute", Prompt: "old prompt", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusActive},
 		}},
 	}})
-	orders, err := l.currentOrders()
+	orders, err := l.ordersView()
 	if err != nil {
 		t.Fatalf("current orders: %v", err)
 	}
@@ -291,5 +283,5 @@ func TestPromotionSupersedingActiveCookResumesFromCanonical(t *testing.T) {
 	if stage.Status != state.StagePending || stage.Prompt != "new prompt" {
 		t.Fatalf("stage = %+v, want the amended stage pending", stage)
 	}
-	assertMirrorMatchesCanonical(t, l, runtimeDir)
+	assertOrdersJSONMatchesCanonical(t, l, runtimeDir)
 }

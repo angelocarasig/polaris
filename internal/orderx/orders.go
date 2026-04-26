@@ -197,8 +197,11 @@ func NormalizeAndValidateOrders(
 		}
 		// Incoming orders start fresh: order_created ignores the incoming
 		// status, so a terminal one would silently become pending.
-		if orders[i].Status == OrderStatusCompleted || orders[i].Status == OrderStatusFailed {
+		switch orders[i].Status {
+		case OrderStatusCompleted, OrderStatusFailed:
 			return of, false, fmt.Errorf("order %q has terminal status %q", id, orders[i].Status)
+		case OrderStatusInReview, OrderStatusLanding:
+			return of, false, fmt.Errorf("order %q has delivery status %q", id, orders[i].Status)
 		}
 
 		// Truncate extra_prompt, validate, and filter stages in a single pass.

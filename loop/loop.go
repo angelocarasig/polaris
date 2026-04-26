@@ -323,9 +323,6 @@ func (l *Loop) Run(ctx context.Context) error {
 	if err := os.MkdirAll(l.runtimeDir, 0o755); err != nil {
 		return fmt.Errorf("create runtime directory: %w", err)
 	}
-	if err := l.loadOrdersState(); err != nil {
-		return err
-	}
 	if err := l.loadOrBootstrapCanonical(); err != nil {
 		return err
 	}
@@ -513,7 +510,7 @@ func (l *Loop) Cycle(ctx context.Context) error {
 		return nil
 	}
 
-	orders, shouldContinue, err := l.prepareOrdersForCycle(brief, warnings, miseChanged)
+	_, shouldContinue, err := l.prepareOrdersForCycle(brief, warnings, miseChanged)
 	if err != nil {
 		return l.classifySystemHard(
 			"build.prepare_orders",
@@ -532,7 +529,7 @@ func (l *Loop) Cycle(ctx context.Context) error {
 		return nil
 	}
 
-	candidates, err := l.planCycleSpawns(orders, brief, cycleCapacity)
+	candidates, err := l.planCycleSpawns(brief, cycleCapacity)
 	if err != nil {
 		return l.classifySystemHard(
 			"cycle.plan_dispatch",
@@ -540,7 +537,7 @@ func (l *Loop) Cycle(ctx context.Context) error {
 			err,
 		)
 	}
-	if err := l.spawnPlannedCandidates(ctx, candidates, orders); err != nil {
+	if err := l.spawnPlannedCandidates(ctx, candidates); err != nil {
 		return l.classifySystemHard(
 			"cycle.spawn",
 			formatCycleFailureMessage("cycle.spawn", "spawn cooks"),

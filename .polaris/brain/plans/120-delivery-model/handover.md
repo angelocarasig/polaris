@@ -154,11 +154,11 @@ For each DONE report:
 | 16 | promotion-as-events | ✅ |
 | 17 | control-mutations-as-events | ✅ |
 | 18 | reconcile-canonical-only | ✅ |
-| 19 | delete-reverse-sync | ☐ |
+| 19 | delete-reverse-sync | ✅ |
 | 20 | effect-executor | ✅ (+ 20b follow-up error fix) |
 | 21 | delivery-state-types | ✅ |
 | 22 | stage-kind-registry | ✅ |
-| 23 | reducer-pr-lifecycle | ☐ |
+| 23 | reducer-pr-lifecycle | ✅ |
 | 24 | reducer-review-rounds | ☐ |
 | 25 | order-worktree | ☐ |
 | 26 | retire-local-merge | ☐ |

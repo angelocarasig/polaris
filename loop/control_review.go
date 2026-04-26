@@ -18,7 +18,7 @@ func (l *Loop) controlMerge(orderID string) error {
 	if !ok {
 		return fmt.Errorf("no pending review for %q", orderID)
 	}
-	if err := l.ensureCanonicalOrderFromOrders(orderID); err != nil {
+	if err := l.requireCanonicalOrder(orderID); err != nil {
 		return err
 	}
 
@@ -83,7 +83,7 @@ func (l *Loop) controlReject(orderID string) error {
 	if !ok {
 		return fmt.Errorf("no pending review for %q", orderID)
 	}
-	if err := l.ensureCanonicalOrderFromOrders(orderID); err != nil {
+	if err := l.requireCanonicalOrder(orderID); err != nil {
 		return err
 	}
 	if strings.TrimSpace(pending.worktreeName) != "" {
@@ -96,7 +96,7 @@ func (l *Loop) controlReject(orderID string) error {
 	}); err != nil {
 		return err
 	}
-	if err := l.mirrorLegacyOrderFromCanonical(orderID); err != nil {
+	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
 	if err := l.syncPendingReviewProjection(); err != nil {
@@ -129,7 +129,7 @@ func (l *Loop) controlRequestChanges(orderID, feedback string) error {
 	if !ok {
 		return fmt.Errorf("no pending review for %q", orderID)
 	}
-	if err := l.ensureCanonicalOrderFromOrders(orderID); err != nil {
+	if err := l.requireCanonicalOrder(orderID); err != nil {
 		return err
 	}
 	if l.atMaxConcurrency() {
@@ -150,7 +150,7 @@ func (l *Loop) controlRequestChanges(orderID, feedback string) error {
 	}); err != nil {
 		return err
 	}
-	if err := l.mirrorLegacyOrderFromCanonical(orderID); err != nil {
+	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
 	if err := l.syncPendingReviewProjection(); err != nil {

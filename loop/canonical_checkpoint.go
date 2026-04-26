@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
@@ -63,8 +62,12 @@ func (l *Loop) loadCanonicalSnapshot() (bool, error) {
 	return true, nil
 }
 
+// bootstrapCanonicalFromLegacy is the one-time import of orders.json and
+// pending-review.json into canonical state, used only when state.snapshot.json
+// is absent. From then on canonical state is the only source of truth and
+// orders.json is only ever written from it.
 func (l *Loop) bootstrapCanonicalFromLegacy() error {
-	orders, err := l.currentOrders()
+	orders, err := readOrders(l.deps.OrdersFile)
 	if err != nil {
 		return fmt.Errorf("bootstrap canonical from legacy orders: %w", err)
 	}
@@ -203,6 +206,8 @@ func synthesizeCanonicalState(
 	}
 }
 
+// legacyOrderStatusToCanonical maps a legacy order status for the one-time
+// import.
 func legacyOrderStatusToCanonical(status orderx.OrderStatus) state.OrderLifecycleStatus {
 	switch status {
 	case OrderStatusFailed:
@@ -249,109 +254,8 @@ func parseLastEventID(raw string) (uint64, error) {
 	return n, nil
 }
 
-func (l *Loop) trackCanonicalOrder(order Order) {
-	l.syncCanonicalOrderFromLegacy(order)
-}
-
-func (l *Loop) syncCanonicalOrderFromLegacy(order Order) {
-	l.syncCanonicalOrderFromLegacyAt(order, -1)
-}
-
-func (l *Loop) syncCanonicalOrderFromLegacyAt(order Order, sequence int) {
-	if _, exists := l.canonical.Orders[order.ID]; !exists {
-		stages := make([]map[string]any, 0, len(order.Stages))
-		for i, stage := range order.Stages {
-			stages = append(stages, map[string]any{
-				"stage_index": i,
-				"status":      legacyStageStatusToCanonical(stage.Status),
-				"task_key":    strings.TrimSpace(stage.TaskKey),
-				"prompt":      strings.TrimSpace(stage.Prompt),
-				"skill":       stage.Skill,
-				"provider":    strings.TrimSpace(stage.Provider),
-				"model":       strings.TrimSpace(stage.Model),
-				"runtime":     nonEmpty(stage.Runtime, "process"),
-			})
-		}
-		l.emitEvent(ingest.EventSchedulePromoted, map[string]any{
-			"order_id": order.ID,
-			"stages":   stages,
-			"metadata": map[string]string{
-				"title":     strings.TrimSpace(order.Title),
-				"plan":      strings.Join(order.Plan, "\n"),
-				"rationale": strings.TrimSpace(order.Rationale),
-			},
-		})
-	}
-
-	node := l.canonical.Orders[order.ID]
-	node.OrderID = strings.TrimSpace(order.ID)
-	if sequence >= 0 {
-		node.Sequence = sequence
-	}
-	node.Title = strings.TrimSpace(order.Title)
-	node.Plan = slices.Clone(order.Plan)
-	node.Rationale = strings.TrimSpace(order.Rationale)
-	node.Status = legacyOrderStatusToCanonical(order.Status)
-	now := timeNowUTC(l.deps.Now)
-	node.UpdatedAt = now
-
-	stages := make([]state.StageNode, 0, len(order.Stages))
-	for i, stage := range order.Stages {
-		stageNode := state.StageNode{
-			StageIndex:  i,
-			TaskKey:     strings.TrimSpace(stage.TaskKey),
-			Prompt:      strings.TrimSpace(stage.Prompt),
-			Status:      legacyStageStatusToCanonical(stage.Status),
-			Skill:       strings.TrimSpace(stage.Skill),
-			Provider:    strings.TrimSpace(stage.Provider),
-			Model:       strings.TrimSpace(stage.Model),
-			Runtime:     nonEmpty(stage.Runtime, "process"),
-			Extra:       cloneLegacyExtra(stage.Extra),
-			ExtraPrompt: strings.TrimSpace(stage.ExtraPrompt),
-		}
-		if i < len(node.Stages) {
-			stageNode.Attempts = slices.Clone(node.Stages[i].Attempts)
-			if node.Stages[i].Merge != nil {
-				mergeCopy := *node.Stages[i].Merge
-				stageNode.Merge = &mergeCopy
-			}
-			// Legacy stages carry no stage kind: keep the canonical one
-			// when the stage at this index is still the same task.
-			if node.Stages[i].TaskKey == stageNode.TaskKey {
-				stageNode.Kind = node.Stages[i].Kind
-			}
-		}
-		if stageNode.Kind == "" {
-			stageNode.Kind = stageKindFor(stage, l.registry)
-		}
-		if mergeRecovery := canonicalMergeRecoveryFromLegacyStage(stage, stageNode.Status); mergeRecovery != nil {
-			stageNode.Merge = mergeRecovery
-		}
-		stages = append(stages, stageNode)
-	}
-	node.Stages = stages
-	l.canonical.Orders[order.ID] = node
-}
-
-func (l *Loop) syncCanonicalStateFromOrders(orders OrdersFile) {
-	if l.canonical.Orders == nil {
-		l.canonical.Orders = make(map[string]state.OrderNode)
-	}
-	present := make(map[string]struct{}, len(orders.Orders))
-	for index, order := range orders.Orders {
-		present[order.ID] = struct{}{}
-		l.syncCanonicalOrderFromLegacyAt(order, index)
-	}
-	for orderID := range l.canonical.Orders {
-		if _, ok := present[orderID]; ok {
-			continue
-		}
-		delete(l.canonical.Orders, orderID)
-		delete(l.canonical.PendingReviews, orderID)
-	}
-	l.canonical.ActionNeeded = slices.Clone(orders.ActionNeeded)
-}
-
+// canonicalMergeRecoveryFromLegacyStage reads the merge recovery a legacy
+// merging stage recorded in its extra fields. The one-time import uses it.
 func canonicalMergeRecoveryFromLegacyStage(stage Stage, status state.StageLifecycleStatus) *state.MergeRecoveryNode {
 	if status != state.StageMerging {
 		return nil

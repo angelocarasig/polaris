@@ -269,7 +269,7 @@ func TestControlRequestChangesNotInPendingReview(t *testing.T) {
 func TestControlRejectKeepsPendingOnWriteFailure(t *testing.T) {
 	l := newControlTestLoop(t, &fakeWorktree{}, newMockRuntime())
 
-	// Make the runtime dir unwritable so writeOrdersState fails.
+	// Make the runtime dir unwritable so writing the projection fails.
 	if err := os.Chmod(l.runtimeDir, 0o444); err != nil {
 		t.Fatalf("chmod runtime dir: %v", err)
 	}
@@ -747,7 +747,7 @@ func TestCommandSequenceIdempotentReplay(t *testing.T) {
 	if err := l.processControlCommands(); err != nil {
 		t.Fatalf("first processControlCommands: %v", err)
 	}
-	orders, _ := l.currentOrders()
+	orders, _ := l.ordersView()
 	if len(orders.Orders) != 1 {
 		t.Fatalf("orders after first pass = %d, want 1", len(orders.Orders))
 	}
@@ -759,7 +759,7 @@ func TestCommandSequenceIdempotentReplay(t *testing.T) {
 	if err := l.processControlCommands(); err != nil {
 		t.Fatalf("second processControlCommands: %v", err)
 	}
-	orders, _ = l.currentOrders()
+	orders, _ = l.ordersView()
 	if len(orders.Orders) != 1 {
 		t.Fatalf("orders after replay = %d, want 1 (idempotent)", len(orders.Orders))
 	}

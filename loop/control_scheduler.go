@@ -33,44 +33,37 @@ func (l *Loop) controlAdvance(orderID string) error {
 		delete(l.cooks.activeCooksByOrder, orderID)
 	}
 
-	orders, err := l.currentOrders()
-	if err != nil {
+	if err := l.ensureCanonicalLoaded(); err != nil {
 		return err
 	}
-	for _, o := range orders.Orders {
-		if o.ID != orderID {
-			continue
-		}
-		stageIdx, stage := activeStageForOrder(o)
-		if stageIdx < 0 || stage == nil {
-			return fmt.Errorf("order %q has no advanceable stage", orderID)
-		}
-		cook := &cookHandle{
-			cookIdentity: cookIdentity{
-				orderID:    orderID,
-				stageIndex: stageIdx,
-				stage:      *stage,
-			},
-			orderStatus: o.Status,
-			session:     &adoptedSession{id: "", status: "completed"},
-		}
-		if err := l.ensureCanonicalOrderFromOrders(orderID); err != nil {
-			return err
-		}
-		if err := l.emitEventChecked(ingest.EventStageCompleted, map[string]any{
-			"order_id":    orderID,
-			"stage_index": stageIdx,
-			"mergeable":   false,
-		}); err != nil {
-			return err
-		}
-		l.refreshLegacyMirror()
-		if err := l.writeProjectionState(); err != nil {
-			return err
-		}
-		return l.advanceAndPersist(context.Background(), cook)
+	o, ok := legacyOrderView(l.canonical, orderID)
+	if !ok {
+		return fmt.Errorf("order %q not found", orderID)
 	}
-	return fmt.Errorf("order %q not found", orderID)
+	stageIdx, stage := activeStageForOrder(o)
+	if stageIdx < 0 || stage == nil {
+		return fmt.Errorf("order %q has no advanceable stage", orderID)
+	}
+	cook := &cookHandle{
+		cookIdentity: cookIdentity{
+			orderID:    orderID,
+			stageIndex: stageIdx,
+			stage:      *stage,
+		},
+		orderStatus: o.Status,
+		session:     &adoptedSession{id: "", status: "completed"},
+	}
+	if err := l.emitOrderEvent(ingest.EventStageCompleted, map[string]any{
+		"order_id":    orderID,
+		"stage_index": stageIdx,
+		"mergeable":   false,
+	}); err != nil {
+		return err
+	}
+	if err := l.writeProjectionState(); err != nil {
+		return err
+	}
+	return l.advanceAndPersist(context.Background(), cook)
 }
 
 // controlAddStage inserts a new stage into an existing order's pipeline.
@@ -127,23 +120,16 @@ func (l *Loop) controlParkReview(orderID, reason string) error {
 	reason = strings.TrimSpace(reason)
 
 	// Look up order to get stage info.
-	orders, err := l.currentOrders()
-	if err != nil {
+	if err := l.ensureCanonicalLoaded(); err != nil {
 		return err
 	}
-	var order *Order
-	for i := range orders.Orders {
-		if orders.Orders[i].ID == orderID {
-			order = &orders.Orders[i]
-			break
-		}
-	}
-	if order == nil {
+	order, ok := legacyOrderView(l.canonical, orderID)
+	if !ok {
 		return fmt.Errorf("order %q not found", orderID)
 	}
 
 	// Determine stage info — use the active/most-recent stage.
-	stageIdx, stage := activeStageForOrder(*order)
+	stageIdx, stage := activeStageForOrder(order)
 	if stageIdx < 0 {
 		// Fall back to last stage if none are active/pending.
 		if len(order.Stages) > 0 {
@@ -160,9 +146,6 @@ func (l *Loop) controlParkReview(orderID, reason string) error {
 		sessionID = cook.session.ID()
 		worktreeName = cook.worktreeName
 		worktreePath = cook.worktreePath
-	}
-	if err := l.ensureCanonicalOrderFromOrders(orderID); err != nil {
-		return err
 	}
 
 	if err := l.emitEventChecked(ingest.EventStageReviewParked, map[string]any{
@@ -182,7 +165,7 @@ func (l *Loop) controlParkReview(orderID, reason string) error {
 	}); err != nil {
 		return err
 	}
-	if err := l.mirrorLegacyOrderFromCanonical(orderID); err != nil {
+	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
 	return l.syncPendingReviewProjection()

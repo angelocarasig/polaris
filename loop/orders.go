@@ -37,43 +37,6 @@ type dispatchCandidate struct {
 	Stage      Stage
 }
 
-// activeOrderIDs returns active order IDs that still have pending work.
-func activeOrderIDs(orders OrdersFile) []string {
-	ids := make([]string, 0, len(orders.Orders))
-	for _, order := range orders.Orders {
-		if order.Status != OrderStatusActive {
-			continue
-		}
-		for _, stage := range order.Stages {
-			if stage.Status == StageStatusActive || stage.Status == StageStatusMerging || stage.Status == StageStatusPending {
-				ids = append(ids, order.ID)
-				break
-			}
-		}
-	}
-	return ids
-}
-
-// busyTargets returns order IDs currently blocked by an active stage.
-func busyTargets(orders OrdersFile) map[string]bool {
-	busy := make(map[string]bool)
-	for _, order := range orders.Orders {
-		if order.Status != OrderStatusActive {
-			continue
-		}
-		for _, stage := range order.Stages {
-			if stage.Status == StageStatusActive || stage.Status == StageStatusMerging {
-				busy[order.ID] = true
-				break
-			}
-			if stage.Status == StageStatusPending {
-				break
-			}
-		}
-	}
-	return busy
-}
-
 // activeStageForOrder returns the index and pointer to the currently active or
 // first pending stage. Returns (-1, nil) if no stage is active/pending.
 func activeStageForOrder(order Order) (int, *Stage) {
@@ -84,85 +47,6 @@ func activeStageForOrder(order Order) (int, *Stage) {
 		}
 	}
 	return -1, nil
-}
-
-// advanceOrder marks the current active/first-pending stage as completed.
-// If all stages complete, removes the order and returns removed=true.
-func advanceOrder(orders OrdersFile, orderID string) (OrdersFile, bool, error) {
-	idx := -1
-	for i := range orders.Orders {
-		if orders.Orders[i].ID == orderID {
-			idx = i
-			break
-		}
-	}
-	if idx == -1 {
-		return orders, false, fmt.Errorf("order %q not found", orderID)
-	}
-
-	orders = cloneOrdersFile(orders)
-	order := &orders.Orders[idx]
-
-	// Find and complete the current active/first-pending stage.
-	advanced := false
-	for i := range order.Stages {
-		switch order.Stages[i].Status {
-		case StageStatusActive, StageStatusMerging, StageStatusPending:
-			order.Stages[i].Status = StageStatusCompleted
-			advanced = true
-		}
-		if advanced {
-			break
-		}
-	}
-	if !advanced {
-		return orders, false, fmt.Errorf("order %q has no active or pending stage to advance", orderID)
-	}
-
-	// Check if all stages are completed.
-	allDone := true
-	for _, s := range order.Stages {
-		if s.Status != StageStatusCompleted {
-			allDone = false
-			break
-		}
-	}
-
-	if allDone {
-		orders.Orders = slices.Delete(orders.Orders, idx, idx+1)
-		return orders, true, nil
-	}
-
-	return orders, false, nil
-}
-
-// failStage marks the current active/pending stage as failed and marks the
-// order as failed for explicit recovery via control commands.
-func failStage(orders OrdersFile, orderID string, reason string) (OrdersFile, error) {
-	idx := -1
-	for i := range orders.Orders {
-		if orders.Orders[i].ID == orderID {
-			idx = i
-			break
-		}
-	}
-	if idx == -1 {
-		return orders, fmt.Errorf("order %q not found", orderID)
-	}
-
-	orders = cloneOrdersFile(orders)
-	order := &orders.Orders[idx]
-
-	// Mark current active/pending stage as failed.
-	for i := range order.Stages {
-		s := &order.Stages[i]
-		if s.Status == StageStatusActive || s.Status == StageStatusMerging || s.Status == StageStatusPending {
-			s.Status = StageStatusFailed
-			break
-		}
-	}
-	order.Status = OrderStatusFailed
-	return orders, nil
 }
 
 // cancelOrder marks all non-completed stages as cancelled and removes the order.

@@ -65,9 +65,6 @@ func TestLoadOrBootstrapCanonicalFromLegacyState(t *testing.T) {
 		Now:        time.Now,
 		OrdersFile: ordersPath,
 	})
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
-	}
 	if err := l.loadOrBootstrapCanonical(); err != nil {
 		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
@@ -168,8 +165,7 @@ func TestCycleUsesInMemoryOrdersWithoutReload(t *testing.T) {
 		Now:      time.Now,
 	})
 
-	l.ordersLoaded = true
-	l.orders = OrdersFile{
+	seedCanonicalState(l, OrdersFile{
 		Orders: []Order{
 			{
 				ID:     "memory-1",
@@ -177,7 +173,7 @@ func TestCycleUsesInMemoryOrdersWithoutReload(t *testing.T) {
 				Stages: []Stage{{TaskKey: "execute", Skill: "execute", Runtime: "process", Status: StageStatusPending}},
 			},
 		},
-	}
+	})
 
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("cycle: %v", err)

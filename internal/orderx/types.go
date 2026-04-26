@@ -25,6 +25,10 @@ const (
 	OrderStatusActive    OrderStatus = "active"
 	OrderStatusCompleted OrderStatus = "completed"
 	OrderStatusFailed    OrderStatus = "failed"
+	// OrderStatusInReview and OrderStatusLanding mirror the canonical
+	// delivery statuses of the same names.
+	OrderStatusInReview OrderStatus = "in_review"
+	OrderStatusLanding  OrderStatus = "landing"
 )
 
 // Stage is a unit of work within an order (serialization type).
@@ -60,7 +64,7 @@ type OrdersFile struct {
 // ValidateOrderStatus returns an error if the order status is not valid.
 func ValidateOrderStatus(status OrderStatus) error {
 	switch status {
-	case OrderStatusActive, OrderStatusCompleted, OrderStatusFailed:
+	case OrderStatusActive, OrderStatusCompleted, OrderStatusFailed, OrderStatusInReview, OrderStatusLanding:
 		return nil
 	case "":
 		return fmt.Errorf("order status is required")

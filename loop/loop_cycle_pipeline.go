@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/internal/dispatch"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/mise"
 )
 
@@ -79,35 +80,27 @@ func (l *Loop) handlePromotionResult(result promotion, err error) error {
 		l.handlePromotionError(fmt.Errorf("remove orders-next.json: %w", err))
 		return nil
 	}
-	orders, err := l.currentOrders()
-	if err != nil {
-		l.handlePromotionError(err)
-		return nil
-	}
-	if err := l.cancelSupersededActiveCooks(orders); err != nil {
+	if err := l.cancelSupersededActiveCooks(); err != nil {
 		l.handlePromotionError(err)
 		return nil
 	}
 	return nil
 }
 
-func (l *Loop) cancelSupersededActiveCooks(orders OrdersFile) error {
-	orderByID := make(map[string]Order, len(orders.Orders))
-	for _, order := range orders.Orders {
-		orderByID[order.ID] = order
-	}
-
+// cancelSupersededActiveCooks cancels each active cook whose order is gone
+// from canonical state or whose stage a promotion replaced.
+func (l *Loop) cancelSupersededActiveCooks() error {
 	for orderID, cook := range l.cooks.activeCooksByOrder {
-		order, ok := orderByID[orderID]
+		order, ok := legacyOrderView(l.canonical, orderID)
 		if !ok {
-			if err := l.cancelSupersededCook(orderID, cook, false); err != nil {
+			if err := l.cancelSupersededCook(orderID, cook); err != nil {
 				return err
 			}
 			continue
 		}
 		_, currentStage := activeStageForOrder(order)
 		if currentStage == nil {
-			if err := l.cancelSupersededCook(orderID, cook, false); err != nil {
+			if err := l.cancelSupersededCook(orderID, cook); err != nil {
 				return err
 			}
 			continue
@@ -115,14 +108,18 @@ func (l *Loop) cancelSupersededActiveCooks(orders OrdersFile) error {
 		if sameStageDefinition(cook.stage, *currentStage) {
 			continue
 		}
-		if err := l.cancelSupersededCook(orderID, cook, true); err != nil {
+		if err := l.cancelSupersededCook(orderID, cook); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (l *Loop) cancelSupersededCook(orderID string, cook *cookHandle, resume bool) error {
+// cancelSupersededCook kills a superseded cook and forgets it. When a promotion
+// replaced the cook's stage, the order_amended event already reset that stage
+// to pending, so the order resumes from canonical state without a further
+// write.
+func (l *Loop) cancelSupersededCook(orderID string, cook *cookHandle) error {
 	if cook == nil || cook.session == nil {
 		delete(l.cooks.activeCooksByOrder, orderID)
 		return nil
@@ -143,12 +140,6 @@ func (l *Loop) cancelSupersededCook(orderID string, cook *cookHandle, resume boo
 		CompletedAt: l.deps.Now(),
 	})
 	delete(l.cooks.activeCooksByOrder, orderID)
-	if resume && l.canonicalLoaded {
-		// The order_amended event that superseded this cook already replaced
-		// its stage with a fresh pending one, so the order resumes from
-		// canonical state without a further write.
-		l.refreshLegacyMirror()
-	}
 	l.cleanupCookWorktree(cook)
 	return nil
 }
@@ -217,7 +208,7 @@ func (l *Loop) createScheduleOrder() (OrdersFile, error) {
 	if err := l.writeProjectionState(); err != nil {
 		return OrdersFile{}, err
 	}
-	return l.currentOrders()
+	return l.ordersView()
 }
 
 // bootstrapScheduleIfEmpty handles the case where no non-schedule orders
@@ -260,7 +251,7 @@ func (l *Loop) prepareOrdersForCycle(brief mise.Brief, warnings []string, miseCh
 		l.scheduleNothingUntil = time.Time{}
 	}
 
-	orders, err := l.currentOrders()
+	orders, err := l.ordersView()
 	if err != nil {
 		return OrdersFile{}, false, err
 	}
@@ -336,7 +327,9 @@ func (l *Loop) emitSyncWarnings(warnings []string) {
 	})
 }
 
-func (l *Loop) planCycleSpawns(orders OrdersFile, brief mise.Brief, capacity int) ([]dispatchCandidate, error) {
+// planCycleSpawns plans this cycle's dispatches from canonical state as it
+// stands now, after promotion and any order audit.
+func (l *Loop) planCycleSpawns(brief mise.Brief, capacity int) ([]dispatchCandidate, error) {
 	if !l.canonicalLoaded {
 		if err := l.loadOrBootstrapCanonical(); err != nil {
 			return nil, err
@@ -361,41 +354,31 @@ func (l *Loop) planCycleSpawns(orders OrdersFile, brief mise.Brief, capacity int
 		return nil, nil
 	}
 
-	orderMap := make(map[string]Order, len(orders.Orders))
-	for _, order := range orders.Orders {
-		orderMap[order.ID] = order
-	}
-
 	candidates := make([]dispatchCandidate, 0, len(plan.Candidates))
 	for _, candidate := range plan.Candidates {
-		order, ok := orderMap[candidate.OrderID]
-		if !ok {
-			return nil, fmt.Errorf("canonical dispatch candidate %q missing from orders state", candidate.OrderID)
-		}
-		if candidate.StageIndex < 0 || candidate.StageIndex >= len(order.Stages) {
-			return nil, fmt.Errorf("canonical dispatch candidate %q stage %d missing from orders state", candidate.OrderID, candidate.StageIndex)
-		}
 		candidates = append(candidates, dispatchCandidate{
 			OrderID:    candidate.OrderID,
 			StageIndex: candidate.StageIndex,
-			Stage:      order.Stages[candidate.StageIndex],
+			Stage:      legacyStageFromNode(candidate.Stage),
 		})
 	}
 	return candidates, nil
 }
 
-func (l *Loop) spawnPlannedCandidates(ctx context.Context, candidates []dispatchCandidate, orders OrdersFile) error {
-	// Build order lookup for candidate dispatch.
-	orderMap := make(map[string]Order, len(orders.Orders))
-	for _, o := range orders.Orders {
-		orderMap[o.ID] = o
-	}
+// spawnPlannedCandidates spawns each planned candidate whose stage is still
+// pending in canonical state. Spawning one cook can rebuild the registry and
+// audit orders away, so each candidate is checked again just before it
+// spawns, and one that is no longer dispatchable is skipped.
+func (l *Loop) spawnPlannedCandidates(ctx context.Context, candidates []dispatchCandidate) error {
 	for _, cand := range candidates {
 		if l.atMaxConcurrency() {
 			break
 		}
-		order, ok := orderMap[cand.OrderID]
+		order, ok := l.dispatchableOrder(cand)
 		if !ok {
+			l.logger.Info("dispatch candidate no longer pending, skipping",
+				"order", cand.OrderID,
+				"stage", cand.StageIndex)
 			continue
 		}
 		if err := l.spawnCook(ctx, cand, order, spawnOptions{}); err != nil {
@@ -403,4 +386,27 @@ func (l *Loop) spawnPlannedCandidates(ctx context.Context, candidates []dispatch
 		}
 	}
 	return nil
+}
+
+// dispatchableOrder returns the candidate's order from canonical state when
+// the order can still dispatch and the candidate's stage is still pending.
+func (l *Loop) dispatchableOrder(cand dispatchCandidate) (Order, bool) {
+	node, ok := l.canonical.Orders[cand.OrderID]
+	if !ok {
+		return Order{}, false
+	}
+	switch node.Status {
+	case state.OrderPending, state.OrderActive, state.OrderLanding:
+	default:
+		return Order{}, false
+	}
+	if cand.StageIndex < 0 || cand.StageIndex >= len(node.Stages) {
+		return Order{}, false
+	}
+	switch node.Stages[cand.StageIndex].Status {
+	case "", state.StagePending:
+	default:
+		return Order{}, false
+	}
+	return legacyOrderFromNode(node), true
 }

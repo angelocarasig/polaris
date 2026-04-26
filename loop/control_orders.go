@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
-	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
@@ -186,7 +185,7 @@ func (l *Loop) controlReorder(cmd ControlCommand) error {
 		return err
 	}
 
-	visible := projection.LegacyOrdersFile(l.canonical).Orders
+	visible := legacyOrdersView(l.canonical).Orders
 	ids := make([]string, 0, len(visible))
 	for _, order := range visible {
 		ids = append(ids, order.ID)

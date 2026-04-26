@@ -1,10 +1,6 @@
 package dispatch
 
-import (
-	"time"
-
-	"github.com/angelocarasig/polaris/internal/state"
-)
+import "github.com/angelocarasig/polaris/internal/state"
 
 // DispatchPlan is the planner output for a single scheduling cycle.
 type DispatchPlan struct {
@@ -26,15 +22,4 @@ type BlockedCandidate struct {
 	OrderID    string `json:"order_id"`
 	StageIndex int    `json:"stage_index"`
 	Reason     string `json:"reason"`
-}
-
-// CompletionRecord is the terminal outcome of one attempt.
-type CompletionRecord struct {
-	OrderID     string              `json:"order_id"`
-	StageIndex  int                 `json:"stage_index"`
-	AttemptID   string              `json:"attempt_id"`
-	Status      state.AttemptStatus `json:"status"`
-	ExitCode    *int                `json:"exit_code"`
-	Error       string              `json:"error"`
-	CompletedAt time.Time           `json:"completed_at"`
 }

@@ -43,6 +43,11 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventControlReceived:             reduceControlReceived,
 	ingest.EventSchedulePromoted:            reduceSchedulePromoted,
 	ingest.EventSessionAdopted:              reduceSessionAdopted,
+	ingest.EventPROpened:                    reducePROpened,
+	ingest.EventPRUpdated:                   reducePRUpdated,
+	ingest.EventPRMerged:                    reducePRMerged,
+	ingest.EventPRClosed:                    reducePRClosed,
+	ingest.EventIssueCancelledExternal:      reduceIssueCancelledExternal,
 }
 
 // Reduce is the default reducer implementation.
@@ -74,6 +79,8 @@ type orderStagePayload struct {
 	Error        string `json:"error"`
 	Mergeable    *bool  `json:"mergeable"`
 	ExitCode     *int   `json:"exit_code"`
+	// HeadSHA is the order branch head after the stage, for delivery orders.
+	HeadSHA string `json:"head_sha"`
 }
 
 type reviewPayload struct {
@@ -136,7 +143,7 @@ func reduceDispatchRequested(current state.State, event ingest.StateEvent) (stat
 	stage = order.Stages[payload.StageIndex]
 	stage.Status = state.StageDispatching
 	stage.Merge = nil
-	order.Status = state.OrderActive
+	activateOrder(&order)
 	order.UpdatedAt = event.Timestamp
 	order.Stages[payload.StageIndex] = stage
 	next.Orders[payload.OrderID] = order
@@ -171,7 +178,7 @@ func reduceDispatchCompleted(current state.State, event ingest.StateEvent) (stat
 	stage = order.Stages[payload.StageIndex]
 	stage.Status = state.StageRunning
 	stage.Merge = nil
-	order.Status = state.OrderActive
+	activateOrder(&order)
 	order.UpdatedAt = event.Timestamp
 
 	attempt := state.AttemptNode{
@@ -214,6 +221,9 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	stage = order.Stages[payload.StageIndex]
 	order.UpdatedAt = event.Timestamp
 	finalizeAttempt(&stage, payload, event, state.AttemptCompleted)
+	if headSHA := strings.TrimSpace(payload.HeadSHA); headSHA != "" && order.Delivery != nil {
+		order.Delivery.HeadSHA = headSHA
+	}
 
 	if stageMergeable(stage, payload) {
 		mergeRecovery, err := mergeRecoveryForStage(stage, payload)
@@ -244,14 +254,25 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	stage.Merge = nil
 	order.Stages[payload.StageIndex] = stage
 
+	finish := finishNone
 	if allStagesTerminal(order) {
-		order.Status = state.OrderCompleted
+		finish = finishPipeline(&order, event)
 	}
 
 	next.Orders[payload.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
-	if order.Status == state.OrderCompleted {
+	switch finish {
+	case finishReview:
+		effect, err := makeEffect(event, 0, EffectPublishPR, map[string]any{
+			"order_id": payload.OrderID,
+			"branch":   order.Delivery.Branch,
+		})
+		if err != nil {
+			return current, nil, fmt.Errorf("reduce stage_completed publish: %w", err)
+		}
+		return next, []Effect{effect}, nil
+	case finishCompleted:
 		e0, err := makeEffect(event, 0, EffectWriteProjection, map[string]any{"order_id": payload.OrderID})
 		if err != nil {
 			return current, nil, fmt.Errorf("reduce stage_completed projection: %w", err)
@@ -519,9 +540,7 @@ func reduceSessionAdopted(current state.State, event ingest.StateEvent) (state.S
 
 	order.Stages[payload.StageIndex] = stage
 	order.UpdatedAt = event.Timestamp
-	if order.Status == state.OrderPending {
-		order.Status = state.OrderActive
-	}
+	activateOrder(&order)
 	next.Orders[payload.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
@@ -568,10 +587,11 @@ func reduceMergeCompleted(current state.State, event ingest.StateEvent) (state.S
 	order.Stages[payload.StageIndex] = stage
 	order.UpdatedAt = event.Timestamp
 
+	finish := finishNone
 	if allStagesTerminal(order) {
-		order.Status = state.OrderCompleted
+		finish = finishPipeline(&order, event)
 	} else {
-		order.Status = state.OrderActive
+		activateOrder(&order)
 		nextStageIndex := payload.StageIndex + 1
 		if nextStageIndex < len(order.Stages) && order.Stages[nextStageIndex].Status == "" {
 			order.Stages[nextStageIndex].Status = state.StagePending
@@ -581,6 +601,17 @@ func reduceMergeCompleted(current state.State, event ingest.StateEvent) (state.S
 	next.Orders[payload.OrderID] = order
 	delete(next.PendingReviews, payload.OrderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+
+	if finish == finishReview {
+		effect, err := makeEffect(event, 0, EffectPublishPR, map[string]any{
+			"order_id": payload.OrderID,
+			"branch":   order.Delivery.Branch,
+		})
+		if err != nil {
+			return current, nil, fmt.Errorf("reduce merge_completed publish: %w", err)
+		}
+		return next, []Effect{effect}, nil
+	}
 	return next, nil, nil
 }
 
@@ -635,7 +666,7 @@ func reduceStageReviewParked(current state.State, event ingest.StateEvent) (stat
 	stage = order.Stages[payload.StageIndex]
 	stage.Status = state.StageReview
 	stage.Merge = nil
-	order.Status = state.OrderActive
+	activateOrder(&order)
 	order.UpdatedAt = event.Timestamp
 	recordReviewAttempt(&stage, payload, event)
 	order.Stages[payload.StageIndex] = stage

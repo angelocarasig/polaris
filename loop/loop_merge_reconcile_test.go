@@ -421,14 +421,8 @@ func TestStageCompletedPersistsCanonicalMergeRecovery(t *testing.T) {
 		Now:        time.Now,
 		OrdersFile: ordersPath,
 	})
-	l.canonical = state.State{
-		Orders:         map[string]state.OrderNode{},
-		PendingReviews: map[string]state.PendingReviewNode{},
-		Mode:           state.RunModeAuto,
-		SchemaVersion:  statever.Current,
-	}
-	l.canonicalLoaded = true
-	l.syncCanonicalOrderFromLegacy(orders.Orders[0])
+	seedCanonicalState(l, orders)
+	l.canonical.Mode = state.RunModeAuto
 
 	cook := &cookHandle{
 		cookIdentity: cookIdentity{orderID: "order-1", stageIndex: 0},
@@ -485,14 +479,8 @@ func TestStageCompletedPersistsRemoteMergeRecovery(t *testing.T) {
 		Now:        time.Now,
 		OrdersFile: ordersPath,
 	})
-	l.canonical = state.State{
-		Orders:         map[string]state.OrderNode{},
-		PendingReviews: map[string]state.PendingReviewNode{},
-		Mode:           state.RunModeAuto,
-		SchemaVersion:  statever.Current,
-	}
-	l.canonicalLoaded = true
-	l.syncCanonicalOrderFromLegacy(orders.Orders[0])
+	seedCanonicalState(l, orders)
+	l.canonical.Mode = state.RunModeAuto
 
 	cook := &cookHandle{
 		cookIdentity: cookIdentity{orderID: "order-r", stageIndex: 0},
@@ -656,9 +644,9 @@ func TestReconcileMergingStagesMissingMetadataFails(t *testing.T) {
 		t.Fatalf("reconcileMergingStages: %v", err)
 	}
 
-	got, err := l.currentOrders()
+	got, err := l.ordersView()
 	if err != nil {
-		t.Fatalf("currentOrders: %v", err)
+		t.Fatalf("ordersView: %v", err)
 	}
 	if len(got.Orders) != 1 {
 		t.Fatalf("orders count = %d, want 1", len(got.Orders))
@@ -723,9 +711,9 @@ func TestReconcileMergingStagesAdoptedSessionResetsToActive(t *testing.T) {
 		t.Fatalf("reconcileMergingStages: %v", err)
 	}
 
-	got, err := l.currentOrders()
+	got, err := l.ordersView()
 	if err != nil {
-		t.Fatalf("currentOrders: %v", err)
+		t.Fatalf("ordersView: %v", err)
 	}
 	if len(got.Orders) != 1 {
 		t.Fatalf("expected 1 order, got %d", len(got.Orders))
@@ -765,9 +753,9 @@ func TestReconcileMergingStagesNoMergingStagesIsNoop(t *testing.T) {
 		t.Fatalf("reconcileMergingStages: %v", err)
 	}
 
-	got, err := l.currentOrders()
+	got, err := l.ordersView()
 	if err != nil {
-		t.Fatalf("currentOrders: %v", err)
+		t.Fatalf("ordersView: %v", err)
 	}
 	if len(got.Orders) != 1 {
 		t.Fatalf("expected 1 order unchanged, got %d", len(got.Orders))

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/event"
-	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
@@ -111,7 +110,7 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 				Kind:        stage.Kind,
 				ReviewRound: stage.ReviewRound,
 			}
-			if (stage.Status == string(orderx.StageStatusActive) || stage.Status == string(orderx.StageStatusMerging)) && activeSessionID != "" {
+			if stageHoldsActiveSession(stage.Status) && activeSessionID != "" {
 				s.SessionID = activeSessionID
 			} else if sid := completedSessionByStage[orderStageKey{order.ID, s.TaskKey}]; sid != "" {
 				s.SessionID = sid
@@ -153,6 +152,17 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 		Mode:               projected.Mode,
 		MaxConcurrency:     state.MaxConcurrency,
 	}, nil
+}
+
+// stageHoldsActiveSession reports whether a stage with the given projected
+// canonical status is the one its order's active cook is working on.
+func stageHoldsActiveSession(status string) bool {
+	switch state.StageLifecycleStatus(status) {
+	case state.StageDispatching, state.StageRunning, state.StageReview:
+		return true
+	default:
+		return false
+	}
 }
 
 func projectedPendingReviews(reviews []projection.PendingReviewProjection) []loop.PendingReviewItem {

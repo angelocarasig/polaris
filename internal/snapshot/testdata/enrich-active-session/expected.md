@@ -62,7 +62,7 @@ source_hash: 57fa65db1376e4f3813f5ae58f7895a0d75bf3634c3e3f8e736b6fef676ba09d
           "skill": "execute",
           "provider": "claude",
           "model": "claude-sonnet-5-5",
-          "status": "active",
+          "status": "running",
           "session_id": "cook-active"
         }
       ],

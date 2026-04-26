@@ -8,59 +8,34 @@ import (
 
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/mode"
-	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/taskreg"
 )
 
-func (l *Loop) loadOrdersState() error {
-	orders, err := readOrders(l.deps.OrdersFile)
-	if err != nil {
-		return err
+// ordersView returns canonical state's live orders in the legacy shape. It is
+// a read-only view: orders.json is written only by writeProjectionState.
+func (l *Loop) ordersView() (OrdersFile, error) {
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		return OrdersFile{}, err
 	}
-	l.orders = cloneOrdersFile(orders)
-	l.ordersLoaded = true
+	return legacyOrdersView(l.canonical), nil
+}
+
+// requireCanonicalOrder loads canonical state and reports an error when it
+// has no order with the given ID.
+func (l *Loop) requireCanonicalOrder(orderID string) error {
+	if _, ok, err := l.canonicalOrder(orderID); err != nil {
+		return err
+	} else if !ok {
+		return fmt.Errorf("canonical order %q not found", strings.TrimSpace(orderID))
+	}
 	return nil
 }
 
-func (l *Loop) currentOrders() (OrdersFile, error) {
-	if !l.ordersLoaded {
-		if err := l.loadOrdersState(); err != nil {
-			return OrdersFile{}, err
-		}
-	}
-	return cloneOrdersFile(l.orders), nil
-}
-
-func (l *Loop) writeOrdersState(orders OrdersFile) error {
-	l.orders = cloneOrdersFile(orders)
-	l.ordersLoaded = true
-	if err := l.ensureCanonicalLoadedFromBridge(); err != nil {
-		return err
-	}
-	if l.canonicalLoaded {
-		l.syncCanonicalStateFromOrders(l.orders)
-		if err := l.persistCanonicalCheckpoint(); err != nil {
-			return err
-		}
-	}
-	return l.writeProjectionState()
-}
-
-// refreshLegacyMirror rebuilds the in-memory legacy orders copy from canonical
-// state. It is a bridge until the legacy copy is deleted (plan 120 phase 19):
-// call it after every canonical order event so readers of l.orders see the
-// event's result.
-func (l *Loop) refreshLegacyMirror() {
-	l.orders = projection.LegacyOrdersFile(l.canonical)
-	l.ordersLoaded = true
-}
-
-// emitOrderEvent applies an order lifecycle event to canonical state and
-// refreshes the legacy mirror from the result. Callers write the projection
-// files once their batch of events is applied.
+// emitOrderEvent applies an order lifecycle event to canonical state. Callers
+// write the projection files once their batch of events is applied.
 func (l *Loop) emitOrderEvent(eventType ingest.EventType, payload any) error {
 	if err := l.ensureCanonicalLoaded(); err != nil {
 		return err
@@ -68,7 +43,6 @@ func (l *Loop) emitOrderEvent(eventType ingest.EventType, payload any) error {
 	if err := l.emitEventChecked(eventType, payload); err != nil {
 		return fmt.Errorf("apply %s: %w", eventType, err)
 	}
-	l.refreshLegacyMirror()
 	return nil
 }
 
@@ -137,8 +111,8 @@ func orderAmendedPayload(order Order, reg taskreg.Registry) reducer.OrderAmended
 }
 
 // canonicalStageNodes converts scheduler stages into canonical stage nodes,
-// using the same field normalization as the legacy sync. Each stage's Kind is
-// copied from its skill's stage_kind in the registry.
+// using the same field normalization as the one-time import. Each stage's
+// Kind is copied from its skill's stage_kind in the registry.
 func canonicalStageNodes(stages []Stage, reg taskreg.Registry) []state.StageNode {
 	nodes := make([]state.StageNode, 0, len(stages))
 	for i, stage := range stages {
@@ -172,96 +146,6 @@ func stageKindFor(stage Stage, reg taskreg.Registry) state.StageKind {
 	return tt.StageKind
 }
 
-func (l *Loop) writeProjectedMirrorState(orders OrdersFile) error {
-	l.orders = cloneOrdersFile(orders)
-	l.ordersLoaded = true
-	return l.writeProjectionState()
-}
-
-func (l *Loop) ensureCanonicalLoadedFromBridge() error {
-	if l.canonicalLoaded {
-		return nil
-	}
-	pendingReview := make([]PendingReviewItem, 0, len(l.cooks.pendingReview))
-	for _, pending := range l.cooks.pendingReview {
-		if pending == nil {
-			continue
-		}
-		pendingReview = append(pendingReview, PendingReviewItem{
-			OrderID:      pending.orderID,
-			StageIndex:   pending.stageIndex,
-			TaskKey:      pending.stage.TaskKey,
-			Prompt:       pending.stage.Prompt,
-			Provider:     pending.stage.Provider,
-			Model:        pending.stage.Model,
-			Runtime:      pending.stage.Runtime,
-			Skill:        pending.stage.Skill,
-			Plan:         append([]string(nil), pending.plan...),
-			WorktreeName: pending.worktreeName,
-			WorktreePath: pending.worktreePath,
-			SessionID:    pending.sessionID,
-			Reason:       pending.reason,
-		})
-	}
-	now := timeNowUTC(l.deps.Now)
-	l.canonical = synthesizeCanonicalState(l.orders, pendingReview, state.RunMode(l.config.Mode), now, l.registry)
-	l.effectLedger = reducer.NewEffectLedger()
-	l.eventCounter.Store(0)
-	l.canonicalLoaded = true
-	return l.persistCanonicalCheckpoint()
-}
-
-func (l *Loop) mutateOrdersState(mutator func(*OrdersFile) (bool, error)) error {
-	orders, err := l.currentOrders()
-	if err != nil {
-		return err
-	}
-	changed, err := mutator(&orders)
-	if err != nil {
-		return err
-	}
-	if !changed {
-		return nil
-	}
-	if err := l.writeOrdersState(orders); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (l *Loop) mutateProjectedMirrorState(mutator func(*OrdersFile) (bool, error)) error {
-	orders, err := l.currentOrders()
-	if err != nil {
-		return err
-	}
-	changed, err := mutator(&orders)
-	if err != nil {
-		return err
-	}
-	if !changed {
-		return nil
-	}
-	return l.writeProjectedMirrorState(orders)
-}
-
-func (l *Loop) ensureOrderStageStatus(orderID string, stageIndex int, status orderx.StageStatus) error {
-	if orderID == "" {
-		return fmt.Errorf("order id not set")
-	}
-	return l.mutateProjectedMirrorState(func(orders *OrdersFile) (bool, error) {
-		for i := range orders.Orders {
-			if orders.Orders[i].ID != orderID {
-				continue
-			}
-			if stageIndex >= 0 && stageIndex < len(orders.Orders[i].Stages) {
-				orders.Orders[i].Stages[stageIndex].Status = status
-			}
-			return true, nil
-		}
-		return true, nil
-	})
-}
-
 // flushState writes all externally visible runtime artifacts atomically in a
 // fixed order.
 func (l *Loop) flushState() error {
@@ -283,12 +167,11 @@ func (l *Loop) flushState() error {
 	return nil
 }
 
+// writeProjectionState writes orders.json and the other projection files from
+// canonical state. It is the only writer of orders.json.
 func (l *Loop) writeProjectionState() error {
-	if err := l.ensureCanonicalLoadedFromBridge(); err != nil {
+	if err := l.ensureCanonicalLoaded(); err != nil {
 		return err
-	}
-	if !l.canonicalLoaded {
-		return nil
 	}
 	bundle, err := projection.Project(l.canonical, mode.ModeState{
 		EffectiveMode: l.canonical.Mode,

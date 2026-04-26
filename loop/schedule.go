@@ -10,7 +10,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/ingest"
-	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/schemadoc"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
@@ -33,8 +33,15 @@ func isScheduleBootstrapOrder(order Order) bool {
 	return strings.EqualFold(strings.TrimSpace(order.ID), scheduleBootstrapOrderID)
 }
 
+// hasNonScheduleOrders reports whether any order other than the schedule
+// order holds work. An in_review order waits on an external decision, so it
+// neither blocks scheduling nor keeps the loop out of idle; a landing order
+// still counts because its land stage is live work.
 func hasNonScheduleOrders(orders OrdersFile) bool {
 	for _, order := range orders.Orders {
+		if order.Status == orderx.OrderStatusInReview {
+			continue
+		}
 		if !isScheduleOrder(order) {
 			return true
 		}
@@ -178,8 +185,8 @@ func (l *Loop) spawnSchedule(ctx context.Context, order Order, attempt int, resu
 			Stage:      stage,
 		}, stage, "", false, attemptID, err)
 	}
-	if err := l.ensureOrderStageStatus(order.ID, stageIndex, StageStatusActive); err != nil {
-		l.logger.Warn("mirror active schedule stage status failed",
+	if err := l.writeProjectionState(); err != nil {
+		l.logger.Warn("write projection after schedule dispatch failed",
 			"order", order.ID,
 			"stage", stageIndex,
 			"error", err)
@@ -367,7 +374,7 @@ func (l *Loop) rescheduleForChefPrompt(prompt string) error {
 	if err := l.ensureCanonicalLoaded(); err != nil {
 		return err
 	}
-	visible := projection.LegacyOrdersFile(l.canonical).Orders
+	visible := legacyOrdersView(l.canonical).Orders
 	if len(visible) == 1 && len(l.canonical.Orders) == 1 &&
 		reflect.DeepEqual(orderCreatedPayload(visible[0], l.registry), orderCreatedPayload(next, l.registry)) {
 		return nil

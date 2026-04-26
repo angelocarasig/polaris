@@ -168,7 +168,7 @@ func (l *Loop) handleMergeError(cook *cookHandle, err error) error {
 	schedulerHint := reason + ". Use Skill(schedule) and create a new order to fix this issue before retrying."
 	l.logger.Warn("merge failed, forwarding to scheduler", "order", cook.orderID, "reason", reason)
 	l.forwardToScheduler(cook, "merge_failed", schedulerHint, nil)
-	if err := l.ensureCanonicalOrderFromOrders(cook.orderID); err != nil {
+	if err := l.requireCanonicalOrder(cook.orderID); err != nil {
 		return err
 	}
 	if err := l.emitEventChecked(ingest.EventStageFailed, map[string]any{
@@ -181,7 +181,7 @@ func (l *Loop) handleMergeError(cook *cookHandle, err error) error {
 	}); err != nil {
 		return err
 	}
-	if err := l.mirrorLegacyOrderFromCanonical(cook.orderID); err != nil {
+	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
 	if err := l.syncPendingReviewProjection(); err != nil {

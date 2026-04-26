@@ -29,6 +29,7 @@ Model the human gate as pure state changes. Rework never fails an order. Landing
   - add an optional `Outcome string` to `StageMessagePayload` (`event/types.go:47-59`)
   - the `land` skill reports it with `polaris event emit stage_message --payload '{"message":…,"blocking":false,"outcome":"conflict"}'`, then exits non-zero
   - when the loop handles the failure, it reads the session's last stage message (the same reader as `cook_completion.go:430-444`) and copies `outcome` into the `stage_failed` payload as `land_outcome`
+- **Requeue rule (from the phase 23 review):** `order_requeued` rejects a `cancelled` order with `Delivery` set. Its branch is queued for deletion and its PR is closed. A `failed` delivery order stays requeueable on its existing branch (overview default). Add a reducer test for both cases.
 - **Keep** the existing `stage_review_approved` and `stage_review_changes_requested` handlers until phase 45 migrates their callers (`control_review.go:37,146`).
 - **`internal/ingest/types.go`:** register the two new events.
 

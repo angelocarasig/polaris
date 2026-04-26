@@ -105,8 +105,8 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 	if err != nil {
 		return l.handleCookDispatchFailure(cand, stage, name, created, attemptID, err)
 	}
-	if err := l.ensureOrderStageStatus(cand.OrderID, cand.StageIndex, StageStatusActive); err != nil {
-		l.logger.Warn("mirror active stage status failed",
+	if err := l.writeProjectionState(); err != nil {
+		l.logger.Warn("write projection after dispatch failed",
 			"order", cand.OrderID,
 			"stage", cand.StageIndex,
 			"error", err)
@@ -209,7 +209,7 @@ func (l *Loop) handleCookDispatchFailure(cand dispatchCandidate, stage Stage, wo
 	}
 
 	reason := "dispatch failed: " + envelope.Error()
-	if err := l.ensureCanonicalOrderFromOrders(cand.OrderID); err != nil {
+	if err := l.requireCanonicalOrder(cand.OrderID); err != nil {
 		return err
 	}
 	if err := l.emitOrderEvent(ingest.EventStageFailed, map[string]any{

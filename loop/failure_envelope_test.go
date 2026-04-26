@@ -127,8 +127,8 @@ func TestCycleDoesNotClassifyBackendPromotionFailureAsSchedulerMistake(t *testin
 		Now:      time.Now,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("load orders: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("load canonical: %v", err)
 	}
 	if err := os.Remove(ordersPath); err != nil {
 		t.Fatalf("remove orders.json: %v", err)
@@ -291,12 +291,12 @@ func TestRecoverFromOrdersValidationErrorSchedulesRepair(t *testing.T) {
 	if _, ok := l.canonical.Orders[scheduleOrderID]; !ok {
 		t.Fatalf("canonical orders = %+v, want schedule repair order created", l.canonical.Orders)
 	}
-	prepared, err := l.currentOrders()
+	prepared, err := l.ordersView()
 	if err != nil {
-		t.Fatalf("current orders: %v", err)
+		t.Fatalf("orders view: %v", err)
 	}
 	if !hasScheduleOrder(prepared) || len(prepared.Orders) != 2 {
-		t.Fatalf("legacy mirror = %+v, want existing order plus schedule repair order", prepared.Orders)
+		t.Fatalf("orders = %+v, want existing order plus schedule repair order", prepared.Orders)
 	}
 	if !strings.Contains(l.lastPromotionError, archivedPath) {
 		t.Fatalf("repair message = %q, want archived path %q", l.lastPromotionError, archivedPath)

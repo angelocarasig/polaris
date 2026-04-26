@@ -238,8 +238,8 @@ func TestFullReconcileArchivesFailedOrders(t *testing.T) {
 		OrdersFile: ordersPath,
 	})
 
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("loadOrdersState: %v", err)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
 	}
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)

@@ -98,7 +98,7 @@ source_hash: e87e3874133c3621811007af2199e4626c6c7c7874123ea07e86b4b913edbe5a
           "skill": "execute",
           "provider": "claude",
           "model": "claude-sonnet-5-5",
-          "status": "active",
+          "status": "running",
           "session_id": "cook-a"
         }
       ],
@@ -120,7 +120,7 @@ source_hash: e87e3874133c3621811007af2199e4626c6c7c7874123ea07e86b4b913edbe5a
           "skill": "review",
           "provider": "claude",
           "model": "claude-sonnet-5-5",
-          "status": "active",
+          "status": "running",
           "session_id": "cook-b"
         }
       ],

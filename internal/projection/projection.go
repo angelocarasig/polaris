@@ -357,17 +357,6 @@ func clonePendingReviewProjections(reviews []PendingReviewProjection) []PendingR
 	return cloned
 }
 
-// LegacyOrdersFile projects canonical state into the legacy orders.json shape.
-// It is the loop's temporary bridge for refreshing its in-memory legacy copy
-// from canonical state, and goes away with that copy.
-func LegacyOrdersFile(s state.State) orderx.OrdersFile {
-	return legacyOrdersFileProjection(ProjectionBundle{
-		OrdersProjection: projectOrders(s),
-		SnapshotView:     SnapshotView{ActionNeeded: append([]string(nil), s.ActionNeeded...)},
-		GeneratedAt:      projectionGeneratedAt(s, mode.ModeState{EffectiveMode: s.Mode, Epoch: s.ModeEpoch}),
-	})
-}
-
 func legacyOrdersFileProjection(bundle ProjectionBundle) orderx.OrdersFile {
 	orders := make([]orderx.Order, 0, len(bundle.OrdersProjection))
 	for _, order := range bundle.OrdersProjection {
@@ -405,36 +394,64 @@ func legacyOrdersFileProjection(bundle ProjectionBundle) orderx.OrdersFile {
 }
 
 func legacyOrderRemoves(status string) bool {
-	switch strings.TrimSpace(status) {
-	case "completed", "cancelled":
+	return LegacyOrderHidden(canonicalOrderStatus(status))
+}
+
+func legacyOrderStatus(status string) orderx.OrderStatus {
+	return LegacyOrderStatus(canonicalOrderStatus(status))
+}
+
+func legacyStageStatus(status string) orderx.StageStatus {
+	return LegacyStageStatus(state.StageLifecycleStatus(strings.TrimSpace(status)))
+}
+
+func canonicalOrderStatus(status string) state.OrderLifecycleStatus {
+	return state.OrderLifecycleStatus(strings.TrimSpace(status))
+}
+
+// LegacyOrderHidden reports whether an order with the canonical status is
+// left out of the legacy orders view. It is the one rule shared by
+// orders.json and the loop's canonical view.
+func LegacyOrderHidden(status state.OrderLifecycleStatus) bool {
+	switch status {
+	case state.OrderCompleted, state.OrderCancelled:
 		return true
 	default:
 		return false
 	}
 }
 
-func legacyOrderStatus(status string) orderx.OrderStatus {
-	switch strings.TrimSpace(status) {
-	case "failed":
+// LegacyOrderStatus maps a canonical order status to its legacy shape. It is
+// the one mapping shared by orders.json and the loop's canonical view.
+// Delivery statuses pass through unchanged.
+func LegacyOrderStatus(status state.OrderLifecycleStatus) orderx.OrderStatus {
+	switch status {
+	case state.OrderFailed:
 		return orderx.OrderStatusFailed
-	case "completed", "cancelled":
+	case state.OrderCompleted, state.OrderCancelled:
 		return orderx.OrderStatusCompleted
+	case state.OrderInReview:
+		return orderx.OrderStatusInReview
+	case state.OrderLanding:
+		return orderx.OrderStatusLanding
 	default:
 		return orderx.OrderStatusActive
 	}
 }
 
-func legacyStageStatus(status string) orderx.StageStatus {
-	switch strings.TrimSpace(status) {
-	case "dispatching", "running", "review", "active":
+// LegacyStageStatus maps a canonical stage status to its legacy shape. It is
+// the one mapping shared by orders.json and the loop's canonical view.
+func LegacyStageStatus(status state.StageLifecycleStatus) orderx.StageStatus {
+	switch status {
+	case state.StageDispatching, state.StageRunning, state.StageReview:
 		return orderx.StageStatusActive
-	case "merging":
+	case state.StageMerging:
 		return orderx.StageStatusMerging
-	case "completed":
+	case state.StageCompleted:
 		return orderx.StageStatusCompleted
-	case "failed":
+	case state.StageFailed:
 		return orderx.StageStatusFailed
-	case "skipped", "cancelled":
+	case state.StageSkipped, state.StageCancelled:
 		return orderx.StageStatusCancelled
 	default:
 		return orderx.StageStatusPending

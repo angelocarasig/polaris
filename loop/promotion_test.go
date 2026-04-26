@@ -13,7 +13,6 @@ import (
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/paths"
-	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/taskreg"
@@ -82,7 +81,7 @@ func consumeOrdersNextAndPersist(t *testing.T, nextPath, ordersPath string) prom
 	}
 	if result.Promoted {
 		canonical = applyPromotion(t, canonical, result, promotionTestRegistry())
-		if err := orderx.WriteOrdersAtomic(ordersPath, projection.LegacyOrdersFile(canonical)); err != nil {
+		if err := orderx.WriteOrdersAtomic(ordersPath, legacyOrdersView(canonical)); err != nil {
 			t.Fatalf("write promoted orders: %v", err)
 		}
 		if err := os.Remove(nextPath); err != nil && !os.IsNotExist(err) {
@@ -104,6 +103,14 @@ func newPromotionTestLoop(t *testing.T, existing OrdersFile) (*Loop, string) {
 	if err := writeOrdersAtomic(filepath.Join(runtimeDir, "orders.json"), existing); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
+	return newPromotionTestLoopAt(t, projectDir)
+}
+
+// newPromotionTestLoopAt builds a loop over an existing project and loads its
+// canonical state, from state.snapshot.json when one exists.
+func newPromotionTestLoopAt(t *testing.T, projectDir string) (*Loop, string) {
+	t.Helper()
+	runtimeDir := paths.New(projectDir).State
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
@@ -113,9 +120,6 @@ func newPromotionTestLoop(t *testing.T, existing OrdersFile) (*Loop, string) {
 		Registry: promotionTestRegistry(),
 		Now:      time.Now,
 	})
-	if err := l.loadOrdersState(); err != nil {
-		t.Fatalf("load orders: %v", err)
-	}
 	if err := l.loadOrBootstrapCanonical(); err != nil {
 		t.Fatalf("load canonical: %v", err)
 	}
@@ -262,7 +266,10 @@ func assertStageKinds(t *testing.T, label string, stages []state.StageNode, want
 	}
 }
 
-func TestStageKindSurvivesLegacyOrderSync(t *testing.T) {
+// Stage kind and delivery live only in canonical state: legacy orders carry
+// neither. Nothing reads orders.json back into canonical state, so both
+// survive stage events, projection writes and a restart from the snapshot.
+func TestStageKindAndDeliverySurviveEventsAndRestart(t *testing.T) {
 	l, runtimeDir := newPromotionTestLoop(t, OrdersFile{})
 	l.registry = stageKindTestRegistry()
 	writeCompactOrders(t, filepath.Join(runtimeDir, "orders-next.json"), orderx.CompactOrdersFile{
@@ -277,24 +284,34 @@ func TestStageKindSurvivesLegacyOrderSync(t *testing.T) {
 	want := []state.StageKind{"", state.StageKindLand}
 	assertStageKinds(t, "after promotion", l.canonical.Orders["deliver"].Stages, want)
 
-	// A legacy write rebuilds every stage node from legacy stages, which
-	// carry no kind. The canonical kind must survive it.
-	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
-		for i := range orders.Orders {
-			if orders.Orders[i].ID == "deliver" {
-				orders.Orders[i].Stages[0].Status = StageStatusCompleted
-				return true, nil
-			}
-		}
-		return false, nil
-	}); err != nil {
-		t.Fatalf("mutateOrdersState: %v", err)
-	}
 	deliver := l.canonical.Orders["deliver"]
-	if deliver.Stages[0].Status != state.StageCompleted {
-		t.Fatalf("stage 0 status = %q, want the legacy write applied", deliver.Stages[0].Status)
+	deliver.Delivery = &state.OrderDeliveryNode{Branch: "polaris/deliver", BaseSHA: "abc123"}
+	l.canonical.Orders["deliver"] = deliver
+	if err := l.emitOrderEvent(ingest.EventStageCompleted, map[string]any{
+		"order_id":    "deliver",
+		"stage_index": 0,
+		"mergeable":   false,
+	}); err != nil {
+		t.Fatalf("emit stage_completed: %v", err)
 	}
-	assertStageKinds(t, "after legacy sync", deliver.Stages, want)
+	if err := l.writeProjectionState(); err != nil {
+		t.Fatalf("writeProjectionState: %v", err)
+	}
+	if err := l.persistCanonicalCheckpoint(); err != nil {
+		t.Fatalf("persistCanonicalCheckpoint: %v", err)
+	}
+	assertStageKinds(t, "after stage_completed", l.canonical.Orders["deliver"].Stages, want)
+
+	restarted, _ := newPromotionTestLoopAt(t, l.projectDir)
+	restarted.registry = stageKindTestRegistry()
+	got := restarted.canonical.Orders["deliver"]
+	if got.Stages[0].Status != state.StageCompleted {
+		t.Fatalf("stage 0 status after restart = %q, want completed", got.Stages[0].Status)
+	}
+	assertStageKinds(t, "after restart", got.Stages, want)
+	if got.Delivery == nil || got.Delivery.Branch != "polaris/deliver" || got.Delivery.BaseSHA != "abc123" {
+		t.Fatalf("delivery after restart = %+v, want branch and base sha kept", got.Delivery)
+	}
 }
 
 func TestSynthesizeCanonicalStateSetsStageKind(t *testing.T) {
@@ -372,10 +389,10 @@ func TestPrepareOrdersPromotesThroughCanonicalEvents(t *testing.T) {
 		t.Fatalf("prepared order ids = %v, want %v", got, want)
 	}
 
-	// The legacy mirror and orders.json both match canonical state.
-	wantOrders := projection.LegacyOrdersFile(l.canonical).Orders
+	// The prepared orders and orders.json both match canonical state.
+	wantOrders := legacyOrdersView(l.canonical).Orders
 	if !reflect.DeepEqual(orders.Orders, wantOrders) {
-		t.Fatalf("legacy mirror diverged from canonical\nmirror: %+v\ncanonical: %+v", orders.Orders, wantOrders)
+		t.Fatalf("prepared orders diverged from canonical\nprepared: %+v\ncanonical: %+v", orders.Orders, wantOrders)
 	}
 	onDisk, err := orderx.ReadOrders(filepath.Join(runtimeDir, "orders.json"))
 	if err != nil {
@@ -403,7 +420,6 @@ func TestEnsureScheduleRecreatesTerminalScheduleOrder(t *testing.T) {
 	schedule.Status = state.OrderCompleted
 	schedule.Stages[0].Status = state.StageCompleted
 	l.canonical.Orders[scheduleOrderID] = schedule
-	l.refreshLegacyMirror()
 
 	brief := mise.Brief{}
 	orders, _, err := l.prepareOrdersForCycle(brief, nil, true)

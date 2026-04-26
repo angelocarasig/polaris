@@ -214,8 +214,8 @@ func TestLoopDirectoryFixtures(t *testing.T) {
 				}
 				l.config = cfg
 				if setup.RunStartupReconcile && idx == 0 {
-					if err := l.loadOrdersState(); err != nil {
-						t.Fatalf("loadOrdersState before reconcile: %v", err)
+					if err := l.loadOrBootstrapCanonical(); err != nil {
+						t.Fatalf("load canonical before reconcile: %v", err)
 					}
 					if err := l.reconcile(context.Background()); err != nil {
 						t.Fatalf("startup reconcile in fixture: %v", err)
