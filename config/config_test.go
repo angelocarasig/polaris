@@ -40,26 +40,20 @@ func TestDefaultConfigValues(t *testing.T) {
 	if config.Runtime.Cursor.MaxConcurrent != 10 {
 		t.Fatalf("runtime.cursor.max_concurrent default = %d, want 10", config.Runtime.Cursor.MaxConcurrent)
 	}
-
-	backlog, ok := config.Adapters["backlog"]
-	if !ok {
-		t.Fatal("default backlog adapter missing")
-	}
-	if backlog.Scripts["sync"] != "adapters/backlog-sync" {
-		t.Fatalf("backlog sync default = %q", backlog.Scripts["sync"])
-	}
-
 }
 
 func TestLoadMissingFileUsesDefaults(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "polaris.toml")
 
-	config, _, err := Load(path)
+	config, validation, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load missing config: %v", err)
 	}
-	if _, ok := config.Adapters["backlog"]; !ok {
-		t.Fatal("expected default backlog adapter when config file is missing")
+	if config.Routing.Defaults.Provider != defaultRoutingProvider {
+		t.Fatalf("routing.defaults.provider = %q, want %q", config.Routing.Defaults.Provider, defaultRoutingProvider)
+	}
+	if len(validation.Diagnostics) != 0 {
+		t.Fatalf("diagnostics = %+v, want none", validation.Diagnostics)
 	}
 }
 
@@ -74,16 +68,6 @@ paths = [".agents/skills"]
 
 [concurrency]
 max_concurrency = 2
-
-[adapters.backlog]
-skill = "my-backlog"
-
-[adapters.backlog.scripts]
-sync = "gh issue list"
-add = "gh issue create"
-done = "gh issue close"
-edit = "gh issue edit"
-
 `
 
 	config, err := Parse([]byte(tomlPayload))
@@ -114,9 +98,6 @@ model = "claude-sonnet-5-5"
 
 	if config.Mode != "supervised" {
 		t.Fatalf("expected default mode=supervised, got %q", config.Mode)
-	}
-	if config.Adapters != nil {
-		t.Fatal("adapters should remain unset when omitted from an existing config file")
 	}
 }
 
@@ -227,40 +208,54 @@ max_cooks = 99
 	}
 }
 
+func TestLoadWarnsOnRemovedAdapters(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte(`
+[adapters.backlog]
+skill = "backlog"
+
+[adapters.backlog.scripts]
+sync = "scripts/sync"
+`), 0o644); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	_, validation, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !validation.CanSpawn() {
+		t.Fatalf("removed adapters should not block start: %+v", validation.Fatals())
+	}
+	warnings := validation.Warnings()
+	if len(warnings) == 0 {
+		t.Fatal("expected removed-field warnings for [adapters]")
+	}
+	want := "adapters config was removed; the backlog is .polaris/todos.md or [tracker.linear]"
+	for _, diagnostic := range warnings {
+		if diagnostic.Code != DiagnosticCodeConfigFieldRemoved || diagnostic.Message != want {
+			t.Fatalf("diagnostic = %+v, want removed-field %q", diagnostic, want)
+		}
+		if !hasFieldPrefix(diagnostic.FieldPath, "adapters") {
+			t.Fatalf("field path = %q, want under adapters", diagnostic.FieldPath)
+		}
+	}
+}
+
 func TestValidationClassification(t *testing.T) {
 	oldStatPath := statPath
 	statPath = func(name string) (os.FileInfo, error) { return nil, os.ErrNotExist }
 	t.Cleanup(func() { statPath = oldStatPath })
 
 	config := DefaultConfig()
-	config.Adapters["backlog"] = AdapterConfig{
-		Skill: "backlog",
-		Scripts: map[string]string{
-			"sync": "/definitely/missing/backlog-sync",
-		},
-	}
 	config.Agents.Claude.Path = "/definitely/missing/claude"
 
 	result := Validate(config)
 	if result.CanSpawn() {
 		t.Fatal("CanSpawn should be false with fatal diagnostics")
 	}
-	if len(result.Repairables()) == 0 {
-		t.Fatal("expected at least one repairable diagnostic")
-	}
 	if len(result.Fatals()) == 0 {
 		t.Fatal("expected at least one fatal diagnostic")
-	}
-
-	foundRepairable := false
-	for _, diagnostic := range result.Repairables() {
-		if diagnostic.FieldPath == "adapters.backlog.scripts.sync" {
-			foundRepairable = true
-			break
-		}
-	}
-	if !foundRepairable {
-		t.Fatal("missing expected repairable script diagnostic")
 	}
 
 	foundFatal := false
@@ -280,27 +275,6 @@ func TestValidationClassification(t *testing.T) {
 	}
 }
 
-func TestValidationRepairablesOnlyCanSpawn(t *testing.T) {
-	oldStatPath := statPath
-	statPath = func(name string) (os.FileInfo, error) { return nil, os.ErrNotExist }
-	t.Cleanup(func() { statPath = oldStatPath })
-
-	config := DefaultConfig()
-	config.Agents.Claude.Path = ""
-	config.Agents.Codex.Path = ""
-
-	result := Validate(config)
-	if !result.CanSpawn() {
-		t.Fatal("CanSpawn should be true when only repairable diagnostics are present")
-	}
-	if len(result.Repairables()) == 0 {
-		t.Fatal("expected repairable diagnostics from missing adapter scripts")
-	}
-	if len(result.Fatals()) != 0 {
-		t.Fatalf("expected no fatal diagnostics, got %d", len(result.Fatals()))
-	}
-}
-
 func TestValidateExpandsHomeInAgentPath(t *testing.T) {
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
@@ -316,74 +290,6 @@ func TestValidateExpandsHomeInAgentPath(t *testing.T) {
 		if diagnostic.FieldPath == "agents.claude.path" {
 			t.Fatalf("unexpected fatal diagnostic for expanded home path: %+v", diagnostic)
 		}
-	}
-}
-
-func TestParseAdapterDefaultsForPartialAdapter(t *testing.T) {
-	config, err := Parse([]byte(`
-[routing.defaults]
-provider = "claude"
-model = "claude-sonnet-5-5"
-
-[adapters.backlog]
-skill = "custom-backlog"
-`))
-	if err != nil {
-		t.Fatalf("Parse config: %v", err)
-	}
-
-	backlog, ok := config.Adapters["backlog"]
-	if !ok {
-		t.Fatal("expected backlog adapter to exist")
-	}
-	if backlog.Skill != "custom-backlog" {
-		t.Fatalf("backlog skill = %q", backlog.Skill)
-	}
-	if backlog.Scripts["sync"] != "adapters/backlog-sync" {
-		t.Fatalf("backlog sync default = %q", backlog.Scripts["sync"])
-	}
-	if backlog.Scripts["edit"] != "adapters/backlog-edit" {
-		t.Fatalf("backlog edit default = %q", backlog.Scripts["edit"])
-	}
-}
-
-func TestValidateAdapterScriptCommandVsPathChecks(t *testing.T) {
-	oldStatPath := statPath
-	statPath = func(name string) (os.FileInfo, error) { return nil, os.ErrNotExist }
-	t.Cleanup(func() { statPath = oldStatPath })
-
-	config := DefaultConfig()
-	config.Adapters = map[string]AdapterConfig{
-		"backlog": {
-			Skill: "backlog",
-			Scripts: map[string]string{
-				"sync": "gh issue list --json number,title",
-				"done": "./missing-script",
-			},
-		},
-	}
-
-	result := Validate(config)
-	if len(result.Fatals()) != 0 {
-		t.Fatalf("expected no fatal diagnostics, got %d", len(result.Fatals()))
-	}
-
-	foundPathDiagnostic := false
-	foundCommandDiagnostic := false
-	for _, diagnostic := range result.Repairables() {
-		if diagnostic.FieldPath == "adapters.backlog.scripts.done" {
-			foundPathDiagnostic = true
-		}
-		if diagnostic.FieldPath == "adapters.backlog.scripts.sync" {
-			foundCommandDiagnostic = true
-		}
-	}
-
-	if !foundPathDiagnostic {
-		t.Fatal("expected missing path diagnostic for adapters.backlog.scripts.done")
-	}
-	if foundCommandDiagnostic {
-		t.Fatal("did not expect diagnostic for non-path command in adapters.backlog.scripts.sync")
 	}
 }
 
@@ -599,72 +505,6 @@ default = "tmux"
 	}
 	if !found {
 		t.Fatal("expected normalized runtime.default warning")
-	}
-}
-
-func TestValidateNoBacklogAdapterDiagnostic(t *testing.T) {
-	cfg, err := Parse([]byte(`
-[routing.defaults]
-provider = "claude"
-model = "claude-sonnet-5-5"
-`))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	// Parsed config with no adapters section — adapters is nil.
-	result := Validate(cfg)
-	found := false
-	for _, d := range result.Repairables() {
-		if d.Code == DiagnosticCodeNoBacklogAdapter {
-			found = true
-			if d.FieldPath != "adapters.backlog" {
-				t.Fatalf("field path = %q, want adapters.backlog", d.FieldPath)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("expected no_backlog_adapter diagnostic when adapters is nil")
-	}
-	// Should still be spawnable (repairable, not fatal).
-	if !result.CanSpawn() {
-		t.Fatal("no backlog adapter should be repairable, not fatal")
-	}
-}
-
-func TestValidateNoBacklogAdapterWithOtherAdapters(t *testing.T) {
-	cfg, err := Parse([]byte(`
-[routing.defaults]
-provider = "claude"
-model = "claude-sonnet-5-5"
-
-[adapters.custom]
-skill = "custom"
-
-[adapters.custom.scripts]
-sync = "echo hello"
-`))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	result := Validate(cfg)
-	found := false
-	for _, d := range result.Repairables() {
-		if d.Code == DiagnosticCodeNoBacklogAdapter {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("expected no_backlog_adapter diagnostic when backlog adapter missing from map")
-	}
-}
-
-func TestValidateBacklogAdapterPresentNoNoDiagnostic(t *testing.T) {
-	cfg := DefaultConfig()
-	result := Validate(cfg)
-	for _, d := range result.Diagnostics {
-		if d.Code == DiagnosticCodeNoBacklogAdapter {
-			t.Fatal("no_backlog_adapter diagnostic should not fire when backlog adapter is present")
-		}
 	}
 }
 

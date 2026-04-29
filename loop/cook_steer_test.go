@@ -74,7 +74,7 @@ func newSteerTestLoop(t *testing.T, rt *mockRuntime) *Loop {
 	return New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),

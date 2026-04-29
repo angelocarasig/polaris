@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/paths"
@@ -18,6 +17,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/statever"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/tracker"
 	"github.com/angelocarasig/polaris/worktree"
 )
 
@@ -41,7 +41,7 @@ func TestMergeCookWorktreeUsesRemoteBranchSyncResult(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: wt,
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -75,7 +75,7 @@ func TestMergeCookWorktreeFallsBackToLocalMerge(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: wt,
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -110,7 +110,7 @@ func TestCycleMergeConflictMarksFailedAndSkips(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "42", Title: "test", Status: "open"}}}
+	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "42", Title: "test", State: tracker.IssueTodo}}}
 	rt := newMockRuntime()
 	wt := &fakeWorktree{
 		remoteMergeErr: &worktree.MergeConflictError{Branch: "origin/polaris/session-a"},
@@ -120,7 +120,7 @@ func TestCycleMergeConflictMarksFailedAndSkips(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: wt,
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{brief: briefWithPlans},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -179,12 +179,12 @@ func TestAutoMergeWithLocalChanges(t *testing.T) {
 
 	rt := newMockRuntime()
 	wt := &fakeWorktree{}
-	ar := &fakeAdapterRunner{}
-	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+	ar := &fakeTracker{}
+	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: wt,
-		Adapter:  ar,
+		Tracker:  ar,
 		Mise:     &fakeMise{brief: briefWithPlans},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -226,11 +226,11 @@ func TestSupervisedMergeWithLocalChangesParksPendingReview(t *testing.T) {
 
 	rt := newMockRuntime()
 	wt := &fakeWorktree{}
-	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{brief: briefWithPlans},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -293,11 +293,11 @@ func TestAutoAdvanceWithoutChanges(t *testing.T) {
 			"42-0-review": false,
 		},
 	}
-	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{brief: briefWithPlans},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -355,11 +355,11 @@ func TestAutoMergeWithRemoteSyncResult(t *testing.T) {
 			"42-0-execute": false,
 		},
 	}
-	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{brief: briefWithPlans},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -414,7 +414,7 @@ func TestStageCompletedPersistsCanonicalMergeRecovery(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -472,7 +472,7 @@ func TestStageCompletedPersistsRemoteMergeRecovery(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -540,7 +540,7 @@ func TestHandleAlreadyMergedStagePreservesTaskKeyInStageCompletedEvent(t *testin
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -618,7 +618,7 @@ func TestReconcileMergingStagesMissingMetadataFails(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -674,7 +674,7 @@ func TestReconcileMergingStagesAdoptedSessionResetsToActive(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -741,7 +741,7 @@ func TestReconcileMergingStagesNoMergingStagesIsNoop(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),

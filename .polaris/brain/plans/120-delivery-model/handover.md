@@ -164,7 +164,7 @@ For each DONE report:
 | 26 | retire-local-merge | ☐ |
 | 27 | session-env | ✅ |
 | 28 | proof-manifest-cli | ✅ |
-| 29 | tracker-interface-local | ☐ |
+| 29 | tracker-interface-local | ✅ |
 | 30 | linear-read | ☐ |
 | 31 | linear-write | ☐ |
 | 32 | github-client | ✅ |

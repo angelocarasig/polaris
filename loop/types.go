@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/dispatcher"
 	"github.com/angelocarasig/polaris/event"
@@ -20,6 +19,7 @@ import (
 	"github.com/angelocarasig/polaris/mise"
 	"github.com/angelocarasig/polaris/monitor"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/tracker"
 	"github.com/angelocarasig/polaris/worktree"
 )
 
@@ -138,10 +138,6 @@ type WorktreeManager interface {
 	HasUnmergedCommits(name string) (bool, error)
 }
 
-type AdapterRunner interface {
-	Run(ctx context.Context, adapterName, action string, options adapter.RunOptions) (string, error)
-}
-
 type MiseBuilder interface {
 	Build(ctx context.Context, activeSummary mise.ActiveSummary, recentHistory []mise.HistoryItem) (mise.Brief, []string, bool, error)
 }
@@ -171,7 +167,7 @@ type Dependencies struct {
 	GitHub         GitHub // nil until delivery is wired
 	Runtimes       map[string]loopruntime.Runtime
 	Worktree       WorktreeManager
-	Adapter        AdapterRunner
+	Tracker        tracker.Tracker
 	Mise           MiseBuilder
 	Monitor        Monitor
 	Registry       taskreg.Registry

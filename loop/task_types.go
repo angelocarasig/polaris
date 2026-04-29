@@ -13,11 +13,6 @@ func ScheduleTaskKey() string {
 	return "schedule"
 }
 
-// RepairTaskSkill returns the skill name for runtime repair sessions.
-func RepairTaskSkill() string {
-	return "debugging"
-}
-
 // registryToTaskTypeSummaries lists the schedulable task types for mise.json.
 // Unschedulable types (revise, land, resolve) are left out, so the scheduler
 // never sees them.

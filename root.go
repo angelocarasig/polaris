@@ -83,10 +83,7 @@ func newRootCmd(app *App) *cobra.Command {
 			}
 			app.Config = loaded
 			app.Validation = validation
-			return reportConfigDiagnostics(
-				cmd.Context(), os.Stderr, os.Stdin,
-				rootSubcommandName(cmd), app, validation,
-			)
+			return reportConfigDiagnostics(os.Stderr, rootSubcommandName(cmd), validation)
 		},
 	}
 	root.PersistentFlags().StringVar(&projectDirFlag, "project-dir", "", "project directory (default: current directory, env: POLARIS_PROJECT_DIR)")

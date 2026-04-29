@@ -3,9 +3,11 @@ package mise
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 func TestBuilderBuildWritesMiseJSON(t *testing.T) {
@@ -33,16 +36,13 @@ func TestBuilderBuildWritesMiseJSON(t *testing.T) {
 		t.Fatalf("write tickets: %v", err)
 	}
 
-	cfg := config.DefaultConfig()
-	cfg.Adapters = map[string]config.AdapterConfig{
-		"backlog": {
-			Scripts: map[string]string{
-				"sync": "printf '%s\\n' '{\"id\":\"42\",\"title\":\"Fix login\",\"status\":\"open\"}' '{\"id\":\"43\",\"title\":\"Done item\",\"status\":\"done\"}'",
-			},
-		},
-	}
+	tr := &fakeTracker{issues: []tracker.Issue{
+		{Key: "42", Title: "Fix login", State: tracker.IssueTodo},
+		{Key: "43", Title: "Done item", State: tracker.IssueDone},
+		{Key: "44", Title: "Cancelled item", State: tracker.IssueCancelled},
+	}}
 
-	builder := NewBuilder(projectDir, cfg)
+	builder := NewBuilder(projectDir, config.DefaultConfig(), tr)
 	builder.now = func() time.Time { return time.Date(2026, 2, 22, 16, 1, 0, 0, time.UTC) }
 
 	brief, warnings, _, err := builder.Build(context.Background(), ActiveSummary{
@@ -67,8 +67,8 @@ func TestBuilderBuildWritesMiseJSON(t *testing.T) {
 	if len(brief.Backlog) != 1 {
 		t.Fatalf("backlog count = %d", len(brief.Backlog))
 	}
-	if brief.Backlog[0].ID != "42" {
-		t.Fatalf("backlog id = %q", brief.Backlog[0].ID)
+	if brief.Backlog[0].Key != "42" {
+		t.Fatalf("backlog id = %q", brief.Backlog[0].Key)
 	}
 	if brief.ActiveSummary.Total != 1 {
 		t.Fatalf("active summary total = %d", brief.ActiveSummary.Total)
@@ -111,66 +111,78 @@ func TestBuilderBuildWritesMiseJSON(t *testing.T) {
 	}
 }
 
-func TestBuilderMissingSyncScriptWarnsAndContinues(t *testing.T) {
-	projectDir := t.TempDir()
-	cfg := config.DefaultConfig()
-	cfg.Adapters = map[string]config.AdapterConfig{
-		"backlog": {
-			Scripts: map[string]string{
-				"sync": "adapters/backlog-sync",
-			},
-		},
-	}
-
-	builder := NewBuilder(projectDir, cfg)
-	brief, warnings, _, err := builder.Build(context.Background(), ActiveSummary{}, nil)
-	if err != nil {
-		t.Fatalf("build mise: %v", err)
-	}
-	if len(brief.Backlog) != 0 {
-		t.Fatalf("expected empty backlog, got %d items", len(brief.Backlog))
-	}
-	if len(warnings) == 0 {
-		t.Fatal("expected warning for missing sync script")
-	}
-	if !strings.Contains(strings.ToLower(strings.Join(warnings, "\n")), "missing") {
-		t.Fatalf("unexpected warnings: %#v", warnings)
+func TestBuilderTrackerErrorFailsBuild(t *testing.T) {
+	builder := NewBuilder(t.TempDir(), config.DefaultConfig(), &fakeTracker{err: tracker.ErrUnauthorized})
+	_, _, _, err := builder.Build(context.Background(), ActiveSummary{}, nil)
+	if !errors.Is(err, tracker.ErrUnauthorized) {
+		t.Fatalf("err = %v, want ErrUnauthorized", err)
 	}
 }
 
-func TestBuilderBacklogParseWarningsAreRecoverable(t *testing.T) {
+func TestBuilderWritesBacklogIssueJSON(t *testing.T) {
 	projectDir := t.TempDir()
-	if err := os.MkdirAll(paths.New(projectDir).State, 0o755); err != nil {
-		t.Fatalf("mkdir runtime: %v", err)
-	}
-
-	cfg := config.DefaultConfig()
-	cfg.Adapters = map[string]config.AdapterConfig{
-		"backlog": {
-			Scripts: map[string]string{
-				"sync": "printf '%s\\n' 'P0 repair adapter output' '{\"id\":\"42\",\"title\":\"Valid item\",\"status\":\"open\"}'",
-			},
-		},
-	}
-
-	builder := NewBuilder(projectDir, cfg)
-	brief, warnings, _, err := builder.Build(context.Background(), ActiveSummary{}, nil)
-	if err != nil {
+	tr := &fakeTracker{issues: []tracker.Issue{{
+		Key:            "12",
+		ID:             "12",
+		Title:          "Tracker interface",
+		State:          tracker.IssueRework,
+		StateChangedAt: time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC),
+		Labels:         []string{"infra"},
+		Plan:           ".polaris/brain/plans/120-delivery-model/overview.md",
+		Meta:           map[string]string{"section": "Delivery"},
+	}}}
+	builder := NewBuilder(projectDir, config.DefaultConfig(), tr)
+	if _, _, _, err := builder.Build(context.Background(), ActiveSummary{}, nil); err != nil {
 		t.Fatalf("build mise: %v", err)
 	}
-	if len(brief.Backlog) != 1 {
-		t.Fatalf("backlog count = %d, want 1", len(brief.Backlog))
+	data, err := os.ReadFile(filepath.Join(paths.New(projectDir).State, "mise.json"))
+	if err != nil {
+		t.Fatalf("read mise.json: %v", err)
 	}
-	if brief.Backlog[0].ID != "42" {
-		t.Fatalf("backlog id = %q, want 42", brief.Backlog[0].ID)
+	var raw struct {
+		Backlog []map[string]any `json:"backlog"`
 	}
-	if len(warnings) != 1 {
-		t.Fatalf("warnings len = %d, want 1", len(warnings))
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatalf("parse mise.json: %v", err)
 	}
-	if !strings.Contains(warnings[0], "parse backlog sync line 1") {
-		t.Fatalf("unexpected warning: %q", warnings[0])
+	if len(raw.Backlog) != 1 {
+		t.Fatalf("backlog = %#v, want one issue", raw.Backlog)
+	}
+	got := raw.Backlog[0]
+	want := map[string]any{
+		"id":         "12",
+		"tracker_id": "12",
+		"title":      "Tracker interface",
+		"state":      "rework",
+		"labels":     []any{"infra"},
+		"plan":       ".polaris/brain/plans/120-delivery-model/overview.md",
+		"meta":       map[string]any{"section": "Delivery"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("backlog issue JSON\n got: %#v\nwant: %#v", got, want)
 	}
 }
+
+type fakeTracker struct {
+	issues []tracker.Issue
+	err    error
+}
+
+func (f *fakeTracker) ListEligible(context.Context) ([]tracker.Issue, error) {
+	return f.issues, f.err
+}
+
+func (f *fakeTracker) Get(context.Context, []string) ([]tracker.Issue, error) {
+	return f.issues, f.err
+}
+
+func (f *fakeTracker) Transition(context.Context, tracker.Ref, tracker.IssueState) error {
+	return f.err
+}
+
+func (f *fakeTracker) UpsertWorkpad(context.Context, tracker.Ref, string) error { return f.err }
+
+func (f *fakeTracker) AttachLink(context.Context, tracker.Ref, string, string) error { return f.err }
 
 func TestReadRecentEventsWatermark(t *testing.T) {
 	dir := t.TempDir()

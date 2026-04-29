@@ -235,7 +235,7 @@ func (l *Loop) bootstrapScheduleIfEmpty(brief mise.Brief, orders *OrdersFile) (i
 // injection as canonical events, then returns the refreshed orders. Existing
 // orders are not re-normalized: incoming orders are normalized once, at
 // promotion.
-func (l *Loop) prepareOrdersForCycle(brief mise.Brief, warnings []string, miseChanged bool) (OrdersFile, bool, error) {
+func (l *Loop) prepareOrdersForCycle(brief mise.Brief, miseChanged bool) (OrdersFile, bool, error) {
 	if !l.canonicalLoaded {
 		if err := l.loadOrBootstrapCanonical(); err != nil {
 			return OrdersFile{}, false, err
@@ -255,8 +255,6 @@ func (l *Loop) prepareOrdersForCycle(brief mise.Brief, warnings []string, miseCh
 	if err != nil {
 		return OrdersFile{}, false, err
 	}
-
-	l.emitSyncWarnings(warnings)
 
 	idle, err := l.ensureScheduleIfNeeded(brief, &orders, miseChanged)
 	if err != nil {
@@ -312,19 +310,6 @@ func (l *Loop) recoverFromOrdersValidationError(validationErr ordersValidationEr
 		"error", validationErr,
 		"archived_orders", archivedPath)
 	return nil
-}
-
-// emitSyncWarnings emits a degraded event if the sync script reported warnings.
-func (l *Loop) emitSyncWarnings(warnings []string) {
-	if !hasSyncWarnings(warnings) {
-		return
-	}
-	failureMetadata := eventFailureMetadataForLoop(CycleFailureClassDegradeContinue, "", nil)
-	l.logger.Warn("sync script issue, continuing with empty backlog", "warnings", strings.Join(warnings, "; "))
-	_ = l.events.Emit(LoopEventSyncDegraded, SyncDegradedPayload{
-		Reason:  strings.Join(warnings, "; "),
-		Failure: &failureMetadata,
-	})
 }
 
 // planCycleSpawns plans this cycle's dispatches from canonical state as it

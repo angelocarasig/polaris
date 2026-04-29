@@ -122,8 +122,7 @@ func TestCLIIntegrationStartScaffolds(t *testing.T) {
 }
 
 // TestScaffoldedConfigValidation verifies the scaffolded config produces
-// no unexpected diagnostics. The no-backlog-adapter diagnostic is expected
-// for freshly scaffolded projects — the backlog bootstrap prompt handles it.
+// no diagnostics.
 func TestScaffoldedConfigValidation(t *testing.T) {
 	dir := t.TempDir()
 	var buf strings.Builder
@@ -143,9 +142,6 @@ func TestScaffoldedConfigValidation(t *testing.T) {
 	}
 
 	for _, d := range validation.Diagnostics {
-		if d.Code == config.DiagnosticCodeNoBacklogAdapter {
-			continue
-		}
 		t.Errorf("unexpected diagnostic [%s] %s: %s", d.Severity, d.FieldPath, d.Message)
 	}
 }

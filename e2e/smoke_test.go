@@ -184,17 +184,8 @@ func TestSmokeProcessRuntimeDefault(t *testing.T) {
 		copyDir(t, filepath.Join(srcSkills, skill), filepath.Join(dstSkills, skill))
 	}
 
-	// Adapter scripts.
-	adapterDir := filepath.Join(dir, "adapters")
-	mkdirAll(t, adapterDir)
-	writeFile(t, filepath.Join(adapterDir, "backlog-sync"), "#!/bin/sh\necho '{\"id\":\"1\",\"title\":\"hello\",\"status\":\"open\",\"tags\":[]}'\n")
-	writeFile(t, filepath.Join(adapterDir, "backlog-done"), "#!/bin/sh\n")
-	writeFile(t, filepath.Join(adapterDir, "backlog-add"), "#!/bin/sh\n")
-	writeFile(t, filepath.Join(adapterDir, "backlog-edit"), "#!/bin/sh\n")
-	chmodExec(t, filepath.Join(adapterDir, "backlog-sync"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-done"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-add"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
+	// Local tracker backlog.
+	writeFile(t, filepath.Join(dir, ".polaris", "todos.md"), "# Todos\n\n## Tasks\n\n1. [ ] hello\n")
 
 	// Config with runtime.default = "process".
 	writeFile(t, filepath.Join(dir, ".polaris", "config.toml"), `mode = "auto"
@@ -208,15 +199,6 @@ paths = [".agents/skills"]
 
 [agents.codex]
 path = "~/.codex"
-
-[adapters.backlog]
-skill = "todo"
-
-[adapters.backlog.scripts]
-sync = "adapters/backlog-sync"
-done = "adapters/backlog-done"
-add = "adapters/backlog-add"
-edit = "adapters/backlog-edit"
 
 [concurrency]
 max_concurrency = 1
@@ -413,7 +395,7 @@ func TestSmokeStartOnceWorktreeCreateFailureShowsGitError(t *testing.T) {
 	}
 }
 
-func TestSmokeStartOnceBacklogParseWarningIsRecoverable(t *testing.T) {
+func TestSmokeStartOnceMalformedTodoLinesAreSkipped(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skipf("skipping: git not found on PATH")
 	}
@@ -431,16 +413,7 @@ func TestSmokeStartOnceBacklogParseWarningIsRecoverable(t *testing.T) {
 	dstSkills := filepath.Join(dir, ".agents", "skills")
 	copyDir(t, filepath.Join(srcSkills, "execute"), filepath.Join(dstSkills, "execute"))
 
-	adapterDir := filepath.Join(dir, "adapters")
-	mkdirAll(t, adapterDir)
-	writeFile(t, filepath.Join(adapterDir, "backlog-sync"), "#!/bin/sh\necho 'P0 malformed backlog line'\n")
-	writeFile(t, filepath.Join(adapterDir, "backlog-done"), "#!/bin/sh\n")
-	writeFile(t, filepath.Join(adapterDir, "backlog-add"), "#!/bin/sh\n")
-	writeFile(t, filepath.Join(adapterDir, "backlog-edit"), "#!/bin/sh\n")
-	chmodExec(t, filepath.Join(adapterDir, "backlog-sync"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-done"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-add"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
+	writeFile(t, filepath.Join(dir, ".polaris", "todos.md"), "# Todos\n\nP0 malformed backlog line\n1) [ ] not a numbered checkbox\n")
 
 	writeFile(t, filepath.Join(dir, ".polaris", "config.toml"), `mode = "auto"
 
@@ -450,15 +423,6 @@ model = "gpt-5.3-codex-spark"
 
 [skills]
 paths = [".agents/skills"]
-
-[adapters.backlog]
-skill = "todo"
-
-[adapters.backlog.scripts]
-sync = "adapters/backlog-sync"
-done = "adapters/backlog-done"
-add = "adapters/backlog-add"
-edit = "adapters/backlog-edit"
 
 [runtime]
 default = "process"
@@ -472,11 +436,11 @@ enabled = false
 	cmd.Env = append(os.Environ(), "POLARIS_NO_BROWSER=1")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("expected malformed backlog line to be recoverable\nerr: %v\noutput:\n%s", err, string(out))
+		t.Fatalf("expected malformed todo lines to be skipped\nerr: %v\noutput:\n%s", err, string(out))
 	}
 
 	var mise struct {
-		Warnings []string `json:"warnings"`
+		Backlog []json.RawMessage `json:"backlog"`
 	}
 	miseData, readErr := os.ReadFile(filepath.Join(dir, ".polaris", "state", "mise.json"))
 	if readErr != nil {
@@ -485,9 +449,8 @@ enabled = false
 	if unmarshalErr := json.Unmarshal(miseData, &mise); unmarshalErr != nil {
 		t.Fatalf("parse mise.json: %v", unmarshalErr)
 	}
-	joinedWarnings := strings.Join(mise.Warnings, "\n")
-	if !strings.Contains(joinedWarnings, "parse backlog sync line 1") {
-		t.Fatalf("expected parse warning in mise warnings, got: %v", mise.Warnings)
+	if len(mise.Backlog) != 0 {
+		t.Fatalf("expected an empty backlog, got: %s", miseData)
 	}
 }
 
@@ -521,17 +484,8 @@ func TestSmokeScheduleOnlyNoTaskTypes(t *testing.T) {
 	dstSkills := filepath.Join(dir, ".agents", "skills")
 	copyDir(t, filepath.Join(srcSkills, "schedule"), filepath.Join(dstSkills, "schedule"))
 
-	// Adapter scripts.
-	adapterDir := filepath.Join(dir, "adapters")
-	mkdirAll(t, adapterDir)
-	writeFile(t, filepath.Join(adapterDir, "backlog-sync"), "#!/bin/sh\necho '{\"id\":\"1\",\"title\":\"Create hello.txt\",\"status\":\"open\"}'\n")
-	writeFile(t, filepath.Join(adapterDir, "backlog-done"), "#!/bin/sh\n")
-	writeFile(t, filepath.Join(adapterDir, "backlog-add"), "#!/bin/sh\n")
-	writeFile(t, filepath.Join(adapterDir, "backlog-edit"), "#!/bin/sh\n")
-	chmodExec(t, filepath.Join(adapterDir, "backlog-sync"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-done"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-add"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
+	// Local tracker backlog.
+	writeFile(t, filepath.Join(dir, ".polaris", "todos.md"), "# Todos\n\n## Tasks\n\n1. [ ] Create hello.txt\n")
 
 	// Config: schedule-only, codex-spark for speed.
 	writeFile(t, filepath.Join(dir, ".polaris", "config.toml"), `mode = "auto"
@@ -545,15 +499,6 @@ paths = [".agents/skills"]
 
 [agents.codex]
 path = "~/.codex"
-
-[adapters.backlog]
-skill = "todo"
-
-[adapters.backlog.scripts]
-sync = "adapters/backlog-sync"
-done = "adapters/backlog-done"
-add = "adapters/backlog-add"
-edit = "adapters/backlog-edit"
 
 [concurrency]
 max_concurrency = 1

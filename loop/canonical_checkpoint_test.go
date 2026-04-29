@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/paths"
@@ -16,6 +15,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/statever"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 func TestLoadOrBootstrapCanonicalFromLegacyState(t *testing.T) {
@@ -58,7 +58,7 @@ func TestLoadOrBootstrapCanonicalFromLegacyState(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -113,7 +113,7 @@ func TestLoadCanonicalSnapshotRestoresEventCounter(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -156,9 +156,9 @@ func TestCycleUsesInMemoryOrdersWithoutReload(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise: &fakeMise{
-			brief: mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "task", Status: "open"}}},
+			brief: mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "task", State: tracker.IssueTodo}}},
 		},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),

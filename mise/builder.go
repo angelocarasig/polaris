@@ -11,54 +11,42 @@ import (
 	"strings"
 	"time"
 
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 type Builder struct {
 	projectDir  string
 	runtimeDir  string
 	config      config.Config
-	runner      *adapter.Runner
+	tracker     tracker.Tracker
 	now         func() time.Time
 	TaskTypes   []TaskTypeSummary
 	lastContent []byte // JSON sans GeneratedAt for change detection
 }
 
-func NewBuilder(projectDir string, cfg config.Config) *Builder {
+// NewBuilder returns a builder that reads the backlog from tr.
+func NewBuilder(projectDir string, cfg config.Config, tr tracker.Tracker) *Builder {
 	projectDir = strings.TrimSpace(projectDir)
 	return &Builder{
 		projectDir: projectDir,
 		runtimeDir: paths.New(projectDir).State,
 		config:     cfg,
-		runner:     adapter.NewRunner(projectDir, cfg),
+		tracker:    tr,
 		now:        time.Now,
 	}
 }
 
 func (b *Builder) Build(ctx context.Context, activeSummary ActiveSummary, recentHistory []HistoryItem) (Brief, []string, bool, error) {
 	warnings := make([]string, 0)
-	backlog := make([]adapter.BacklogItem, 0)
 
-	if _, ok := b.config.Adapters["backlog"]; ok {
-		if strings.TrimSpace(b.config.Adapters["backlog"].Scripts["sync"]) == "" {
-			warnings = append(warnings, "backlog sync script missing; returning empty backlog")
-		} else {
-			items, parseWarnings, err := b.runner.SyncBacklog(ctx)
-			if err != nil {
-				if isMissingSyncScriptError(err) {
-					warnings = append(warnings, "backlog sync script missing; returning empty backlog")
-				} else {
-					return Brief{}, warnings, false, err
-				}
-			} else {
-				warnings = append(warnings, parseWarnings...)
-				backlog = filterActiveBacklog(items)
-			}
-		}
+	issues, err := b.tracker.ListEligible(ctx)
+	if err != nil {
+		return Brief{}, warnings, false, fmt.Errorf("list tracker issues: %w", err)
 	}
+	backlog := openIssues(issues)
 
 	tickets, err := b.readTickets()
 	if err != nil {
@@ -131,15 +119,16 @@ func routingPolicyFromModelPolicy(policy config.ModelPolicy) RoutingPolicy {
 	}
 }
 
-func filterActiveBacklog(items []adapter.BacklogItem) []adapter.BacklogItem {
-	filtered := make([]adapter.BacklogItem, 0, len(items))
-	for _, item := range items {
-		if item.Status == adapter.BacklogStatusDone {
+// openIssues drops done and cancelled issues.
+func openIssues(issues []tracker.Issue) []tracker.Issue {
+	open := make([]tracker.Issue, 0, len(issues))
+	for _, issue := range issues {
+		if issue.State.Terminal() {
 			continue
 		}
-		filtered = append(filtered, item)
+		open = append(open, issue)
 	}
-	return filtered
+	return open
 }
 
 func (b *Builder) readTickets() ([]event.Ticket, error) {
@@ -316,19 +305,5 @@ func eventSummary(eventType string, payload json.RawMessage) string {
 		return "bootstrap exhausted"
 	default:
 		return eventType
-	}
-}
-
-func isMissingSyncScriptError(err error) bool {
-	raw := strings.ToLower(err.Error())
-	switch {
-	case strings.Contains(raw, "script is not configured"):
-		return true
-	case strings.Contains(raw, " not found"):
-		return true
-	case strings.Contains(raw, "no such file"):
-		return true
-	default:
-		return false
 	}
 }

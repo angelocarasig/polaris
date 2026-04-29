@@ -25,7 +25,7 @@ func TestDispatchSessionFallsBackToProcess(t *testing.T) {
 			"process": processRT,
 		},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -82,7 +82,7 @@ func TestDispatchSessionInvalidRuntimeIsUnrecoverable(t *testing.T) {
 	l := New(t.TempDir(), "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": processRT},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -126,7 +126,7 @@ func TestDispatchSessionProcessStartFailureIsUnrecoverable(t *testing.T) {
 	l := New(t.TempDir(), "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": processRT},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -199,7 +199,7 @@ func TestCookSessionEnvOmitsUnregisteredSkillDir(t *testing.T) {
 	l := New(t.TempDir(), "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),

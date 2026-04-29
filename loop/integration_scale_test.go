@@ -63,7 +63,7 @@ func TestScaleBurstCompletionProcessesAllOrders(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -124,7 +124,7 @@ func TestScaleLoopStateSnapshotIncludesActiveSummary(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -172,7 +172,7 @@ func TestMockRuntimeDispatchAndComplete(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -238,7 +238,7 @@ func TestMockRuntimeRecoverBuildsAdoptedIndex(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -299,7 +299,7 @@ func TestRecoverAdoptedSessionsUpdatesActiveSummary(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -351,7 +351,7 @@ func TestReconcileInjectsScheduleOrderOnStartup(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -402,7 +402,7 @@ func TestReconcileInjectsOopsBootstrapOrderWhenScheduleMissing(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Now:        time.Now,
@@ -466,7 +466,7 @@ func TestOopsBootstrapCompletionInjectsScheduleOrder(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Now:        time.Now,
@@ -526,7 +526,7 @@ func TestReconcileAndCycleDispatchBootstrapWhenNoScheduleOrOopsTaskType(t *testi
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   reg,
@@ -600,7 +600,7 @@ func TestReconcileResetsStaleActiveScheduleStageAndCycleDispatches(t *testing.T)
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{}, // empty backlog: startup should still dispatch schedule
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -673,7 +673,7 @@ func TestReconcilePreservesActiveScheduleStageWhenRecovered(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -734,7 +734,7 @@ func TestReconcileResetsStaleActiveNonScheduleStageAndCycleDispatches(t *testing
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -808,7 +808,7 @@ func TestMockRuntimeScaleBurstViaRuntimes(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),

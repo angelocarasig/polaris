@@ -45,7 +45,7 @@ Read ` + "`.polaris/state/mise.json`" + `, write ` + "`.polaris/state/orders-nex
 The loop atomically promotes orders-next.json into orders.json — never write orders.json directly.
 Use ` + "`polaris schema mise`" + ` and ` + "`polaris schema orders`" + ` as the schema source of truth.
 
-Operate fully autonomously. Only ask the user when backlog is empty and there is no actionable work; ask whether they want a backlog-adapter setup order scheduled.
+Operate fully autonomously. Only ask the user when backlog is empty and there is no actionable work; ask them to add items to .polaris/todos.md.
 
 ## Task Types
 

@@ -129,14 +129,13 @@ Full CLI reference: docs/reference/cli.md
 ## Troubleshooting
 
 1. **"fatal config diagnostics prevent start"** — Check `.polaris/config.toml` against `polaris schema`.
-2. **Missing adapter scripts** — Create scripts or update paths in config.
+2. **Empty backlog** — The local tracker reads numbered `N. [ ] title` lines from `.polaris/todos.md`; check that `backlog` in `.polaris/state/mise.json` lists them.
 3. **Stale worktrees** — `polaris worktree list`, then `polaris worktree prune`.
 
 ## References
 
 - [references/skill-authoring.md](references/skill-authoring.md) — writing skills: pipeline, orders schema, schedule fields, stage composition, full examples
 - [references/configuration.md](references/configuration.md) — full .polaris/config.toml config reference
-- docs/concepts/adapters.md — adapter setup, script contracts, provider examples
 - docs/concepts/scheduling.md — how the loop schedules and dispatches work
 - docs/concepts/skills.md — skill discovery, composition, scheduled vs general
 - docs/concepts/runtimes.md — process, sprites, and runtime routing

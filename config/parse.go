@@ -159,35 +159,6 @@ func applyDefaultsFromMetadata(config *Config, metadata toml.MetaData, diagnosti
 	if !metadata.IsDefined("github", "base") {
 		config.GitHub.Base = defaultGitHubBase
 	}
-
-	if metadata.IsDefined("adapters") {
-		if config.Adapters == nil {
-			config.Adapters = map[string]AdapterConfig{}
-		}
-		applyAdapterDefaults(config.Adapters)
-	}
-}
-
-func applyAdapterDefaults(adapters map[string]AdapterConfig) {
-	defaults := defaultAdapters()
-	for name, defaultAdapter := range defaults {
-		adapter, ok := adapters[name]
-		if !ok {
-			continue
-		}
-		if adapter.Skill == "" {
-			adapter.Skill = defaultAdapter.Skill
-		}
-		if adapter.Scripts == nil {
-			adapter.Scripts = map[string]string{}
-		}
-		for action, command := range defaultAdapter.Scripts {
-			if _, has := adapter.Scripts[action]; !has {
-				adapter.Scripts[action] = command
-			}
-		}
-		adapters[name] = adapter
-	}
 }
 
 func appendUndecodedDiagnostics(metadata toml.MetaData, diagnostics *[]ConfigDiagnostic) {
@@ -233,6 +204,8 @@ func keyPath(key toml.Key) string {
 
 func removedFieldWarning(fieldPath string) (string, bool) {
 	switch {
+	case hasFieldPrefix(fieldPath, "adapters"):
+		return "adapters config was removed; the backlog is .polaris/todos.md or [tracker.linear]", true
 	case hasFieldPrefix(fieldPath, "recovery"):
 		return "recovery config was removed; field ignored and defaults applied", true
 	case hasFieldPrefix(fieldPath, "monitor"):

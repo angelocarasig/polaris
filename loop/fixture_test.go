@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/testutil/fixturedir"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/tracker"
 	"github.com/angelocarasig/polaris/worktree"
 )
 
@@ -55,9 +55,9 @@ type loopFixtureRecoveredSession struct {
 }
 
 type loopFixtureMiseRun struct {
-	Backlog  []adapter.BacklogItem `json:"backlog"`
-	Warnings []string              `json:"warnings"`
-	Error    string                `json:"error"`
+	Backlog  []tracker.Issue `json:"backlog"`
+	Warnings []string        `json:"warnings"`
+	Error    string          `json:"error"`
 }
 
 type loopFixtureStateInput struct {
@@ -185,7 +185,7 @@ func TestLoopDirectoryFixtures(t *testing.T) {
 			l := New(projectDir, "polaris", baseCfg, Dependencies{
 				Runtimes: map[string]loopruntime.Runtime{"process": rt},
 				Worktree: wt,
-				Adapter:  &fakeAdapterRunner{},
+				Tracker:  &fakeTracker{},
 				Mise:     &fakeMise{results: miseResults},
 				Monitor:  fakeMonitor{},
 				Registry: testLoopRegistry(),

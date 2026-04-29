@@ -3,8 +3,6 @@ package config
 import (
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/angelocarasig/polaris/internal/filex"
 	"github.com/angelocarasig/polaris/internal/stringx"
@@ -76,84 +74,7 @@ func Validate(config Config) ValidationResult {
 	appendAgentDirDiagnostic("agents.claude.path", config.Agents.Claude.Path)
 	appendAgentDirDiagnostic("agents.codex.path", config.Agents.Codex.Path)
 
-	if _, hasBacklog := config.Adapters["backlog"]; !hasBacklog {
-		result.Diagnostics = append(result.Diagnostics, ConfigDiagnostic{
-			FieldPath: "adapters.backlog",
-			Message:   "no backlog adapter configured",
-			Severity:  DiagnosticSeverityRepairable,
-			Fix:       "Add [adapters.backlog] to .polaris/config.toml with adapter scripts.",
-			Code:      DiagnosticCodeNoBacklogAdapter,
-		})
-	}
-
-	for adapterName, adapter := range config.Adapters {
-		if adapter.Skill == "" {
-			result.Diagnostics = append(result.Diagnostics, ConfigDiagnostic{
-				FieldPath: fmt.Sprintf("adapters.%s.skill", adapterName),
-				Message:   "skill is not configured",
-				Severity:  DiagnosticSeverityRepairable,
-				Fix:       fmt.Sprintf("Set adapters.%s.skill in .polaris/config.toml.", adapterName),
-				Code:      DiagnosticCodeAdapterSkillMissing,
-				Meta: map[string]string{
-					"adapter": adapterName,
-				},
-			})
-		}
-		for action, command := range adapter.Scripts {
-			if strings.TrimSpace(command) == "" {
-				result.Diagnostics = append(result.Diagnostics, ConfigDiagnostic{
-					FieldPath: fmt.Sprintf("adapters.%s.scripts.%s", adapterName, action),
-					Message:   "script command is empty",
-					Severity:  DiagnosticSeverityRepairable,
-					Fix:       fmt.Sprintf("Set adapters.%s.scripts.%s to an executable command.", adapterName, action),
-					Code:      DiagnosticCodeAdapterScriptEmpty,
-					Meta: map[string]string{
-						"adapter": adapterName,
-						"action":  action,
-					},
-				})
-				continue
-			}
-			token := firstToken(command)
-			if !commandLooksPath(token) {
-				continue
-			}
-			if _, err := statPath(token); err == nil {
-				continue
-			}
-			result.Diagnostics = append(result.Diagnostics, ConfigDiagnostic{
-				FieldPath: fmt.Sprintf("adapters.%s.scripts.%s", adapterName, action),
-				Message:   fmt.Sprintf("script path %q not found", token),
-				Severity:  DiagnosticSeverityRepairable,
-				Fix:       fmt.Sprintf("Create %s or update adapters.%s.scripts.%s.", token, adapterName, action),
-				Code:      DiagnosticCodeAdapterScriptMissing,
-				Meta: map[string]string{
-					"adapter": adapterName,
-					"action":  action,
-					"path":    token,
-				},
-			})
-		}
-	}
-
 	return result
-}
-
-func firstToken(command string) string {
-	parts := strings.Fields(command)
-	if len(parts) == 0 {
-		return ""
-	}
-	return parts[0]
-}
-
-func commandLooksPath(token string) bool {
-	if token == "" {
-		return false
-	}
-	return strings.HasPrefix(token, ".") ||
-		strings.HasPrefix(token, "/") ||
-		strings.Contains(token, string(filepath.Separator))
 }
 
 func isKnownProvider(provider string) bool {

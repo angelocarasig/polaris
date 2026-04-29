@@ -238,7 +238,7 @@ func TestSpawnSchedulePersistsActiveStageStatus(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -289,7 +289,7 @@ func TestSpawnScheduleDispatchFailureMarksStageFailed(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"sprites": spritesRT},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -332,8 +332,8 @@ func TestBuildSchedulePromptIncludesMiseWarnings(t *testing.T) {
 	}
 	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", nil, warnings)
 
-	if !strings.Contains(prompt, "ADAPTER WARNINGS") {
-		t.Fatal("prompt should contain ADAPTER WARNINGS header when warnings present")
+	if !strings.Contains(prompt, "MISE WARNINGS") {
+		t.Fatal("prompt should contain MISE WARNINGS header when warnings present")
 	}
 	if !strings.Contains(prompt, `"backlog sync line 3: invalid JSON: unexpected end of JSON input"`) {
 		t.Fatal("prompt should contain quoted warning")
@@ -344,8 +344,8 @@ func TestBuildSchedulePromptIncludesMiseWarnings(t *testing.T) {
 
 	// No warnings — section should be absent.
 	promptClean := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", nil, nil)
-	if strings.Contains(promptClean, "ADAPTER WARNINGS") {
-		t.Fatal("prompt should not contain ADAPTER WARNINGS when no warnings")
+	if strings.Contains(promptClean, "MISE WARNINGS") {
+		t.Fatal("prompt should not contain MISE WARNINGS when no warnings")
 	}
 }
 
@@ -362,8 +362,8 @@ func TestBuildSchedulePromptCapsWarningsAt20(t *testing.T) {
 	}
 	prompt := buildSchedulePrompt("schedule", taskTypes, order, "", "/tmp/test/.polaris", "", nil, warnings)
 
-	if !strings.Contains(prompt, "ADAPTER WARNINGS") {
-		t.Fatal("prompt should contain ADAPTER WARNINGS header")
+	if !strings.Contains(prompt, "MISE WARNINGS") {
+		t.Fatal("prompt should contain MISE WARNINGS header")
 	}
 	if !strings.Contains(prompt, "and 5 more warnings") {
 		t.Fatal("prompt should contain overflow message for 25 warnings (25-20=5)")

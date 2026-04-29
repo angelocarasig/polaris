@@ -32,11 +32,11 @@ Read `task_types` from mise to discover every schedulable task type and its `sch
 
 ### Execute Tasks
 
-Schedule execute tasks from the `backlog` array in mise. Use the backlog item ID (as a string) as the order `id`.
+Schedule execute tasks from the `backlog` array in mise. Each item is one tracker issue; use its `id` (a string) as the order `id`.
 
-Backlog items always have `id` and `title`. Other fields are adapter-defined and may vary. The default adapter (`.polaris/todos.md`) provides: `status`, `section`, `tags`, `estimate`, and `plan`. Custom adapters may include any fields — treat unknown fields as useful context.
+Backlog items always have `id`, `title` and `state` (`todo`, `in_progress`, `in_review`, `merging`, `rework`, `blocked` or `other`; done and cancelled issues are left out). They may also have `tracker_id`, `description`, `labels`, `priority`, `blocked_by`, `url`, `plan` and `meta`. The local tracker (`.polaris/todos.md`) fills `labels` from `#tags`, `plan` from plan links, and `meta.section` and `meta.estimate`. Treat every field as useful context.
 
-**Shared infrastructure:** When multiple plans depend on common infrastructure (shared types, utilities, base packages), propose a standalone infra order before the plan's phases. Use a descriptive slug ID (e.g., `"infra-shared-types"`). If the infra work is substantial, create a backlog item via the adapter (`polaris adapter run backlog add`), then use that item's ID as the order ID.
+**Shared infrastructure:** When multiple plans depend on common infrastructure (shared types, utilities, base packages), propose a standalone infra order before the plan's phases. Use a descriptive slug ID (e.g., `"infra-shared-types"`).
 
 **Items with plans:** When a backlog item has a `plan` field (a relative path like `.polaris/brain/plans/29-foo/overview.md`), read the plan overview and phase files to understand the work. Schedule one order with a stage per remaining unfinished phase (each unchecked `- [ ]` item). Populate `order.plan` with the plan path(s). Use `extra_prompt` on each stage to inject plan context: the phase brief and any cross-phase dependencies.
 
@@ -44,7 +44,7 @@ Backlog items always have `id` and `title`. Other fields are adapter-defined and
 
 **Items without plans:** Assess complexity before scheduling. If the item is straightforward (single concern, clear scope, small change), schedule as a simple execute task using the backlog item's title and description as the prompt. If the item is complex (multi-file, cross-cutting, ambiguous scope, or you'd want to see an architecture sketch before coding), schedule a plan-first order: a `prompt`-only stage (no `do`) that invokes `/plan`, followed by a `review` stage to challenge the plan. No quality or reflect stages — planning output is a design document, not code. **Do NOT use `"do": "execute"` for plan-first stages** — the execute skill tells the agent to implement, which conflicts with the plan skill's "stop after planning" instruction. The plan skill will write phased plans to `.polaris/brain/plans/`; on the next scheduling cycle, the item will have a `plan` field and can be scheduled normally with the standard execute → quality → reflect pipeline.
 
-**Standalone orders:** Orders can have arbitrary IDs — they don't need to correspond to a backlog item. When a standalone order completes, the `backlog done` adapter call is a no-op (no matching item to mark done). Use standalone orders for shared infrastructure, maintenance tasks, or cross-cutting work that serves multiple backlog items.
+**Standalone orders:** Orders can have arbitrary IDs — they don't need to correspond to a backlog item. A standalone order has no tracker issue, so it causes no tracker effect: nothing is claimed or marked done. Use standalone orders for shared infrastructure, maintenance tasks, or cross-cutting work that serves multiple backlog items.
 
 **Nothing to schedule:** When no backlog items are actionable (all blocked, all in-progress, all done, etc.), still write `orders-next.json` with an empty orders array (`{"orders":[]}`). This signals to the loop that scheduling ran but found nothing — preventing hot-loop re-spawns.
 

@@ -104,7 +104,7 @@ func TestEventIntegrationStageCompleted(t *testing.T) {
 	}
 
 	// Build a mise brief and verify recent_events contains the event.
-	builder := mise.NewBuilder(env.projectDir, env.loop.config)
+	builder := mise.NewBuilder(env.projectDir, env.loop.config, &fakeTracker{})
 
 	brief, _, _, err := builder.Build(context.Background(), mise.ActiveSummary{}, nil)
 	if err != nil {
@@ -220,7 +220,7 @@ func TestEventIntegrationWatermarkAdvances(t *testing.T) {
 	_ = w.Emit(event.LoopEventOrderCompleted, OrderCompletedPayload{OrderID: "new-1"})
 
 	// Build brief from the same runtimeDir.
-	builder := mise.NewBuilder(projectDir, testDefaultConfig())
+	builder := mise.NewBuilder(projectDir, testDefaultConfig(), &fakeTracker{})
 
 	brief, _, _, err := builder.Build(context.Background(), mise.ActiveSummary{}, nil)
 	if err != nil {
@@ -253,7 +253,7 @@ func TestEventIntegrationExternalEvent(t *testing.T) {
 	// Emit an external event (arbitrary type).
 	_ = w.Emit("ci.failed", map[string]string{"branch": "main", "reason": "lint error"})
 
-	builder := mise.NewBuilder(projectDir, testDefaultConfig())
+	builder := mise.NewBuilder(projectDir, testDefaultConfig(), &fakeTracker{})
 
 	brief, _, _, err := builder.Build(context.Background(), mise.ActiveSummary{}, nil)
 	if err != nil {

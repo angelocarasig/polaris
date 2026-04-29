@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/failure"
 	"github.com/angelocarasig/polaris/internal/paths"
@@ -19,6 +18,7 @@ import (
 	"github.com/angelocarasig/polaris/mise"
 	"github.com/angelocarasig/polaris/monitor"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/tracker"
 	"github.com/angelocarasig/polaris/worktree"
 )
 
@@ -64,16 +64,25 @@ func (f *fakeWorktree) HasUnmergedCommits(name string) (bool, error) {
 	return true, nil
 }
 
-type fakeAdapterRunner struct {
+// fakeTracker records done transitions and holds no issues.
+type fakeTracker struct {
 	doneCalls []string
 }
 
-func (f *fakeAdapterRunner) Run(_ context.Context, adapterName, action string, opts adapter.RunOptions) (string, error) {
-	if adapterName == "backlog" && action == "done" && len(opts.Args) > 0 {
-		f.doneCalls = append(f.doneCalls, opts.Args[0])
+func (f *fakeTracker) ListEligible(context.Context) ([]tracker.Issue, error) { return nil, nil }
+
+func (f *fakeTracker) Get(context.Context, []string) ([]tracker.Issue, error) { return nil, nil }
+
+func (f *fakeTracker) Transition(_ context.Context, ref tracker.Ref, state tracker.IssueState) error {
+	if state == tracker.IssueDone {
+		f.doneCalls = append(f.doneCalls, ref.Key)
 	}
-	return "", nil
+	return nil
 }
+
+func (f *fakeTracker) UpsertWorkpad(context.Context, tracker.Ref, string) error { return nil }
+
+func (f *fakeTracker) AttachLink(context.Context, tracker.Ref, string, string) error { return nil }
 
 type fakeMise struct {
 	brief    mise.Brief
@@ -148,7 +157,7 @@ func processSingleControlCommand(t *testing.T, commandJSON string) ControlAck {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -196,11 +205,11 @@ func TestCycleSpawnsCookFromOrders(t *testing.T) {
 
 	rt := newMockRuntime()
 	wt := &fakeWorktree{}
-	ar := &fakeAdapterRunner{}
+	ar := &fakeTracker{}
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
-		Adapter:    ar,
+		Tracker:    ar,
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -241,7 +250,7 @@ func TestCycleReusesExistingWorktree(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: wt,
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -280,7 +289,7 @@ func TestCycleIgnoresDuplicateWorktreeCreateError(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: wt,
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -320,7 +329,7 @@ func TestCycleSpawnFailureDoesNotCleanupReusedWorktree(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: wt,
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -368,7 +377,7 @@ func TestCycleSpawnFailureCleansUpNewWorktree(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: wt,
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -446,7 +455,7 @@ func TestCycleDispatchFailureMarksStageFailed(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"sprites": spritesRT},
 		Worktree:   wt,
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -486,14 +495,14 @@ func TestCycleCompletesCookAndMarksDone(t *testing.T) {
 
 	rt := newMockRuntime()
 	wt := &fakeWorktree{}
-	ar := &fakeAdapterRunner{}
-	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+	ar := &fakeTracker{}
+	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 	cfg := config.DefaultConfig()
 	cfg.Mode = "auto"
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: wt,
-		Adapter:  ar,
+		Tracker:  ar,
 		Mise:     &fakeMise{brief: briefWithPlans},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -546,7 +555,7 @@ func TestCycleMergeFailureForwardsToSchedulerWithoutCrashing(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: wt,
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -644,7 +653,7 @@ func TestCycleEntersIdleWhenNoPlansRemain(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -683,7 +692,7 @@ func TestCycleIdleWakesWhenPlansAppear(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     fm,
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -699,7 +708,7 @@ func TestCycleIdleWakesWhenPlansAppear(t *testing.T) {
 	}
 
 	// Simulate new backlog items appearing
-	fm.brief = mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+	fm.brief = mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 
 	// Second cycle: idle → running, bootstraps schedule
 	if err := l.Cycle(context.Background()); err != nil {
@@ -726,11 +735,11 @@ func TestCycleBootstrapsScheduleUsesRegistrySkill(t *testing.T) {
 
 	rt := newMockRuntime()
 	wt := &fakeWorktree{}
-	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{brief: briefWithPlans},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -819,7 +828,7 @@ func TestProcessControlCommandsPauseAndAck(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -905,7 +914,7 @@ func TestRemoveOrderMissingIDUsesFailureStateMessage(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -942,7 +951,7 @@ func TestRemoveOrderDeletesCanonicalOrder(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -987,9 +996,9 @@ func TestSteerScheduleRegeneratesOrdersWithPromptRationale(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise: &fakeMise{brief: mise.Brief{
-			Backlog: []adapter.BacklogItem{{ID: "1", Title: "Fix", Status: adapter.BacklogStatusOpen}},
+			Backlog: []tracker.Issue{{Key: "1", Title: "Fix", State: tracker.IssueTodo}},
 		}},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -1139,7 +1148,7 @@ func TestCycleRemovesStaleAdoptedSlotsBeforeScheduling(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -1175,7 +1184,7 @@ func TestCycleStampsLoopStateWhenPaused(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -1214,7 +1223,7 @@ func TestCycleStampsLoopStateWhenDraining(t *testing.T) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -1271,15 +1280,15 @@ func TestCycleCompletesAdoptedCookFromMetaState(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "42", Title: "test", Status: "open"}}}
+	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "42", Title: "test", State: tracker.IssueTodo}}}
 	wt := &fakeWorktree{}
-	ar := &fakeAdapterRunner{}
+	ar := &fakeTracker{}
 	cfg := config.DefaultConfig()
 	cfg.Mode = "auto"
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: wt,
-		Adapter:  ar,
+		Tracker:  ar,
 		Mise:     &fakeMise{brief: briefWithPlans},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),

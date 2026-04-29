@@ -36,16 +36,16 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 	if deps.Logger == nil {
 		deps.Logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
-	if deps.Runtimes == nil || deps.Worktree == nil || deps.Adapter == nil || deps.Mise == nil || deps.Monitor == nil {
-		defaults := defaultDependencies(projectDir, runtimeDir, polarisBin, cfg, deps.Logger, deps.EventSink)
+	if deps.Tracker == nil {
+		deps.Tracker = defaultTracker(projectDir, cfg)
+	}
+	if deps.Runtimes == nil || deps.Worktree == nil || deps.Mise == nil || deps.Monitor == nil {
+		defaults := defaultDependencies(projectDir, runtimeDir, polarisBin, cfg, deps.Logger, deps.EventSink, deps.Tracker)
 		if deps.Runtimes == nil {
 			deps.Runtimes = defaults.Runtimes
 		}
 		if deps.Worktree == nil {
 			deps.Worktree = defaults.Worktree
-		}
-		if deps.Adapter == nil {
-			deps.Adapter = defaults.Adapter
 		}
 		if deps.Mise == nil {
 			deps.Mise = defaults.Mise
@@ -510,7 +510,7 @@ func (l *Loop) Cycle(ctx context.Context) error {
 		return nil
 	}
 
-	_, shouldContinue, err := l.prepareOrdersForCycle(brief, warnings, miseChanged)
+	_, shouldContinue, err := l.prepareOrdersForCycle(brief, miseChanged)
 	if err != nil {
 		return l.classifySystemHard(
 			"build.prepare_orders",

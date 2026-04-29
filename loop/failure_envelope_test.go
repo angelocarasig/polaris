@@ -36,7 +36,7 @@ func TestCycleClassifiesOrdersNextPromotionFailureAsDegrade(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -120,7 +120,7 @@ func TestCycleDoesNotClassifyBackendPromotionFailureAsSchedulerMistake(t *testin
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -137,7 +137,7 @@ func TestCycleDoesNotClassifyBackendPromotionFailureAsSchedulerMistake(t *testin
 		t.Fatalf("replace orders.json with directory: %v", err)
 	}
 
-	_, _, err := l.prepareOrdersForCycle(mise.Brief{}, nil, false)
+	_, _, err := l.prepareOrdersForCycle(mise.Brief{}, false)
 	if err != nil {
 		t.Fatalf("prepareOrdersForCycle: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestCycleRepairsMissingLifecycleStatusesWithoutCrashing(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -271,7 +271,7 @@ func TestRecoverFromOrdersValidationErrorSchedulesRepair(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -339,7 +339,7 @@ func TestCycleClassifiesDispatchFailureAsOrderHard(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),
@@ -381,7 +381,7 @@ func TestCycleClassifiesFlushFailureAsSystemHard(t *testing.T) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: testLoopRegistry(),

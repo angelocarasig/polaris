@@ -102,34 +102,12 @@ func hasActiveTicket(brief mise.Brief, target string) bool {
 	return false
 }
 
-func isMissingAdapter(err error) bool {
-	if err == nil {
-		return false
-	}
-	text := strings.ToLower(err.Error())
-	return strings.Contains(text, "not configured") || strings.Contains(text, "no such file")
-}
-
 func isWorktreeAlreadyExistsError(err error) bool {
 	if err == nil {
 		return false
 	}
 	text := strings.ToLower(err.Error())
 	return strings.Contains(text, "worktree") && strings.Contains(text, "already exists at")
-}
-
-// hasSyncWarnings returns true if any warning indicates a sync script problem.
-func hasSyncWarnings(warnings []string) bool {
-	for _, warning := range warnings {
-		warning = stringx.Normalize(warning)
-		if warning == "" {
-			continue
-		}
-		if strings.Contains(warning, "sync script missing") || strings.Contains(warning, "sync script failed") {
-			return true
-		}
-	}
-	return false
 }
 
 // worktreeResumeContext checks if a worktree has commits ahead of main.

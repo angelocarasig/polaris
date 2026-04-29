@@ -27,7 +27,7 @@ func BenchmarkPlanCycleSpawnsScale(b *testing.B) {
 			l := New(b.TempDir(), "polaris", config.DefaultConfig(), Dependencies{
 				Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 				Worktree: &fakeWorktree{},
-				Adapter:  &fakeAdapterRunner{},
+				Tracker:  &fakeTracker{},
 				Mise:     &fakeMise{},
 				Monitor:  fakeMonitor{},
 				Registry: testLoopRegistry(),
@@ -78,7 +78,7 @@ func benchCycleDispatch(b *testing.B, orderCount int) {
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),

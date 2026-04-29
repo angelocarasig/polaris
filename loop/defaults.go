@@ -6,14 +6,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/dispatcher"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/mise"
 	"github.com/angelocarasig/polaris/monitor"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/skill"
+	"github.com/angelocarasig/polaris/tracker"
+	localtracker "github.com/angelocarasig/polaris/tracker/local"
 	"github.com/angelocarasig/polaris/worktree"
 )
 
@@ -25,7 +27,13 @@ func (noOpWorktree) MergeRemoteBranch(string) error                { return nil 
 func (noOpWorktree) Cleanup(string, ...worktree.CleanupOpts) error { return nil }
 func (noOpWorktree) HasUnmergedCommits(string) (bool, error)       { return false, nil }
 
-func defaultDependencies(projectDir, runtimeDir, polarisBin string, cfg config.Config, logger *slog.Logger, sink dispatcher.SessionEventSink) Dependencies {
+// defaultTracker returns the project's tracker: the local todos.md tracker.
+// Phase 30 selects Linear here when [tracker.linear] is set.
+func defaultTracker(projectDir string, _ config.Config) tracker.Tracker {
+	return localtracker.New(paths.New(projectDir))
+}
+
+func defaultDependencies(projectDir, runtimeDir, polarisBin string, cfg config.Config, logger *slog.Logger, sink dispatcher.SessionEventSink, tr tracker.Tracker) Dependencies {
 	resolver := skill.Resolver{SearchPaths: cfg.Skills.Paths}
 	local := dispatcher.NewProcessDispatcher(dispatcher.ProcessDispatcherConfig{
 		ProjectDir:    projectDir,
@@ -81,8 +89,8 @@ func defaultDependencies(projectDir, runtimeDir, polarisBin string, cfg config.C
 	return Dependencies{
 		Runtimes:       runtimes,
 		Worktree:       wt,
-		Adapter:        adapter.NewRunner(projectDir, cfg),
-		Mise:           mise.NewBuilder(projectDir, cfg),
+		Tracker:        tr,
+		Mise:           mise.NewBuilder(projectDir, cfg, tr),
 		Monitor:        monitor.NewMonitor(runtimeDir),
 		Now:            time.Now,
 		OrdersFile:     filepath.Join(runtimeDir, "orders.json"),

@@ -294,7 +294,7 @@ func buildSchedulePrompt(skillName, taskTypesPrompt string, order Order, resumeP
 		"Use Skill(" + skillName + ") to refresh the schedule from " + miseFile + ".",
 		"Write to `" + ordersNextFile + "` (not orders.json). The loop promotes it atomically.",
 		"Do not modify " + miseFile + ".",
-		"Operate fully autonomously. Only ask the user a question when backlog is empty and no actionable work exists; ask whether to schedule an order that creates a backlog adapter.",
+		"Operate fully autonomously. Only ask the user a question when backlog is empty and no actionable work exists; ask whether to add items to .polaris/todos.md or configure [tracker.linear].",
 		"You may synthesize orders for task types that don't require backlog items, based on workflow rules in the skill and the task types list below.",
 		"Each order is a pipeline of stages. Group related stages into one order.",
 		"Failed orders are archived on startup and their details are included below (if any). Use control commands (advance, add-stage, park-review) to manage recovery.",
@@ -326,7 +326,7 @@ func buildSchedulePrompt(skillName, taskTypesPrompt string, order Order, resumeP
 	}
 	if len(miseWarnings) > 0 {
 		var wb strings.Builder
-		wb.WriteString("ADAPTER WARNINGS: The backlog sync produced validation warnings. Items with errors were skipped. Consider creating a task to fix the adapter:")
+		wb.WriteString("MISE WARNINGS: Building the mise produced warnings:")
 		limit := 20
 		if len(miseWarnings) < limit {
 			limit = len(miseWarnings)

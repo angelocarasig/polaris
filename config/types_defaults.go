@@ -15,16 +15,15 @@ const (
 
 // Config is the top-level .polaris/config.toml contract for runtime wiring.
 type Config struct {
-	Adapters    map[string]AdapterConfig `toml:"adapters"`
-	Routing     RoutingConfig            `toml:"routing"`
-	Skills      SkillsConfig             `toml:"skills"`
-	Mode        string                   `toml:"mode"`
-	Concurrency ConcurrencyConfig        `toml:"concurrency"`
-	Agents      AgentsConfig             `toml:"agents"`
-	Runtime     RuntimeConfig            `toml:"runtime"`
-	Server      ServerConfig             `toml:"server"`
-	GitHub      GitHubConfig             `toml:"github"`
-	Proof       ProofConfig              `toml:"proof"`
+	Routing     RoutingConfig     `toml:"routing"`
+	Skills      SkillsConfig      `toml:"skills"`
+	Mode        string            `toml:"mode"`
+	Concurrency ConcurrencyConfig `toml:"concurrency"`
+	Agents      AgentsConfig      `toml:"agents"`
+	Runtime     RuntimeConfig     `toml:"runtime"`
+	Server      ServerConfig      `toml:"server"`
+	GitHub      GitHubConfig      `toml:"github"`
+	Proof       ProofConfig       `toml:"proof"`
 }
 
 // ProofConfig configures proof stages. Flows always come from
@@ -61,11 +60,6 @@ type GitHubConfig struct {
 	Remote string `toml:"remote"`
 	// Base is the branch PRs target.
 	Base string `toml:"base"`
-}
-
-type AdapterConfig struct {
-	Skill   string            `toml:"skill"`
-	Scripts map[string]string `toml:"scripts"`
 }
 
 type RoutingConfig struct {
@@ -166,12 +160,8 @@ type ConfigDiagnostic struct {
 const (
 	DiagnosticCodeRoutingDefaultsMissing = "routing_defaults_missing"
 	DiagnosticCodeAgentDirMissing        = "agent_dir_missing"
-	DiagnosticCodeAdapterSkillMissing    = "adapter_skill_missing"
-	DiagnosticCodeAdapterScriptEmpty     = "adapter_script_empty"
-	DiagnosticCodeAdapterScriptMissing   = "adapter_script_missing"
 	DiagnosticCodeProviderUnknown        = "provider_unknown"
 	DiagnosticCodeRuntimeDefaultUnknown  = "runtime_default_unknown"
-	DiagnosticCodeNoBacklogAdapter       = "no_backlog_adapter"
 	DiagnosticCodeConfigFieldRemoved     = "config_field_removed"
 	DiagnosticCodeConfigFieldUnknown     = "config_field_unknown"
 	DiagnosticCodeConfigValueNormalized  = "config_value_normalized"
@@ -211,7 +201,6 @@ func filterDiagnostics(in []ConfigDiagnostic, severity DiagnosticSeverity) []Con
 // DefaultConfig returns the full no-config-file defaults.
 func DefaultConfig() Config {
 	return Config{
-		Adapters: defaultAdapters(),
 		Routing: RoutingConfig{
 			Defaults: ModelPolicy{
 				Provider: "claude",
@@ -239,20 +228,6 @@ func DefaultConfig() Config {
 			DraftPROnStart: defaultGitHubDraftPROnStart,
 			Remote:         defaultGitHubRemote,
 			Base:           defaultGitHubBase,
-		},
-	}
-}
-
-func defaultAdapters() map[string]AdapterConfig {
-	return map[string]AdapterConfig{
-		"backlog": {
-			Skill: "backlog",
-			Scripts: map[string]string{
-				"sync": "adapters/backlog-sync",
-				"add":  "adapters/backlog-add",
-				"done": "adapters/backlog-done",
-				"edit": "adapters/backlog-edit",
-			},
 		},
 	}
 }

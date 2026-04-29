@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/taskreg"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/skill"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 // testRegistryWithoutSchedule returns a registry that has execute but no
@@ -34,7 +34,7 @@ func testRegistryWithoutSchedule() taskreg.Registry {
 func bootstrapMise() *fakeMise {
 	return &fakeMise{
 		brief: mise.Brief{
-			Backlog: []adapter.BacklogItem{{ID: "1", Title: "test plan", Status: "open"}},
+			Backlog: []tracker.Issue{{Key: "1", Title: "test plan", State: tracker.IssueTodo}},
 		},
 	}
 }
@@ -81,7 +81,7 @@ func TestMissingScheduleSkillTriggersBootstrap(t *testing.T) {
 	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     bootstrapMise(),
 		Monitor:  fakeMonitor{},
 		Registry: testRegistryWithoutSchedule(),
@@ -137,7 +137,7 @@ func TestBootstrapSessionUsesSystemPromptNotSkill(t *testing.T) {
 	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     bootstrapMise(),
 		Monitor:  fakeMonitor{},
 		Registry: testRegistryWithoutSchedule(),
@@ -176,7 +176,7 @@ func TestFailedBootstrapIncrements(t *testing.T) {
 	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     bootstrapMise(),
 		Monitor:  fakeMonitor{},
 		Registry: testRegistryWithoutSchedule(),
@@ -224,7 +224,7 @@ func TestBootstrapExhaustedAfterThreeFailures(t *testing.T) {
 	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     bootstrapMise(),
 		Monitor:  fakeMonitor{},
 		Registry: testRegistryWithoutSchedule(),
@@ -273,7 +273,7 @@ func TestBootstrapExhaustionEmitsFeedEvent(t *testing.T) {
 	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     bootstrapMise(),
 		Monitor:  fakeMonitor{},
 		Registry: testRegistryWithoutSchedule(),
@@ -332,7 +332,7 @@ func TestSuccessfulBootstrapTriggersRebuild(t *testing.T) {
 	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     bootstrapMise(),
 		Monitor:  fakeMonitor{},
 		Registry: testRegistryWithoutSchedule(),
@@ -406,7 +406,7 @@ func TestLoopContinuesWithExhaustedBootstrap(t *testing.T) {
 	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
-		Adapter:    &fakeAdapterRunner{},
+		Tracker:    &fakeTracker{},
 		Mise:       bootstrapMise(),
 		Monitor:    fakeMonitor{},
 		Registry:   testRegistryWithoutSchedule(),
@@ -499,7 +499,7 @@ func TestBootstrapInFlightDoesNotRebuildRegistryEveryCycle(t *testing.T) {
 	l := New(projectDir, "polaris", bootstrapConfig(skillPath), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": rt},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     bootstrapMise(),
 		Monitor:  fakeMonitor{},
 		Registry: testRegistryWithoutSchedule(),

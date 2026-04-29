@@ -139,8 +139,8 @@ func main() {
 	// Brain scaffolding.
 	writeFile(t, filepath.Join(dir, "brain", "index.md"), "# Brain\n")
 
-	// Todos with a trivial item.
-	writeFile(t, filepath.Join(dir, "todos.md"), `# Todos
+	// Local tracker backlog with a trivial item.
+	writeFile(t, filepath.Join(dir, ".polaris", "todos.md"), `# Todos
 
 <!-- next-id: 2 -->
 
@@ -158,34 +158,6 @@ func main() {
 		copyDir(t, src, dst)
 	}
 
-	// Backlog adapter scripts — simple shell scripts for the E2E test.
-	adapterDir := filepath.Join(dir, "adapters")
-	mkdirAll(t, adapterDir)
-	// sync: emit one NDJSON line per open todo.
-	writeFile(t, filepath.Join(adapterDir, "backlog-sync"), `#!/bin/sh
-set -e
-TODOS="todos.md"
-[ -f "$TODOS" ] || exit 0
-# Match "1. [ ] some title ~small" lines and emit NDJSON.
-sed -n 's/^\([0-9]*\)\. \[ \] \(.*\)/\1 \2/p' "$TODOS" | while read -r id rest; do
-  title=$(printf '%s' "$rest" | sed 's/ ~[a-z]*$//' | sed 's/"/\\"/g')
-  printf '{"id":"%s","title":"%s","status":"open"}\n' "$id" "$title"
-done
-`)
-	writeFile(t, filepath.Join(adapterDir, "backlog-done"), `#!/bin/sh
-echo "done: $1" >&2
-`)
-	writeFile(t, filepath.Join(adapterDir, "backlog-add"), `#!/bin/sh
-echo "add: $@" >&2
-`)
-	writeFile(t, filepath.Join(adapterDir, "backlog-edit"), `#!/bin/sh
-echo "edit: $@" >&2
-`)
-	chmodExec(t, filepath.Join(adapterDir, "backlog-sync"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-done"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-add"))
-	chmodExec(t, filepath.Join(adapterDir, "backlog-edit"))
-
 	// .polaris/config.toml — codex provider, auto mode, max_concurrency=1.
 	// Server enabled on a fixed port so Playwright can hit the UI.
 	writeFile(t, filepath.Join(dir, ".polaris", "config.toml"), `mode = "auto"
@@ -199,15 +171,6 @@ paths = [".agents/skills"]
 
 [agents.codex]
 path = "~/.codex"
-
-[adapters.backlog]
-skill = "todo"
-
-[adapters.backlog.scripts]
-sync = "adapters/backlog-sync"
-done = "adapters/backlog-done"
-add = "adapters/backlog-add"
-edit = "adapters/backlog-edit"
 
 [concurrency]
 max_concurrency = 1
@@ -412,14 +375,6 @@ func mkdirAll(t *testing.T, path string) {
 	t.Helper()
 	if err := os.MkdirAll(path, 0o755); err != nil {
 		t.Fatalf("mkdir %s: %v", path, err)
-	}
-}
-
-// chmodExec marks a file as executable.
-func chmodExec(t *testing.T, path string) {
-	t.Helper()
-	if err := os.Chmod(path, 0o755); err != nil {
-		t.Fatalf("chmod %s: %v", path, err)
 	}
 }
 

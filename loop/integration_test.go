@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/mode"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/tracker"
 	"github.com/angelocarasig/polaris/worktree"
 )
 
@@ -28,7 +28,7 @@ type integrationEnv struct {
 	loop       *Loop
 	rt         *mockRuntime
 	wt         *fakeWorktree
-	ar         *fakeAdapterRunner
+	ar         *fakeTracker
 	ordersPath string
 	runtimeDir string
 	projectDir string
@@ -227,13 +227,13 @@ func newIntegrationEnv(t *testing.T, orders OrdersFile, opts ...integrationOpt) 
 	if ic.mergeErr != nil {
 		wt.mergeErr = ic.mergeErr
 	}
-	ar := &fakeAdapterRunner{}
-	briefWithPlans := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+	ar := &fakeTracker{}
+	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 
 	l := New(projectDir, "polaris", ic.cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
-		Adapter:    ar,
+		Tracker:    ar,
 		Mise:       &fakeMise{brief: briefWithPlans},
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -349,7 +349,7 @@ func TestIntegrationSuccessPipeline(t *testing.T) {
 		}
 	}
 
-	// Adapter "done" should have been called once for the completed order.
+	// The tracker issue should have been marked done once for the completed order.
 	if len(deps.ar.doneCalls) != 1 || deps.ar.doneCalls[0] != "pipeline-1" {
 		t.Fatalf("done calls = %#v, want [pipeline-1]", deps.ar.doneCalls)
 	}

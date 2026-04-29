@@ -10,25 +10,9 @@ import (
 type StartBoundaryOutcome string
 
 const (
-	StartBoundaryOutcomeAbort        StartBoundaryOutcome = "abort"
-	StartBoundaryOutcomePromptRepair StartBoundaryOutcome = "prompt-repair"
-	StartBoundaryOutcomeWarningOnly  StartBoundaryOutcome = "warning-only"
+	StartBoundaryOutcomeAbort       StartBoundaryOutcome = "abort"
+	StartBoundaryOutcomeWarningOnly StartBoundaryOutcome = "warning-only"
 )
-
-// RepairPromptKind identifies the repair flow selected at startup.
-type RepairPromptKind string
-
-const (
-	RepairPromptKindMissingScripts RepairPromptKind = "missing-scripts"
-)
-
-// RepairPromptOutcome captures typed repair prompt details for startup.
-type RepairPromptOutcome struct {
-	Kind         RepairPromptKind
-	Provider     string
-	SessionID    string
-	WorktreePath string
-}
 
 // StartFailureEnvelope describes classified startup boundary outcomes.
 type StartFailureEnvelope struct {
@@ -37,7 +21,6 @@ type StartFailureEnvelope struct {
 	Recoverability failure.FailureRecoverability
 	Message        string
 	Cause          error
-	RepairPrompt   *RepairPromptOutcome
 }
 
 func (e StartFailureEnvelope) Error() string {
@@ -66,20 +49,6 @@ func newStartAbortEnvelope(
 		Recoverability: failure.RecoverabilityForClass(class),
 		Message:        message,
 		Cause:          cause,
-	}
-}
-
-func newStartRepairPromptEnvelope(
-	message string,
-	repair RepairPromptOutcome,
-) StartFailureEnvelope {
-	class := failure.FailureClassBackendRecoverable
-	return StartFailureEnvelope{
-		Outcome:        StartBoundaryOutcomePromptRepair,
-		Class:          class,
-		Recoverability: failure.RecoverabilityForClass(class),
-		Message:        message,
-		RepairPrompt:   &repair,
 	}
 }
 

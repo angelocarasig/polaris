@@ -39,7 +39,7 @@ func TestRegistryErrorResilience(t *testing.T) {
 		deps: Dependencies{
 			Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 			Worktree:   &fakeWorktree{},
-			Adapter:    &fakeAdapterRunner{},
+			Tracker:    &fakeTracker{},
 			Mise:       &fakeMise{},
 			Monitor:    fakeMonitor{},
 			Registry:   taskreg.NewFromSkills(nil),
@@ -171,7 +171,7 @@ func TestPrepareOrdersDropsIncomingUnknownTaskTypes(t *testing.T) {
 		deps: Dependencies{
 			Runtimes:       map[string]loopruntime.Runtime{"process": newMockRuntime()},
 			Worktree:       &fakeWorktree{},
-			Adapter:        &fakeAdapterRunner{},
+			Tracker:        &fakeTracker{},
 			Mise:           &fakeMise{},
 			Monitor:        fakeMonitor{},
 			Now:            time.Now,
@@ -191,7 +191,7 @@ func TestPrepareOrdersDropsIncomingUnknownTaskTypes(t *testing.T) {
 	}
 
 	brief := mise.Brief{}
-	result, shouldContinue, err := l.prepareOrdersForCycle(brief, nil, false)
+	result, shouldContinue, err := l.prepareOrdersForCycle(brief, false)
 	if err != nil {
 		t.Fatalf("prepareOrdersForCycle: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestPrepareOrdersDoesNotRenormalizeExistingOrders(t *testing.T) {
 		deps: Dependencies{
 			Runtimes:       map[string]loopruntime.Runtime{"process": newMockRuntime()},
 			Worktree:       &fakeWorktree{},
-			Adapter:        &fakeAdapterRunner{},
+			Tracker:        &fakeTracker{},
 			Mise:           &fakeMise{},
 			Monitor:        fakeMonitor{},
 			Now:            time.Now,
@@ -277,7 +277,7 @@ func TestPrepareOrdersDoesNotRenormalizeExistingOrders(t *testing.T) {
 	}
 
 	brief := mise.Brief{}
-	result, shouldContinue, err := l.prepareOrdersForCycle(brief, nil, false)
+	result, shouldContinue, err := l.prepareOrdersForCycle(brief, false)
 	if err != nil {
 		t.Fatalf("prepareOrdersForCycle: %v", err)
 	}

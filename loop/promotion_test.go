@@ -114,7 +114,7 @@ func newPromotionTestLoopAt(t *testing.T, projectDir string) (*Loop, string) {
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree: &fakeWorktree{},
-		Adapter:  &fakeAdapterRunner{},
+		Tracker:  &fakeTracker{},
 		Mise:     &fakeMise{},
 		Monitor:  fakeMonitor{},
 		Registry: promotionTestRegistry(),
@@ -278,7 +278,7 @@ func TestStageKindAndDeliverySurviveEventsAndRestart(t *testing.T) {
 			{Do: "land", With: "claude", Model: "claude-opus-5-5"},
 		}}},
 	})
-	if _, _, err := l.prepareOrdersForCycle(mise.Brief{}, nil, false); err != nil {
+	if _, _, err := l.prepareOrdersForCycle(mise.Brief{}, false); err != nil {
 		t.Fatalf("prepareOrdersForCycle: %v", err)
 	}
 	want := []state.StageKind{"", state.StageKindLand}
@@ -366,7 +366,7 @@ func TestPrepareOrdersPromotesThroughCanonicalEvents(t *testing.T) {
 		},
 	})
 
-	orders, shouldContinue, err := l.prepareOrdersForCycle(mise.Brief{}, nil, false)
+	orders, shouldContinue, err := l.prepareOrdersForCycle(mise.Brief{}, false)
 	if err != nil {
 		t.Fatalf("prepareOrdersForCycle: %v", err)
 	}
@@ -422,7 +422,7 @@ func TestEnsureScheduleRecreatesTerminalScheduleOrder(t *testing.T) {
 	l.canonical.Orders[scheduleOrderID] = schedule
 
 	brief := mise.Brief{}
-	orders, _, err := l.prepareOrdersForCycle(brief, nil, true)
+	orders, _, err := l.prepareOrdersForCycle(brief, true)
 	if err != nil {
 		t.Fatalf("prepareOrdersForCycle: %v", err)
 	}
@@ -450,7 +450,7 @@ func TestPrepareOrdersValidationErrorKeepsCanonicalOrders(t *testing.T) {
 		Orders: []orderx.CompactOrder{{ID: "dup", Stages: stage}, {ID: "dup", Stages: stage}},
 	})
 
-	orders, _, err := l.prepareOrdersForCycle(mise.Brief{}, nil, false)
+	orders, _, err := l.prepareOrdersForCycle(mise.Brief{}, false)
 	if err != nil {
 		t.Fatalf("prepareOrdersForCycle: %v", err)
 	}

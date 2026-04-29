@@ -273,7 +273,7 @@ func TestPromotionSupersedingActiveCookResumesFromCanonical(t *testing.T) {
 		}}},
 	})
 
-	if _, _, err := l.prepareOrdersForCycle(mise.Brief{}, nil, false); err != nil {
+	if _, _, err := l.prepareOrdersForCycle(mise.Brief{}, false); err != nil {
 		t.Fatalf("prepareOrdersForCycle: %v", err)
 	}
 	if _, ok := l.cooks.activeCooksByOrder["97"]; ok {

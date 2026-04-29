@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 // logEntry is a captured slog record for test assertions.
@@ -110,7 +110,7 @@ func newTestLoop(t *testing.T, logger *slog.Logger, opts ...func(*testLoopOpts))
 
 	rt := newMockRuntime()
 	wt := &fakeWorktree{}
-	ar := &fakeAdapterRunner{}
+	ar := &fakeTracker{}
 	fm := &fakeMise{}
 	if o.brief != nil {
 		fm.brief = *o.brief
@@ -124,7 +124,7 @@ func newTestLoop(t *testing.T, logger *slog.Logger, opts ...func(*testLoopOpts))
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
-		Adapter:    ar,
+		Tracker:    ar,
 		Mise:       fm,
 		Monitor:    fakeMonitor{},
 		Registry:   testLoopRegistry(),
@@ -136,7 +136,7 @@ func newTestLoop(t *testing.T, logger *slog.Logger, opts ...func(*testLoopOpts))
 		loop:       l,
 		runtime:    rt,
 		worktree:   wt,
-		adapter:    ar,
+		tracker:    ar,
 		mise:       fm,
 		ordersPath: ordersPath,
 		runtimeDir: runtimeDir,
@@ -153,7 +153,7 @@ type testLoopContext struct {
 	loop       *Loop
 	runtime    *mockRuntime
 	worktree   *fakeWorktree
-	adapter    *fakeAdapterRunner
+	tracker    *fakeTracker
 	mise       *fakeMise
 	ordersPath string
 	runtimeDir string
@@ -188,7 +188,7 @@ func TestLogDispatchCook(t *testing.T) {
 func TestLogDispatchSchedule(t *testing.T) {
 	logger, handler := newTestLogger()
 	tc := newTestLoop(t, logger, func(o *testLoopOpts) {
-		brief := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+		brief := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 		o.brief = &brief
 	})
 
@@ -204,7 +204,7 @@ func TestLogDispatchSchedule(t *testing.T) {
 
 func TestLogCompletionMerge(t *testing.T) {
 	logger, handler := newTestLogger()
-	brief := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+	brief := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 	tc := newTestLoop(t, logger, func(o *testLoopOpts) {
 		o.brief = &brief
 		o.mode = "auto"
@@ -238,7 +238,7 @@ func TestLogCompletionMerge(t *testing.T) {
 
 func TestLogScheduleCompleted(t *testing.T) {
 	logger, handler := newTestLogger()
-	brief := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+	brief := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 	tc := newTestLoop(t, logger, func(o *testLoopOpts) {
 		o.brief = &brief
 	})
@@ -353,7 +353,7 @@ func TestLogControlCommandFailed(t *testing.T) {
 func TestLogBootstrapSchedule(t *testing.T) {
 	logger, handler := newTestLogger()
 	tc := newTestLoop(t, logger, func(o *testLoopOpts) {
-		brief := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+		brief := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 		o.brief = &brief
 	})
 
@@ -370,7 +370,7 @@ func TestLogBootstrapSchedule(t *testing.T) {
 func TestLogBootstrapScheduleDoesNotLoopWhenScheduleOrderExists(t *testing.T) {
 	logger, handler := newTestLogger()
 	tc := newTestLoop(t, logger, func(o *testLoopOpts) {
-		brief := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+		brief := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 		o.brief = &brief
 	})
 
@@ -449,7 +449,7 @@ func TestLogIdleTransition(t *testing.T) {
 func TestLogOrdersNextPromoted(t *testing.T) {
 	logger, handler := newTestLogger()
 	tc := newTestLoop(t, logger, func(o *testLoopOpts) {
-		brief := mise.Brief{Backlog: []adapter.BacklogItem{{ID: "1", Title: "test", Status: "open"}}}
+		brief := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 		o.brief = &brief
 	})
 

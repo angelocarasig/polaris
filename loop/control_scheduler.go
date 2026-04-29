@@ -13,7 +13,7 @@ import (
 // controlAdvance force-completes the active stage of an order.
 // Kills any running session, removes it from the active cook map, then
 // constructs a synthetic cookHandle and calls advanceAndPersist for full
-// completion side effects (events, adapter "done" on final stage).
+// completion side effects (events, tracker done on final stage).
 func (l *Loop) controlAdvance(orderID string) error {
 	orderID = strings.TrimSpace(orderID)
 	if orderID == "" {

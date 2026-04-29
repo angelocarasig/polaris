@@ -13,7 +13,7 @@ Polaris claims issues, keeps one workpad comment up to date, attaches the PR lin
   - **Transition:** resolve state IDs once from `workflowStates`, then `issueUpdate(id, input: { stateId })`. To map a normalized state to a Linear state, use the `states` override first, then the name table from phase 30, then the first workflow state of the matching type (for example `in_review` → a `started` state named "In Review").
   - **Workpad:** list `issue.comments` and find the one containing `<!-- polaris:workpad -->`. Then either `commentUpdate(id, input: { body })` or `commentCreate(input: { issueId, body })`.
   - **Link:** `attachmentCreate(input: { issueId, url, title })`, which is idempotent per URL.
-- **Effect handlers in `loop/effects.go`:** `tracker_transition`, `tracker_workpad`, `tracker_link`. Payload `{order_id, tracker_ref, …}`. If `TrackerRef` is nil, the reducer emits nothing.
+- **Effect handlers in `loop/effects.go`:** `tracker_transition`, `tracker_workpad`, `tracker_link`. Payload `{order_id, tracker_ref, …}`. If `TrackerRef` is nil, the reducer emits nothing. Phase 24's `reduceLandFailed` already emits `tracker_transition{in_review}` without that guard, so add the guard there too, and test that it emits nothing when there's no tracker ref.
 - **Reducer hooks:**
 
   | Trigger | Effect |

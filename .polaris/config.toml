@@ -17,15 +17,6 @@ paths = [".polaris/skills", "library/skills", "~/.polaris/skills"]
 path = "~/.claude"
 args = ["--dangerously-skip-permissions", "--verbose"]
 
-[adapters.backlog]
-skill = "todo"
-
-[adapters.backlog.scripts]
-sync = "go run adapters/main.go backlog-sync"
-add = "go run adapters/main.go backlog-add"
-done = "go run adapters/main.go backlog-done"
-edit = "go run adapters/main.go backlog-edit"
-
 [runtime]
 # "process" | "sprites"
 default = "process"

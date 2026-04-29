@@ -3,8 +3,8 @@ package mise
 import (
 	"time"
 
-	"github.com/angelocarasig/polaris/adapter"
 	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 type ActiveSummary struct {
@@ -55,14 +55,16 @@ type RecentEvent struct {
 }
 
 type Brief struct {
-	GeneratedAt   time.Time             `json:"generated_at"`
-	Backlog       []adapter.BacklogItem `json:"backlog"`
-	ActiveSummary ActiveSummary         `json:"active_summary"`
-	Tickets       []event.Ticket        `json:"tickets"`
-	Resources     ResourceSnapshot      `json:"resources"`
-	RecentHistory []HistoryItem         `json:"recent_history"`
-	RecentEvents  []RecentEvent         `json:"recent_events"`
-	Routing       RoutingSnapshot       `json:"routing"`
-	TaskTypes     []TaskTypeSummary     `json:"task_types,omitempty"`
-	Warnings      []string              `json:"warnings,omitempty"`
+	GeneratedAt time.Time `json:"generated_at"`
+	// Backlog is the tracker's open issues; done and cancelled ones are
+	// left out.
+	Backlog       []tracker.Issue   `json:"backlog"`
+	ActiveSummary ActiveSummary     `json:"active_summary"`
+	Tickets       []event.Ticket    `json:"tickets"`
+	Resources     ResourceSnapshot  `json:"resources"`
+	RecentHistory []HistoryItem     `json:"recent_history"`
+	RecentEvents  []RecentEvent     `json:"recent_events"`
+	Routing       RoutingSnapshot   `json:"routing"`
+	TaskTypes     []TaskTypeSummary `json:"task_types,omitempty"`
+	Warnings      []string          `json:"warnings,omitempty"`
 }
