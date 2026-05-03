@@ -47,6 +47,9 @@ type Event struct {
 type StageMessagePayload struct {
 	Message  string `json:"message"`
 	Blocking *bool  `json:"blocking,omitempty"`
+	// Outcome is a structured result code, such as the land skill's
+	// conflict, ci_failed or unaddressed_comments.
+	Outcome string `json:"outcome,omitempty"`
 }
 
 // IsBlocking returns whether the message blocks auto-advance.

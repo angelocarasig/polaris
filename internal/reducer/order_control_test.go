@@ -346,3 +346,31 @@ func TestEditableStageIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestRequeueRejectsCancelledDeliveryOrder(t *testing.T) {
+	current := deliveryState(state.OrderCancelled, 7)
+	next, effects, err := Reduce(current, mustStateEvent(11, ingest.EventOrderRequeued,
+		map[string]any{"order_id": deliveryOrderID}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if len(effects) != 0 || !reflect.DeepEqual(next, current) {
+		t.Fatalf("requeue of a cancelled delivery order changed state: %q", next.Orders[deliveryOrderID].Status)
+	}
+}
+
+func TestRequeueResumesFailedDeliveryOrderOnItsBranch(t *testing.T) {
+	current := deliveryState(state.OrderFailed, 7)
+	next, _, err := Reduce(current, mustStateEvent(11, ingest.EventOrderRequeued,
+		map[string]any{"order_id": deliveryOrderID}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	order := next.Orders[deliveryOrderID]
+	if order.Status != state.OrderPending || order.Stages[0].Status != state.StagePending {
+		t.Fatalf("order = %q, stage = %q; want both pending", order.Status, order.Stages[0].Status)
+	}
+	if !reflect.DeepEqual(order.Delivery, current.Orders[deliveryOrderID].Delivery) {
+		t.Fatalf("delivery = %+v, want branch and PR kept", *order.Delivery)
+	}
+}

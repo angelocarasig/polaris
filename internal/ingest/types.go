@@ -66,6 +66,11 @@ const (
 	EventPRMerged               EventType = "pr_merged"
 	EventPRClosed               EventType = "pr_closed"
 	EventIssueCancelledExternal EventType = "issue_cancelled_external"
+
+	// Review round events: the reviewer approved the order's PR or asked for
+	// rework, observed from the tracker.
+	EventReviewApprovedExternal EventType = "review_approved_external"
+	EventReviewReworkExternal   EventType = "review_rework_external"
 )
 
 var allEventTypes = []EventType{
@@ -102,6 +107,8 @@ var allEventTypes = []EventType{
 	EventPRMerged,
 	EventPRClosed,
 	EventIssueCancelledExternal,
+	EventReviewApprovedExternal,
+	EventReviewReworkExternal,
 }
 
 var knownEventTypeSet = func() map[EventType]struct{} {

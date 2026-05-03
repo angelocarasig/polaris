@@ -48,6 +48,8 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventPRMerged:                    reducePRMerged,
 	ingest.EventPRClosed:                    reducePRClosed,
 	ingest.EventIssueCancelledExternal:      reduceIssueCancelledExternal,
+	ingest.EventReviewApprovedExternal:      reduceReviewApprovedExternal,
+	ingest.EventReviewReworkExternal:        reduceReviewReworkExternal,
 }
 
 // Reduce is the default reducer implementation.
@@ -81,6 +83,9 @@ type orderStagePayload struct {
 	ExitCode     *int   `json:"exit_code"`
 	// HeadSHA is the order branch head after the stage, for delivery orders.
 	HeadSHA string `json:"head_sha"`
+	// LandOutcome is the outcome a failed land stage reported in its last
+	// stage message.
+	LandOutcome string `json:"land_outcome"`
 }
 
 type reviewPayload struct {
@@ -264,10 +269,7 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 
 	switch finish {
 	case finishReview:
-		effect, err := makeEffect(event, 0, EffectPublishPR, map[string]any{
-			"order_id": payload.OrderID,
-			"branch":   order.Delivery.Branch,
-		})
+		effect, err := publishPREffect(event, 0, order)
 		if err != nil {
 			return current, nil, fmt.Errorf("reduce stage_completed publish: %w", err)
 		}
@@ -294,6 +296,9 @@ func reduceStageFailed(current state.State, event ingest.StateEvent) (state.Stat
 	order, stage, ok := current.LookupStage(payload.OrderID, payload.StageIndex)
 	if !ok || order.Status.IsTerminal() || stage.Status.IsTerminal() {
 		return current, nil, nil
+	}
+	if stage.Kind == state.StageKindLand && order.Delivery != nil {
+		return reduceLandFailed(current, event, payload)
 	}
 
 	next := current.Clone()
@@ -603,10 +608,7 @@ func reduceMergeCompleted(current state.State, event ingest.StateEvent) (state.S
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
 	if finish == finishReview {
-		effect, err := makeEffect(event, 0, EffectPublishPR, map[string]any{
-			"order_id": payload.OrderID,
-			"branch":   order.Delivery.Branch,
-		})
+		effect, err := publishPREffect(event, 0, order)
 		if err != nil {
 			return current, nil, fmt.Errorf("reduce merge_completed publish: %w", err)
 		}

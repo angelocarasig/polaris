@@ -18,7 +18,7 @@ Turn tracker and GitHub state into reducer events, once each, including anything
 
   | Observation | Event |
   |---|---|
-  | Order `in_review` and `mode.CanAutoApprove(mode)` (phase 26) | `review_approved_external` (auto mode, no tracker needed) |
+  | Order `in_review` and `mode.CanAutoApprove(mode)` (phase 26) **and `Delivery.LastLandError` is empty or `conflict`** | `review_approved_external` (auto mode, no tracker needed). A round that a land failure reopened for another reason (`ci_failed`, `unaddressed_comments`, unknown) waits for a human, so a repeated CI failure can't loop in auto mode (from the phase 24 review). A conflict was fixed by `resolve` plus fresh proof, so it can auto-approve. In this phase, make `review_rework_external` clear `LastLandError`, and add a test for each case. |
   | Issue `merging` **changed after** `ReviewRequestedAt`, order `in_review` | `review_approved_external` |
   | Issue `rework` **changed after** `ReviewRequestedAt`, order `in_review` | `review_rework_external`, with the feedback summary |
   | PR merged | `pr_merged` |
@@ -30,7 +30,7 @@ Turn tracker and GitHub state into reducer events, once each, including anything
 
   - **"Changed after":** compare `Issue.StateChangedAt` with `Delivery.ReviewRequestedAt`.
     - **Local tracker:** from `tracker-local.json` `changed_at` (phase 29).
-    - **Linear:** from `history(first: 1) { nodes { createdAt toState { id } } }`. Check this field against the schema first. If it doesn't exist, use `issue.updatedAt` together with the state change, and record that choice as a deviation.
+    - **Linear:** from `stateHistory`: the current span's `startedAt` (`IssueStateSpan{startedAt: DateTime!, endedAt, state, stateId}`). The phase 30 review checked this against the schema. Don't use `history(first: 1)`: it returns the latest history entry of any kind, so `toState` may be null. Fill `Issue.StateChangedAt` in the phase 30 Linear tracker's issue query.
   - **Feedback for rework:** PR issue comments, review bodies and line comments where `created_at > ReviewRequestedAt`, leaving out anything containing `<!-- polaris` (the PR author and Polaris use the same account). Summarise them to 700 characters or fewer, so the whole `extra_prompt` fits in 1000 (phase 24); `revise` re-reads the full text.
 - **Duplicate observations** are caught by the reducer's state checks (phase 24): the round and the status must match.
 

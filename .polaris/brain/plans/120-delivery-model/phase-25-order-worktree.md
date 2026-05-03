@@ -14,6 +14,7 @@ All of an order's stages run in one worktree, on the order's branch. The branch 
 - `worktreeResumeContext` (`util.go:138`) would tell stage 2 it's "resuming"
 
 ## Changes
+- **Land failure isn't an order failure (from the phase 24 review):** `loop/cook_completion.go` `failStage` still calls `recordStageFailure` (SSE `order_failed`, `lastLoopFailure`), `classifyOrderHard` and `cleanupCookWorktree` for a failed `land` stage. The reducer has already sent the order back to `in_review` or `active`. Skip all three while the canonical order is non-terminal after the failure, or the shared order worktree is deleted. Add a test.
 - **`worktree/commands.go`** and **`worktree/commands_cleanup.go`:** add `CreateOpts.Branch` (default: the worktree name) and `CleanupOpts.KeepBranch`.
 - **`loop/cook_spawn.go`:**
   - the worktree name is `shellx.SanitizeToken(orderID)`

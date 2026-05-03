@@ -7,6 +7,7 @@ import (
 
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 // PROpenedPayload is the payload of a pr_opened event.
@@ -44,6 +45,34 @@ type PRClosedPayload struct {
 type IssueCancelledExternalPayload struct {
 	OrderID string `json:"order_id"`
 }
+
+// ReviewApprovedExternalPayload is the payload of a review_approved_external
+// event: the reviewer approved the order's PR in review round ReviewRound.
+type ReviewApprovedExternalPayload struct {
+	OrderID     string `json:"order_id"`
+	ReviewRound int    `json:"review_round"`
+	HeadSHA     string `json:"head_sha"`
+}
+
+// ReviewReworkExternalPayload is the payload of a review_rework_external
+// event: the reviewer asked for changes in review round ReviewRound.
+type ReviewReworkExternalPayload struct {
+	OrderID         string `json:"order_id"`
+	ReviewRound     int    `json:"review_round"`
+	HeadSHA         string `json:"head_sha"`
+	FeedbackSummary string `json:"feedback_summary"`
+}
+
+const (
+	// trackerStateRework is the tracker state recorded when rework applies.
+	trackerStateRework = "rework"
+	// trackerStateInReview is the tracker state an order returns to after a
+	// failed land.
+	trackerStateInReview = "in_review"
+	// landOutcomeConflict is the land outcome that sends an order to a
+	// resolve stage instead of back to review.
+	landOutcomeConflict = "conflict"
+)
 
 // pipelineFinish is the outcome of an order whose stages are all terminal.
 type pipelineFinish int
@@ -215,6 +244,104 @@ func reduceIssueCancelledExternal(current state.State, event ingest.StateEvent) 
 	return next, append(effects, effect), nil
 }
 
+// reviewingOrder returns the delivery order with orderID when it is in review
+// for round. An event for an earlier round, or for an order that has left
+// review, is stale.
+func reviewingOrder(current state.State, orderID string, round int) (state.OrderNode, bool) {
+	order, ok := liveDeliveryOrder(current, orderID)
+	if !ok || order.Status != state.OrderInReview || order.Delivery.ReviewRound != round {
+		return state.OrderNode{}, false
+	}
+	return order, true
+}
+
+// reduceReviewApprovedExternal starts landing an approved order by appending
+// a land stage.
+func reduceReviewApprovedExternal(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
+	var payload ReviewApprovedExternalPayload
+	if err := decodeEventPayload(event, &payload); err != nil {
+		return current, nil, fmt.Errorf("reduce review_approved_external: %w", err)
+	}
+	order, ok := reviewingOrder(current, payload.OrderID, payload.ReviewRound)
+	if !ok {
+		return current, nil, nil
+	}
+
+	next := current.Clone()
+	order = next.Orders[order.OrderID]
+	order.Stages = SynthesizeLand(order)
+	order.Status = state.OrderLanding
+	order.UpdatedAt = event.Timestamp
+	next.Orders[order.OrderID] = order
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+	return next, nil, nil
+}
+
+// reduceReviewReworkExternal sends an order back to work for the next review
+// round: a revise stage, then fresh proof.
+func reduceReviewReworkExternal(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
+	var payload ReviewReworkExternalPayload
+	if err := decodeEventPayload(event, &payload); err != nil {
+		return current, nil, fmt.Errorf("reduce review_rework_external: %w", err)
+	}
+	order, ok := reviewingOrder(current, payload.OrderID, payload.ReviewRound)
+	if !ok {
+		return current, nil, nil
+	}
+
+	next := current.Clone()
+	order = next.Orders[order.OrderID]
+	order.Stages = SynthesizeRework(order, payload.FeedbackSummary)
+	order.Status = state.OrderActive
+	order.Delivery.ReviewRound++
+	order.Delivery.LastExternalState = trackerStateRework
+	order.Delivery.LastExternalRound = payload.ReviewRound
+	order.UpdatedAt = event.Timestamp
+	next.Orders[order.OrderID] = order
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+	return next, nil, nil
+}
+
+// reduceLandFailed handles a failed land stage without failing the order. A
+// rebase conflict appends a resolve stage and fresh proof. Any other outcome
+// returns the order to review in a new round, so an approval left over from
+// the old round can't start landing again.
+func reduceLandFailed(current state.State, event ingest.StateEvent, payload orderStagePayload) (state.State, []Effect, error) {
+	next := current.Clone()
+	order := next.Orders[payload.OrderID]
+	stage := order.Stages[payload.StageIndex]
+	stage.Status = state.StageFailed
+	stage.Merge = nil
+	finalizeAttempt(&stage, payload, event, state.AttemptFailed)
+	order.Stages[payload.StageIndex] = stage
+	order.UpdatedAt = event.Timestamp
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+
+	outcome := stringx.Normalize(payload.LandOutcome)
+	order.Delivery.LastLandError = stringx.FirstNonEmpty(outcome, payload.Error)
+	if outcome == landOutcomeConflict {
+		order.Stages = SynthesizeResolve(order)
+		order.Status = state.OrderActive
+		next.Orders[order.OrderID] = order
+		return next, nil, nil
+	}
+
+	order.Status = state.OrderInReview
+	order.Delivery.ReviewRound++
+	order.Delivery.ReviewRequestedAt = event.Timestamp
+	next.Orders[order.OrderID] = order
+
+	transition, err := trackerTransitionEffect(event, 0, order, trackerStateInReview)
+	if err != nil {
+		return current, nil, fmt.Errorf("reduce stage_failed tracker transition: %w", err)
+	}
+	publish, err := publishPREffect(event, 1, order)
+	if err != nil {
+		return current, nil, fmt.Errorf("reduce stage_failed publish: %w", err)
+	}
+	return next, []Effect{transition, publish}, nil
+}
+
 // closeDeliveryOrder moves an order to a terminal status. Stages that have
 // not finished take stageStatus, so none stays busy in a finished order.
 func closeDeliveryOrder(
@@ -246,4 +373,21 @@ func deleteBranchPayload(order state.OrderNode) map[string]any {
 		"order_id": order.OrderID,
 		"branch":   order.Delivery.Branch,
 	}
+}
+
+// publishPREffect pushes the order branch and opens or updates its PR.
+func publishPREffect(event ingest.StateEvent, index int, order state.OrderNode) (Effect, error) {
+	return makeEffect(event, index, EffectPublishPR, map[string]any{
+		"order_id": order.OrderID,
+		"branch":   order.Delivery.Branch,
+	})
+}
+
+// trackerTransitionEffect moves the order's tracker issue to the to state.
+func trackerTransitionEffect(event ingest.StateEvent, index int, order state.OrderNode, to string) (Effect, error) {
+	return makeEffect(event, index, EffectTrackerTransition, map[string]any{
+		"order_id":    order.OrderID,
+		"to":          to,
+		"tracker_ref": order.Delivery.Tracker,
+	})
 }

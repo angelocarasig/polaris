@@ -250,13 +250,20 @@ func (l *Loop) failStage(_ context.Context, cook *cookHandle, reason string) err
 	if err := l.requireCanonicalOrder(cook.orderID); err != nil {
 		return err
 	}
-	if err := l.emitEventChecked(ingest.EventStageFailed, map[string]any{
+	payload := map[string]any{
 		"order_id":    cook.orderID,
 		"stage_index": cook.stageIndex,
 		"error":       reason,
 		"attempt_id":  dispatchAttemptID(cook.orderID, cook.stageIndex, cook.attempt),
 		"session_id":  sessionIDPtr(cook),
-	}); err != nil {
+	}
+	// A land stage reports why it failed as its last stage message's outcome.
+	if cook.session != nil {
+		if msg := l.readStageMessage(cook.session.ID()); msg != nil && msg.Outcome != "" {
+			payload["land_outcome"] = msg.Outcome
+		}
+	}
+	if err := l.emitEventChecked(ingest.EventStageFailed, payload); err != nil {
 		return err
 	}
 	if err := l.writeProjectionState(); err != nil {

@@ -10,6 +10,7 @@ Polaris claims issues, keeps one workpad comment up to date, attaches the PR lin
 ## Changes
 - **Local tracker:** register the same effect kinds against `tracker/local`. Transitions write `tracker-local.json`; workpad and link calls do nothing.
 - **`tracker/linear` writes:**
+  - **Phase 30 made Linear `Transition` a logged no-op** with no network call, because the direct done call in `cook_completion.go` would otherwise stop the loop on any error. Replace the no-op here. When this phase moves the done transition into an effect, delete the direct call too, so a tracker error can never stop the loop; it can only fail an effect.
   - **Transition:** resolve state IDs once from `workflowStates`, then `issueUpdate(id, input: { stateId })`. To map a normalized state to a Linear state, use the `states` override first, then the name table from phase 30, then the first workflow state of the matching type (for example `in_review` → a `started` state named "In Review").
   - **Workpad:** list `issue.comments` and find the one containing `<!-- polaris:workpad -->`. Then either `commentUpdate(id, input: { body })` or `commentCreate(input: { issueId, body })`.
   - **Link:** `attachmentCreate(input: { issueId, url, title })`, which is idempotent per URL.

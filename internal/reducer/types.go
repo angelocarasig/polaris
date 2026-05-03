@@ -44,6 +44,9 @@ const (
 	// EffectGitHubClosePR closes an order's PR on GitHub.
 	EffectGitHubClosePR EffectType = "github_close_pr"
 
+	// EffectTrackerTransition moves an order's tracker issue to a new state.
+	EffectTrackerTransition EffectType = "tracker_transition"
+
 	// EffectNoopTest is a test-only effect kind. No production handler is
 	// registered for it; tests register one to exercise the executor.
 	EffectNoopTest EffectType = "noop_test"

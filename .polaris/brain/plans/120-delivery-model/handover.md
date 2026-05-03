@@ -159,7 +159,7 @@ For each DONE report:
 | 21 | delivery-state-types | ✅ |
 | 22 | stage-kind-registry | ✅ |
 | 23 | reducer-pr-lifecycle | ✅ |
-| 24 | reducer-review-rounds | ☐ |
+| 24 | reducer-review-rounds | ✅ |
 | 25 | order-worktree | ☐ |
 | 26 | retire-local-merge | ☐ |
 | 27 | session-env | ✅ |
