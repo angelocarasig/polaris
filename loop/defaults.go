@@ -1,7 +1,12 @@
 package loop
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -15,6 +20,7 @@ import (
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/skill"
 	"github.com/angelocarasig/polaris/tracker"
+	lineartracker "github.com/angelocarasig/polaris/tracker/linear"
 	localtracker "github.com/angelocarasig/polaris/tracker/local"
 	"github.com/angelocarasig/polaris/worktree"
 )
@@ -27,10 +33,75 @@ func (noOpWorktree) MergeRemoteBranch(string) error                { return nil 
 func (noOpWorktree) Cleanup(string, ...worktree.CleanupOpts) error { return nil }
 func (noOpWorktree) HasUnmergedCommits(string) (bool, error)       { return false, nil }
 
-// defaultTracker returns the project's tracker: the local todos.md tracker.
-// Phase 30 selects Linear here when [tracker.linear] is set.
-func defaultTracker(projectDir string, _ config.Config) tracker.Tracker {
-	return localtracker.New(paths.New(projectDir))
+// defaultTracker returns the project's tracker: Linear when [tracker.linear]
+// names a team or project, else the local todos.md tracker. Linear's API key
+// is read from the environment here, so only the loop needs it.
+func defaultTracker(projectDir string, cfg config.Config, logger *slog.Logger) (tracker.Tracker, error) {
+	linear := cfg.Tracker.Linear
+	if !linear.Enabled() {
+		return localtracker.New(paths.New(projectDir)), nil
+	}
+	key := strings.TrimSpace(os.Getenv(linear.APIKeyEnv))
+	if key == "" {
+		return nil, fmt.Errorf("%s not set; [tracker.linear] needs it (create a personal API key at linear.app/settings/api)", linear.APIKeyEnv)
+	}
+	client := &lineartracker.Client{
+		BaseURL: lineartracker.DefaultBaseURL,
+		HTTP:    &http.Client{Timeout: linearRequestTimeout},
+		APIKey:  key,
+	}
+	return lineartracker.New(client, lineartracker.Options{
+		Team:           linear.Team,
+		Project:        linear.Project,
+		Label:          linear.Label,
+		EligibleStates: linear.EligibleStates,
+		States:         linear.States,
+		Logger:         logger,
+	}), nil
+}
+
+// linearRequestTimeout bounds one Linear request.
+const linearRequestTimeout = 30 * time.Second
+
+// StartTracker builds the project's tracker for `polaris start` and checks it
+// can serve the loop. A missing Linear key or a key Linear rejects is fatal.
+// A Linear team without the Merging and Rework states only warns: orders
+// still run, but can't be approved or sent back.
+func StartTracker(ctx context.Context, projectDir string, cfg config.Config, logger *slog.Logger) (tracker.Tracker, error) {
+	tr, err := defaultTracker(projectDir, cfg, logger)
+	if err != nil {
+		return nil, err
+	}
+	linear, ok := tr.(*lineartracker.Tracker)
+	if !ok {
+		return tr, nil
+	}
+	missing, err := linear.MissingApprovalStates(ctx)
+	switch {
+	case errors.Is(err, tracker.ErrUnauthorized):
+		return nil, err
+	case err != nil:
+		logger.Warn("could not check Linear workflow states", "error", err)
+	case len(missing) > 0:
+		logger.Warn("approval needs custom Linear states Merging and Rework", "missing", missing)
+	}
+	return tr, nil
+}
+
+// failedTracker stands in for a tracker that could not be built, so every
+// call reports why.
+type failedTracker struct{ err error }
+
+func (f failedTracker) ListEligible(context.Context) ([]tracker.Issue, error) { return nil, f.err }
+func (f failedTracker) Get(context.Context, []string) ([]tracker.Issue, error) {
+	return nil, f.err
+}
+func (f failedTracker) Transition(context.Context, tracker.Ref, tracker.IssueState) error {
+	return f.err
+}
+func (f failedTracker) UpsertWorkpad(context.Context, tracker.Ref, string) error { return f.err }
+func (f failedTracker) AttachLink(context.Context, tracker.Ref, string, string) error {
+	return f.err
 }
 
 func defaultDependencies(projectDir, runtimeDir, polarisBin string, cfg config.Config, logger *slog.Logger, sink dispatcher.SessionEventSink, tr tracker.Tracker) Dependencies {

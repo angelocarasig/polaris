@@ -1,0 +1,24 @@
+{
+  "data": {
+    "issues": {
+      "nodes": [
+        {
+          "id": "0b5e6a6e-1111-4c3a-9d1e-000000000004",
+          "identifier": "ENG-4",
+          "title": "Remember the last user",
+          "description": null,
+          "url": "https://linear.app/acme/issue/ENG-4/remember-the-last-user",
+          "priority": 1,
+          "state": { "id": "state-todo", "name": "Todo", "type": "unstarted" },
+          "labels": { "nodes": [ { "name": "polaris" } ] },
+          "inverseRelations": {
+            "nodes": [
+              { "type": "duplicate", "issue": { "identifier": "ENG-5", "state": { "type": "unstarted" } } }
+            ]
+          }
+        }
+      ],
+      "pageInfo": { "hasNextPage": false, "endCursor": "cursor-2" }
+    }
+  }
+}

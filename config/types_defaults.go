@@ -24,6 +24,38 @@ type Config struct {
 	Server      ServerConfig      `toml:"server"`
 	GitHub      GitHubConfig      `toml:"github"`
 	Proof       ProofConfig       `toml:"proof"`
+	Tracker     TrackerConfig     `toml:"tracker"`
+}
+
+// TrackerConfig selects the issue tracker. With no [tracker.linear] team or
+// project, the backlog is the local .polaris/todos.md tracker.
+type TrackerConfig struct {
+	Linear LinearConfig `toml:"linear"`
+}
+
+// LinearConfig is the [tracker.linear] section. Linear is the active tracker
+// only when Team or Project is set; setting both is a fatal diagnostic.
+type LinearConfig struct {
+	// Team is the team key, e.g. "ENG".
+	Team string `toml:"team"`
+	// Project is the project slug ID.
+	Project string `toml:"project"`
+	// Label opts an issue in to Polaris. Defaults to "polaris".
+	Label string `toml:"label"`
+	// EligibleStates are the Linear state names Polaris schedules from.
+	// Defaults to ["Todo"].
+	EligibleStates []string `toml:"eligible_states"`
+	// States maps a normalized state (todo, in_progress, in_review, merging,
+	// rework, done, cancelled) to this workspace's Linear state name.
+	States map[string]string `toml:"states"`
+	// APIKeyEnv names the environment variable holding the personal API key.
+	// Defaults to LINEAR_API_KEY. Only `polaris start` reads it.
+	APIKeyEnv string `toml:"api_key_env"`
+}
+
+// Enabled reports whether Linear is the active tracker.
+func (c LinearConfig) Enabled() bool {
+	return c.Team != "" || c.Project != ""
 }
 
 // ProofConfig configures proof stages. Flows always come from
@@ -166,6 +198,8 @@ const (
 	DiagnosticCodeConfigFieldUnknown     = "config_field_unknown"
 	DiagnosticCodeConfigValueNormalized  = "config_value_normalized"
 	DiagnosticCodeProofIOSInvalid        = "proof_ios_invalid"
+	DiagnosticCodeLinearTargetConflict   = "tracker_linear_target_conflict"
+	DiagnosticCodeLinearStateUnknown     = "tracker_linear_state_unknown"
 )
 
 type ValidationResult struct {
@@ -229,6 +263,15 @@ func DefaultConfig() Config {
 			Remote:         defaultGitHubRemote,
 			Base:           defaultGitHubBase,
 		},
+		Tracker: TrackerConfig{Linear: defaultLinearConfig()},
+	}
+}
+
+func defaultLinearConfig() LinearConfig {
+	return LinearConfig{
+		Label:          defaultLinearLabel,
+		EligibleStates: []string{defaultLinearEligibleState},
+		APIKeyEnv:      defaultLinearAPIKeyEnv,
 	}
 }
 

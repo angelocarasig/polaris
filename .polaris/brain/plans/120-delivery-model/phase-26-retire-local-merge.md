@@ -10,6 +10,11 @@ Delete the loop's per-stage local merge machinery. **Keep** `worktree.App.Merge`
 This opens a declared breakage window. Delivery orders end `in_review`, and nothing publishes or lands them until phases 34 and 41.
 
 ## Changes
+**Already done by phase 25** (its review): `controlMerge` already commits and completes without merging, and completion never merges. So the line references below are out of date; find targets by symbol name.
+- **Now unreachable:** `completeWithMerge`, `worktreeHasChanges`, `mergeCookWorktree`, the merge queue, `handleMergeError`, and legacy `requeueStaleMerge` (the last caller of `worktree.Merge`).
+- **Fixtures to rename or re-purpose:** `adopted-session-merge-conflict-parks` and `adopted-session-merge-error-does-not-crash` no longer test what their names say.
+- **Loop-control orders** (`schedule`, `oops-bootstrap-schedule`) run in `projectDir` without delivery (phase 25 fix). Keep that path working.
+
 Delete, together with their tests:
 - **States and modes:** `StageMerging` / `StageStatusMerging`:
   - `state.go:32,183,417`, `orderx/types.go:15,66`, `dispatch.go:207`, `projection.go:409`, `snapshot_builder.go:112`

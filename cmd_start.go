@@ -90,9 +90,16 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 	broker := server.NewSessionEventBroker()
 	apiLogger := newAPILogger(os.Stderr)
 
+	logger := slog.New(apiLogger)
+	tr, err := loop.StartTracker(ctx, cwd, app.Config, logger)
+	if err != nil {
+		return err
+	}
+
 	runtimeLoop := newStartRuntimeLoop(cwd, polarisBin, app.Config, loop.Dependencies{
 		EventSink: broker,
-		Logger:    slog.New(apiLogger),
+		Logger:    logger,
+		Tracker:   tr,
 	})
 	startServer := shouldStartServer(app.Config.Server)
 

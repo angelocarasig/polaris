@@ -49,6 +49,16 @@ func Validate(config Config) ValidationResult {
 		}
 	}
 
+	if linear := config.Tracker.Linear; linear.Team != "" && linear.Project != "" {
+		result.Diagnostics = append(result.Diagnostics, ConfigDiagnostic{
+			FieldPath: "tracker.linear",
+			Message:   fmt.Sprintf("both team %q and project %q are set", linear.Team, linear.Project),
+			Severity:  DiagnosticSeverityFatal,
+			Fix:       "Set only one of tracker.linear.team and tracker.linear.project in .polaris/config.toml.",
+			Code:      DiagnosticCodeLinearTargetConflict,
+		})
+	}
+
 	// No PATH check needed for process runtime — it uses direct child processes.
 
 	appendAgentDirDiagnostic := func(fieldPath, value string) {

@@ -79,6 +79,33 @@ func TestRunStartOnceUsesLoopCycle(t *testing.T) {
 	if capturedDeps.Logger == nil {
 		t.Fatal("expected runStart to inject a logger dependency")
 	}
+	if capturedDeps.Tracker == nil {
+		t.Fatal("expected runStart to inject a tracker dependency")
+	}
+}
+
+func TestRunStartFailsWithoutLinearAPIKey(t *testing.T) {
+	projectDir := t.TempDir()
+	if err := os.MkdirAll(paths.New(projectDir).State, 0o755); err != nil {
+		t.Fatalf("mkdir .polaris/state: %v", err)
+	}
+	t.Chdir(projectDir)
+	t.Setenv("POLARIS_TEST_LINEAR_KEY", "")
+
+	originalFactory := newStartRuntimeLoop
+	newStartRuntimeLoop = func(string, string, config.Config, loop.Dependencies) startRuntimeLoop {
+		t.Fatal("loop built without a tracker")
+		return nil
+	}
+	t.Cleanup(func() { newStartRuntimeLoop = originalFactory })
+
+	cfg := config.DefaultConfig()
+	cfg.Tracker.Linear.Team = "ENG"
+	cfg.Tracker.Linear.APIKeyEnv = "POLARIS_TEST_LINEAR_KEY"
+	err := runStart(context.Background(), &App{Config: cfg}, startOptions{once: true})
+	if err == nil || !strings.Contains(err.Error(), "POLARIS_TEST_LINEAR_KEY not set; [tracker.linear] needs it") {
+		t.Fatalf("runStart err = %v, want the missing API key error", err)
+	}
 }
 
 func TestRunStartRefusesFutureStateVersion(t *testing.T) {

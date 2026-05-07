@@ -3,12 +3,15 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 const (
@@ -24,6 +27,10 @@ const (
 	defaultGitHubBase           = "main"
 
 	defaultIOSGoldenSimulator = "Golden"
+
+	defaultLinearLabel         = "polaris"
+	defaultLinearEligibleState = "Todo"
+	defaultLinearAPIKeyEnv     = "LINEAR_API_KEY"
 )
 
 // Load reads and validates config from disk.
@@ -158,6 +165,16 @@ func applyDefaultsFromMetadata(config *Config, metadata toml.MetaData, diagnosti
 	}
 	if !metadata.IsDefined("github", "base") {
 		config.GitHub.Base = defaultGitHubBase
+	}
+
+	if !metadata.IsDefined("tracker", "linear", "label") {
+		config.Tracker.Linear.Label = defaultLinearLabel
+	}
+	if !metadata.IsDefined("tracker", "linear", "eligible_states") {
+		config.Tracker.Linear.EligibleStates = []string{defaultLinearEligibleState}
+	}
+	if !metadata.IsDefined("tracker", "linear", "api_key_env") {
+		config.Tracker.Linear.APIKeyEnv = defaultLinearAPIKeyEnv
 	}
 }
 
@@ -333,6 +350,71 @@ func normalizeParsedValues(config *Config, metadata toml.MetaData, diagnostics *
 
 	normalizeRequiredString(diagnostics, "github.remote", &config.GitHub.Remote, defaultGitHubRemote)
 	normalizeRequiredString(diagnostics, "github.base", &config.GitHub.Base, defaultGitHubBase)
+
+	normalizeLinear(&config.Tracker.Linear, diagnostics)
+}
+
+// normalizeLinear trims [tracker.linear], falls back to defaults for blank
+// values, and drops states keys that are not normalized states.
+func normalizeLinear(linear *LinearConfig, diagnostics *[]ConfigDiagnostic) {
+	linear.Team = strings.TrimSpace(linear.Team)
+	linear.Project = strings.TrimSpace(linear.Project)
+	normalizeRequiredString(diagnostics, "tracker.linear.label", &linear.Label, defaultLinearLabel)
+	normalizeRequiredString(diagnostics, "tracker.linear.api_key_env", &linear.APIKeyEnv, defaultLinearAPIKeyEnv)
+
+	eligible := make([]string, 0, len(linear.EligibleStates))
+	for _, name := range linear.EligibleStates {
+		if name = strings.TrimSpace(name); name != "" {
+			eligible = append(eligible, name)
+		}
+	}
+	if len(eligible) == 0 {
+		appendNormalizedValueDiagnostic(diagnostics, "tracker.linear.eligible_states",
+			fmt.Sprintf("tracker.linear.eligible_states is empty; using [%q]", defaultLinearEligibleState),
+		)
+		eligible = []string{defaultLinearEligibleState}
+	}
+	linear.EligibleStates = eligible
+
+	if len(linear.States) == 0 {
+		linear.States = nil
+		return
+	}
+	states := make(map[string]string, len(linear.States))
+	// claimedBy maps a lowercased Linear name to the key that claimed it.
+	// Keys are visited sorted, so the same entry wins on every load.
+	claimedBy := make(map[string]string, len(linear.States))
+	for _, key := range slices.Sorted(maps.Keys(linear.States)) {
+		normalized := stringx.Normalize(key)
+		name := strings.TrimSpace(linear.States[key])
+		if first, taken := claimedBy[strings.ToLower(name)]; taken && name != "" {
+			*diagnostics = append(*diagnostics, ConfigDiagnostic{
+				FieldPath: "tracker.linear.states." + key,
+				Message:   fmt.Sprintf("tracker.linear.states.%s = %q duplicates tracker.linear.states.%s; entry ignored", key, name, first),
+				Severity:  DiagnosticSeverityWarning,
+				Fix:       "Map each Linear state name from one tracker.linear.states key only.",
+				Code:      DiagnosticCodeLinearStateUnknown,
+			})
+			continue
+		}
+		state := tracker.IssueState(normalized)
+		if !state.Valid() || state == tracker.IssueBlocked || state == tracker.IssueOther || name == "" {
+			*diagnostics = append(*diagnostics, ConfigDiagnostic{
+				FieldPath: "tracker.linear.states." + key,
+				Message:   fmt.Sprintf("tracker.linear.states.%s = %q unusable; entry ignored", key, name),
+				Severity:  DiagnosticSeverityWarning,
+				Fix:       "Key tracker.linear.states by todo, in_progress, in_review, merging, rework, done or cancelled, with a non-empty Linear state name.",
+				Code:      DiagnosticCodeLinearStateUnknown,
+			})
+			continue
+		}
+		states[normalized] = name
+		claimedBy[strings.ToLower(name)] = key
+	}
+	if len(states) == 0 {
+		states = nil
+	}
+	linear.States = states
 }
 
 // normalizeRequiredString trims value and falls back to fallback when it is

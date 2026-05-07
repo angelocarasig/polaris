@@ -37,7 +37,13 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 		deps.Logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
 	if deps.Tracker == nil {
-		deps.Tracker = defaultTracker(projectDir, cfg)
+		// `polaris start` builds the tracker with StartTracker and fails
+		// fast; other callers see a build error on the first tracker call.
+		tr, err := defaultTracker(projectDir, cfg, deps.Logger)
+		if err != nil {
+			tr = failedTracker{err: err}
+		}
+		deps.Tracker = tr
 	}
 	if deps.Runtimes == nil || deps.Worktree == nil || deps.Mise == nil || deps.Monitor == nil {
 		defaults := defaultDependencies(projectDir, runtimeDir, polarisBin, cfg, deps.Logger, deps.EventSink, deps.Tracker)
