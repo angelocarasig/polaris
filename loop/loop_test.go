@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,16 +33,61 @@ type fakeWorktree struct {
 	createErr          error
 	createErrByName    map[string]error
 	hasUnmergedCommits map[string]bool
+	createOpts         []worktree.CreateOpts
+	cleanupOpts        []worktree.CleanupOpts
+	// commits holds each worktree's commit messages, oldest first.
+	commits map[string][]string
+	// dirty names worktrees whose stages leave changes to commit. Other
+	// worktrees have nothing to commit.
+	dirty     map[string]bool
+	commitErr error
+	// root, when set, makes Create add the worktree directory under it, so
+	// later dispatches find the worktree and reuse it, and Cleanup remove it.
+	root string
+	// branches holds the local branches that exist; Create adds its branch
+	// and Cleanup without KeepBranch deletes it.
+	branches       map[string]bool
+	worktreeBranch map[string]string
+	// deletedBranches and removed record DeleteBranch and RemoveWorktree
+	// calls; removeErr makes RemoveWorktree fail.
+	deletedBranches []string
+	removed         []string
+	removeErr       error
 }
 
-func (f *fakeWorktree) Create(name string, _ ...worktree.CreateOpts) error {
+func (f *fakeWorktree) Create(name string, opts ...worktree.CreateOpts) error {
 	f.created = append(f.created, name)
+	if len(opts) > 0 {
+		f.createOpts = append(f.createOpts, opts[0])
+	} else {
+		f.createOpts = append(f.createOpts, worktree.CreateOpts{})
+	}
 	if f.createErrByName != nil {
 		if err, ok := f.createErrByName[name]; ok {
 			return err
 		}
 	}
-	return f.createErr
+	if f.createErr != nil {
+		return f.createErr
+	}
+	if branch := f.createOpts[len(f.createOpts)-1].Branch; branch != "" {
+		if f.branches == nil {
+			f.branches = map[string]bool{}
+		}
+		if f.worktreeBranch == nil {
+			f.worktreeBranch = map[string]string{}
+		}
+		f.branches[branch] = true
+		f.worktreeBranch[name] = branch
+	}
+	if f.root != "" {
+		return os.MkdirAll(worktree.WorktreePath(f.root, name), 0o755)
+	}
+	return nil
+}
+
+func (f *fakeWorktree) BranchExists(branch string) bool {
+	return f.branches[branch]
 }
 func (f *fakeWorktree) Merge(name string, _ ...worktree.MergeOpts) error {
 	f.merged = append(f.merged, name)
@@ -51,9 +97,66 @@ func (f *fakeWorktree) MergeRemoteBranch(branch string) error {
 	f.remoteMerged = append(f.remoteMerged, branch)
 	return f.remoteMergeErr
 }
-func (f *fakeWorktree) Cleanup(name string, _ ...worktree.CleanupOpts) error {
+func (f *fakeWorktree) Cleanup(name string, opts ...worktree.CleanupOpts) error {
 	f.cleaned = append(f.cleaned, name)
+	var o worktree.CleanupOpts
+	if len(opts) > 0 {
+		o = opts[0]
+	}
+	f.cleanupOpts = append(f.cleanupOpts, o)
+	if !o.KeepBranch {
+		// Like worktree.App.Cleanup, guess the branch from the name: a
+		// branch named like the worktree, then polaris/<name>, then the
+		// checked-out one. Callers that must delete an exact branch use
+		// DeleteBranch.
+		switch {
+		case f.branches[name]:
+			delete(f.branches, name)
+		case f.branches["polaris/"+name]:
+			delete(f.branches, "polaris/"+name)
+		default:
+			delete(f.branches, f.worktreeBranch[name])
+		}
+	}
+	if f.root != "" {
+		return os.RemoveAll(worktree.WorktreePath(f.root, name))
+	}
 	return nil
+}
+
+func (f *fakeWorktree) DeleteBranch(branch string) error {
+	f.deletedBranches = append(f.deletedBranches, branch)
+	delete(f.branches, branch)
+	return nil
+}
+
+func (f *fakeWorktree) RemoveWorktree(name string) error {
+	f.removed = append(f.removed, name)
+	if f.removeErr != nil {
+		return f.removeErr
+	}
+	if f.root != "" {
+		return os.RemoveAll(worktree.WorktreePath(f.root, name))
+	}
+	return nil
+}
+
+// Head returns a fake SHA that changes with each commit in the worktree.
+func (f *fakeWorktree) Head(name string) (string, error) {
+	return fmt.Sprintf("%s-sha-%d", name, len(f.commits[name])), nil
+}
+
+func (f *fakeWorktree) CommitAll(name, message string) (string, error) {
+	if f.commitErr != nil {
+		return "", f.commitErr
+	}
+	if f.dirty[name] {
+		if f.commits == nil {
+			f.commits = map[string][]string{}
+		}
+		f.commits[name] = append(f.commits[name], message)
+	}
+	return f.Head(name)
 }
 func (f *fakeWorktree) HasUnmergedCommits(name string) (bool, error) {
 	if f.hasUnmergedCommits != nil {
@@ -228,6 +331,22 @@ func TestCycleSpawnsCookFromOrders(t *testing.T) {
 	}
 }
 
+// recordTestOrderBranch gives order id the delivery state its first dispatch
+// records, as if an earlier stage had already run.
+func recordTestOrderBranch(t *testing.T, l *Loop, id string) {
+	t.Helper()
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		t.Fatalf("load canonical: %v", err)
+	}
+	order, ok := l.canonical.Orders[id]
+	if !ok {
+		t.Fatalf("order %q not in canonical state", id)
+	}
+	base := orderWorktreeName(id) + "-sha-0"
+	order.Delivery = &state.OrderDeliveryNode{Branch: "polaris/" + id, BaseSHA: base, HeadSHA: base}
+	l.canonical.Orders[id] = order
+}
+
 func TestCycleReusesExistingWorktree(t *testing.T) {
 	projectDir := t.TempDir()
 	runtimeDir := paths.New(projectDir).State
@@ -240,7 +359,7 @@ func TestCycleReusesExistingWorktree(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	existingWorktree := filepath.Join(projectDir, ".polaris", "worktrees", "42-0-execute")
+	existingWorktree := filepath.Join(projectDir, ".polaris", "worktrees", "42")
 	if err := os.MkdirAll(existingWorktree, 0o755); err != nil {
 		t.Fatalf("mkdir existing worktree: %v", err)
 	}
@@ -256,6 +375,8 @@ func TestCycleReusesExistingWorktree(t *testing.T) {
 		Registry: testLoopRegistry(),
 		Now:      time.Now,
 	})
+	// The worktree is the order's own: its branch is already recorded.
+	recordTestOrderBranch(t, l, "42")
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("cycle: %v", err)
 	}
@@ -319,7 +440,7 @@ func TestCycleSpawnFailureDoesNotCleanupReusedWorktree(t *testing.T) {
 		t.Fatalf("write orders: %v", err)
 	}
 
-	if err := os.MkdirAll(filepath.Join(projectDir, ".polaris", "worktrees", "42-0-execute"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(projectDir, ".polaris", "worktrees", "42"), 0o755); err != nil {
 		t.Fatalf("mkdir existing worktree: %v", err)
 	}
 
@@ -335,12 +456,14 @@ func TestCycleSpawnFailureDoesNotCleanupReusedWorktree(t *testing.T) {
 		Registry: testLoopRegistry(),
 		Now:      time.Now,
 	})
+	// The worktree is the order's own: its branch is already recorded.
+	recordTestOrderBranch(t, l, "42")
 
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("cycle: %v", err)
 	}
 	for _, name := range wt.cleaned {
-		if name == "42-0-execute" {
+		if name == "42" {
 			t.Fatalf("expected no cleanup for reused worktree, got %#v", wt.cleaned)
 		}
 	}
@@ -389,7 +512,7 @@ func TestCycleSpawnFailureCleansUpNewWorktree(t *testing.T) {
 	}
 	created42 := false
 	for _, name := range wt.created {
-		if name == "42-0-execute" {
+		if name == "42" {
 			created42 = true
 			break
 		}
@@ -399,7 +522,7 @@ func TestCycleSpawnFailureCleansUpNewWorktree(t *testing.T) {
 	}
 	cleaned42 := false
 	for _, name := range wt.cleaned {
-		if name == "42-0-execute" {
+		if name == "42" {
 			cleaned42 = true
 			break
 		}
@@ -519,8 +642,8 @@ func TestCycleCompletesCookAndMarksDone(t *testing.T) {
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("completion cycle: %v", err)
 	}
-	if len(wt.merged) != 1 {
-		t.Fatalf("worktree merges = %d", len(wt.merged))
+	if len(wt.merged) != 0 {
+		t.Fatalf("worktree merges = %d, want none", len(wt.merged))
 	}
 	if len(ar.doneCalls) != 1 || ar.doneCalls[0] != "42" {
 		t.Fatalf("backlog done calls = %#v", ar.doneCalls)
@@ -537,7 +660,7 @@ func TestCycleCompletesCookAndMarksDone(t *testing.T) {
 	}
 }
 
-func TestCycleMergeFailureForwardsToSchedulerWithoutCrashing(t *testing.T) {
+func TestCycleCommitFailureForwardsToSchedulerWithoutCrashing(t *testing.T) {
 	projectDir := t.TempDir()
 	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
@@ -548,7 +671,7 @@ func TestCycleMergeFailureForwardsToSchedulerWithoutCrashing(t *testing.T) {
 
 	rt := newMockRuntime()
 	wt := &fakeWorktree{
-		mergeErr: errors.New("merge 20-0-execute: root checkout has uncommitted changes — commit or stash before merging"),
+		commitErr: errors.New("commit worktree 42: index.lock exists"),
 	}
 	cfg := config.DefaultConfig()
 	cfg.Mode = "auto"
@@ -586,15 +709,15 @@ func TestCycleMergeFailureForwardsToSchedulerWithoutCrashing(t *testing.T) {
 	}
 	rt.sessions[0].complete("completed")
 
-	// Merge failure should be handled as a stage failure and forwarded to the
+	// Commit failure should be handled as a stage failure and forwarded to the
 	// scheduler, not returned as a fatal loop cycle error.
 	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("completion cycle should not crash on merge failure: %v", err)
+		t.Fatalf("completion cycle should not crash on commit failure: %v", err)
 	}
 
 	updatedOrders, err := readOrders(ordersPath)
 	if err != nil {
-		t.Fatalf("read orders after merge failure: %v", err)
+		t.Fatalf("read orders after commit failure: %v", err)
 	}
 	found := false
 	for _, order := range updatedOrders.Orders {
@@ -609,10 +732,10 @@ func TestCycleMergeFailureForwardsToSchedulerWithoutCrashing(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("order 42 should remain in orders.json after merge failure")
+		t.Fatal("order 42 should remain in orders.json after commit failure")
 	}
 	if _, ok := l.cooks.pendingReview["42"]; ok {
-		t.Fatal("non-conflict merge failure should not park pending review")
+		t.Fatal("commit failure should not park pending review")
 	}
 
 	deadline := time.Now().Add(2 * time.Second)
@@ -629,16 +752,13 @@ func TestCycleMergeFailureForwardsToSchedulerWithoutCrashing(t *testing.T) {
 	ctrl.mu.Lock()
 	defer ctrl.mu.Unlock()
 	if ctrl.sendCalls == 0 {
-		t.Fatal("expected merge failure message to be forwarded to scheduler")
+		t.Fatal("expected commit failure message to be forwarded to scheduler")
 	}
-	if !strings.Contains(ctrl.lastSentMessage, "[merge_failed]") {
-		t.Fatalf("scheduler message = %q, want merge_failed tag", ctrl.lastSentMessage)
+	if !strings.Contains(ctrl.lastSentMessage, "[stage_failed]") {
+		t.Fatalf("scheduler message = %q, want stage_failed tag", ctrl.lastSentMessage)
 	}
-	if !strings.Contains(ctrl.lastSentMessage, "root checkout has uncommitted changes") {
-		t.Fatalf("scheduler message = %q, want root-cleanliness error", ctrl.lastSentMessage)
-	}
-	if !strings.Contains(ctrl.lastSentMessage, "Use Skill(schedule) and create a new order to fix this issue before retrying.") {
-		t.Fatalf("scheduler message = %q, want Skill(schedule) remediation hint", ctrl.lastSentMessage)
+	if !strings.Contains(ctrl.lastSentMessage, "commit stage: commit worktree 42: index.lock exists") {
+		t.Fatalf("scheduler message = %q, want the commit error", ctrl.lastSentMessage)
 	}
 }
 
@@ -1027,24 +1147,50 @@ func TestSteerScheduleRegeneratesOrdersWithPromptRationale(t *testing.T) {
 	}
 }
 
-func TestCookBaseNameIncludesOrderStageTask(t *testing.T) {
-	name := cookBaseName("42", 0, "execute")
-	if name != "42-0-execute" {
-		t.Fatalf("unexpected cook name: %q", name)
+func TestOrderWorktreeName(t *testing.T) {
+	if name := orderWorktreeName("plan-42"); name != "plan-42" {
+		t.Fatalf("orderWorktreeName(plan-42) = %q, want it unchanged", name)
+	}
+	name := orderWorktreeName("Plan 49/Phase:10")
+	if !strings.HasPrefix(name, "plan-49-phase-10-") || len(name) != len("plan-49-phase-10-")+8 {
+		t.Fatalf("orderWorktreeName = %q, want plan-49-phase-10 and an 8-character hash", name)
+	}
+	long := strings.Repeat("a", 50)
+	one, two := orderWorktreeName(long+"-one"), orderWorktreeName(long+"-two")
+	if one == two || len(one) > 48 || len(two) > 48 {
+		t.Fatalf("long IDs map to %q and %q, want distinct names of at most 48 characters", one, two)
 	}
 }
 
-func TestCookBaseName(t *testing.T) {
-	name := cookBaseName("42", 0, "execute")
-	if name != "42-0-execute" {
-		t.Fatalf("cookBaseName = %q, want 42-0-execute", name)
+func TestOrderBranchName(t *testing.T) {
+	tests := []struct {
+		name       string
+		orderID    string
+		trackerKey string
+		title      string
+		want       string
+	}{
+		{"no tracker", "42", "", "Fix the login page", "polaris/42-fix-the-login-page"},
+		{"tracker key", "42", "ENG-123", "Fix login", "eng-123-fix-login"},
+		{"collapses dashes", "Plan 49/Phase:10", "", "a -- b", "polaris/plan-49-phase-10-a-b"},
+		{"empty title", "42", "", "", "polaris/42"},
+		{"long title", "42", "", strings.Repeat("word ", 30), "polaris/42-word-word-word-word-word-word-word-word-word"},
 	}
-}
-
-func TestCookBaseNameDasherizesUnsafeTokens(t *testing.T) {
-	name := cookBaseName("Plan 49/Phase:10", 2, "Request Changes")
-	if name != "plan-49-phase-10-2-request-changes" {
-		t.Fatalf("cookBaseName = %q, want plan-49-phase-10-2-request-changes", name)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := orderBranchName(tc.orderID, tc.trackerKey, tc.title)
+			if got != tc.want {
+				t.Fatalf("orderBranchName = %q, want %q", got, tc.want)
+			}
+			if len(got) > orderBranchMaxLen {
+				t.Fatalf("branch %q is %d characters, max %d", got, len(got), orderBranchMaxLen)
+			}
+			for _, r := range got {
+				if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '/' {
+					t.Fatalf("branch %q has character %q", got, r)
+				}
+			}
+		})
 	}
 }
 
@@ -1300,7 +1446,7 @@ func TestCycleCompletesAdoptedCookFromMetaState(t *testing.T) {
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("cycle: %v", err)
 	}
-	if len(wt.merged) != 1 || wt.merged[0] != "42-0-execute" {
+	if len(wt.merged) != 0 {
 		t.Fatalf("unexpected merged worktrees: %#v", wt.merged)
 	}
 	if len(ar.doneCalls) != 1 || ar.doneCalls[0] != "42" {

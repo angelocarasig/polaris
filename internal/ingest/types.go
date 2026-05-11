@@ -59,6 +59,10 @@ const (
 	EventEffectCompleted EventType = "effect_completed"
 	EventEffectFailed    EventType = "effect_failed"
 
+	// EventOrderBranchCreated records the branch an order's worktree uses,
+	// emitted by the loop on the order's first dispatch.
+	EventOrderBranchCreated EventType = "order_branch_created"
+
 	// PR lifecycle events for delivered orders. The external poller emits
 	// them from GitHub and tracker observations.
 	EventPROpened               EventType = "pr_opened"
@@ -102,6 +106,7 @@ var allEventTypes = []EventType{
 	EventMergeFailed,
 	EventEffectCompleted,
 	EventEffectFailed,
+	EventOrderBranchCreated,
 	EventPROpened,
 	EventPRUpdated,
 	EventPRMerged,

@@ -10,6 +10,14 @@ import (
 	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
+// OrderBranchCreatedPayload is the payload of an order_branch_created event:
+// the loop created the order's worktree on Branch, starting at BaseSHA.
+type OrderBranchCreatedPayload struct {
+	OrderID string `json:"order_id"`
+	Branch  string `json:"branch"`
+	BaseSHA string `json:"base_sha"`
+}
+
 // PROpenedPayload is the payload of a pr_opened event.
 type PROpenedPayload struct {
 	OrderID  string `json:"order_id"`
@@ -128,6 +136,37 @@ func liveDeliveryOrder(current state.State, orderID string) (state.OrderNode, bo
 // matchesPR reports whether prNumber names the order's known PR.
 func matchesPR(order state.OrderNode, prNumber int) bool {
 	return prNumber > 0 && order.Delivery.PRNumber == prNumber
+}
+
+// reduceOrderBranchCreated records the branch an order's stages commit to.
+// It applies once: an order that already has a branch keeps it.
+func reduceOrderBranchCreated(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
+	var payload OrderBranchCreatedPayload
+	if err := decodeEventPayload(event, &payload); err != nil {
+		return current, nil, fmt.Errorf("reduce order_branch_created: %w", err)
+	}
+	branch := strings.TrimSpace(payload.Branch)
+	baseSHA := strings.TrimSpace(payload.BaseSHA)
+	order, ok := current.Orders[strings.TrimSpace(payload.OrderID)]
+	if !ok || order.Status.IsTerminal() || branch == "" || baseSHA == "" {
+		return current, nil, nil
+	}
+	if order.Delivery != nil && order.Delivery.Branch != "" {
+		return current, nil, nil
+	}
+
+	next := current.Clone()
+	order = next.Orders[order.OrderID]
+	if order.Delivery == nil {
+		order.Delivery = &state.OrderDeliveryNode{}
+	}
+	order.Delivery.Branch = branch
+	order.Delivery.BaseSHA = baseSHA
+	order.Delivery.HeadSHA = baseSHA
+	order.UpdatedAt = event.Timestamp
+	next.Orders[order.OrderID] = order
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+	return next, nil, nil
 }
 
 func reducePROpened(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {

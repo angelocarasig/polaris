@@ -136,6 +136,20 @@ type WorktreeManager interface {
 	MergeRemoteBranch(branch string) error
 	Cleanup(name string, opts ...worktree.CleanupOpts) error
 	HasUnmergedCommits(name string) (bool, error)
+	// Head returns the commit checked out in the named worktree.
+	Head(name string) (string, error)
+	// CommitAll commits every change in the named worktree and returns its
+	// head. A clean worktree makes no commit.
+	CommitAll(name, message string) (string, error)
+	// BranchExists reports whether a local branch exists.
+	BranchExists(branch string) bool
+	// DeleteBranch force-deletes exactly the named local branch. Delete an
+	// order branch with it, never with Cleanup: Cleanup guesses the branch
+	// from the worktree name.
+	DeleteBranch(branch string) error
+	// RemoveWorktree removes the named worktree without force, keeping its
+	// branch; it fails when the worktree has local changes.
+	RemoveWorktree(name string) error
 }
 
 type MiseBuilder interface {

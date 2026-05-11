@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,49 @@ import (
 // stage_message outcome reaches the reducer as land_outcome, so the order
 // returns to review instead of failing.
 func TestFailStagePassesLandOutcome(t *testing.T) {
+	l, _, cook := landingLoop(t)
+	if err := l.failStage(nil, cook, "cook exited with status failed"); err != nil {
+		t.Fatalf("failStage: %v", err)
+	}
+
+	got := l.canonical.Orders["d1"]
+	if got.Status != state.OrderInReview {
+		t.Fatalf("status = %q, want in_review", got.Status)
+	}
+	if got.Delivery.LastLandError != "ci_failed" || got.Delivery.ReviewRound != 1 {
+		t.Fatalf("delivery = %+v, want last_land_error ci_failed in round 1", *got.Delivery)
+	}
+}
+
+// TestFailedLandStageIsNotAnOrderFailure checks that a land failure, which
+// returns the order to review, keeps the shared order worktree and records no
+// order failure.
+func TestFailedLandStageIsNotAnOrderFailure(t *testing.T) {
+	l, wt, cook := landingLoop(t)
+	if err := l.failStage(nil, cook, "cook exited with status failed"); err != nil {
+		t.Fatalf("failStage: %v", err)
+	}
+
+	if len(wt.cleaned) != 0 {
+		t.Fatalf("cleaned worktrees = %#v, want the order worktree kept", wt.cleaned)
+	}
+	if l.lastLoopFailure != nil {
+		t.Fatalf("loop failure = %+v, want none", *l.lastLoopFailure)
+	}
+	data, err := os.ReadFile(filepath.Join(l.runtimeDir, "loop-events.ndjson"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("read loop events: %v", err)
+	}
+	if strings.Contains(string(data), string(event.LoopEventOrderFailed)) {
+		t.Fatalf("loop events carry %s:\n%s", event.LoopEventOrderFailed, data)
+	}
+}
+
+// landingLoop returns a loop holding delivery order d1 in landing, with a
+// running land stage whose session reported a ci_failed outcome, and the
+// land stage's cook.
+func landingLoop(t *testing.T) (*Loop, *fakeWorktree, *cookHandle) {
+	t.Helper()
 	projectDir := t.TempDir()
 	runtimeDir := paths.New(projectDir).State
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
@@ -31,9 +75,10 @@ func TestFailStagePassesLandOutcome(t *testing.T) {
 	}}}); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
+	wt := &fakeWorktree{}
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
-		Worktree:   &fakeWorktree{},
+		Worktree:   wt,
 		Tracker:    &fakeTracker{},
 		Mise:       &fakeMise{},
 		Monitor:    fakeMonitor{},
@@ -69,16 +114,7 @@ func TestFailStagePassesLandOutcome(t *testing.T) {
 	cook := &cookHandle{
 		cookIdentity: cookIdentity{orderID: "d1", stageIndex: 1, stage: Stage{TaskKey: "land", Skill: "land"}},
 		session:      &mockSession{id: "land-session", status: "failed", done: make(chan struct{})},
+		worktreeName: "d1",
 	}
-	if err := l.failStage(nil, cook, "cook exited with status failed"); err != nil {
-		t.Fatalf("failStage: %v", err)
-	}
-
-	got := l.canonical.Orders["d1"]
-	if got.Status != state.OrderInReview {
-		t.Fatalf("status = %q, want in_review", got.Status)
-	}
-	if got.Delivery.LastLandError != "ci_failed" || got.Delivery.ReviewRound != 1 {
-		t.Fatalf("delivery = %+v, want last_land_error ci_failed in round 1", *got.Delivery)
-	}
+	return l, wt, cook
 }

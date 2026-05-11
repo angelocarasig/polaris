@@ -23,6 +23,11 @@ Every description of how Polaris works matches the new model, so nothing reads l
   - `library/skills/quality/SKILL.md:74` ("file as backlog items via the backlog adapter")
   - `library/skills/schedule/references/examples.md`
   - the commented `[routing.tags.urgent]` example in `.polaris/config.toml`, a removed field
+- **Merge-queue and `merging` references left by phase 26:**
+  - `docs/concepts/scheduling.md:76,165`
+  - `docs/concepts/modes.md:11`
+  - `docs/reference/glossary.md:17`
+  - `generate/skill_polaris.go:34` ("Merge — completed work merges back to main"); regenerate afterwards
 - **Dead code left by phase 29, to delete if still unused:**
   - `LoopEventSyncDegraded` / `SyncDegradedPayload` and the `sync.degraded` cases in `mise/builder.go` and `internal/snapshot/feed_events.go`
   - `config.DiagnosticSeverityRepairable` and `ValidationResult.Repairables()`

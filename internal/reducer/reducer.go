@@ -43,6 +43,7 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventControlReceived:             reduceControlReceived,
 	ingest.EventSchedulePromoted:            reduceSchedulePromoted,
 	ingest.EventSessionAdopted:              reduceSessionAdopted,
+	ingest.EventOrderBranchCreated:          reduceOrderBranchCreated,
 	ingest.EventPROpened:                    reducePROpened,
 	ingest.EventPRUpdated:                   reducePRUpdated,
 	ingest.EventPRMerged:                    reducePRMerged,

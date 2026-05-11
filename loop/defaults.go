@@ -32,6 +32,11 @@ func (noOpWorktree) Merge(string, ...worktree.MergeOpts) error     { return nil 
 func (noOpWorktree) MergeRemoteBranch(string) error                { return nil }
 func (noOpWorktree) Cleanup(string, ...worktree.CleanupOpts) error { return nil }
 func (noOpWorktree) HasUnmergedCommits(string) (bool, error)       { return false, nil }
+func (noOpWorktree) Head(string) (string, error)                   { return "", nil }
+func (noOpWorktree) CommitAll(string, string) (string, error)      { return "", nil }
+func (noOpWorktree) BranchExists(string) bool                      { return false }
+func (noOpWorktree) DeleteBranch(string) error                     { return nil }
+func (noOpWorktree) RemoveWorktree(string) error                   { return nil }
 
 // defaultTracker returns the project's tracker: Linear when [tracker.linear]
 // names a team or project, else the local todos.md tracker. Linear's API key

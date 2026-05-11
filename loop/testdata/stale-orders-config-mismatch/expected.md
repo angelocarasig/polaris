@@ -18,7 +18,7 @@ source_hash: a45e3d83e0503faab273a54b9e28a484c9bc0cb966c9b860ae1769c0fc659d0b
       "created_worktrees": 1,
       "active_summary_total": 1,
       "first_spawn": {
-        "name": "stale-1-0-execute",
+        "name": "stale-1",
         "skill": "execute",
         "provider": "old-provider",
         "model": "old-model"

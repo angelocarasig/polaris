@@ -28,6 +28,8 @@ type loopFixtureSetup struct {
 	WorktreeCreateError      string                        `json:"worktree_create_error"`
 	WorktreeCreateErrorNames []string                      `json:"worktree_create_error_names"`
 	WorktreeMergeError       string                        `json:"worktree_merge_error"`
+	WorktreeDirtyNames       []string                      `json:"worktree_dirty_names"`
+	DeliveryOrderIDs         []string                      `json:"delivery_order_ids"`
 	ActiveSessions           []loopFixtureActiveSession    `json:"active_sessions"`
 	AdoptedTargets           []loopFixtureAdoptedTarget    `json:"adopted_targets"`
 	RecoveredSessions        []loopFixtureRecoveredSession `json:"recovered_sessions"`
@@ -159,7 +161,10 @@ func TestLoopDirectoryFixtures(t *testing.T) {
 			if strings.TrimSpace(setup.DispatcherError) != "" {
 				rt.dispatchErr = errors.New(strings.TrimSpace(setup.DispatcherError))
 			}
-			wt := &fakeWorktree{}
+			wt := &fakeWorktree{dirty: map[string]bool{}}
+			for _, name := range setup.WorktreeDirtyNames {
+				wt.dirty[strings.TrimSpace(name)] = true
+			}
 			if strings.TrimSpace(setup.WorktreeCreateError) != "" {
 				createErr := errors.New(strings.TrimSpace(setup.WorktreeCreateError))
 				if len(setup.WorktreeCreateErrorNames) == 0 {
@@ -213,6 +218,9 @@ func TestLoopDirectoryFixtures(t *testing.T) {
 					applyConfigOverride(t, &cfg, path)
 				}
 				l.config = cfg
+				if idx == 0 {
+					applyFixtureDeliveryOrders(t, l, setup.DeliveryOrderIDs)
+				}
 				if setup.RunStartupReconcile && idx == 0 {
 					if err := l.loadOrBootstrapCanonical(); err != nil {
 						t.Fatalf("load canonical before reconcile: %v", err)
@@ -331,6 +339,16 @@ func applyFixtureAdoptedTargets(t *testing.T, l *Loop, targets []loopFixtureAdop
 		if err := os.WriteFile(filepath.Join(sessionDir, "process.json"), procMeta, 0o644); err != nil {
 			t.Fatalf("write adopted session process.json %s: %v", sessionDir, err)
 		}
+	}
+}
+
+// applyFixtureDeliveryOrders gives each named order the delivery state its
+// first dispatch would have recorded: branch polaris/<id> on base <id>-sha-0,
+// the fake worktree's head before any commit.
+func applyFixtureDeliveryOrders(t *testing.T, l *Loop, orderIDs []string) {
+	t.Helper()
+	for _, id := range orderIDs {
+		recordTestOrderBranch(t, l, strings.TrimSpace(id))
 	}
 }
 

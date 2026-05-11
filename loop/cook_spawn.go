@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/worktree"
@@ -46,6 +47,10 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 	}
 
 	stage := cand.Stage
+	// Stages added by the reducer (revise, land, resolve, cloned proof)
+	// carry no routing; they take the defaults when dispatched.
+	stage.Provider = nonEmpty(stage.Provider, l.config.Routing.Defaults.Provider)
+	stage.Model = nonEmpty(stage.Model, l.config.Routing.Defaults.Model)
 
 	// Belt-and-suspenders: give the registry one last chance to pick up
 	// the skill before dispatch, in case fsnotify missed an event.
@@ -53,46 +58,47 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 		l.ensureSkillFresh(skillName)
 	}
 
-	name := cookBaseName(cand.OrderID, cand.StageIndex, stage.TaskKey)
-
-	created, err := l.ensureWorktree(name)
-	if err != nil {
-		return fmt.Errorf("create worktree %s: %w", name, err)
-	}
-
-	// Guard: only one cook may use a worktree at a time.
-	for _, active := range l.cooks.activeCooksByOrder {
-		if active.worktreeName == name {
-			return fmt.Errorf("worktree %s already in use by session %s", name, active.session.ID())
-		}
-	}
-
+	// A loop-control order runs in the main checkout with no worktree, so
+	// what it writes reaches the loop at once. Every other order is a
+	// delivery order: all its stages share one worktree on the order branch.
+	name := orderWorktreeName(cand.OrderID)
+	worktreeName, worktreePath, created := "", l.projectDir, false
 	resumePrompt := opts.resume
-	worktreePath := l.worktreePath(name)
-	if !created {
-		if opts.attempt > 0 {
-			resetWorktreeState(worktreePath)
+	if !isLoopControlOrder(cand.OrderID) {
+		var err error
+		worktreeName, created, err = l.prepareOrderWorktree(cand.OrderID, order.Title)
+		if err != nil {
+			return err
 		}
-		if hint := worktreeResumeContext(worktreePath, name); hint != "" {
-			resumePrompt = stringx.JoinNonEmpty("\n\n", hint, resumePrompt)
+		worktreePath = l.worktreePath(worktreeName)
+		if !created && opts.attempt > 0 {
+			resetWorktreeState(worktreePath)
+			if hint := worktreeResumeContext(worktreePath, worktreeName); hint != "" {
+				resumePrompt = stringx.JoinNonEmpty("\n\n", hint, resumePrompt)
+			}
 		}
 	}
 	prompt := buildCookPrompt(cand.OrderID, stage, order.Plan, order.Title, order.Rationale, resumePrompt)
 
+	if runtime := stringx.Normalize(stage.Runtime); runtime != "" && runtime != "process" {
+		l.logger.Info("delivery order runs on the process runtime",
+			"order", cand.OrderID, "stage", cand.StageIndex, "requested_runtime", runtime)
+	}
 	taskType, _ := l.registry.ByKey(stage.TaskKey)
 	req := loopruntime.DispatchRequest{
-		Name:         name,
-		Prompt:       prompt,
-		Provider:     nonEmpty(stage.Provider, l.config.Routing.Defaults.Provider),
-		Model:        nonEmpty(stage.Model, l.config.Routing.Defaults.Model),
-		Skill:        stage.Skill,
-		WorktreePath: worktreePath,
-		TaskKey:      taskType.Key,
-		Runtime:      nonEmpty(stage.Runtime, "process"),
-		DisplayName:  opts.displayName,
-		Title:        order.Title,
-		RetryCount:   opts.attempt,
-		EnvVars:      l.cookSessionEnv(cand, stage),
+		Name:                 name,
+		Prompt:               prompt,
+		Provider:             stage.Provider,
+		Model:                stage.Model,
+		Skill:                stage.Skill,
+		WorktreePath:         worktreePath,
+		AllowPrimaryCheckout: worktreeName == "",
+		TaskKey:              taskType.Key,
+		Runtime:              "process", // orders run only on the process runtime
+		DisplayName:          opts.displayName,
+		Title:                order.Title,
+		RetryCount:           opts.attempt,
+		EnvVars:              l.cookSessionEnv(cand, stage),
 	}
 	attemptID := dispatchAttemptID(cand.OrderID, cand.StageIndex, opts.attempt)
 	l.emitEvent(ingest.EventDispatchRequested, map[string]any{
@@ -103,7 +109,7 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 
 	session, fallbackOutcome, err := l.dispatchSession(ctx, req)
 	if err != nil {
-		return l.handleCookDispatchFailure(cand, stage, name, created, attemptID, err)
+		return l.handleCookDispatchFailure(cand, stage, worktreeName, created, attemptID, err)
 	}
 	if err := l.writeProjectionState(); err != nil {
 		l.logger.Warn("write projection after dispatch failed",
@@ -134,7 +140,7 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 		},
 		orderStatus:       order.Status,
 		session:           session,
-		worktreeName:      name,
+		worktreeName:      worktreeName,
 		worktreePath:      req.WorktreePath,
 		attempt:           opts.attempt,
 		generation:        l.nextDispatchGeneration(),
@@ -151,10 +157,10 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 		"stage_index":   cand.StageIndex,
 		"attempt_id":    attemptID,
 		"session_id":    session.ID(),
-		"worktree_name": name,
+		"worktree_name": worktreeName,
 	})
 
-	l.logger.Info("cook dispatched", "order", cand.OrderID, "stage", cand.StageIndex, "session", session.ID(), "worktree", name, "attempt", opts.attempt)
+	l.logger.Info("cook dispatched", "order", cand.OrderID, "stage", cand.StageIndex, "session", session.ID(), "worktree", worktreeName, "attempt", opts.attempt)
 	return nil
 }
 
@@ -201,7 +207,7 @@ func (l *Loop) dispatchSession(ctx context.Context, req loopruntime.DispatchRequ
 
 func (l *Loop) handleCookDispatchFailure(cand dispatchCandidate, stage Stage, worktreeName string, created bool, attemptID string, err error) error {
 	if created {
-		_ = l.deps.Worktree.Cleanup(worktreeName, worktree.CleanupOpts{Force: true})
+		_ = l.deps.Worktree.Cleanup(worktreeName, worktree.CleanupOpts{Force: true, KeepBranch: true})
 	}
 	envelope, ok := asDispatchFailureEnvelope(err)
 	if !ok {
@@ -284,7 +290,112 @@ func resetWorktreeState(worktreePath string) {
 	_ = clean.Run()
 }
 
-func (l *Loop) ensureWorktree(name string) (bool, error) {
+// prepareOrderWorktree makes sure a delivery order's worktree exists on its
+// branch and returns the worktree name, and whether this call created it.
+// On the first dispatch it records the branch with order_branch_created.
+func (l *Loop) prepareOrderWorktree(orderID, title string) (string, bool, error) {
+	name := orderWorktreeName(orderID)
+	if err := l.checkWorktreeFree(name); err != nil {
+		return "", false, err
+	}
+
+	node := l.canonical.Orders[orderID]
+	if node.Delivery != nil && node.Delivery.Branch != "" {
+		created, err := l.ensureWorktree(name, node.Delivery.Branch)
+		if err != nil {
+			return "", false, fmt.Errorf("create worktree %s: %w", name, err)
+		}
+		return name, created, nil
+	}
+
+	// First dispatch. A worktree already on disk, or a branch already named
+	// like this order's, was left by an earlier order; starting from either
+	// would carry its commits into this order. Remove the worktree without
+	// force (its branch stays) and pick a free branch name. A worktree with
+	// local changes is not ours to discard, so the dispatch fails instead.
+	if _, err := os.Stat(l.worktreePath(name)); err == nil {
+		l.logger.Warn("removing worktree left by an earlier order", "order", orderID, "worktree", name)
+		if err := l.deps.Worktree.RemoveWorktree(name); err != nil {
+			return "", false, fmt.Errorf("worktree %s already exists with local changes; remove it or requeue: %w", name, err)
+		}
+	}
+	trackerKey := ""
+	if node.Delivery != nil {
+		trackerKey = node.Delivery.Tracker.Key
+	}
+	branch, err := l.freeOrderBranch(orderBranchName(orderID, trackerKey, title))
+	if err != nil {
+		return "", false, err
+	}
+	created, err := l.ensureWorktree(name, branch)
+	if err != nil {
+		return "", false, fmt.Errorf("create worktree %s: %w", name, err)
+	}
+	if err := l.recordOrderBranch(orderID, name, branch); err != nil {
+		// Nothing references the worktree and branch this call created, so
+		// drop both, deleting the branch by its exact name.
+		if created {
+			l.removeWorktreeAndBranch(orderID, name, branch)
+		}
+		return "", false, err
+	}
+	return name, created, nil
+}
+
+// checkWorktreeFree fails when a running or adopted session uses worktree
+// name, so the worktree is neither shared nor treated as stale.
+func (l *Loop) checkWorktreeFree(name string) error {
+	for _, active := range l.cooks.activeCooksByOrder {
+		if active.worktreeName == name {
+			return fmt.Errorf("worktree %s already in use by session %s", name, active.session.ID())
+		}
+	}
+	for orderID, sessionID := range l.cooks.adoptedTargets {
+		if !isLoopControlOrder(orderID) && orderWorktreeName(orderID) == name {
+			return fmt.Errorf("worktree %s already in use by adopted session %s", name, sessionID)
+		}
+	}
+	return nil
+}
+
+// orderBranchMaxSuffix bounds the numeric suffixes freeOrderBranch tries.
+const orderBranchMaxSuffix = 100
+
+// freeOrderBranch returns base when no local branch has that name, otherwise
+// base with the first free numeric suffix (-2, -3, ...), cut to stay within
+// orderBranchMaxLen.
+func (l *Loop) freeOrderBranch(base string) (string, error) {
+	if !l.deps.Worktree.BranchExists(base) {
+		return base, nil
+	}
+	for n := 2; n <= orderBranchMaxSuffix; n++ {
+		suffix := "-" + strconv.Itoa(n)
+		stem := base
+		if len(stem)+len(suffix) > orderBranchMaxLen {
+			stem = strings.TrimRight(stem[:orderBranchMaxLen-len(suffix)], "-/")
+		}
+		if candidate := stem + suffix; !l.deps.Worktree.BranchExists(candidate) {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("no free branch name for %s: suffixes -2 to -%d are taken", base, orderBranchMaxSuffix)
+}
+
+// recordOrderBranch emits order_branch_created on an order's first dispatch,
+// with the worktree's head as the base the order's commits build on.
+func (l *Loop) recordOrderBranch(orderID, worktreeName, branch string) error {
+	baseSHA, err := l.deps.Worktree.Head(worktreeName)
+	if err != nil {
+		return fmt.Errorf("read base of worktree %s: %w", worktreeName, err)
+	}
+	return l.emitOrderEvent(ingest.EventOrderBranchCreated, reducer.OrderBranchCreatedPayload{
+		OrderID: orderID,
+		Branch:  branch,
+		BaseSHA: baseSHA,
+	})
+}
+
+func (l *Loop) ensureWorktree(name, branch string) (bool, error) {
 	path := l.worktreePath(name)
 	info, err := os.Stat(path)
 	if err == nil {
@@ -297,7 +408,7 @@ func (l *Loop) ensureWorktree(name string) (bool, error) {
 		return false, fmt.Errorf("stat worktree path %s: %w", path, err)
 	}
 
-	if err := l.deps.Worktree.Create(name); err != nil {
+	if err := l.deps.Worktree.Create(name, worktree.CreateOpts{Branch: branch}); err != nil {
 		if isWorktreeAlreadyExistsError(err) {
 			return false, nil
 		}

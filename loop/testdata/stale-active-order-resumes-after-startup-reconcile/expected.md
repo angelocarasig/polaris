@@ -18,7 +18,7 @@ source_hash: 5896a24f46f66e160e8520bbf98f16afc242cfce6f67ab98ccc9873bdc2ec2fc
       "created_worktrees": 1,
       "active_summary_total": 2,
       "first_spawn": {
-        "name": "fix-uncommitted-ui-changes-0-oops",
+        "name": "fix-uncommitted-ui-changes",
         "skill": "oops",
         "provider": "codex",
         "model": "gpt-5.4"

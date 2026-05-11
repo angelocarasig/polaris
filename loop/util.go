@@ -1,6 +1,8 @@
 package loop
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -53,13 +55,36 @@ func nonEmpty(value, fallback string) string {
 	return stringx.NonEmpty(value, fallback)
 }
 
-// cookBaseName returns the worktree name for a stage dispatch.
-// Format: order-id-stageIndex-task-key (e.g., "29-0-execute").
-// Tokens are dasherized so branch/worktree names stay git- and fs-safe.
-func cookBaseName(orderID string, stageIndex int, taskKey string) string {
-	orderToken := shellx.SanitizeToken(orderID, "order")
-	taskToken := shellx.SanitizeToken(taskKey, "task")
-	return fmt.Sprintf("%s-%d-%s", orderToken, stageIndex, taskToken)
+// orderWorktreeName returns the worktree name every stage of an order shares.
+// It is dasherized so it stays fs-safe. When dasherizing changes the ID (it
+// is cut to length, or has other characters), a short hash of the ID keeps
+// two such IDs from sharing a worktree.
+func orderWorktreeName(orderID string) string {
+	id := strings.TrimSpace(orderID)
+	name := shellx.SanitizeToken(id, "order")
+	if name == id {
+		return name
+	}
+	sum := sha256.Sum256([]byte(id))
+	return truncateToken(name, 39) + "-" + hex.EncodeToString(sum[:4])
+}
+
+// orderBranchMaxLen caps an order branch name's length.
+const orderBranchMaxLen = 60
+
+// orderBranchName returns the branch an order's stages commit to: the tracker
+// key and title when the order has a tracker key, otherwise
+// polaris/<orderID>-<title>. It is lowercase [a-z0-9-/] with dashes collapsed,
+// at most orderBranchMaxLen characters.
+func orderBranchName(orderID, trackerKey, title string) string {
+	branch := "polaris/" + shellx.SanitizeToken(orderID+" "+title, "order")
+	if key := strings.TrimSpace(trackerKey); key != "" {
+		branch = shellx.SanitizeToken(key+" "+title, "order")
+	}
+	if len(branch) > orderBranchMaxLen {
+		branch = branch[:orderBranchMaxLen]
+	}
+	return strings.TrimRight(branch, "-/")
 }
 
 func truncateToken(token string, maxLen int) string {

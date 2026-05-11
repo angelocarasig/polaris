@@ -44,8 +44,12 @@ func (l *Loop) buildAdoptedCook(targetID string, sessionID string, status string
 		if idx < 0 || stg == nil {
 			return nil, false, nil
 		}
-		name := cookBaseName(order.ID, idx, stg.TaskKey)
+		name := orderWorktreeName(order.ID)
 		worktreePath := l.worktreePath(name)
+		if isLoopControlOrder(order.ID) {
+			// Loop-control orders run in the main checkout with no worktree.
+			name, worktreePath = "", l.projectDir
+		}
 		return &cookHandle{
 			cookIdentity: cookIdentity{
 				orderID:    order.ID,

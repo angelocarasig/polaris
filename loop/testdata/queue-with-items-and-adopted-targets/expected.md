@@ -18,7 +18,7 @@ source_hash: 71785e6d7bd0d54a362452612dbd65c2c2059f1ac6c45bd2af3ec41f369f7758
       "created_worktrees": 2,
       "active_summary_total": 2,
       "first_spawn": {
-        "name": "42-0-execute",
+        "name": "42",
         "provider": "codex",
         "model": "gpt-5.4"
       }

@@ -11,7 +11,6 @@ import (
 
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/ingest"
-	"github.com/angelocarasig/polaris/internal/mode"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
@@ -129,30 +128,33 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
 		if blocked {
 			return nil
 		}
-		canMerge, err := l.worktreeHasChanges(cook)
+		headSHA, err := l.commitStage(cook)
 		if err != nil {
-			return l.failStage(ctx, cook, fmt.Sprintf("merge check: %v", err))
+			return l.failStage(ctx, cook, fmt.Sprintf("commit stage: %v", err))
 		}
-		gate := mode.ModeGate{}
-		canAutoMerge := gate.CanAutoMerge(l.canonical.Mode)
-		if canMerge && !canAutoMerge {
-			reason := gate.BlockedReason(l.canonical.Mode, mode.ActionAutoMerge)
-			if reason == "" {
-				reason = "merge requires review"
-			}
-			return l.parkPendingReview(cook, reason)
-		}
-		mergeable := canMerge && canAutoMerge
-		if err := l.emitEventChecked(ingest.EventStageCompleted, l.mergeLifecyclePayload(cook, mergeable)); err != nil {
+		l.logger.Info("stage committed",
+			"order", cook.orderID, "stage", cook.stageIndex, "worktree", cook.worktreeName, "head", headSHA)
+		payload := l.mergeLifecyclePayload(cook, false)
+		payload["head_sha"] = headSHA
+		if err := l.emitEventChecked(ingest.EventStageCompleted, payload); err != nil {
 			return err
-		}
-		if mergeable {
-			return l.completeWithMerge(ctx, cook, msg)
 		}
 		return l.completeWithoutMerge(ctx, cook, msg)
 	}
 
 	return l.handleStageFailure(ctx, cook, resultStatus, status)
+}
+
+// commitStage commits the stage's changes to the order branch and returns the
+// branch head, which is unchanged when the stage changed nothing. Nothing
+// merges into the integration branch: the order is reviewed as one PR.
+func (l *Loop) commitStage(cook *cookHandle) (string, error) {
+	name := strings.TrimSpace(cook.worktreeName)
+	if name == "" {
+		return "", nil
+	}
+	message := fmt.Sprintf("polaris(%s): %s", cook.orderID, cook.stage.TaskKey)
+	return l.deps.Worktree.CommitAll(name, message)
 }
 
 // handleScheduleCompletion handles a successful schedule stage completion.
@@ -272,6 +274,14 @@ func (l *Loop) failStage(_ context.Context, cook *cookHandle, reason string) err
 	if err := l.syncPendingReviewProjection(); err != nil {
 		return err
 	}
+	// A failed land stage sends the order back to review or to a resolve
+	// stage, so the order has not failed and still needs its worktree.
+	if order, ok := l.canonical.Orders[cook.orderID]; ok && !order.Status.IsTerminal() {
+		l.logger.Info("stage failed; order continues",
+			"order", cook.orderID, "stage", cook.stageIndex, "status", string(order.Status), "reason", reason)
+		l.forwardToScheduler(cook, "stage_failed", reason, nil)
+		return nil
+	}
 	l.recordStageFailure(cook, reason, OrderFailureClassStageTerminal, nil)
 	l.classifyOrderHard(
 		"cycle.stage_terminal",
@@ -319,6 +329,7 @@ func (l *Loop) advanceAndPersist(ctx context.Context, cook *cookHandle, message 
 		_ = l.events.Emit(LoopEventOrderCompleted, OrderCompletedPayload{
 			OrderID: cook.orderID,
 		})
+		l.removeUnchangedOrderWorktree(cook)
 		if strings.EqualFold(strings.TrimSpace(cook.orderID), scheduleBootstrapOrderID) {
 			if l.ensureSkillFresh(scheduleOrderID) {
 				orders, err := l.ordersView()

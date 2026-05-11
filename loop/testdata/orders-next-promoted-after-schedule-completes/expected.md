@@ -18,7 +18,7 @@ source_hash: def254497cb81f68b138419a589d481fdd2b50d6746c5e4da8beb000107a9504
       "created_worktrees": 1,
       "active_summary_total": 1,
       "first_spawn": {
-        "name": "plan-42-0-execute",
+        "name": "plan-42",
         "skill": "execute",
         "provider": "claude",
         "model": "claude-opus-5-5"

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,7 +17,6 @@ import (
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/tracker"
-	"github.com/angelocarasig/polaris/worktree"
 )
 
 func TestMergeCookWorktreeUsesRemoteBranchSyncResult(t *testing.T) {
@@ -98,179 +96,6 @@ func TestMergeCookWorktreeFallsBackToLocalMerge(t *testing.T) {
 	}
 }
 
-func TestCycleMergeConflictMarksFailedAndSkips(t *testing.T) {
-	projectDir := t.TempDir()
-	runtimeDir := paths.New(projectDir).State
-	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
-		t.Fatalf("mkdir runtime: %v", err)
-	}
-	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-sonnet-5-5")}}
-	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
-		t.Fatalf("write orders: %v", err)
-	}
-
-	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "42", Title: "test", State: tracker.IssueTodo}}}
-	rt := newMockRuntime()
-	wt := &fakeWorktree{
-		remoteMergeErr: &worktree.MergeConflictError{Branch: "origin/polaris/session-a"},
-	}
-	cfg := config.DefaultConfig()
-	cfg.Mode = "auto"
-	l := New(projectDir, "polaris", cfg, Dependencies{
-		Runtimes: map[string]loopruntime.Runtime{"process": rt},
-		Worktree: wt,
-		Tracker:  &fakeTracker{},
-		Mise:     &fakeMise{brief: briefWithPlans},
-		Monitor:  fakeMonitor{},
-		Registry: testLoopRegistry(),
-		Now:      time.Now,
-	})
-	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("spawn cycle: %v", err)
-	}
-	if len(rt.sessions) != 1 {
-		t.Fatalf("sessions = %d", len(rt.sessions))
-	}
-
-	sessionID := rt.sessions[0].id
-	sessionPath := filepath.Join(runtimeDir, "sessions", sessionID)
-	if err := os.MkdirAll(sessionPath, 0o755); err != nil {
-		t.Fatalf("mkdir session path: %v", err)
-	}
-	if err := os.WriteFile(
-		filepath.Join(sessionPath, "spawn.json"),
-		[]byte(`{"sync":{"type":"branch","branch":"polaris/session-a"}}`),
-		0o644,
-	); err != nil {
-		t.Fatalf("write spawn metadata: %v", err)
-	}
-
-	rt.sessions[0].complete("completed")
-
-	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("completion cycle: %v", err)
-	}
-	// Merge conflicts now park for pending review instead of marking failed.
-	if _, ok := l.cooks.pendingReview["42"]; !ok {
-		t.Fatal("expected target to be parked for pending review after merge conflict")
-	}
-	pending := l.cooks.pendingReview["42"]
-	if !strings.Contains(pending.reason, "merge conflict") {
-		t.Fatalf("pending review reason = %q, want 'merge conflict'", pending.reason)
-	}
-}
-
-func TestAutoMergeWithLocalChanges(t *testing.T) {
-	projectDir := t.TempDir()
-	runtimeDir := paths.New(projectDir).State
-	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
-		t.Fatalf("mkdir runtime: %v", err)
-	}
-	// fakeWorktree defaults to HasUnmergedCommits=true, triggering merge
-	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-5-5")}}
-	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
-		t.Fatalf("write orders: %v", err)
-	}
-
-	cfg := config.DefaultConfig()
-	cfg.Mode = "auto"
-
-	rt := newMockRuntime()
-	wt := &fakeWorktree{}
-	ar := &fakeTracker{}
-	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
-	l := New(projectDir, "polaris", cfg, Dependencies{
-		Runtimes: map[string]loopruntime.Runtime{"process": rt},
-		Worktree: wt,
-		Tracker:  ar,
-		Mise:     &fakeMise{brief: briefWithPlans},
-		Monitor:  fakeMonitor{},
-		Registry: testLoopRegistry(),
-		Now:      time.Now,
-	})
-	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("spawn cycle: %v", err)
-	}
-	if len(rt.sessions) != 1 {
-		t.Fatalf("sessions = %d", len(rt.sessions))
-	}
-	rt.sessions[0].complete("completed")
-
-	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("completion cycle: %v", err)
-	}
-	if len(wt.merged) != 1 {
-		t.Fatalf("worktree merges = %d, want 1 (auto-merge)", len(wt.merged))
-	}
-	if len(l.cooks.pendingReview) != 0 {
-		t.Fatalf("pendingReview should be empty, got %d item(s)", len(l.cooks.pendingReview))
-	}
-}
-
-func TestSupervisedMergeWithLocalChangesParksPendingReview(t *testing.T) {
-	projectDir := t.TempDir()
-	runtimeDir := paths.New(projectDir).State
-	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
-		t.Fatalf("mkdir runtime: %v", err)
-	}
-	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-5-5")}}
-	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
-		t.Fatalf("write orders: %v", err)
-	}
-
-	cfg := config.DefaultConfig()
-	cfg.Mode = "supervised"
-
-	rt := newMockRuntime()
-	wt := &fakeWorktree{}
-	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
-	l := New(projectDir, "polaris", cfg, Dependencies{
-		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
-		Worktree:   wt,
-		Tracker:    &fakeTracker{},
-		Mise:       &fakeMise{brief: briefWithPlans},
-		Monitor:    fakeMonitor{},
-		Registry:   testLoopRegistry(),
-		Now:        time.Now,
-		OrdersFile: ordersPath,
-	})
-	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("spawn cycle: %v", err)
-	}
-	if len(rt.sessions) != 1 {
-		t.Fatalf("sessions = %d", len(rt.sessions))
-	}
-	rt.sessions[0].complete("completed")
-
-	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("completion cycle: %v", err)
-	}
-	if len(wt.merged) != 0 {
-		t.Fatalf("worktree merges = %d, want 0 (supervised mode requires review)", len(wt.merged))
-	}
-	pending, ok := l.cooks.pendingReview["42"]
-	if !ok {
-		t.Fatal("expected order 42 in pending review")
-	}
-	if pending.reason != "supervised mode requires merge approval" {
-		t.Fatalf("pending review reason = %q, want %q", pending.reason, "supervised mode requires merge approval")
-	}
-
-	updatedOrders, err := readOrders(ordersPath)
-	if err != nil {
-		t.Fatalf("read orders: %v", err)
-	}
-	if len(updatedOrders.Orders) != 1 {
-		t.Fatalf("orders count = %d, want 1", len(updatedOrders.Orders))
-	}
-	if updatedOrders.Orders[0].Stages[0].Status != StageStatusActive {
-		t.Fatalf("stage status = %q, want %q", updatedOrders.Orders[0].Stages[0].Status, StageStatusActive)
-	}
-}
-
 func TestAutoAdvanceWithoutChanges(t *testing.T) {
 	projectDir := t.TempDir()
 	runtimeDir := paths.New(projectDir).State
@@ -288,11 +113,7 @@ func TestAutoAdvanceWithoutChanges(t *testing.T) {
 	cfg.Mode = "auto"
 
 	rt := newMockRuntime()
-	wt := &fakeWorktree{
-		hasUnmergedCommits: map[string]bool{
-			"42-0-review": false,
-		},
-	}
+	wt := &fakeWorktree{}
 	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
@@ -331,71 +152,6 @@ func TestAutoAdvanceWithoutChanges(t *testing.T) {
 		if order.ID == "42" {
 			t.Fatal("order 42 should have been removed after non-mergeable stage completion")
 		}
-	}
-}
-
-func TestAutoMergeWithRemoteSyncResult(t *testing.T) {
-	projectDir := t.TempDir()
-	runtimeDir := paths.New(projectDir).State
-	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
-		t.Fatalf("mkdir runtime: %v", err)
-	}
-	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-5-5")}}
-	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
-		t.Fatalf("write orders: %v", err)
-	}
-
-	cfg := config.DefaultConfig()
-	cfg.Mode = "auto"
-
-	rt := newMockRuntime()
-	wt := &fakeWorktree{
-		hasUnmergedCommits: map[string]bool{
-			"42-0-execute": false,
-		},
-	}
-	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
-	l := New(projectDir, "polaris", cfg, Dependencies{
-		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
-		Worktree:   wt,
-		Tracker:    &fakeTracker{},
-		Mise:       &fakeMise{brief: briefWithPlans},
-		Monitor:    fakeMonitor{},
-		Registry:   testLoopRegistry(),
-		Now:        time.Now,
-		OrdersFile: ordersPath,
-	})
-	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("spawn cycle: %v", err)
-	}
-	if len(rt.sessions) != 1 {
-		t.Fatalf("sessions = %d", len(rt.sessions))
-	}
-
-	sessionID := rt.sessions[0].id
-	sessionPath := filepath.Join(runtimeDir, "sessions", sessionID)
-	if err := os.MkdirAll(sessionPath, 0o755); err != nil {
-		t.Fatalf("mkdir session path: %v", err)
-	}
-	if err := os.WriteFile(
-		filepath.Join(sessionPath, "spawn.json"),
-		[]byte(`{"sync":{"type":"branch","branch":"polaris/session-a"}}`),
-		0o644,
-	); err != nil {
-		t.Fatalf("write spawn metadata: %v", err)
-	}
-
-	rt.sessions[0].complete("completed")
-
-	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("completion cycle: %v", err)
-	}
-	if len(wt.remoteMerged) != 1 || wt.remoteMerged[0] != "polaris/session-a" {
-		t.Fatalf("remote merges = %#v, want [polaris/session-a]", wt.remoteMerged)
-	}
-	if len(wt.merged) != 0 {
-		t.Fatalf("worktree merges = %d, want 0 (remote merge path)", len(wt.merged))
 	}
 }
 

@@ -202,7 +202,7 @@ func TestLogDispatchSchedule(t *testing.T) {
 	}
 }
 
-func TestLogCompletionMerge(t *testing.T) {
+func TestLogCompletionCommit(t *testing.T) {
 	logger, handler := newTestLogger()
 	brief := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 	tc := newTestLoop(t, logger, func(o *testLoopOpts) {
@@ -228,11 +228,11 @@ func TestLogCompletionMerge(t *testing.T) {
 		t.Fatalf("completion cycle: %v", err)
 	}
 
-	if !handler.hasMessage("cook completing") {
-		t.Fatal("expected 'cook completing' log entry")
+	if !handler.hasMessage("stage committed") {
+		t.Fatal("expected 'stage committed' log entry")
 	}
-	if !handler.hasMessage("cook merged") {
-		t.Fatal("expected 'cook merged' log entry")
+	if handler.hasMessage("cook merged") {
+		t.Fatal("unexpected 'cook merged' log entry: stages no longer merge")
 	}
 }
 

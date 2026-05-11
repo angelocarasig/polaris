@@ -11,6 +11,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/taskreg"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/skill"
@@ -394,11 +395,7 @@ func TestReconcileInjectsOopsBootstrapOrderWhenScheduleMissing(t *testing.T) {
 	}
 
 	rt := newMockRuntime()
-	wt := &fakeWorktree{
-		hasUnmergedCommits: map[string]bool{
-			"oops-bootstrap-schedule-0-oops": false,
-		},
-	}
+	wt := &fakeWorktree{}
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
@@ -458,11 +455,7 @@ func TestOopsBootstrapCompletionInjectsScheduleOrder(t *testing.T) {
 	}
 
 	rt := newMockRuntime()
-	wt := &fakeWorktree{
-		hasUnmergedCommits: map[string]bool{
-			"oops-bootstrap-schedule-0-oops": false,
-		},
-	}
+	wt := &fakeWorktree{}
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
@@ -479,14 +472,28 @@ func TestOopsBootstrapCompletionInjectsScheduleOrder(t *testing.T) {
 	if err := l.reconcile(context.Background()); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
+	// A dirty worktree would commit if the bootstrap ran as a delivery order.
+	wt.dirty = map[string]bool{orderWorktreeName(scheduleBootstrapOrderID): true}
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("dispatch oops cycle: %v", err)
 	}
 	if len(rt.sessions) != 1 {
 		t.Fatalf("expected bootstrap oops session, got %d sessions", len(rt.sessions))
 	}
+	// The bootstrap is a loop-control order: it runs in the main checkout,
+	// not on an order branch, so the skill it writes reaches the registry.
+	if call := rt.calls[0]; call.WorktreePath != projectDir || !call.AllowPrimaryCheckout {
+		t.Fatalf("bootstrap dispatch worktree = %q (primary checkout allowed: %t), want %q",
+			call.WorktreePath, call.AllowPrimaryCheckout, projectDir)
+	}
+	if len(wt.created) != 0 {
+		t.Fatalf("created worktrees = %#v, want none for the bootstrap order", wt.created)
+	}
+	if order := l.canonical.Orders[scheduleBootstrapOrderID]; order.Delivery != nil {
+		t.Fatalf("bootstrap delivery = %+v, want none", *order.Delivery)
+	}
 
-	// Simulate the oops agent having created and merged a schedule skill.
+	// Simulate the oops agent writing the schedule skill in the main checkout.
 	writeTaskTypeSkill(t, projectDir, "schedule", "When orders are empty")
 	rt.sessions[0].complete("completed")
 	time.Sleep(20 * time.Millisecond)
@@ -496,6 +503,12 @@ func TestOopsBootstrapCompletionInjectsScheduleOrder(t *testing.T) {
 			t.Fatalf("completion cycle %d: %v", i+1, err)
 		}
 		if len(rt.calls) >= 2 && rt.calls[1].Skill == "schedule" {
+			if len(wt.commits) != 0 {
+				t.Fatalf("commits = %#v, want none for the bootstrap order", wt.commits)
+			}
+			if order, ok := l.canonical.Orders[scheduleBootstrapOrderID]; ok && order.Status != state.OrderCompleted {
+				t.Fatalf("bootstrap order status = %q, want completed", order.Status)
+			}
 			return
 		}
 	}
@@ -770,7 +783,7 @@ func TestReconcileResetsStaleActiveNonScheduleStageAndCycleDispatches(t *testing
 
 	dispatched := false
 	for _, call := range rt.calls {
-		if call.Name == "fix-uncommitted-ui-changes-0-oops" {
+		if call.Name == "fix-uncommitted-ui-changes" {
 			dispatched = true
 			break
 		}

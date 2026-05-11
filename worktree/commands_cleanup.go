@@ -9,6 +9,9 @@ import (
 type CleanupOpts struct {
 	// Force removes the worktree even when unmerged commits exist.
 	Force bool
+	// KeepBranch removes only the worktree and keeps its branch, so no
+	// commits are lost and the unmerged-commit check is skipped.
+	KeepBranch bool
 }
 
 // Cleanup removes a worktree without merging.
@@ -19,9 +22,13 @@ func (a *App) Cleanup(name string, opts ...CleanupOpts) error {
 	}
 	wtPath := a.resolveWorktreePath(name)
 	cleanupBranch := a.resolveBranchName(name)
+	checkUnmerged := !o.Force && !o.KeepBranch
+	if o.KeepBranch {
+		cleanupBranch = ""
+	}
 
 	if _, err := os.Stat(wtPath); os.IsNotExist(err) {
-		if !o.Force {
+		if checkUnmerged {
 			if err := a.ensureNoUnmergedCommits(name, cleanupBranch); err != nil {
 				return err
 			}
@@ -47,7 +54,7 @@ func (a *App) Cleanup(name string, opts ...CleanupOpts) error {
 		)
 	}
 
-	if !o.Force {
+	if checkUnmerged {
 		if err := a.ensureNoUnmergedCommits(name, cleanupBranch); err != nil {
 			return err
 		}
@@ -75,6 +82,8 @@ func (a *App) ensureNoUnmergedCommits(name, branch string) error {
 	)
 }
 
+// cleanupWorktreeAndBranch removes wtPath and deletes branch. An empty wtPath
+// or branch skips that step.
 func (a *App) cleanupWorktreeAndBranch(wtPath, branch string, allowForceDelete bool) []string {
 	warnings := []string{}
 	if wtPath != "" {
@@ -86,21 +95,29 @@ func (a *App) cleanupWorktreeAndBranch(wtPath, branch string, allowForceDelete b
 		}
 	}
 
-	a.info(fmt.Sprintf("Deleting branch %s...", branch))
-	if err := a.git("branch", "-d", branch).Run(); err != nil {
-		if allowForceDelete {
-			if err := a.git("branch", "-D", branch).Run(); err != nil {
-				warnings = append(warnings, fmt.Sprintf("failed to delete branch %s: %v", branch, err))
-			}
-		} else {
-			warnings = append(warnings, fmt.Sprintf("failed to delete branch %s: %v", branch, err))
-		}
+	if branch != "" {
+		warnings = append(warnings, a.deleteBranch(branch, allowForceDelete)...)
 	}
 
 	if err := a.git("worktree", "prune").Run(); err != nil {
 		warnings = append(warnings, fmt.Sprintf("failed to prune worktrees: %v", err))
 	}
 	return warnings
+}
+
+func (a *App) deleteBranch(branch string, allowForceDelete bool) []string {
+	a.info(fmt.Sprintf("Deleting branch %s...", branch))
+	err := a.git("branch", "-d", branch).Run()
+	if err == nil {
+		return nil
+	}
+	if allowForceDelete {
+		err = a.git("branch", "-D", branch).Run()
+		if err == nil {
+			return nil
+		}
+	}
+	return []string{fmt.Sprintf("failed to delete branch %s: %v", branch, err)}
 }
 
 func (a *App) cleanRemote(branch string) {

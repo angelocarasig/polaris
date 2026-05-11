@@ -14,10 +14,10 @@ import (
 	"github.com/angelocarasig/polaris/internal/mode"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/tracker"
-	"github.com/angelocarasig/polaris/worktree"
 )
 
 // Integration tests verify multi-cycle state continuity across disk I/O boundaries.
@@ -201,8 +201,7 @@ func normalizeCanonicalStageStatus(status string) string {
 type integrationOpt func(*integrationCfg)
 
 type integrationCfg struct {
-	cfg      config.Config
-	mergeErr error
+	cfg config.Config
 }
 
 func newIntegrationEnv(t *testing.T, orders OrdersFile, opts ...integrationOpt) *integrationEnv {
@@ -224,9 +223,6 @@ func newIntegrationEnv(t *testing.T, orders OrdersFile, opts ...integrationOpt) 
 
 	rt := newMockRuntime()
 	wt := &fakeWorktree{}
-	if ic.mergeErr != nil {
-		wt.mergeErr = ic.mergeErr
-	}
 	ar := &fakeTracker{}
 	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 
@@ -286,8 +282,8 @@ func TestIntegrationSuccessPipeline(t *testing.T) {
 	if len(deps.rt.calls) != 1 {
 		t.Fatalf("cycle 1 spawn calls = %d, want 1", len(deps.rt.calls))
 	}
-	if !strings.Contains(deps.rt.calls[0].Name, "execute") {
-		t.Fatalf("cycle 1 dispatched wrong stage: %q", deps.rt.calls[0].Name)
+	if deps.rt.calls[0].Skill != "execute" {
+		t.Fatalf("cycle 1 dispatched wrong stage: %q", deps.rt.calls[0].Skill)
 	}
 
 	// Verify stage 0 is now active in orders.json.
@@ -366,97 +362,87 @@ func TestIntegrationSuccessPipeline(t *testing.T) {
 	}
 }
 
-// --- Merge conflict → pending review → controlMerge resolves ---
+// --- Delivery: every stage commits to one order worktree and branch ---
 
-func TestIntegrationMergeConflictResolution(t *testing.T) {
+func TestIntegrationDeliveryPipelineSharesOneWorktreeAndBranch(t *testing.T) {
 	orders := OrdersFile{
 		Orders: []Order{
 			{
-				ID:     "conflict-1",
-				Title:  "order with merge conflict",
+				ID:     "pipeline-2",
+				Title:  "Deliver the login fix",
 				Status: OrderStatusActive,
 				Stages: []Stage{
 					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
+					{TaskKey: "review", Skill: "review", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
 					{TaskKey: "reflect", Skill: "reflect", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
 				},
 			},
 		},
 	}
-
 	env := newIntegrationEnv(t, orders, func(ic *integrationCfg) {
 		ic.cfg.Mode = "auto"
-		ic.mergeErr = &worktree.MergeConflictError{Branch: "polaris/conflict-session"}
 	})
+	env.wt.dirty = map[string]bool{"pipeline-2": true}
+	env.wt.root = env.projectDir
 	l := env.loop
 	seedCanonicalState(l, orders)
 
-	// Cycle 1: dispatch execute stage.
-	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("cycle 1: %v", err)
-	}
-	if len(env.rt.sessions) != 1 {
-		t.Fatalf("expected 1 session, got %d", len(env.rt.sessions))
-	}
-
-	// Session completes → cycle 2: merge conflict → parks for pending review.
-	env.completeSessions("completed")
-	if err := l.Cycle(context.Background()); err != nil {
-		t.Fatalf("cycle 2: %v", err)
+	for cycle := 1; cycle <= 4; cycle++ {
+		if err := l.Cycle(context.Background()); err != nil {
+			t.Fatalf("cycle %d: %v", cycle, err)
+		}
+		env.completeSessions("completed")
 	}
 
-	if _, ok := l.cooks.pendingReview["conflict-1"]; !ok {
-		t.Fatal("expected conflict-1 in pendingReview")
+	const branch = "polaris/pipeline-2-deliver-the-login-fix"
+	if len(env.wt.created) != 1 || env.wt.created[0] != "pipeline-2" {
+		t.Fatalf("created worktrees = %#v, want one named pipeline-2", env.wt.created)
 	}
-	pending := l.cooks.pendingReview["conflict-1"]
-	if !strings.Contains(pending.reason, "merge conflict") {
-		t.Fatalf("pending reason = %q, want merge conflict", pending.reason)
+	if env.wt.createOpts[0].Branch != branch {
+		t.Fatalf("worktree branch = %q, want %q", env.wt.createOpts[0].Branch, branch)
 	}
-	assertLegacyCanonicalParity(t, env)
-
-	// Verify pending-review.json was written.
-	items, err := ReadPendingReview(env.runtimeDir)
-	if err != nil {
-		t.Fatalf("ReadPendingReview: %v", err)
-	}
-	if len(items) != 1 || items[0].OrderID != "conflict-1" {
-		t.Fatalf("pending review items = %#v", items)
-	}
-
-	// Verify order still exists in orders.json (not removed yet).
-	of := env.readOrders(t)
-	found := false
-	for _, o := range of.Orders {
-		if o.ID == "conflict-1" {
-			found = true
-			break
+	var stageNames []string
+	for _, call := range env.rt.calls {
+		if call.Skill != "schedule" {
+			stageNames = append(stageNames, call.Name)
 		}
 	}
-	if !found {
-		t.Fatal("order conflict-1 should still exist during pending review")
+	if !reflect.DeepEqual(stageNames, []string{"pipeline-2", "pipeline-2", "pipeline-2"}) {
+		t.Fatalf("stage dispatch worktrees = %#v, want pipeline-2 for all three stages", stageNames)
 	}
-
-	// Human resolves: fix merge error and approve.
-	env.wt.mergeErr = nil
-	if err := l.controlMerge("conflict-1"); err != nil {
-		t.Fatalf("controlMerge: %v", err)
+	wantCommits := []string{
+		"polaris(pipeline-2): execute",
+		"polaris(pipeline-2): review",
+		"polaris(pipeline-2): reflect",
 	}
-
-	// Verify order advanced past stage 0 (merged), stage 1 still pending.
-	of = env.readOrders(t)
-	if len(of.Orders) != 1 {
-		t.Fatalf("expected 1 order after merge, got %d", len(of.Orders))
+	if got := env.wt.commits["pipeline-2"]; !reflect.DeepEqual(got, wantCommits) {
+		t.Fatalf("commits = %#v, want %#v", got, wantCommits)
 	}
-	if of.Orders[0].Stages[0].Status != StageStatusCompleted {
-		t.Fatalf("stage 0 = %q, want completed", of.Orders[0].Stages[0].Status)
+	if len(env.wt.merged) != 0 || len(env.wt.remoteMerged) != 0 {
+		t.Fatalf("merges = %#v / %#v, want none: main must not move", env.wt.merged, env.wt.remoteMerged)
 	}
-	if of.Orders[0].Stages[1].Status != StageStatusPending {
-		t.Fatalf("stage 1 = %q, want pending", of.Orders[0].Stages[1].Status)
+	if len(env.wt.cleaned) != 0 {
+		t.Fatalf("cleaned worktrees = %#v, want the order worktree kept", env.wt.cleaned)
 	}
-	assertLegacyCanonicalParity(t, env)
-
-	// Verify pendingReview was cleared.
 	if len(l.cooks.pendingReview) != 0 {
-		t.Fatalf("pendingReview = %d, want 0", len(l.cooks.pendingReview))
+		t.Fatalf("pending reviews = %d, want none: the only review is the order's", len(l.cooks.pendingReview))
+	}
+
+	order := l.canonical.Orders["pipeline-2"]
+	if order.Status != state.OrderInReview {
+		t.Fatalf("order status = %q, want in_review", order.Status)
+	}
+	want := state.OrderDeliveryNode{
+		Branch:            branch,
+		BaseSHA:           "pipeline-2-sha-0",
+		HeadSHA:           "pipeline-2-sha-3",
+		ReviewRequestedAt: order.Delivery.ReviewRequestedAt,
+	}
+	if !reflect.DeepEqual(*order.Delivery, want) {
+		t.Fatalf("delivery = %+v, want %+v", *order.Delivery, want)
+	}
+	if len(env.ar.doneCalls) != 0 {
+		t.Fatalf("tracker done calls = %#v, want none for an order in review", env.ar.doneCalls)
 	}
 }
 

@@ -160,7 +160,7 @@ For each DONE report:
 | 22 | stage-kind-registry | ✅ |
 | 23 | reducer-pr-lifecycle | ✅ |
 | 24 | reducer-review-rounds | ✅ |
-| 25 | order-worktree | ☐ |
+| 25 | order-worktree | ✅ (+ 2 fix rounds: bootstrap exemption, exact-name branch delete) |
 | 26 | retire-local-merge | ☐ |
 | 27 | session-env | ✅ |
 | 28 | proof-manifest-cli | ✅ |

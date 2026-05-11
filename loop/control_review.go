@@ -22,7 +22,8 @@ func (l *Loop) controlMerge(orderID string) error {
 		return err
 	}
 
-	// Merge the worktree.
+	// Approving completes the stage on the order branch. Nothing merges into
+	// the integration branch: the order is reviewed as one PR.
 	cook := &cookHandle{
 		cookIdentity: pending.cookIdentity,
 		orderStatus:  OrderStatusActive,
@@ -30,9 +31,9 @@ func (l *Loop) controlMerge(orderID string) error {
 		worktreePath: pending.worktreePath,
 		session:      &adoptedSession{id: pending.sessionID, status: "completed"},
 	}
-	canMerge, err := l.worktreeHasChanges(cook)
+	headSHA, err := l.commitStage(cook)
 	if err != nil {
-		return fmt.Errorf("merge check: %w", err)
+		return fmt.Errorf("commit stage: %w", err)
 	}
 	if err := l.emitEventChecked(ingest.EventStageReviewApproved, map[string]any{
 		"order_id":    cook.orderID,
@@ -41,35 +42,13 @@ func (l *Loop) controlMerge(orderID string) error {
 	}); err != nil {
 		return err
 	}
-	if err := l.emitEventChecked(ingest.EventStageCompleted, l.mergeLifecyclePayload(cook, canMerge)); err != nil {
+	payload := l.mergeLifecyclePayload(cook, false)
+	payload["head_sha"] = headSHA
+	if err := l.emitEventChecked(ingest.EventStageCompleted, payload); err != nil {
 		return err
 	}
-
-	if !canMerge {
-		if err := l.advanceAndPersist(context.Background(), cook); err != nil {
-			return err
-		}
-	} else {
-		if l.mergeQueue == nil {
-			if err := l.mergeCookWorktree(context.Background(), cook); err != nil {
-				return err
-			}
-			if err := l.emitEventChecked(ingest.EventMergeCompleted, map[string]any{
-				"order_id":    cook.orderID,
-				"stage_index": cook.stageIndex,
-			}); err != nil {
-				return err
-			}
-			if err := l.advanceAndPersist(context.Background(), cook); err != nil {
-				return err
-			}
-		} else {
-			// Queued path: drainMergeResults emits merge_completed.
-			l.mergeQueue.Enqueue(MergeRequest{Cook: cook})
-			if err := l.drainMergeResults(context.Background()); err != nil {
-				return err
-			}
-		}
+	if err := l.advanceAndPersist(context.Background(), cook); err != nil {
+		return err
 	}
 	return l.syncPendingReviewProjection()
 }
@@ -87,7 +66,7 @@ func (l *Loop) controlReject(orderID string) error {
 		return err
 	}
 	if strings.TrimSpace(pending.worktreeName) != "" {
-		_ = l.deps.Worktree.Cleanup(pending.worktreeName, worktree.CleanupOpts{Force: true})
+		_ = l.deps.Worktree.Cleanup(pending.worktreeName, worktree.CleanupOpts{Force: true, KeepBranch: true})
 	}
 	if err := l.emitEventChecked(ingest.EventStageReviewRejected, map[string]any{
 		"order_id":    orderID,

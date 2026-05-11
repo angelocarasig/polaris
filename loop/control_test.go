@@ -12,6 +12,7 @@ import (
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/failure"
 	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/internal/state"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
@@ -52,27 +53,33 @@ func newControlTestLoop(t *testing.T, wt *fakeWorktree, rt *mockRuntime) *Loop {
 	return l
 }
 
-func TestControlMergeMarksOrderFailedOnMergeFailure(t *testing.T) {
-	l := newControlTestLoop(t, &fakeWorktree{mergeErr: errors.New("merge failed")}, newMockRuntime())
+func TestControlMergeCommitsStageWithoutMerging(t *testing.T) {
+	wt := &fakeWorktree{dirty: map[string]bool{"42-0-execute": true}}
+	l := newControlTestLoop(t, wt, newMockRuntime())
 
 	if err := l.controlMerge("42"); err != nil {
 		t.Fatalf("controlMerge: %v", err)
 	}
-	if _, ok := l.cooks.pendingReview["42"]; ok {
-		t.Fatal("pending review item should be removed when merge fails")
+	if got := wt.commits["42-0-execute"]; len(got) != 1 || got[0] != "polaris(42): execute" {
+		t.Fatalf("commits = %#v, want one stage commit", got)
 	}
-	orders, err := readOrders(l.deps.OrdersFile)
-	if err != nil {
-		t.Fatalf("read orders: %v", err)
+	if len(wt.merged) != 0 || len(wt.remoteMerged) != 0 {
+		t.Fatalf("merges = %#v / %#v, want none", wt.merged, wt.remoteMerged)
 	}
-	if len(orders.Orders) != 1 {
-		t.Fatalf("orders count = %d, want 1", len(orders.Orders))
+	if got := l.canonical.Orders["42"].Stages[0].Status; got != state.StageCompleted {
+		t.Fatalf("stage status = %q, want completed", got)
 	}
-	if orders.Orders[0].Status != OrderStatusFailed {
-		t.Fatalf("order status = %q, want %q", orders.Orders[0].Status, OrderStatusFailed)
+}
+
+func TestControlMergeFailsOnCommitError(t *testing.T) {
+	l := newControlTestLoop(t, &fakeWorktree{commitErr: errors.New("index.lock exists")}, newMockRuntime())
+
+	err := l.controlMerge("42")
+	if err == nil || !strings.Contains(err.Error(), "commit stage: index.lock exists") {
+		t.Fatalf("controlMerge error = %v, want the commit error", err)
 	}
-	if got := orders.Orders[0].Stages[0].Status; got != StageStatusFailed {
-		t.Fatalf("stage status = %q, want %q", got, StageStatusFailed)
+	if _, ok := l.cooks.pendingReview["42"]; !ok {
+		t.Fatal("pending review item should stay when the commit fails")
 	}
 }
 

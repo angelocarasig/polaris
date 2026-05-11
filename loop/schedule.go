@@ -29,6 +29,14 @@ func isScheduleOrder(order Order) bool {
 	return strings.EqualFold(strings.TrimSpace(order.ID), scheduleOrderID)
 }
 
+// isLoopControlOrder reports whether orderID names an order the loop injects
+// to restore its own scheduling: the schedule order and the schedule
+// bootstrap order. They run in the main checkout and are never delivered.
+func isLoopControlOrder(orderID string) bool {
+	id := strings.TrimSpace(orderID)
+	return strings.EqualFold(id, scheduleOrderID) || strings.EqualFold(id, scheduleBootstrapOrderID)
+}
+
 func isScheduleBootstrapOrder(order Order) bool {
 	return strings.EqualFold(strings.TrimSpace(order.ID), scheduleBootstrapOrderID)
 }
@@ -129,7 +137,7 @@ func scheduleBootstrapOopsOrder(cfg config.Config) Order {
 					"Create `.polaris/skills/schedule/SKILL.md` with proper frontmatter including `schedule:`.",
 					"Use `" + scheduleSkillExamplePath + "` as the primary example (also referenced as `" + scheduleSkillExampleHint + "`).",
 					"Adapt the scheduling rules to this project's backlog and workflow.",
-					"Commit the skill creation in your worktree.",
+					"You are in the project's main checkout, so the loop picks the skill up as soon as you write it.",
 				}, "\n"),
 			},
 		},

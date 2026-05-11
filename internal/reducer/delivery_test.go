@@ -413,6 +413,59 @@ func TestLandingSurvivesStageActivation(t *testing.T) {
 	}
 }
 
+func TestOrderBranchCreatedSetsDelivery(t *testing.T) {
+	current := deliveryState(state.OrderActive, 0)
+	order := current.Orders[deliveryOrderID]
+	order.Delivery = &state.OrderDeliveryNode{Tracker: state.TrackerRef{Provider: "local", ID: "d1", Key: "d1"}}
+	current.Orders[deliveryOrderID] = order
+	payload := map[string]any{"order_id": deliveryOrderID, "branch": "polaris/d1-fix", "base_sha": "base"}
+
+	next, effects, err := Reduce(current, mustStateEvent(11, ingest.EventOrderBranchCreated, payload, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	if len(effects) != 0 {
+		t.Fatalf("effects = %d, want none", len(effects))
+	}
+	want := state.OrderDeliveryNode{
+		Branch:  "polaris/d1-fix",
+		BaseSHA: "base",
+		HeadSHA: "base",
+		Tracker: state.TrackerRef{Provider: "local", ID: "d1", Key: "d1"},
+	}
+	if got := *next.Orders[deliveryOrderID].Delivery; !reflect.DeepEqual(got, want) {
+		t.Fatalf("delivery = %+v, want %+v", got, want)
+	}
+
+	again, _, err := Reduce(next, mustStateEvent(12, ingest.EventOrderBranchCreated,
+		map[string]any{"order_id": deliveryOrderID, "branch": "polaris/other", "base_sha": "other"}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce again: %v", err)
+	}
+	if !reflect.DeepEqual(again, next) {
+		t.Fatal("a second order_branch_created replaced the branch")
+	}
+}
+
+func TestOrderBranchCreatedIgnoredForTerminalOrder(t *testing.T) {
+	for _, status := range []state.OrderLifecycleStatus{state.OrderCompleted, state.OrderFailed, state.OrderCancelled} {
+		t.Run(string(status), func(t *testing.T) {
+			current := deliveryState(status, 0)
+			order := current.Orders[deliveryOrderID]
+			order.Delivery = nil
+			current.Orders[deliveryOrderID] = order
+			next, _, err := Reduce(current, mustStateEvent(11, ingest.EventOrderBranchCreated,
+				map[string]any{"order_id": deliveryOrderID, "branch": "polaris/d1", "base_sha": "base"}, fixtureTime()))
+			if err != nil {
+				t.Fatalf("reduce: %v", err)
+			}
+			if next.Orders[deliveryOrderID].Delivery != nil {
+				t.Fatal("terminal order got a delivery")
+			}
+		})
+	}
+}
+
 func TestDispatchActivatesPendingOrder(t *testing.T) {
 	next, _, err := Reduce(deliveryState(state.OrderPending, 0), mustStateEvent(11, ingest.EventDispatchRequested,
 		map[string]any{"order_id": deliveryOrderID, "stage_index": 0}, fixtureTime()))
