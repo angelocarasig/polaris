@@ -27,10 +27,10 @@ func TestGateBehaviorMatrix(t *testing.T) {
 		{ActionDispatch, state.RunModeSupervised, true, ""},
 		{ActionDispatch, state.RunModeManual, false, "manual mode requires explicit dispatch"},
 
-		// AutoMerge
-		{ActionAutoMerge, state.RunModeAuto, true, ""},
-		{ActionAutoMerge, state.RunModeSupervised, false, "supervised mode requires merge approval"},
-		{ActionAutoMerge, state.RunModeManual, false, "manual mode requires merge approval"},
+		// AutoApprove
+		{ActionAutoApprove, state.RunModeAuto, true, ""},
+		{ActionAutoApprove, state.RunModeSupervised, false, "supervised mode requires review approval"},
+		{ActionAutoApprove, state.RunModeManual, false, "manual mode requires review approval"},
 	}
 
 	for _, tt := range tests {
@@ -41,8 +41,8 @@ func TestGateBehaviorMatrix(t *testing.T) {
 				got = gate.CanSchedule(tt.mode)
 			case ActionDispatch:
 				got = gate.CanDispatch(tt.mode)
-			case ActionAutoMerge:
-				got = gate.CanAutoMerge(tt.mode)
+			case ActionAutoApprove:
+				got = gate.CanAutoApprove(tt.mode)
 			}
 			if got != tt.allowed {
 				t.Errorf("Can%s(%s) = %v, want %v", tt.action, tt.mode, got, tt.allowed)
@@ -66,8 +66,8 @@ func TestBlockedReasonDescriptiveMessages(t *testing.T) {
 	}{
 		{state.RunModeManual, ActionSchedule},
 		{state.RunModeManual, ActionDispatch},
-		{state.RunModeSupervised, ActionAutoMerge},
-		{state.RunModeManual, ActionAutoMerge},
+		{state.RunModeSupervised, ActionAutoApprove},
+		{state.RunModeManual, ActionAutoApprove},
 	}
 
 	for _, tt := range blocked {

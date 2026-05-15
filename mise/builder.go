@@ -288,10 +288,6 @@ func eventSummary(eventType string, payload json.RawMessage) string {
 		return "order " + orderID + " dropped"
 	case "order.requeued":
 		return "order " + orderID + " requeued"
-	case "worktree.merged":
-		return "worktree merged for " + orderID
-	case "merge.conflict":
-		return "merge conflict for " + orderID
 	case "registry.rebuilt":
 		return "skill registry rebuilt"
 	case "sync.degraded":

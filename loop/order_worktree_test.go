@@ -82,9 +82,6 @@ func TestStageWithChangesCommitsAndGoesToReviewInEveryMode(t *testing.T) {
 			env.rt.sessions[0].complete("completed")
 			env.cycle(t)
 
-			if len(env.wt.merged) != 0 {
-				t.Fatalf("merges = %#v, want none", env.wt.merged)
-			}
 			if len(env.loop.cooks.pendingReview) != 0 {
 				t.Fatalf("pending reviews = %d, want no per-stage review", len(env.loop.cooks.pendingReview))
 			}
@@ -363,6 +360,36 @@ func TestDeliveryStageRunsOnProcessRuntime(t *testing.T) {
 	calls := env.stageCalls()
 	if len(calls) != 1 || calls[0].Runtime != "process" {
 		t.Fatalf("stage dispatches = %+v, want one on the process runtime", calls)
+	}
+}
+
+func TestRemoteBranchSyncFailsStage(t *testing.T) {
+	env := newOrderWorktreeEnv(t, config.DefaultConfig(), testOrder("42", "execute", "execute", "claude", "claude-opus-5-5"))
+	env.wt.dirty = map[string]bool{"42": true}
+
+	env.cycle(t)
+	session := env.rt.sessions[0]
+	sessionDir := filepath.Join(env.loop.runtimeDir, "sessions", session.ID())
+	if err := os.MkdirAll(sessionDir, 0o755); err != nil {
+		t.Fatalf("mkdir session: %v", err)
+	}
+	spawn := `{"sync":{"type":"` + loopruntime.SyncResultTypeBranch + `","branch":"sprites/42"}}`
+	if err := os.WriteFile(filepath.Join(sessionDir, "spawn.json"), []byte(spawn), 0o644); err != nil {
+		t.Fatalf("write spawn metadata: %v", err)
+	}
+	session.complete("completed")
+	env.cycle(t)
+
+	order := env.loop.canonical.Orders["42"]
+	if order.Status != state.OrderFailed {
+		t.Fatalf("order status = %q, want failed", order.Status)
+	}
+	attempts := order.Stages[0].Attempts
+	if len(attempts) == 0 || attempts[len(attempts)-1].Error != errSpritesDelivery {
+		t.Fatalf("attempts = %+v, want the last one failed with %q", attempts, errSpritesDelivery)
+	}
+	if got := env.wt.commits["42"]; len(got) != 0 {
+		t.Fatalf("commits = %#v, want none for a remote-branch session", got)
 	}
 }
 

@@ -153,7 +153,7 @@ func TestPerSourceIsolationForSameKey(t *testing.T) {
 	}
 	internal, err := ingester.Ingest(InputEnvelope{
 		Source:     string(SourceInternal),
-		RawPayload: json.RawMessage(`{"type":"merge_completed","idempotency_key":"shared-key"}`),
+		RawPayload: json.RawMessage(`{"type":"stage_completed","idempotency_key":"shared-key"}`),
 	})
 	if err != nil {
 		t.Fatalf("ingest internal event: %v", err)
@@ -298,8 +298,6 @@ func TestStateEventJSONRoundTripAllEventTypes(t *testing.T) {
 		EventOrderFailed,
 		EventModeChanged,
 		EventSessionAdopted,
-		EventMergeCompleted,
-		EventMergeFailed,
 	}
 
 	for idx, eventType := range eventTypes {

@@ -42,9 +42,7 @@ func (l *Loop) controlMerge(orderID string) error {
 	}); err != nil {
 		return err
 	}
-	payload := l.mergeLifecyclePayload(cook, false)
-	payload["head_sha"] = headSHA
-	if err := l.emitEventChecked(ingest.EventStageCompleted, payload); err != nil {
+	if err := l.emitEventChecked(ingest.EventStageCompleted, stageCompletedPayload(cook, headSHA)); err != nil {
 		return err
 	}
 	if err := l.advanceAndPersist(context.Background(), cook); err != nil {

@@ -41,7 +41,6 @@ type OrdersFile = orderx.OrdersFile
 const (
 	StageStatusPending   = orderx.StageStatusPending
 	StageStatusActive    = orderx.StageStatusActive
-	StageStatusMerging   = orderx.StageStatusMerging
 	StageStatusCompleted = orderx.StageStatusCompleted
 	StageStatusFailed    = orderx.StageStatusFailed
 	StageStatusCancelled = orderx.StageStatusCancelled
@@ -132,10 +131,7 @@ type pendingReviewCook struct {
 
 type WorktreeManager interface {
 	Create(name string, opts ...worktree.CreateOpts) error
-	Merge(name string, opts ...worktree.MergeOpts) error
-	MergeRemoteBranch(branch string) error
 	Cleanup(name string, opts ...worktree.CleanupOpts) error
-	HasUnmergedCommits(name string) (bool, error)
 	// Head returns the commit checked out in the named worktree.
 	Head(name string) (string, error)
 	// CommitAll commits every change in the named worktree and returns its
@@ -227,7 +223,6 @@ type Loop struct {
 
 	activeSummary  mise.ActiveSummary
 	recentHistory  []mise.HistoryItem
-	mergeQueue     *MergeQueue
 	publishedState atomic.Pointer[LoopState]
 
 	lastStatus statusfile.Status

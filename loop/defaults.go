@@ -28,10 +28,7 @@ import (
 type noOpWorktree struct{}
 
 func (noOpWorktree) Create(string, ...worktree.CreateOpts) error   { return nil }
-func (noOpWorktree) Merge(string, ...worktree.MergeOpts) error     { return nil }
-func (noOpWorktree) MergeRemoteBranch(string) error                { return nil }
 func (noOpWorktree) Cleanup(string, ...worktree.CleanupOpts) error { return nil }
-func (noOpWorktree) HasUnmergedCommits(string) (bool, error)       { return false, nil }
 func (noOpWorktree) Head(string) (string, error)                   { return "", nil }
 func (noOpWorktree) CommitAll(string, string) (string, error)      { return "", nil }
 func (noOpWorktree) BranchExists(string) bool                      { return false }

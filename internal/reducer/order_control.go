@@ -142,7 +142,6 @@ func reduceOrderCancelled(current state.State, event ingest.StateEvent) (state.S
 		if name := latestWorktreeName(order.Stages[i]); name != "" {
 			worktreeName = name
 		}
-		order.Stages[i].Merge = nil
 		if order.Stages[i].Status.IsTerminal() {
 			continue
 		}
@@ -202,7 +201,6 @@ func reduceOrderRequeued(current state.State, event ingest.StateEvent) (state.St
 		switch order.Stages[i].Status {
 		case state.StageFailed, state.StageCancelled:
 			order.Stages[i].Status = state.StagePending
-			order.Stages[i].Merge = nil
 		}
 	}
 	order.Status = state.OrderPending

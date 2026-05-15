@@ -82,11 +82,19 @@ func (l *Loop) applyStageResult(ctx context.Context, result StageResult) error {
 	l.trackCookCompleted(cook, result)
 	delete(l.cooks.activeCooksByOrder, cook.orderID)
 	if err := l.handleCompletion(ctx, cook, result.Status, string(result.Status)); err != nil {
-		if conflictErr := l.handleMergeConflict(cook, err); conflictErr != nil {
-			return conflictErr
-		}
+		return l.failCompletion(ctx, cook, err)
 	}
 	return nil
+}
+
+// failCompletion fails a stage whose completion could not be recorded, so one
+// bad completion does not stop the loop. A schedule stage's error is returned.
+func (l *Loop) failCompletion(ctx context.Context, cook *cookHandle, err error) error {
+	if isScheduleStage(cook.stage) {
+		return err
+	}
+	l.logger.Warn("stage completion failed", "order", cook.orderID, "stage", cook.stageIndex, "err", err)
+	return l.failStage(ctx, cook, "stage completion failed: "+err.Error())
 }
 
 func (l *Loop) handleBootstrapResult(result StageResult) {
@@ -128,21 +136,37 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
 		if blocked {
 			return nil
 		}
+		pushedBranch, err := l.sessionPushedBranch(cook)
+		if err != nil {
+			return err
+		}
+		if pushedBranch {
+			return l.failStage(ctx, cook, errSpritesDelivery)
+		}
 		headSHA, err := l.commitStage(cook)
 		if err != nil {
 			return l.failStage(ctx, cook, fmt.Sprintf("commit stage: %v", err))
 		}
 		l.logger.Info("stage committed",
 			"order", cook.orderID, "stage", cook.stageIndex, "worktree", cook.worktreeName, "head", headSHA)
-		payload := l.mergeLifecyclePayload(cook, false)
-		payload["head_sha"] = headSHA
-		if err := l.emitEventChecked(ingest.EventStageCompleted, payload); err != nil {
+		if err := l.emitEventChecked(ingest.EventStageCompleted, stageCompletedPayload(cook, headSHA)); err != nil {
 			return err
 		}
-		return l.completeWithoutMerge(ctx, cook, msg)
+		return l.advanceAndPersist(ctx, cook, msg)
 	}
 
 	return l.handleStageFailure(ctx, cook, resultStatus, status)
+}
+
+// stageCompletedPayload is the stage_completed payload of a cook whose stage
+// left the order branch at headSHA.
+func stageCompletedPayload(cook *cookHandle, headSHA string) map[string]any {
+	return map[string]any{
+		"order_id":      cook.orderID,
+		"stage_index":   cook.stageIndex,
+		"worktree_name": cook.worktreeName,
+		"head_sha":      headSHA,
+	}
 }
 
 // commitStage commits the stage's changes to the order branch and returns the
@@ -184,37 +208,6 @@ func (l *Loop) processStageMessage(cook *cookHandle) (bool, *string) {
 	}
 	l.forwardToScheduler(cook, "stage_message", stageMsg.Message, nil)
 	return false, &stageMsg.Message
-}
-
-// completeWithMerge handles a successful mergeable stage by persisting merge
-// metadata and either directly merging or enqueueing to the merge queue.
-func (l *Loop) completeWithMerge(ctx context.Context, cook *cookHandle, msg *string) error {
-	l.logger.Info("cook completing",
-		"order", cook.orderID, "session", cook.session.ID())
-	if l.mergeQueue != nil {
-		l.mergeQueue.Enqueue(MergeRequest{Cook: cook})
-		l.logger.Info("cook queued for merge",
-			"order", cook.orderID,
-			"session", cook.session.ID(),
-			"stage", cook.stageIndex)
-		return nil
-	}
-	if err := l.mergeCookWorktree(ctx, cook); err != nil {
-		return err
-	}
-	if err := l.emitEventChecked(ingest.EventMergeCompleted, map[string]any{
-		"order_id":    cook.orderID,
-		"stage_index": cook.stageIndex,
-	}); err != nil {
-		return err
-	}
-	return l.advanceAndPersist(ctx, cook, msg)
-}
-
-// completeWithoutMerge handles a successful non-mergeable stage (e.g. review)
-// by advancing directly without merge.
-func (l *Loop) completeWithoutMerge(ctx context.Context, cook *cookHandle, msg *string) error {
-	return l.advanceAndPersist(ctx, cook, msg)
 }
 
 // handleStageFailure handles a cook that exited with a non-success status.
@@ -423,8 +416,8 @@ func (l *Loop) collectAdoptedCompletions(ctx context.Context) error {
 		l.logger.Info("adopted session completed", "order", targetID, "session", sessionID, "status", status)
 		resultStatus, _ := stageResultFromSessionMetaStatus(status)
 		if err := l.handleCompletion(ctx, cook, resultStatus, status); err != nil {
-			if conflictErr := l.handleMergeConflict(cook, err); conflictErr != nil {
-				return conflictErr
+			if failErr := l.failCompletion(ctx, cook, err); failErr != nil {
+				return failErr
 			}
 		}
 		l.dropAdoptedTarget(targetID, sessionID)

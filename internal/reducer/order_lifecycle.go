@@ -218,7 +218,6 @@ func freshStages(stages []state.StageNode) []state.StageNode {
 			stage.Status = state.StagePending
 		}
 		stage.Attempts = nil
-		stage.Merge = nil
 		out = append(out, stage)
 	}
 	return out
@@ -228,10 +227,6 @@ func cloneStageNodes(stages []state.StageNode) []state.StageNode {
 	out := make([]state.StageNode, len(stages))
 	for i, stage := range stages {
 		stage.Attempts = slices.Clone(stage.Attempts)
-		if stage.Merge != nil {
-			mergeCopy := *stage.Merge
-			stage.Merge = &mergeCopy
-		}
 		out[i] = stage
 	}
 	return out

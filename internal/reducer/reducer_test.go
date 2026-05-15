@@ -206,7 +206,7 @@ func TestReducerTransitionsTable(t *testing.T) {
 			},
 		},
 		{
-			name: "stage_completed sets merging and emits merge effect when mergeable",
+			name: "stage_completed with a worktree completes the stage without a merge",
 			current: state.State{
 				Orders: map[string]state.OrderNode{
 					"o1": {
@@ -232,15 +232,15 @@ func TestReducerTransitionsTable(t *testing.T) {
 				"stage_index": 0,
 			}, ts),
 			assertFn: func(t *testing.T, next state.State, effects []Effect) {
-				if got := next.Orders["o1"].Stages[0].Status; got != state.StageMerging {
-					t.Fatalf("stage status mismatch: got %q, want %q", got, state.StageMerging)
+				if got := next.Orders["o1"].Stages[0].Status; got != state.StageCompleted {
+					t.Fatalf("stage status mismatch: got %q, want %q", got, state.StageCompleted)
 				}
-				assertEffectTypes(t, effects, EffectMerge)
-				assertEffectIDs(t, effects, "event-13-effect-0")
+				assertEffectTypes(t, effects, EffectWriteProjection, EffectAck)
+				assertEffectIDs(t, effects, "event-13-effect-0", "event-13-effect-1")
 			},
 		},
 		{
-			name: "stage_completed non-mergeable completes order when last stage",
+			name: "stage_completed completes order when last stage",
 			current: state.State{
 				Orders: map[string]state.OrderNode{
 					"o1": {
@@ -263,7 +263,6 @@ func TestReducerTransitionsTable(t *testing.T) {
 			event: mustStateEvent(40, ingest.EventStageCompleted, map[string]any{
 				"order_id":    "o1",
 				"stage_index": 0,
-				"mergeable":   false,
 			}, ts),
 			assertFn: func(t *testing.T, next state.State, effects []Effect) {
 				if got := next.Orders["o1"].Stages[0].Status; got != state.StageCompleted {
@@ -276,7 +275,7 @@ func TestReducerTransitionsTable(t *testing.T) {
 			},
 		},
 		{
-			name: "stage_completed non-mergeable keeps order active when more stages remain",
+			name: "stage_completed keeps order active when more stages remain",
 			current: state.State{
 				Orders: map[string]state.OrderNode{
 					"o1": {
@@ -302,7 +301,6 @@ func TestReducerTransitionsTable(t *testing.T) {
 			event: mustStateEvent(41, ingest.EventStageCompleted, map[string]any{
 				"order_id":    "o1",
 				"stage_index": 0,
-				"mergeable":   false,
 			}, ts),
 			assertFn: func(t *testing.T, next state.State, effects []Effect) {
 				if got := next.Orders["o1"].Stages[0].Status; got != state.StageCompleted {
@@ -312,7 +310,7 @@ func TestReducerTransitionsTable(t *testing.T) {
 					t.Fatalf("order status mismatch: got %q, want %q", got, state.OrderActive)
 				}
 				if len(effects) != 0 {
-					t.Fatalf("non-mergeable stage with remaining stages should emit no effects, got %d", len(effects))
+					t.Fatalf("stage with remaining stages should emit no effects, got %d", len(effects))
 				}
 			},
 		},
@@ -427,79 +425,6 @@ func TestReducerTransitionsTable(t *testing.T) {
 				if len(effects) != 0 {
 					t.Fatalf("mode_changed should emit no effects, got %d", len(effects))
 				}
-			},
-		},
-		{
-			name: "merge_completed advances to next stage",
-			current: state.State{
-				Orders: map[string]state.OrderNode{
-					"o1": {
-						OrderID:   "o1",
-						Status:    state.OrderActive,
-						CreatedAt: ts,
-						UpdatedAt: ts,
-						Stages: []state.StageNode{
-							{StageIndex: 0, Status: state.StageMerging},
-							{StageIndex: 1, Status: state.StagePending},
-						},
-					},
-				},
-			},
-			event: mustStateEvent(18, ingest.EventMergeCompleted, map[string]any{"order_id": "o1", "stage_index": 0}, ts),
-			assertFn: func(t *testing.T, next state.State, effects []Effect) {
-				if got := next.Orders["o1"].Stages[0].Status; got != state.StageCompleted {
-					t.Fatalf("stage status mismatch: got %q", got)
-				}
-				if got := next.Orders["o1"].Status; got != state.OrderActive {
-					t.Fatalf("order status mismatch: got %q", got)
-				}
-				if len(effects) != 0 {
-					t.Fatalf("merge_completed should emit no effects, got %d", len(effects))
-				}
-			},
-		},
-		{
-			name: "merge_completed completes order at final stage",
-			current: state.State{
-				Orders: map[string]state.OrderNode{
-					"o1": {
-						OrderID:   "o1",
-						Status:    state.OrderActive,
-						CreatedAt: ts,
-						UpdatedAt: ts,
-						Stages:    []state.StageNode{{StageIndex: 0, Status: state.StageMerging}},
-					},
-				},
-			},
-			event: mustStateEvent(19, ingest.EventMergeCompleted, map[string]any{"order_id": "o1", "stage_index": 0}, ts),
-			assertFn: func(t *testing.T, next state.State, effects []Effect) {
-				if got := next.Orders["o1"].Status; got != state.OrderCompleted {
-					t.Fatalf("order status mismatch: got %q", got)
-				}
-				if len(effects) != 0 {
-					t.Fatalf("merge_completed final stage should emit no effects, got %d", len(effects))
-				}
-			},
-		},
-		{
-			name: "merge_failed parks stage in review and emits ack",
-			current: state.State{
-				Orders: map[string]state.OrderNode{
-					"o1": {
-						OrderID:   "o1",
-						Status:    state.OrderActive,
-						CreatedAt: ts,
-						UpdatedAt: ts,
-						Stages:    []state.StageNode{{StageIndex: 0, Status: state.StageMerging}},
-					},
-				},
-			},
-			event: mustStateEvent(20, ingest.EventMergeFailed, map[string]any{"order_id": "o1", "stage_index": 0}, ts),
-			assertFn: func(t *testing.T, next state.State, effects []Effect) {
-				if got := next.Orders["o1"].Stages[0].Status; got != state.StageReview {
-					t.Fatalf("stage status mismatch: got %q", got)
-				}
-				assertEffectTypes(t, effects, EffectAck)
 			},
 		},
 	}

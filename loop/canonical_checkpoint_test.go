@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -139,6 +140,99 @@ func TestLoadCanonicalSnapshotRestoresEventCounter(t *testing.T) {
 	if restored.State.LastEventID != "8" {
 		t.Fatalf("snapshot last event id = %q, want 8", restored.State.LastEventID)
 	}
+}
+
+// newCheckpointTestLoop returns a loop over projectDir with fake dependencies.
+func newCheckpointTestLoop(projectDir, ordersPath string) *Loop {
+	return New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
+		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
+		Worktree:   &fakeWorktree{},
+		Tracker:    &fakeTracker{},
+		Mise:       &fakeMise{},
+		Monitor:    fakeMonitor{},
+		Registry:   testLoopRegistry(),
+		Now:        time.Now,
+		OrdersFile: ordersPath,
+	})
+}
+
+// assertRetiredMergeFailed checks that the order's first stage, left in the
+// removed merging status, failed with the requeue hint and failed its order.
+func assertRetiredMergeFailed(t *testing.T, s state.State, orderID string) {
+	t.Helper()
+	order := s.Orders[orderID]
+	if order.Status != state.OrderFailed {
+		t.Fatalf("order status = %q, want failed", order.Status)
+	}
+	stage := order.Stages[0]
+	if stage.Status != state.StageFailed {
+		t.Fatalf("stage status = %q, want failed", stage.Status)
+	}
+	if n := len(stage.Attempts); n == 0 || stage.Attempts[n-1].Status != state.AttemptFailed || stage.Attempts[n-1].Error != retiredMergeError {
+		t.Fatalf("attempts = %+v, want the last one failed with %q", stage.Attempts, retiredMergeError)
+	}
+	if got := order.Stages[1].Status; got != state.StagePending {
+		t.Fatalf("later stage status = %q, want pending", got)
+	}
+}
+
+func TestLoadCanonicalSnapshotFailsRetiredMergingStage(t *testing.T) {
+	projectDir := t.TempDir()
+	runtimeDir := paths.New(projectDir).State
+	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
+		t.Fatalf("mkdir runtime: %v", err)
+	}
+	// A snapshot written before the local merge was removed: the stage is
+	// merging and carries its merge recovery record.
+	snapshotPath := filepath.Join(runtimeDir, "state.snapshot.json")
+	raw := `{"state":{"orders":{"42":{"order_id":"42","status":"active","stages":[` +
+		`{"stage_index":0,"task_key":"execute","status":"merging","merge":{"worktree_name":"42-0-execute","mode":"local"},` +
+		`"attempts":[{"attempt_id":"a1","session_id":"s1","status":"completed","worktree_name":"42-0-execute"}]},` +
+		`{"stage_index":1,"task_key":"reflect","status":"pending","attempts":null}]}},` +
+		`"mode":"auto","schema_version":` + strconv.Itoa(int(statever.Current)) + `,"last_event_id":"7"},"effect_ledger":[]}`
+	if err := os.WriteFile(snapshotPath, []byte(raw), 0o644); err != nil {
+		t.Fatalf("write snapshot: %v", err)
+	}
+
+	l := newCheckpointTestLoop(projectDir, "")
+	loaded, err := l.loadCanonicalSnapshot()
+	if err != nil {
+		t.Fatalf("loadCanonicalSnapshot: %v", err)
+	}
+	if !loaded {
+		t.Fatal("expected canonical snapshot to load")
+	}
+	assertRetiredMergeFailed(t, l.canonical, "42")
+	if err := l.canonical.Validate(); err != nil {
+		t.Fatalf("loaded state invalid: %v", err)
+	}
+
+	persisted, err := reducer.ReadSnapshot(snapshotPath)
+	if err != nil {
+		t.Fatalf("read persisted snapshot: %v", err)
+	}
+	assertRetiredMergeFailed(t, persisted.State, "42")
+}
+
+func TestBootstrapCanonicalFailsRetiredMergingStage(t *testing.T) {
+	projectDir := t.TempDir()
+	runtimeDir := paths.New(projectDir).State
+	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
+		t.Fatalf("mkdir runtime: %v", err)
+	}
+	ordersPath := filepath.Join(runtimeDir, "orders.json")
+	raw := `{"orders":[{"id":"42","status":"active","stages":[` +
+		`{"task_key":"execute","skill":"execute","provider":"claude","model":"m","status":"merging","extra":{"merge_worktree":"42-0-execute"}},` +
+		`{"task_key":"reflect","skill":"reflect","provider":"claude","model":"m","status":"pending"}]}]}`
+	if err := os.WriteFile(ordersPath, []byte(raw), 0o644); err != nil {
+		t.Fatalf("write orders: %v", err)
+	}
+
+	l := newCheckpointTestLoop(projectDir, ordersPath)
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		t.Fatalf("loadOrBootstrapCanonical: %v", err)
+	}
+	assertRetiredMergeFailed(t, l.canonical, "42")
 }
 
 func TestCycleUsesInMemoryOrdersWithoutReload(t *testing.T) {

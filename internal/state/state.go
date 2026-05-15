@@ -35,7 +35,6 @@ const (
 	StagePending     StageLifecycleStatus = "pending"
 	StageDispatching StageLifecycleStatus = "dispatching"
 	StageRunning     StageLifecycleStatus = "running"
-	StageMerging     StageLifecycleStatus = "merging"
 	StageReview      StageLifecycleStatus = "review"
 	StageCompleted   StageLifecycleStatus = "completed"
 	StageFailed      StageLifecycleStatus = "failed"
@@ -123,7 +122,6 @@ type StageNode struct {
 	Extra       map[string]json.RawMessage `json:"extra,omitempty"`
 	ExtraPrompt string                     `json:"extra_prompt"`
 	Attempts    []AttemptNode              `json:"attempts"`
-	Merge       *MergeRecoveryNode         `json:"merge,omitempty"`
 	// Kind is the stage's delivery role; empty means StageKindWork.
 	Kind StageKind `json:"kind,omitempty"`
 	// ReviewRound is the review round in which the stage was appended
@@ -141,14 +139,6 @@ type AttemptNode struct {
 	ExitCode     *int          `json:"exit_code"`
 	WorktreeName string        `json:"worktree_name"`
 	Error        string        `json:"error"`
-}
-
-// MergeRecoveryNode records the durable recovery data for a stage that has
-// completed execution and is waiting for merge convergence.
-type MergeRecoveryNode struct {
-	WorktreeName string `json:"worktree_name"`
-	Mode         string `json:"mode"`
-	Branch       string `json:"branch,omitempty"`
 }
 
 // PendingReviewNode records a stage parked for human review.
@@ -192,7 +182,7 @@ func (s StageLifecycleStatus) IsTerminal() bool {
 // Busy and terminal are distinct categories — StagePending is NOT busy.
 func (s StageLifecycleStatus) IsBusy() bool {
 	switch s {
-	case StageDispatching, StageRunning, StageMerging, StageReview:
+	case StageDispatching, StageRunning, StageReview:
 		return true
 	}
 	return false
@@ -263,10 +253,6 @@ func (s State) Clone() State {
 					}
 					stageCopy.Extra = extraCopy
 				}
-				if order.Stages[i].Merge != nil {
-					mergeCopy := *order.Stages[i].Merge
-					stageCopy.Merge = &mergeCopy
-				}
 				if order.Stages[i].Attempts != nil {
 					attemptsCopy := make([]AttemptNode, len(order.Stages[i].Attempts))
 					for j := range order.Stages[i].Attempts {
@@ -316,7 +302,7 @@ func ClonedExitCode(code *int) *int {
 }
 
 // OrderBusyIndex returns a map from order ID to stage index for stages in
-// active states (dispatching, running, merging, review). If an order has
+// active states (dispatching, running, review). If an order has
 // multiple busy stages, only the first is recorded.
 func (s *State) OrderBusyIndex() map[string]int {
 	idx := make(map[string]int)
@@ -426,26 +412,6 @@ func (s *State) Validate() error {
 				if !hasRunningAttempt {
 					return fmt.Errorf("order %q stage %d has status running but no attempt is running", orderID, i)
 				}
-			}
-
-			if stage.Status == StageMerging {
-				if stage.Merge == nil {
-					return fmt.Errorf("order %q stage %d has status merging but no merge recovery", orderID, i)
-				}
-				if strings.TrimSpace(stage.Merge.WorktreeName) == "" {
-					return fmt.Errorf("order %q stage %d has merging recovery with empty worktree name", orderID, i)
-				}
-				switch strings.TrimSpace(stage.Merge.Mode) {
-				case "local":
-				case "remote":
-					if strings.TrimSpace(stage.Merge.Branch) == "" {
-						return fmt.Errorf("order %q stage %d has remote merge recovery without branch", orderID, i)
-					}
-				default:
-					return fmt.Errorf("order %q stage %d has invalid merge mode %q", orderID, i, stage.Merge.Mode)
-				}
-			} else if stage.Merge != nil {
-				return fmt.Errorf("order %q stage %d has merge recovery while status is %q", orderID, i, stage.Status)
 			}
 
 			// AttemptIDs must be unique across the entire state.

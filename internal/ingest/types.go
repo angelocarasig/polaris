@@ -51,8 +51,6 @@ const (
 
 	EventModeChanged    EventType = "mode_changed"
 	EventSessionAdopted EventType = "session_adopted"
-	EventMergeCompleted EventType = "merge_completed"
-	EventMergeFailed    EventType = "merge_failed"
 
 	// EventEffectCompleted and EventEffectFailed report effect executor
 	// results back to the main goroutine.
@@ -102,8 +100,6 @@ var allEventTypes = []EventType{
 	EventOrderArchived,
 	EventModeChanged,
 	EventSessionAdopted,
-	EventMergeCompleted,
-	EventMergeFailed,
 	EventEffectCompleted,
 	EventEffectFailed,
 	EventOrderBranchCreated,

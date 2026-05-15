@@ -59,6 +59,17 @@ func (l *Loop) loadCanonicalSnapshot() (bool, error) {
 	}
 	l.eventCounter.Store(lastEventID)
 	l.canonicalLoaded = true
+
+	now := time.Now().UTC()
+	if l.deps.Now != nil {
+		now = l.deps.Now().UTC()
+	}
+	if failRetiredMergingStages(&l.canonical, now) {
+		l.logger.Warn("failed stages left waiting for the removed local merge", "error", retiredMergeError)
+		if err := l.persistCanonicalCheckpoint(); err != nil {
+			return false, err
+		}
+	}
 	return true, nil
 }
 
@@ -146,7 +157,6 @@ func synthesizeCanonicalState(
 				ExtraPrompt: strings.TrimSpace(stage.ExtraPrompt),
 				Kind:        stageKindFor(stage, reg),
 			}
-			stageNode.Merge = canonicalMergeRecoveryFromLegacyStage(stage, stageStatus)
 			if stageNode.Runtime == "" {
 				stageNode.Runtime = "process"
 			}
@@ -196,7 +206,7 @@ func synthesizeCanonicalState(
 		}
 	}
 
-	return state.State{
+	canonical := state.State{
 		Orders:         canonicalOrders,
 		PendingReviews: canonicalReviews,
 		ActionNeeded:   slices.Clone(orders.ActionNeeded),
@@ -204,6 +214,8 @@ func synthesizeCanonicalState(
 		SchemaVersion:  statever.Current,
 		LastEventID:    "0",
 	}
+	failRetiredMergingStages(&canonical, now)
+	return canonical
 }
 
 // legacyOrderStatusToCanonical maps a legacy order status for the one-time
@@ -223,8 +235,8 @@ func legacyStageStatusToCanonical(status orderx.StageStatus) state.StageLifecycl
 	switch status {
 	case StageStatusActive:
 		return state.StageRunning
-	case StageStatusMerging:
-		return state.StageMerging
+	case retiredMergingStatus:
+		return retiredMergingStatus
 	case StageStatusCompleted:
 		return state.StageCompleted
 	case StageStatusFailed:
@@ -254,54 +266,56 @@ func parseLastEventID(raw string) (uint64, error) {
 	return n, nil
 }
 
-// canonicalMergeRecoveryFromLegacyStage reads the merge recovery a legacy
-// merging stage recorded in its extra fields. The one-time import uses it.
-func canonicalMergeRecoveryFromLegacyStage(stage Stage, status state.StageLifecycleStatus) *state.MergeRecoveryNode {
-	if status != state.StageMerging {
-		return nil
-	}
-	worktreeName := strings.TrimSpace(legacyExtraString(stage.Extra, "merge_worktree"))
-	if worktreeName == "" {
-		return nil
-	}
-	mergeMode := strings.TrimSpace(legacyExtraString(stage.Extra, "merge_mode"))
-	mergeBranch := strings.TrimSpace(legacyExtraString(stage.Extra, "merge_branch"))
-	switch mergeMode {
-	case "":
-		if mergeBranch != "" {
-			mergeMode = "remote"
-		} else {
-			mergeMode = "local"
-		}
-	case "local":
-		mergeBranch = ""
-	case "remote":
-		if mergeBranch == "" {
-			return nil
-		}
-	default:
-		return nil
-	}
-	return &state.MergeRecoveryNode{
-		WorktreeName: worktreeName,
-		Mode:         mergeMode,
-		Branch:       mergeBranch,
-	}
-}
+// retiredMergingStatus is the stage status of the removed local merge. A
+// snapshot or orders.json written before the removal may still carry it.
+const retiredMergingStatus = "merging"
 
-func legacyExtraString(extra map[string]json.RawMessage, key string) string {
-	if extra == nil {
-		return ""
+// retiredMergeError is the attempt error of a stage failed because it was
+// left waiting for the removed local merge.
+const retiredMergeError = "local merge removed; requeue"
+
+// failRetiredMergingStages fails every stage left in the retired merging
+// status, and its order with it, so the user can requeue the order. It
+// reports whether it changed anything.
+func failRetiredMergingStages(s *state.State, now time.Time) bool {
+	changed := false
+	for orderID, order := range s.Orders {
+		orderChanged := false
+		for i := range order.Stages {
+			stage := &order.Stages[i]
+			if stage.Status != retiredMergingStatus {
+				continue
+			}
+			stage.Status = state.StageFailed
+			stage.Attempts = slices.Clone(stage.Attempts)
+			if n := len(stage.Attempts); n > 0 {
+				attempt := &stage.Attempts[n-1]
+				attempt.Status = state.AttemptFailed
+				attempt.Error = retiredMergeError
+				if attempt.CompletedAt.IsZero() {
+					attempt.CompletedAt = now
+				}
+			} else {
+				stage.Attempts = append(stage.Attempts, state.AttemptNode{
+					AttemptID:   fmt.Sprintf("retired-merge-%s-%d", orderID, i),
+					Status:      state.AttemptFailed,
+					CompletedAt: now,
+					Error:       retiredMergeError,
+				})
+			}
+			orderChanged = true
+		}
+		if !orderChanged {
+			continue
+		}
+		if !order.Status.IsTerminal() {
+			order.Status = state.OrderFailed
+		}
+		order.UpdatedAt = now
+		s.Orders[orderID] = order
+		changed = true
 	}
-	raw, ok := extra[key]
-	if !ok {
-		return ""
-	}
-	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return ""
-	}
-	return value
+	return changed
 }
 
 func cloneLegacyExtra(src map[string]json.RawMessage) map[string]json.RawMessage {

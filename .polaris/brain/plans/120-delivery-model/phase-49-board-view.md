@@ -12,6 +12,8 @@ A board with the same columns you use in Linear (Todo → In Progress → In Rev
 Use `frontend-design` and `make-interfaces-feel-better`.
 
 ## Changes
+- **UI `OrderStatus` (from the phase 43 review):** make the union match the Go order statuses exactly. Add `pending` and `cancelled`, and drop the UI-only `failing` unless something derives it.
+- **Order completion time:** the Done column ("last 7 days") needs a `completed_at` on the snapshot order. Add it (from the last terminal stage's `CompletedAt`, or a reducer-set field) and regenerate.
 - **`internal/snapshot/types.go`** and **`snapshot_builder.go`:** add `Backlog []IssueView`, taken from `mise.json` `backlog` (issues with no order yet) and regenerated with tygo.
 - **New `ui/src/routes/board.tsx`** and **`ui/src/components/Board.tsx`:**
 

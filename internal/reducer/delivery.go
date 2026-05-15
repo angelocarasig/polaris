@@ -350,7 +350,6 @@ func reduceLandFailed(current state.State, event ingest.StateEvent, payload orde
 	order := next.Orders[payload.OrderID]
 	stage := order.Stages[payload.StageIndex]
 	stage.Status = state.StageFailed
-	stage.Merge = nil
 	finalizeAttempt(&stage, payload, event, state.AttemptFailed)
 	order.Stages[payload.StageIndex] = stage
 	order.UpdatedAt = event.Timestamp
@@ -397,7 +396,6 @@ func closeDeliveryOrder(
 			continue
 		}
 		order.Stages[i].Status = stageStatus
-		order.Stages[i].Merge = nil
 	}
 	order.Status = status
 	order.UpdatedAt = event.Timestamp

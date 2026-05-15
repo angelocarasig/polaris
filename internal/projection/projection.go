@@ -445,8 +445,6 @@ func LegacyStageStatus(status state.StageLifecycleStatus) orderx.StageStatus {
 	switch status {
 	case state.StageDispatching, state.StageRunning, state.StageReview:
 		return orderx.StageStatusActive
-	case state.StageMerging:
-		return orderx.StageStatusMerging
 	case state.StageCompleted:
 		return orderx.StageStatusCompleted
 	case state.StageFailed:

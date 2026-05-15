@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -262,5 +263,27 @@ func TestFullReconcileArchivesFailedOrders(t *testing.T) {
 	}
 	if l.reconciledFailures[0].OrderID != "failed-order" {
 		t.Fatalf("failure OrderID = %q, want %q", l.reconciledFailures[0].OrderID, "failed-order")
+	}
+}
+
+func TestExtraString(t *testing.T) {
+	tests := []struct {
+		name  string
+		extra map[string]json.RawMessage
+		key   string
+		want  string
+	}{
+		{"nil map", nil, "key", ""},
+		{"missing key", map[string]json.RawMessage{"other": json.RawMessage(`"val"`)}, "key", ""},
+		{"present", map[string]json.RawMessage{"key": json.RawMessage(`"hello"`)}, "key", "hello"},
+		{"invalid json", map[string]json.RawMessage{"key": json.RawMessage(`not-json`)}, "key", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := extraString(tt.extra, tt.key)
+			if got != tt.want {
+				t.Errorf("extraString() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

@@ -24,17 +24,12 @@ import (
 )
 
 type fakeWorktree struct {
-	created            []string
-	merged             []string
-	remoteMerged       []string
-	cleaned            []string
-	mergeErr           error
-	remoteMergeErr     error
-	createErr          error
-	createErrByName    map[string]error
-	hasUnmergedCommits map[string]bool
-	createOpts         []worktree.CreateOpts
-	cleanupOpts        []worktree.CleanupOpts
+	created         []string
+	cleaned         []string
+	createErr       error
+	createErrByName map[string]error
+	createOpts      []worktree.CreateOpts
+	cleanupOpts     []worktree.CleanupOpts
 	// commits holds each worktree's commit messages, oldest first.
 	commits map[string][]string
 	// dirty names worktrees whose stages leave changes to commit. Other
@@ -88,14 +83,6 @@ func (f *fakeWorktree) Create(name string, opts ...worktree.CreateOpts) error {
 
 func (f *fakeWorktree) BranchExists(branch string) bool {
 	return f.branches[branch]
-}
-func (f *fakeWorktree) Merge(name string, _ ...worktree.MergeOpts) error {
-	f.merged = append(f.merged, name)
-	return f.mergeErr
-}
-func (f *fakeWorktree) MergeRemoteBranch(branch string) error {
-	f.remoteMerged = append(f.remoteMerged, branch)
-	return f.remoteMergeErr
 }
 func (f *fakeWorktree) Cleanup(name string, opts ...worktree.CleanupOpts) error {
 	f.cleaned = append(f.cleaned, name)
@@ -157,14 +144,6 @@ func (f *fakeWorktree) CommitAll(name, message string) (string, error) {
 		f.commits[name] = append(f.commits[name], message)
 	}
 	return f.Head(name)
-}
-func (f *fakeWorktree) HasUnmergedCommits(name string) (bool, error) {
-	if f.hasUnmergedCommits != nil {
-		if v, ok := f.hasUnmergedCommits[name]; ok {
-			return v, nil
-		}
-	}
-	return true, nil
 }
 
 // fakeTracker records done transitions and holds no issues.
@@ -641,9 +620,6 @@ func TestCycleCompletesCookAndMarksDone(t *testing.T) {
 
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("completion cycle: %v", err)
-	}
-	if len(wt.merged) != 0 {
-		t.Fatalf("worktree merges = %d, want none", len(wt.merged))
 	}
 	if len(ar.doneCalls) != 1 || ar.doneCalls[0] != "42" {
 		t.Fatalf("backlog done calls = %#v", ar.doneCalls)
@@ -1445,9 +1421,6 @@ func TestCycleCompletesAdoptedCookFromMetaState(t *testing.T) {
 
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("cycle: %v", err)
-	}
-	if len(wt.merged) != 0 {
-		t.Fatalf("unexpected merged worktrees: %#v", wt.merged)
 	}
 	if len(ar.doneCalls) != 1 || ar.doneCalls[0] != "42" {
 		t.Fatalf("unexpected done calls: %#v", ar.doneCalls)

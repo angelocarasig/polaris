@@ -13,8 +13,6 @@ import (
 	"github.com/angelocarasig/polaris/mise"
 )
 
-const mergeBackpressureLimit = 128
-
 func (l *Loop) buildCycleBrief(ctx context.Context) (mise.Brief, []string, bool, bool, error) {
 	l.refreshAdoptedTargets()
 	brief, warnings, miseChanged, err := l.deps.Mise.Build(ctx, l.snapshotActiveSummary(), l.snapshotRecentHistory())
@@ -320,12 +318,6 @@ func (l *Loop) planCycleSpawns(brief mise.Brief, capacity int) ([]dispatchCandid
 			return nil, err
 		}
 	}
-	if l.mergeQueue != nil {
-		if l.mergeQueue.Pending()+l.mergeQueue.InFlight() > mergeBackpressureLimit {
-			return nil, nil
-		}
-	}
-
 	blockedOrders := make(map[string]string, len(l.cooks.pendingReview)+len(brief.Tickets))
 	for targetID := range activeTicketTargetSet(brief) {
 		blockedOrders[targetID] = "ticketed"

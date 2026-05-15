@@ -120,12 +120,6 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 		},
 		recentHistory: make([]mise.HistoryItem, 0, 20),
 	}
-	loop.mergeQueue = NewMergeQueue(context.Background(), func(ctx context.Context, req MergeRequest) error {
-		if req.Cook == nil {
-			return nil
-		}
-		return loop.mergeCookWorktree(ctx, req.Cook)
-	})
 	loop.canonical = state.State{
 		Orders: map[string]state.OrderNode{},
 		Mode:   state.RunMode(cfg.Mode),
@@ -183,19 +177,6 @@ func (l *Loop) rebuildRegistry() {
 // Shutdown kills all active agent sessions. Called during process exit.
 func (l *Loop) Shutdown() {
 	l.shutdownOnce.Do(func() {
-		if l.mergeQueue != nil {
-			closed := make(chan struct{})
-			go func() {
-				defer close(closed)
-				l.mergeQueue.Close()
-			}()
-			select {
-			case <-closed:
-			case <-time.After(shutdownDeadline):
-				l.logger.Warn("shutdown merge queue close timed out", "timeout", shutdownDeadline)
-			}
-		}
-
 		activeSessions := l.activeSessionsSnapshot()
 		adoptedSessions := l.adoptedSessionIDsSnapshot()
 
@@ -392,20 +373,10 @@ func (l *Loop) runOnce(ctx context.Context) error {
 	if err := l.Cycle(ctx); err != nil {
 		return err
 	}
-	mergeSettled := true
-	if l.mergeQueue != nil {
-		mergeSettled = l.mergeQueue.Pending() == 0 && l.mergeQueue.InFlight() == 0
-	}
-	if l.state != StateDraining || l.watcherCount.Load() != 0 || !mergeSettled {
+	if l.state != StateDraining || l.watcherCount.Load() != 0 {
 		return nil
 	}
-	if err := l.drainCompletions(context.Background()); err != nil {
-		return err
-	}
-	if err := l.drainMergeResults(context.Background()); err != nil {
-		return err
-	}
-	return nil
+	return l.drainCompletions(context.Background())
 }
 
 func (l *Loop) forwardRuntimeWatcher(
@@ -585,16 +556,10 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 	if err := l.drainCompletions(ctx); err != nil {
 		return false, err
 	}
-	if err := l.drainMergeResults(ctx); err != nil {
-		return false, err
-	}
 	if err := l.processControlCommands(); err != nil {
 		return false, err
 	}
 	if err := l.drainCompletions(ctx); err != nil {
-		return false, err
-	}
-	if err := l.drainMergeResults(ctx); err != nil {
 		return false, err
 	}
 	if err := l.drainEffects(ctx); err != nil {

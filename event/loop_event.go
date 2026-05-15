@@ -20,8 +20,6 @@ const (
 	LoopEventOrderFailed        LoopEventType = "order.failed"
 	LoopEventOrderDropped       LoopEventType = "order.dropped"
 	LoopEventOrderRequeued      LoopEventType = "order.requeued"
-	LoopEventWorktreeMerged     LoopEventType = "worktree.merged"
-	LoopEventMergeConflict      LoopEventType = "merge.conflict"
 	LoopEventScheduleCompleted  LoopEventType = "schedule.completed"
 	LoopEventRegistryRebuilt    LoopEventType = "registry.rebuilt"
 	LoopEventSyncDegraded       LoopEventType = "sync.degraded"

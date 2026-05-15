@@ -17,7 +17,6 @@ import { OverflowTooltip } from "./OverflowTooltip";
 
 const stageStatusIcon: Record<StageStatus, { icon: React.ReactNode; cls: string }> = {
   active: { icon: <Play size={12} strokeWidth={2.25} />, cls: "stage-active" },
-  merging: { icon: <Play size={12} strokeWidth={2.25} />, cls: "stage-active" },
   pending: { icon: <Square size={11} />, cls: "stage-pending" },
   completed: { icon: <Check size={11} />, cls: "stage-done" },
   failed: { icon: <X size={11} />, cls: "stage-done" },
@@ -97,7 +96,7 @@ export function Sidebar() {
   const [expandedOrders, setExpandedOrders] = useState<Set<string>>(() => {
     const initial = new Set<string>();
     for (const order of snapshot.orders) {
-      if (order.stages.some((s) => s.status === "active" || s.status === "merging")) {
+      if (order.stages.some((s) => s.status === "active")) {
         initial.add(order.id);
       }
     }

@@ -15,7 +15,7 @@ func noopEffect(id string) Effect {
 }
 
 func TestEffectLedgerRecordsLegacyKindsAsDeferred(t *testing.T) {
-	for _, kind := range []EffectType{EffectDispatch, EffectMerge, EffectWriteProjection, EffectAck, EffectCleanup} {
+	for _, kind := range []EffectType{EffectDispatch, EffectWriteProjection, EffectAck, EffectCleanup} {
 		t.Run(string(kind), func(t *testing.T) {
 			ledger := NewEffectLedger()
 			ledger.Record(Effect{EffectID: "e1", Type: kind})

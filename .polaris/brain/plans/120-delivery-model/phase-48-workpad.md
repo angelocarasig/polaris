@@ -8,6 +8,7 @@ Back to [[plans/120-delivery-model/overview]]
 Check on an order in progress at a glance. The stage rail becomes a workpad checklist that matches the Linear workpad comment (phase 31): stage name, kind, status, duration and proof chips, with a "Round N" separator before each `revise` stage.
 
 ## Changes
+- **UI `StageStatus` (from the phase 43 review):** `ui/src/client/enums.ts` still lists `active`, which the snapshot never sends, and lacks the canonical `dispatching`, `running`, `review` and `skipped`. So `StageRail`'s `status === "active"` check never matches. Make the union match the Go stage statuses exactly, and fix every comparison.
 - **`ui/src/components/StageRail.tsx`** becomes **`Workpad.tsx`** (CSS `.stage-rail` at `polaris.css:1609` becomes `.workpad`).
   - It includes the `revise`, `land` and `resolve` stages the reducer adds.
   - Durations come from `StartedAt` and `CompletedAt` (phase 43).

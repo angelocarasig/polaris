@@ -3,7 +3,6 @@ package worktree
 import (
 	"fmt"
 	"os"
-	"strings"
 )
 
 // MergeOpts holds optional parameters for Merge.
@@ -95,46 +94,5 @@ func (a *App) Merge(name string, opts ...MergeOpts) error {
 	}
 
 	a.printf("\nDone. %s merged into %s and cleaned up.\n", name, base)
-	return nil
-}
-
-func (a *App) MergeRemoteBranch(branch string) error {
-	branch = strings.TrimSpace(branch)
-	if branch == "" {
-		return fmt.Errorf("remote branch not set")
-	}
-
-	base := a.integrationBranch()
-	if err := a.acquireMergeLock(); err != nil {
-		return err
-	}
-	defer a.releaseMergeLock()
-
-	current, _ := a.gitOutput("branch", "--show-current")
-	if current != base {
-		return fmt.Errorf("not on %s branch (on '%s'). Run: git checkout %s", base, current, base)
-	}
-	if err := a.assertRootClean(); err != nil {
-		return err
-	}
-
-	a.info(fmt.Sprintf("Fetching remote branch %s...", branch))
-	if err := a.gitRun("fetch", "origin", branch); err != nil {
-		return fmt.Errorf("fetch remote branch %s: %w", branch, err)
-	}
-
-	mergeRef := "origin/" + branch
-	a.info(fmt.Sprintf("Merging %s into %s...", mergeRef, base))
-	if err := a.gitRun("merge", mergeRef); err != nil {
-		if a.hasMergeConflicts(a.Root) {
-			return &MergeConflictError{Branch: mergeRef, Err: err}
-		}
-		return fmt.Errorf("merge remote branch %s: %w", branch, err)
-	}
-
-	a.cleanRemote(branch)
-
-	a.installDeps(a.Root)
-	a.printf("\nDone. %s merged into %s.\n", mergeRef, base)
 	return nil
 }

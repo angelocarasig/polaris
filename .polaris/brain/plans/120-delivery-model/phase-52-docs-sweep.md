@@ -33,6 +33,8 @@ Every description of how Polaris works matches the new model, so nothing reads l
   - `config.DiagnosticSeverityRepairable` and `ValidationResult.Repairables()`
   - `FailureClassBackendRecoverable`
   - the test-only `loop/orders.go` helpers `dispatchableStages` and `cancelOrder`
+  - from phase 26: `worktree.App.HasUnmergedCommits`, and the stale `"merging"` case in `loop/integration_test.go` `normalizeCanonicalStageStatus`
+- **Sprites runtime (from the phase 26 review):** delivery orders reject the sprites runtime only at completion, after the session has already run. Add a config diagnostic (warning) when `runtime.default = "sprites"`, saying delivery orders need the process runtime, and document it.
 - **`examples/minimal` and `examples/multi-skill`:** convert to `.polaris/config.toml`, `.polaris/todos.md` and `.polaris/skills`. Add **`examples/ios-linear/`** showing `[tracker.linear]` and `[proof.ios]` plus a sample AXe flow. Add a Go test that parses every example config.
 - **`.polaris/brain/architecture.md`:** rewrite the data-flow, merge and review sections for delivery, using `claude-opus-5-5`.
 - **"How Polaris Works" explainer:** it's a published claude.ai page (artifact `d98eacbc-2327-493b-93e9-ad9592ce0109`), not a repo file. Hand back a short list of the sections to change so the orchestrating session republishes it. Subagents don't publish.

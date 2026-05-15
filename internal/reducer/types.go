@@ -23,9 +23,6 @@ const (
 	// STUB: concrete launch semantics depend on Phase 4 two-phase launch.
 	EffectDispatch EffectType = "dispatch"
 
-	// EffectMerge merges a completed stage worktree.
-	EffectMerge EffectType = "merge"
-
 	// EffectWriteProjection writes projection files from canonical state.
 	EffectWriteProjection EffectType = "write_projection"
 
@@ -57,7 +54,7 @@ const (
 // effect executor never runs them.
 func IsLegacyEffectType(effectType EffectType) bool {
 	switch effectType {
-	case EffectDispatch, EffectMerge, EffectWriteProjection, EffectAck, EffectCleanup:
+	case EffectDispatch, EffectWriteProjection, EffectAck, EffectCleanup:
 		return true
 	default:
 		return false

@@ -566,7 +566,7 @@ func TestValidatePendingOrderAllTerminalStages(t *testing.T) {
 }
 
 func TestOrderBusyIndexAllBusyStatuses(t *testing.T) {
-	for i, status := range []StageLifecycleStatus{StageDispatching, StageRunning, StageMerging, StageReview} {
+	for i, status := range []StageLifecycleStatus{StageDispatching, StageRunning, StageReview} {
 		s := State{
 			Orders: map[string]OrderNode{
 				"o": {
@@ -741,7 +741,7 @@ func TestOrderLifecycleStatusIsTerminal(t *testing.T) {
 
 func TestStageLifecycleStatusIsTerminal(t *testing.T) {
 	terminal := []StageLifecycleStatus{StageCompleted, StageFailed, StageSkipped, StageCancelled}
-	nonTerminal := []StageLifecycleStatus{StagePending, StageDispatching, StageRunning, StageMerging, StageReview, ""}
+	nonTerminal := []StageLifecycleStatus{StagePending, StageDispatching, StageRunning, StageReview, ""}
 
 	for _, s := range terminal {
 		if !s.IsTerminal() {
@@ -758,7 +758,7 @@ func TestStageLifecycleStatusIsTerminal(t *testing.T) {
 // --- IsBusy tests ---
 
 func TestStageLifecycleStatusIsBusy(t *testing.T) {
-	busy := []StageLifecycleStatus{StageDispatching, StageRunning, StageMerging, StageReview}
+	busy := []StageLifecycleStatus{StageDispatching, StageRunning, StageReview}
 	notBusy := []StageLifecycleStatus{StagePending, StageCompleted, StageFailed, StageSkipped, StageCancelled, ""}
 
 	for _, s := range busy {

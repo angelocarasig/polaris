@@ -155,7 +155,7 @@ func normalizeLegacyStageStatus(status string) string {
 	switch strings.TrimSpace(status) {
 	case string(StageStatusPending):
 		return "pending"
-	case string(StageStatusActive), string(StageStatusMerging):
+	case string(StageStatusActive):
 		return "busy"
 	case string(StageStatusCompleted):
 		return "completed"
@@ -417,9 +417,6 @@ func TestIntegrationDeliveryPipelineSharesOneWorktreeAndBranch(t *testing.T) {
 	}
 	if got := env.wt.commits["pipeline-2"]; !reflect.DeepEqual(got, wantCommits) {
 		t.Fatalf("commits = %#v, want %#v", got, wantCommits)
-	}
-	if len(env.wt.merged) != 0 || len(env.wt.remoteMerged) != 0 {
-		t.Fatalf("merges = %#v / %#v, want none: main must not move", env.wt.merged, env.wt.remoteMerged)
 	}
 	if len(env.wt.cleaned) != 0 {
 		t.Fatalf("cleaned worktrees = %#v, want the order worktree kept", env.wt.cleaned)

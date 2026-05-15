@@ -94,7 +94,6 @@ func appendProofClones(stages, source []state.StageNode, round int) []state.Stag
 		}
 		stage.Extra = maps.Clone(stage.Extra)
 		stage.Attempts = nil
-		stage.Merge = nil
 		stage.ReviewRound = round
 		stages = appendStage(stages, stage)
 	}

@@ -36,8 +36,6 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventStageReset:                  reduceStageReset,
 	ingest.EventOrderArchived:               reduceOrderArchived,
 	ingest.EventModeChanged:                 reduceModeChanged,
-	ingest.EventMergeCompleted:              reduceMergeCompleted,
-	ingest.EventMergeFailed:                 reduceMergeFailed,
 	ingest.EventEffectCompleted:             reduceEffectCompleted,
 	ingest.EventEffectFailed:                reduceEffectFailed,
 	ingest.EventControlReceived:             reduceControlReceived,
@@ -77,10 +75,7 @@ type orderStagePayload struct {
 	AttemptID    string `json:"attempt_id"`
 	SessionID    string `json:"session_id"`
 	WorktreeName string `json:"worktree_name"`
-	MergeMode    string `json:"merge_mode"`
-	MergeBranch  string `json:"merge_branch"`
 	Error        string `json:"error"`
-	Mergeable    *bool  `json:"mergeable"`
 	ExitCode     *int   `json:"exit_code"`
 	// HeadSHA is the order branch head after the stage, for delivery orders.
 	HeadSHA string `json:"head_sha"`
@@ -148,7 +143,6 @@ func reduceDispatchRequested(current state.State, event ingest.StateEvent) (stat
 	order = next.Orders[payload.OrderID]
 	stage = order.Stages[payload.StageIndex]
 	stage.Status = state.StageDispatching
-	stage.Merge = nil
 	activateOrder(&order)
 	order.UpdatedAt = event.Timestamp
 	order.Stages[payload.StageIndex] = stage
@@ -183,7 +177,6 @@ func reduceDispatchCompleted(current state.State, event ingest.StateEvent) (stat
 	order = next.Orders[payload.OrderID]
 	stage = order.Stages[payload.StageIndex]
 	stage.Status = state.StageRunning
-	stage.Merge = nil
 	activateOrder(&order)
 	order.UpdatedAt = event.Timestamp
 
@@ -231,33 +224,9 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 		order.Delivery.HeadSHA = headSHA
 	}
 
-	if stageMergeable(stage, payload) {
-		mergeRecovery, err := mergeRecoveryForStage(stage, payload)
-		if err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed merge recovery: %w", err)
-		}
-		stage.Status = state.StageMerging
-		stage.Merge = mergeRecovery
-		order.Stages[payload.StageIndex] = stage
-		next.Orders[payload.OrderID] = order
-		next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-
-		effect, err := makeEffect(event, 0, EffectMerge, map[string]any{
-			"order_id":      payload.OrderID,
-			"stage_index":   payload.StageIndex,
-			"worktree_name": mergeRecovery.WorktreeName,
-			"merge_mode":    mergeRecovery.Mode,
-			"merge_branch":  mergeRecovery.Branch,
-		})
-		if err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed merge: %w", err)
-		}
-		return next, []Effect{effect}, nil
-	}
-
-	// Non-mergeable: complete immediately and check order advancement.
+	// The stage's commit is already on the order branch, so the stage
+	// completes and the order advances.
 	stage.Status = state.StageCompleted
-	stage.Merge = nil
 	order.Stages[payload.StageIndex] = stage
 
 	finish := finishNone
@@ -306,7 +275,6 @@ func reduceStageFailed(current state.State, event ingest.StateEvent) (state.Stat
 	order = next.Orders[payload.OrderID]
 	stage = order.Stages[payload.StageIndex]
 	stage.Status = state.StageFailed
-	stage.Merge = nil
 	order.UpdatedAt = event.Timestamp
 	finalizeAttempt(&stage, payload, event, state.AttemptFailed)
 	order.Stages[payload.StageIndex] = stage
@@ -537,11 +505,6 @@ func reduceSessionAdopted(current state.State, event ingest.StateEvent) (state.S
 	switch stage.Status {
 	case state.StagePending, state.StageDispatching:
 		stage.Status = state.StageRunning
-	case state.StageMerging:
-		// A live session owns the stage again, so the interrupted merge
-		// is dropped; the stage merges when the session completes.
-		stage.Status = state.StageRunning
-		stage.Merge = nil
 	}
 
 	order.Stages[payload.StageIndex] = stage
@@ -572,85 +535,6 @@ func splitMetadataLines(raw string) []string {
 	return out
 }
 
-func reduceMergeCompleted(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
-	var payload orderStagePayload
-	if err := decodeEventPayload(event, &payload); err != nil {
-		return current, nil, fmt.Errorf("reduce merge_completed: %w", err)
-	}
-	order, stage, ok := current.LookupStage(payload.OrderID, payload.StageIndex)
-	if !ok || order.Status.IsTerminal() {
-		return current, nil, nil
-	}
-	if stage.Status != state.StageMerging {
-		return current, nil, nil
-	}
-
-	next := current.Clone()
-	order = next.Orders[payload.OrderID]
-	stage = order.Stages[payload.StageIndex]
-	stage.Status = state.StageCompleted
-	stage.Merge = nil
-	order.Stages[payload.StageIndex] = stage
-	order.UpdatedAt = event.Timestamp
-
-	finish := finishNone
-	if allStagesTerminal(order) {
-		finish = finishPipeline(&order, event)
-	} else {
-		activateOrder(&order)
-		nextStageIndex := payload.StageIndex + 1
-		if nextStageIndex < len(order.Stages) && order.Stages[nextStageIndex].Status == "" {
-			order.Stages[nextStageIndex].Status = state.StagePending
-		}
-	}
-
-	next.Orders[payload.OrderID] = order
-	delete(next.PendingReviews, payload.OrderID)
-	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-
-	if finish == finishReview {
-		effect, err := publishPREffect(event, 0, order)
-		if err != nil {
-			return current, nil, fmt.Errorf("reduce merge_completed publish: %w", err)
-		}
-		return next, []Effect{effect}, nil
-	}
-	return next, nil, nil
-}
-
-func reduceMergeFailed(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
-	var payload orderStagePayload
-	if err := decodeEventPayload(event, &payload); err != nil {
-		return current, nil, fmt.Errorf("reduce merge_failed: %w", err)
-	}
-	order, stage, ok := current.LookupStage(payload.OrderID, payload.StageIndex)
-	if !ok || order.Status.IsTerminal() {
-		return current, nil, nil
-	}
-	if stage.Status != state.StageMerging {
-		return current, nil, nil
-	}
-
-	next := current.Clone()
-	order = next.Orders[payload.OrderID]
-	stage = order.Stages[payload.StageIndex]
-	stage.Status = state.StageReview
-	stage.Merge = nil
-	order.UpdatedAt = event.Timestamp
-	order.Stages[payload.StageIndex] = stage
-	next.Orders[payload.OrderID] = order
-	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-
-	effect, err := makeEffect(event, 0, EffectAck, map[string]any{
-		"order_id":    payload.OrderID,
-		"stage_index": payload.StageIndex,
-	})
-	if err != nil {
-		return current, nil, fmt.Errorf("reduce merge_failed ack: %w", err)
-	}
-	return next, []Effect{effect}, nil
-}
-
 func reduceStageReviewParked(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
 	var payload reviewPayload
 	if err := decodeEventPayload(event, &payload); err != nil {
@@ -668,7 +552,6 @@ func reduceStageReviewParked(current state.State, event ingest.StateEvent) (stat
 	order = next.Orders[payload.OrderID]
 	stage = order.Stages[payload.StageIndex]
 	stage.Status = state.StageReview
-	stage.Merge = nil
 	activateOrder(&order)
 	order.UpdatedAt = event.Timestamp
 	recordReviewAttempt(&stage, payload, event)
@@ -721,7 +604,6 @@ func reduceStageReviewChangesRequested(current state.State, event ingest.StateEv
 	order = next.Orders[payload.OrderID]
 	stage = order.Stages[payload.StageIndex]
 	stage.Status = state.StageFailed
-	stage.Merge = nil
 	if len(stage.Attempts) > 0 {
 		last := len(stage.Attempts) - 1
 		stage.Attempts[last].Status = state.AttemptFailed
@@ -759,7 +641,6 @@ func reduceStageReviewRejected(current state.State, event ingest.StateEvent) (st
 	next := current.Clone()
 	order = next.Orders[payload.OrderID]
 	for i := range order.Stages {
-		order.Stages[i].Merge = nil
 		if order.Stages[i].Status.IsTerminal() {
 			continue
 		}
@@ -875,48 +756,6 @@ func latestWorktreeName(stage state.StageNode) string {
 		}
 	}
 	return ""
-}
-
-func mergeRecoveryForStage(stage state.StageNode, payload orderStagePayload) (*state.MergeRecoveryNode, error) {
-	worktreeName := strings.TrimSpace(payload.WorktreeName)
-	if worktreeName == "" {
-		worktreeName = latestWorktreeName(stage)
-	}
-	if worktreeName == "" {
-		return nil, fmt.Errorf("mergeable stage missing worktree name")
-	}
-
-	mergeMode := stringx.Normalize(payload.MergeMode)
-	mergeBranch := strings.TrimSpace(payload.MergeBranch)
-	switch mergeMode {
-	case "":
-		if mergeBranch != "" {
-			mergeMode = "remote"
-		} else {
-			mergeMode = "local"
-		}
-	case "local":
-		mergeBranch = ""
-	case "remote":
-		if mergeBranch == "" {
-			return nil, fmt.Errorf("remote merge missing branch")
-		}
-	default:
-		return nil, fmt.Errorf("invalid merge mode %q", payload.MergeMode)
-	}
-
-	return &state.MergeRecoveryNode{
-		WorktreeName: worktreeName,
-		Mode:         mergeMode,
-		Branch:       mergeBranch,
-	}, nil
-}
-
-func stageMergeable(stage state.StageNode, payload orderStagePayload) bool {
-	if payload.Mergeable != nil {
-		return *payload.Mergeable
-	}
-	return latestWorktreeName(stage) != ""
 }
 
 func allStagesTerminal(order state.OrderNode) bool {

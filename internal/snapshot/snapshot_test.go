@@ -738,7 +738,6 @@ func TestLoadSnapshotStageSessionByCanonicalStatus(t *testing.T) {
 		{state.StageDispatching, "cook-live"},
 		{state.StageRunning, "cook-live"},
 		{state.StageReview, "cook-live"},
-		{state.StageMerging, "cook-done"},
 		{state.StageCompleted, "cook-done"},
 		{state.StagePending, "cook-done"},
 	}

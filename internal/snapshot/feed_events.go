@@ -162,24 +162,6 @@ func readLoopEvents(runtimeDir string) []FeedEvent {
 			}
 			_ = json.Unmarshal(raw.Payload, &p)
 			body = p.OrderID
-		case "worktree.merged":
-			label = "Merged"
-			category = "worktree_merged"
-			var p struct {
-				OrderID      string `json:"order_id"`
-				WorktreeName string `json:"worktree_name"`
-			}
-			_ = json.Unmarshal(raw.Payload, &p)
-			body = p.WorktreeName
-		case "merge.conflict":
-			label = "Conflict"
-			category = "merge_conflict"
-			var p struct {
-				OrderID      string `json:"order_id"`
-				WorktreeName string `json:"worktree_name"`
-			}
-			_ = json.Unmarshal(raw.Payload, &p)
-			body = p.WorktreeName
 		case "schedule.completed":
 			label = "Scheduled"
 			category = "schedule_completed"

@@ -190,13 +190,12 @@ func TestOrderArchivedKeepsLiveAndDeliveryOrders(t *testing.T) {
 	}
 }
 
-func TestSessionAdoptedTakesOverMergingStage(t *testing.T) {
+func TestSessionAdoptedTakesOverPendingStage(t *testing.T) {
 	current := state.State{
 		Orders: map[string]state.OrderNode{
 			"o1": {OrderID: "o1", Status: state.OrderActive, Stages: []state.StageNode{{
 				StageIndex: 0,
-				Status:     state.StageMerging,
-				Merge:      &state.MergeRecoveryNode{WorktreeName: "wt", Mode: "local"},
+				Status:     state.StagePending,
 			}}},
 		},
 	}
@@ -206,14 +205,10 @@ func TestSessionAdoptedTakesOverMergingStage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reduce: %v", err)
 	}
-	stage := next.Orders["o1"].Stages[0]
-	if stage.Status != state.StageRunning {
-		t.Errorf("stage status = %q, want running", stage.Status)
+	if got := next.Orders["o1"].Stages[0].Status; got != state.StageRunning {
+		t.Errorf("stage status = %q, want running", got)
 	}
-	if stage.Merge != nil {
-		t.Errorf("merge = %+v, want nil", stage.Merge)
-	}
-	if current.Orders["o1"].Stages[0].Merge == nil {
-		t.Fatal("session_adopted mutated its input state")
+	if got := current.Orders["o1"].Stages[0].Status; got != state.StagePending {
+		t.Fatalf("session_adopted mutated its input state: status %q", got)
 	}
 }

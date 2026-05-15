@@ -18,7 +18,7 @@ Every proof item shows its SHA and is flagged if `Stale`. Superseded items colla
 Use `make-interfaces-feel-better` and `react-best-practices`.
 
 ## Changes
-- **New `ui/src/components/ReviewConversation.tsx`:** sections built from `DeliveryView.Proof` where `Current` is true. The summary, docs and quality notes render through the existing `MarkdownBody` (`MarkdownBody.tsx:70`).
+- **New `ui/src/components/ReviewConversation.tsx`:** sections built from `DeliveryView.Proof` items that are not `superseded`. Phase 43 has no `Current` field: it groups items by (kind, stage) and registration SHA, and also supersedes items older than the stage's latest attempt that registered proof. The summary, docs and quality notes render through the existing `MarkdownBody` (`MarkdownBody.tsx:70`).
 - **New `ui/src/components/ProofMedia.tsx`:**
   - `<video controls preload="metadata">` with `/api/proof/...` URLs
   - a screenshot gallery with a keyboard-accessible lightbox

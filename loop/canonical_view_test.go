@@ -61,7 +61,6 @@ func TestLegacyStageFromNodeMapsStatusAndFields(t *testing.T) {
 		{state.StageDispatching, StageStatusActive},
 		{state.StageRunning, StageStatusActive},
 		{state.StageReview, StageStatusActive},
-		{state.StageMerging, StageStatusMerging},
 		{state.StageCompleted, StageStatusCompleted},
 		{state.StageFailed, StageStatusFailed},
 		{state.StageCancelled, StageStatusCancelled},

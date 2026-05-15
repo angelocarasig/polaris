@@ -66,12 +66,12 @@ func reduceStageReset(current state.State, event ingest.StateEvent) (state.State
 	return next, nil, nil
 }
 
-// hasBusyStage reports whether any stage of order is dispatching, running,
-// merging or waiting in review.
+// hasBusyStage reports whether any stage of order is dispatching, running or
+// waiting in review.
 func hasBusyStage(order state.OrderNode) bool {
 	for _, stage := range order.Stages {
 		switch stage.Status {
-		case state.StageDispatching, state.StageRunning, state.StageMerging, state.StageReview:
+		case state.StageDispatching, state.StageRunning, state.StageReview:
 			return true
 		}
 	}

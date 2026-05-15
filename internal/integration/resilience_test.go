@@ -210,7 +210,7 @@ func TestResilienceVerification(t *testing.T) {
 		baseAt := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
 		cases := []parityCase{
 			{
-				name: "merge conflict parks order in review",
+				name: "failed stage fails the order",
 				initial: state.State{
 					Orders:        map[string]state.OrderNode{},
 					Mode:          state.RunModeAuto,
@@ -220,10 +220,9 @@ func TestResilienceVerification(t *testing.T) {
 					makeSchedulePromotedEvent(1, "conflict-1", []state.StageNode{{Skill: "execute", Runtime: "process", Status: state.StagePending}}, baseAt),
 					makeEvent(2, ingest.EventDispatchRequested, map[string]any{"order_id": "conflict-1", "stage_index": 0, "attempt_id": "attempt-conflict"}, baseAt.Add(10*time.Millisecond)),
 					makeEvent(3, ingest.EventDispatchCompleted, map[string]any{"order_id": "conflict-1", "stage_index": 0, "attempt_id": "attempt-conflict", "session_id": "sess-conflict", "worktree_name": "wt-conflict"}, baseAt.Add(20*time.Millisecond)),
-					makeEvent(4, ingest.EventStageCompleted, map[string]any{"order_id": "conflict-1", "stage_index": 0, "attempt_id": "attempt-conflict", "mergeable": true}, baseAt.Add(30*time.Millisecond)),
-					makeEvent(5, ingest.EventMergeFailed, map[string]any{"order_id": "conflict-1", "stage_index": 0}, baseAt.Add(40*time.Millisecond)),
+					makeEvent(4, ingest.EventStageFailed, map[string]any{"order_id": "conflict-1", "stage_index": 0, "attempt_id": "attempt-conflict", "error": "cook exited with status failed"}, baseAt.Add(30*time.Millisecond)),
 				},
-				cuts: []int{1, 3, 4},
+				cuts: []int{1, 3},
 			},
 			{
 				name: "adopted session restores running attempt",
@@ -239,7 +238,7 @@ func TestResilienceVerification(t *testing.T) {
 				cuts: []int{1},
 			},
 			{
-				name: "merge completion advances next stage",
+				name: "stage completion advances next stage",
 				initial: state.State{
 					Orders:        map[string]state.OrderNode{},
 					Mode:          state.RunModeAuto,
@@ -252,10 +251,9 @@ func TestResilienceVerification(t *testing.T) {
 					}, baseAt.Add(200*time.Millisecond)),
 					makeEvent(21, ingest.EventDispatchRequested, map[string]any{"order_id": "pipeline-1", "stage_index": 0, "attempt_id": "attempt-pipeline-0"}, baseAt.Add(210*time.Millisecond)),
 					makeEvent(22, ingest.EventDispatchCompleted, map[string]any{"order_id": "pipeline-1", "stage_index": 0, "attempt_id": "attempt-pipeline-0", "session_id": "sess-pipeline-0", "worktree_name": "wt-pipeline-0"}, baseAt.Add(220*time.Millisecond)),
-					makeEvent(23, ingest.EventStageCompleted, map[string]any{"order_id": "pipeline-1", "stage_index": 0, "attempt_id": "attempt-pipeline-0", "mergeable": true}, baseAt.Add(230*time.Millisecond)),
-					makeEvent(24, ingest.EventMergeCompleted, map[string]any{"order_id": "pipeline-1", "stage_index": 0}, baseAt.Add(240*time.Millisecond)),
+					makeEvent(23, ingest.EventStageCompleted, map[string]any{"order_id": "pipeline-1", "stage_index": 0, "attempt_id": "attempt-pipeline-0"}, baseAt.Add(230*time.Millisecond)),
 				},
-				cuts: []int{2, 4},
+				cuts: []int{2, 3},
 			},
 		}
 
@@ -379,17 +377,8 @@ func TestResilienceVerification(t *testing.T) {
 				"order_id":    candidate.OrderID,
 				"stage_index": candidate.StageIndex,
 				"attempt_id":  attemptID,
-				"mergeable":   gate.CanAutoMerge(modeState.EffectiveMode),
 			}, now.Add(40*time.Millisecond)))
 			nextEventID++
-
-			if gate.CanAutoMerge(modeState.EffectiveMode) {
-				current, _ = mustReduce(current, makeEvent(nextEventID, ingest.EventMergeCompleted, map[string]any{
-					"order_id":    candidate.OrderID,
-					"stage_index": candidate.StageIndex,
-				}, now.Add(60*time.Millisecond)))
-				nextEventID++
-			}
 		}
 
 		if blockedDispatches == 0 {
@@ -486,7 +475,7 @@ func TestResilienceVerification(t *testing.T) {
 func TestIngestionReplayDeterminism(t *testing.T) {
 	baseAt := time.Date(2026, 3, 1, 15, 0, 0, 0, time.UTC)
 	const eventCount = 120
-	const orderCount = 30
+	const orderCount = 40
 	const stageCount = 1
 
 	// Build InputEnvelopes that go through the ingester's normalization and dedup.
@@ -851,18 +840,6 @@ func buildInputEnvelopes(orderCount, stageCount int, baseAt time.Time) []ingest.
 					"order_id":        orderID,
 					"stage_index":     stageIndex,
 					"attempt_id":      attemptID,
-					"mergeable":       true,
-				}),
-				ReceivedAt: nextTimestamp(),
-			})
-
-			envelopes = append(envelopes, ingest.InputEnvelope{
-				Source: string(ingest.SourceInternal),
-				RawPayload: mustMarshal(map[string]any{
-					"type":            string(ingest.EventMergeCompleted),
-					"idempotency_key": idempKey + "-merge-done",
-					"order_id":        orderID,
-					"stage_index":     stageIndex,
 				}),
 				ReceivedAt: nextTimestamp(),
 			})
@@ -1006,13 +983,6 @@ func lifecycleEvents(orderCount, stageCount int, startID ingest.EventID, at time
 				"order_id":    orderID,
 				"stage_index": stageIndex,
 				"attempt_id":  attemptID,
-				"mergeable":   true,
-			}, nextTimestamp()))
-			nextID++
-
-			events = append(events, makeEvent(nextID, ingest.EventMergeCompleted, map[string]any{
-				"order_id":    orderID,
-				"stage_index": stageIndex,
 			}, nextTimestamp()))
 			nextID++
 		}

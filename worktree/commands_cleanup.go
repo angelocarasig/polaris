@@ -120,12 +120,6 @@ func (a *App) deleteBranch(branch string, allowForceDelete bool) []string {
 	return []string{fmt.Sprintf("failed to delete branch %s: %v", branch, err)}
 }
 
-func (a *App) cleanRemote(branch string) {
-	if err := a.git("push", "origin", "--delete", branch).Run(); err != nil {
-		a.warnf("WARNING: failed to delete remote branch %s: %v\n", branch, err)
-	}
-}
-
 // List shows all worktrees with merge status.
 func (a *App) List() error {
 	a.printf("Worktrees:\n")

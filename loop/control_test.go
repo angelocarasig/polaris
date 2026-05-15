@@ -63,9 +63,6 @@ func TestControlMergeCommitsStageWithoutMerging(t *testing.T) {
 	if got := wt.commits["42-0-execute"]; len(got) != 1 || got[0] != "polaris(42): execute" {
 		t.Fatalf("commits = %#v, want one stage commit", got)
 	}
-	if len(wt.merged) != 0 || len(wt.remoteMerged) != 0 {
-		t.Fatalf("merges = %#v / %#v, want none", wt.merged, wt.remoteMerged)
-	}
 	if got := l.canonical.Orders["42"].Stages[0].Status; got != state.StageCompleted {
 		t.Fatalf("stage status = %q, want completed", got)
 	}

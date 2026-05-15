@@ -119,7 +119,7 @@ func TestEffectExecutorRunsRegisteredEffectOnce(t *testing.T) {
 func TestEffectExecutorNeverRunsLegacyKinds(t *testing.T) {
 	l, _ := newEffectTestLoop(t)
 	legacy := []reducer.EffectType{
-		reducer.EffectDispatch, reducer.EffectCleanup, reducer.EffectWriteProjection, reducer.EffectAck, reducer.EffectMerge,
+		reducer.EffectDispatch, reducer.EffectCleanup, reducer.EffectWriteProjection, reducer.EffectAck,
 	}
 	var calls atomic.Int32
 	for i, kind := range legacy {

@@ -269,7 +269,7 @@ func TestIssueCancelledExternalIgnoresNonDeliveryOrder(t *testing.T) {
 
 func stageCompletedEvent(stageIndex int, headSHA string) ingest.StateEvent {
 	return mustStateEvent(11, ingest.EventStageCompleted, map[string]any{
-		"order_id": deliveryOrderID, "stage_index": stageIndex, "mergeable": false, "head_sha": headSHA,
+		"order_id": deliveryOrderID, "stage_index": stageIndex, "head_sha": headSHA,
 	}, fixtureTime())
 }
 
@@ -343,25 +343,6 @@ func TestStageCompletedKeepsLandingOrderLanding(t *testing.T) {
 	assertEffectTypes(t, effects)
 }
 
-func TestMergeCompletedMovesDeliveryOrderToReview(t *testing.T) {
-	current := deliveryState(state.OrderActive, 0)
-	order := current.Orders[deliveryOrderID]
-	order.Stages[0].Status = state.StageMerging
-	order.Stages[0].Attempts[0].Status = state.AttemptCompleted
-	order.Stages[0].Merge = &state.MergeRecoveryNode{WorktreeName: "wt", Mode: "local"}
-	current.Orders[deliveryOrderID] = order
-
-	next, effects, err := Reduce(current, mustStateEvent(11, ingest.EventMergeCompleted,
-		map[string]any{"order_id": deliveryOrderID, "stage_index": 0}, fixtureTime()))
-	if err != nil {
-		t.Fatalf("reduce: %v", err)
-	}
-	if got := next.Orders[deliveryOrderID].Status; got != state.OrderInReview {
-		t.Fatalf("status = %q, want in_review", got)
-	}
-	assertEffectTypes(t, effects, EffectPublishPR)
-}
-
 // TestLandingSurvivesStageActivation checks that every handler that marks an
 // order active leaves a landing order landing while its land stage runs.
 func TestLandingSurvivesStageActivation(t *testing.T) {
@@ -372,13 +353,10 @@ func TestLandingSurvivesStageActivation(t *testing.T) {
 		current.Orders[deliveryOrderID] = order
 		return current
 	}
-	landingWithMergingLand := func() state.State {
+	landingWithRunningLand := func() state.State {
 		current := deliveryState(state.OrderLanding, 7)
 		order := current.Orders[deliveryOrderID]
 		order.Stages = append(order.Stages, state.StageNode{StageIndex: 2, TaskKey: "reflect", Status: state.StagePending})
-		order.Stages[1].Status = state.StageMerging
-		order.Stages[1].Attempts[0].Status = state.AttemptCompleted
-		order.Stages[1].Merge = &state.MergeRecoveryNode{WorktreeName: "wt", Mode: "local"}
 		current.Orders[deliveryOrderID] = order
 		return current
 	}
@@ -397,8 +375,8 @@ func TestLandingSurvivesStageActivation(t *testing.T) {
 			map[string]any{"order_id": deliveryOrderID, "stage_index": 1, "attempt_id": "land-1", "session_id": "s"}},
 		{"stage_review_parked", landingWithPendingLand(), ingest.EventStageReviewParked,
 			map[string]any{"order_id": deliveryOrderID, "stage_index": 1}},
-		{"merge_completed", landingWithMergingLand(), ingest.EventMergeCompleted,
-			map[string]any{"order_id": deliveryOrderID, "stage_index": 1}},
+		{"stage_completed", landingWithRunningLand(), ingest.EventStageCompleted,
+			map[string]any{"order_id": deliveryOrderID, "stage_index": 1, "head_sha": "head"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

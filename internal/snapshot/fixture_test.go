@@ -203,8 +203,6 @@ func fixtureStageStatus(status orderx.StageStatus, inReview bool) string {
 			return string(state.StageReview)
 		}
 		return string(state.StageRunning)
-	case orderx.StageStatusMerging:
-		return string(state.StageMerging)
 	case orderx.StageStatusCompleted:
 		return string(state.StageCompleted)
 	case orderx.StageStatusFailed:

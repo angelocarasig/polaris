@@ -12,7 +12,6 @@ type StageStatus string
 const (
 	StageStatusPending   StageStatus = "pending"
 	StageStatusActive    StageStatus = "active"
-	StageStatusMerging   StageStatus = "merging"
 	StageStatusCompleted StageStatus = "completed"
 	StageStatusFailed    StageStatus = "failed"
 	StageStatusCancelled StageStatus = "cancelled"
@@ -76,7 +75,7 @@ func ValidateOrderStatus(status OrderStatus) error {
 // ValidateStageStatus returns an error if the stage status is not valid.
 func ValidateStageStatus(status StageStatus) error {
 	switch status {
-	case StageStatusPending, StageStatusActive, StageStatusMerging, StageStatusCompleted, StageStatusFailed, StageStatusCancelled:
+	case StageStatusPending, StageStatusActive, StageStatusCompleted, StageStatusFailed, StageStatusCancelled:
 		return nil
 	case "":
 		return fmt.Errorf("stage status is required")

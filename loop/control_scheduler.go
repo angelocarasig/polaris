@@ -56,7 +56,6 @@ func (l *Loop) controlAdvance(orderID string) error {
 	if err := l.emitOrderEvent(ingest.EventStageCompleted, map[string]any{
 		"order_id":    orderID,
 		"stage_index": stageIdx,
-		"mergeable":   false,
 	}); err != nil {
 		return err
 	}

@@ -1,7 +1,7 @@
 // Package mode provides unified mode gates and epoch-stamped effect validation.
 //
 // A single global RunMode (auto, supervised, manual) deterministically gates
-// schedule, dispatch, retry, and merge behavior. Each mode transition increments
+// schedule, dispatch, retry, and review auto-approval. Each mode transition increments
 // a monotonic ModeEpoch. Effects are stamped with their creation epoch; before
 // an effect executor commits a result, it validates the epoch — stale effects
 // are cancelled rather than applied.

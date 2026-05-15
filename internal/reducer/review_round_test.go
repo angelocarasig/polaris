@@ -96,7 +96,7 @@ func (s *reviewSequence) completeRemaining() {
 			continue
 		}
 		s.apply(ingest.EventStageCompleted, map[string]any{
-			"order_id": deliveryOrderID, "stage_index": stage.StageIndex, "mergeable": false,
+			"order_id": deliveryOrderID, "stage_index": stage.StageIndex,
 			"head_sha": "head-" + stage.TaskKey,
 		})
 	}

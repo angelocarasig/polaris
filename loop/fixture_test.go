@@ -20,14 +20,12 @@ import (
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/tracker"
-	"github.com/angelocarasig/polaris/worktree"
 )
 
 type loopFixtureSetup struct {
 	DispatcherError          string                        `json:"dispatcher_error"`
 	WorktreeCreateError      string                        `json:"worktree_create_error"`
 	WorktreeCreateErrorNames []string                      `json:"worktree_create_error_names"`
-	WorktreeMergeError       string                        `json:"worktree_merge_error"`
 	WorktreeDirtyNames       []string                      `json:"worktree_dirty_names"`
 	DeliveryOrderIDs         []string                      `json:"delivery_order_ids"`
 	ActiveSessions           []loopFixtureActiveSession    `json:"active_sessions"`
@@ -199,14 +197,6 @@ func TestLoopDirectoryFixtures(t *testing.T) {
 			applyFixtureActiveSessions(l, setup.ActiveSessions)
 			applyFixtureAdoptedTargets(t, l, setup.AdoptedTargets)
 			applyFixtureBootstrap(l, setup)
-			if msg := strings.TrimSpace(setup.WorktreeMergeError); msg != "" {
-				if strings.HasPrefix(msg, "merge_conflict:") {
-					branch := strings.TrimSpace(strings.TrimPrefix(msg, "merge_conflict:"))
-					wt.mergeErr = &worktree.MergeConflictError{Branch: branch, Err: errors.New("conflict")}
-				} else {
-					wt.mergeErr = errors.New(msg)
-				}
-			}
 
 			observed := loopFixtureRuntimeDump{
 				States: make(map[string]loopFixtureStateDump, len(fixtureCase.States)),

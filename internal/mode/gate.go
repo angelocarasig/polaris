@@ -4,9 +4,9 @@ import "github.com/angelocarasig/polaris/internal/state"
 
 // Action names used by BlockedReason and the gate matrix.
 const (
-	ActionSchedule  = "schedule"
-	ActionDispatch  = "dispatch"
-	ActionAutoMerge = "auto_merge"
+	ActionSchedule    = "schedule"
+	ActionDispatch    = "dispatch"
+	ActionAutoApprove = "auto_approve"
 )
 
 // ModeGate determines what actions are allowed in each run mode.
@@ -24,10 +24,10 @@ func (ModeGate) CanDispatch(m state.RunMode) bool {
 	return m != state.RunModeManual
 }
 
-// CanAutoMerge reports whether automatic merge is allowed in the given mode.
-// Only auto mode allows automatic merge (per-skill overrides are the caller's
-// responsibility).
-func (ModeGate) CanAutoMerge(m state.RunMode) bool {
+// CanAutoApprove reports whether Polaris approves an order that reaches
+// review without waiting for the tracker. Only auto mode does; supervised and
+// manual mode wait for the user's approval.
+func (ModeGate) CanAutoApprove(m state.RunMode) bool {
 	return m == state.RunModeAuto
 }
 
@@ -44,13 +44,13 @@ func (g ModeGate) BlockedReason(m state.RunMode, action string) string {
 		if !g.CanDispatch(m) {
 			return "manual mode requires explicit dispatch"
 		}
-	case ActionAutoMerge:
-		if !g.CanAutoMerge(m) {
+	case ActionAutoApprove:
+		if !g.CanAutoApprove(m) {
 			switch m {
 			case state.RunModeSupervised:
-				return "supervised mode requires merge approval"
+				return "supervised mode requires review approval"
 			case state.RunModeManual:
-				return "manual mode requires merge approval"
+				return "manual mode requires review approval"
 			}
 		}
 	}

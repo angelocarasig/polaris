@@ -42,7 +42,7 @@ type dispatchCandidate struct {
 func activeStageForOrder(order Order) (int, *Stage) {
 	for i := range order.Stages {
 		switch order.Stages[i].Status {
-		case StageStatusActive, StageStatusMerging, StageStatusPending:
+		case StageStatusActive, StageStatusPending:
 			return i, &order.Stages[i]
 		}
 	}
@@ -103,7 +103,7 @@ func dispatchableStages(orders OrdersFile, busy, adopted, ticketed map[string]st
 
 		// Find first pending stage; skip if current stage is active (already dispatched).
 		for i, s := range order.Stages {
-			if s.Status == StageStatusActive || s.Status == StageStatusMerging {
+			if s.Status == StageStatusActive {
 				// Already dispatched — order is busy at stage level.
 				break
 			}

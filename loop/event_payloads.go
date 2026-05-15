@@ -10,8 +10,6 @@ const (
 	LoopEventOrderFailed        = event.LoopEventOrderFailed
 	LoopEventOrderDropped       = event.LoopEventOrderDropped
 	LoopEventOrderRequeued      = event.LoopEventOrderRequeued
-	LoopEventWorktreeMerged     = event.LoopEventWorktreeMerged
-	LoopEventMergeConflict      = event.LoopEventMergeConflict
 	LoopEventScheduleCompleted  = event.LoopEventScheduleCompleted
 	LoopEventRegistryRebuilt    = event.LoopEventRegistryRebuilt
 	LoopEventSyncDegraded       = event.LoopEventSyncDegraded
@@ -72,18 +70,6 @@ type OrderFailedPayload struct {
 
 type ScheduleCompletedPayload struct {
 	SessionID string `json:"session_id"`
-}
-
-type WorktreeMergedPayload struct {
-	OrderID      string `json:"order_id"`
-	StageIndex   int    `json:"stage_index"`
-	WorktreeName string `json:"worktree_name"`
-}
-
-type MergeConflictPayload struct {
-	OrderID      string `json:"order_id"`
-	StageIndex   int    `json:"stage_index"`
-	WorktreeName string `json:"worktree_name"`
 }
 
 type OrderRequeuedPayload struct {
