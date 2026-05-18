@@ -1,6 +1,9 @@
+# Run through `pnpm --filter polaris-ui generate:types`, which runs the
+# go:generate directive in internal/snapshot/types.go. tygo resolves
+# output_path against its working directory, internal/snapshot.
 packages:
   - path: github.com/angelocarasig/polaris/internal/snapshot
-    output_path: ui/src/client/generated-types.ts
+    output_path: ../../ui/src/client/generated-types.ts
     indent: "  "
     frontmatter: |
       import type { PendingReviewItem } from "./generated-loop-types";
@@ -9,11 +12,12 @@ packages:
       time.Time: string
       json.RawMessage: unknown
       loop.PendingReviewItem: PendingReviewItem
-    exclude_files:
-      - snapshot.go
+      loop.EventFailureMetadata: unknown
+    include_files:
+      - types.go
 
   - path: github.com/angelocarasig/polaris/loop
-    output_path: ui/src/client/generated-loop-types.ts
+    output_path: ../../ui/src/client/generated-loop-types.ts
     indent: "  "
     type_mappings:
       time.Time: string

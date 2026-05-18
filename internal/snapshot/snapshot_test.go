@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -596,23 +597,18 @@ func TestLoadSnapshotPassesDeliveryStateThrough(t *testing.T) {
 	if got.Status != "in_review" {
 		t.Errorf("status = %q, want in_review", got.Status)
 	}
-	want := &OrderDelivery{
-		Branch:            "polaris/order-d",
-		BaseSHA:           "base111",
-		HeadSHA:           "head222",
-		PRNumber:          42,
-		PRURL:             "https://github.com/example/repo/pull/42",
-		PRDraft:           true,
-		ReviewRound:       1,
-		ReviewRequestedAt: now,
-		Tracker:           TrackerRef{Provider: "linear", ID: "uuid-1", Key: "POL-7", URL: "https://linear.app/x/POL-7"},
-		LastExternalState: "Rework",
-		LastExternalRound: 1,
-		LastLandError:     "conflict",
-		SyncPending:       true,
+	want := &DeliveryView{
+		Branch:        "polaris/order-d",
+		BaseSHA:       "base111",
+		HeadSHA:       "head222",
+		PR:            &PullRequestView{Number: 42, URL: "https://github.com/example/repo/pull/42", Draft: true},
+		Issue:         &IssueView{Key: "POL-7", Title: "", State: "Rework", URL: "https://linear.app/x/POL-7"},
+		ReviewRound:   1,
+		LastLandError: "conflict",
+		Proof:         []ProofView{},
 	}
-	if got.Delivery == nil || *got.Delivery != *want {
-		t.Errorf("delivery = %+v, want %+v", got.Delivery, want)
+	if !reflect.DeepEqual(got.Delivery, want) {
+		t.Errorf("delivery = %s, want %s", mustJSON(t, got.Delivery), mustJSON(t, want))
 	}
 	if got.Stages[1].Kind != "revise" || got.Stages[1].ReviewRound != 1 {
 		t.Errorf("revise stage kind/round = %q/%d, want revise/1", got.Stages[1].Kind, got.Stages[1].ReviewRound)

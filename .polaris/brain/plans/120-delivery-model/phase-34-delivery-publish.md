@@ -10,6 +10,8 @@ Back to [[plans/120-delivery-model/overview]]
 - Handle every GitHub-side effect the reducer emits.
 
 ## Changes
+- **Tracker order (from the phase 31 review):** phase 31 puts tracker effects *before* `publish_pr` in the same event, because effects without a handler blocked the effects after them. Once `publish_pr` has a handler here, move `tracker_transition{in_review}` after it, or emit it from the `pr_updated{draft:false}` follow-up. Otherwise a human could move the issue to Merging while the PR is still a draft or missing. Keep the workpad update first. Update phase 31's effect-order test.
+- **Proof links in the workpad:** fill `Workpad.ProofLinks` from the uploaded proof URLs. Phase 31 left it empty.
 - **Wire the GitHub client** (added from the phase 32 review). In `polaris start`:
   - build a `github.Client` from `config.GitHub` and set `Dependencies.GitHub`
   - call `github.CheckStartup` **only when delivery is in use**, meaning the project has a git remote matching `[github].remote`. Projects without delivery skip the checks.

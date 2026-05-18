@@ -33,10 +33,12 @@ export function normalizeSnapshot(raw: Snapshot): Snapshot {
 }
 
 function normalizeOrder(order: Snapshot["orders"][number]): Snapshot["orders"][number] {
+  const { delivery } = order;
   return {
     ...order,
     stages: order.stages ?? [],
     plan: order.plan ?? [],
+    ...(delivery && { delivery: { ...delivery, proof: delivery.proof ?? [] } }),
   };
 }
 

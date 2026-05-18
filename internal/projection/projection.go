@@ -201,6 +201,12 @@ func projectStages(stages []state.StageNode) []StageProjection {
 		if len(extra) == 0 {
 			extra = nil
 		}
+		var startedAt, completedAt time.Time
+		if n := len(stage.Attempts); n > 0 {
+			last := stage.Attempts[n-1]
+			startedAt = normalizeTime(last.StartedAt)
+			completedAt = normalizeTime(last.CompletedAt)
+		}
 		projected = append(projected, StageProjection{
 			TaskKey:     stage.TaskKey,
 			Prompt:      stage.Prompt,
@@ -213,6 +219,8 @@ func projectStages(stages []state.StageNode) []StageProjection {
 			ExtraPrompt: stage.ExtraPrompt,
 			Kind:        string(stage.Kind),
 			ReviewRound: stage.ReviewRound,
+			StartedAt:   startedAt,
+			CompletedAt: completedAt,
 		})
 	}
 	return projected

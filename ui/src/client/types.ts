@@ -8,12 +8,14 @@ import type {
   Order as RawOrder,
   Stage as RawStage,
   EventLine as RawEventLine,
+  DeliveryView as RawDeliveryView,
+  ProofView as RawProofView,
 } from "./generated-types";
-import type { LoopState, Health, TraceFilter, StageStatus, OrderStatus } from "./enums";
-export type { FeedEvent } from "./generated-types";
+import type { LoopState, Health, TraceFilter, StageStatus, OrderStatus, ProofKind } from "./enums";
+export type { FeedEvent, IssueView, PullRequestView } from "./generated-types";
 export type { PendingReviewItem } from "./generated-loop-types";
 
-export type { LoopState, Health, TraceFilter, StageStatus, OrderStatus } from "./enums";
+export type { LoopState, Health, TraceFilter, StageStatus, OrderStatus, ProofKind } from "./enums";
 
 export interface EventLine extends Omit<RawEventLine, "category"> {
   category: TraceFilter;
@@ -41,9 +43,18 @@ export interface Stage extends Omit<RawStage, "status"> {
   status: StageStatus;
 }
 
-export interface Order extends Omit<RawOrder, "status" | "stages"> {
+export interface ProofView extends Omit<RawProofView, "kind"> {
+  kind: ProofKind;
+}
+
+export interface DeliveryView extends Omit<RawDeliveryView, "proof"> {
+  proof: ProofView[];
+}
+
+export interface Order extends Omit<RawOrder, "status" | "stages" | "delivery"> {
   stages: Stage[];
   status: OrderStatus;
+  delivery?: DeliveryView;
 }
 
 export interface DiffResponse {

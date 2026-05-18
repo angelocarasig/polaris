@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -691,6 +692,56 @@ func TestProjectPassesDeliveryStateThrough(t *testing.T) {
 		t.Fatalf("active order ids = %v, want [order-d]", bundle.SnapshotView.ActiveOrderIDs)
 	}
 	assertJSONRoundTrip(t, bundle.OrdersProjection[0])
+}
+
+func TestProjectStageTimesFromLastAttempt(t *testing.T) {
+	t.Parallel()
+
+	first := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	retry := first.Add(time.Hour)
+	st := state.State{
+		Orders: map[string]state.OrderNode{
+			"order-t": {
+				OrderID: "order-t",
+				Status:  state.OrderActive,
+				Stages: []state.StageNode{
+					{StageIndex: 0, Skill: "execute", Status: state.StageCompleted, Attempts: []state.AttemptNode{
+						{AttemptID: "a1", Status: state.AttemptFailed, StartedAt: first, CompletedAt: first.Add(time.Minute)},
+						{AttemptID: "a2", Status: state.AttemptCompleted, StartedAt: retry, CompletedAt: retry.Add(2 * time.Minute)},
+					}},
+					{StageIndex: 1, Skill: "review", Status: state.StageRunning, Attempts: []state.AttemptNode{
+						{AttemptID: "a3", Status: state.AttemptRunning, StartedAt: retry.Add(3 * time.Minute)},
+					}},
+					{StageIndex: 2, Skill: "land", Status: state.StagePending},
+				},
+			},
+		},
+		SchemaVersion: statever.Current,
+		LastEventID:   "4",
+	}
+
+	stages := mustProject(t, st, mode.ModeState{}).SnapshotView.Orders[0].Stages
+	cases := []struct {
+		name               string
+		started, completed time.Time
+	}{
+		{"retried stage", retry, retry.Add(2 * time.Minute)},
+		{"running stage", retry.Add(3 * time.Minute), time.Time{}},
+		{"pending stage", time.Time{}, time.Time{}},
+	}
+	for i, tc := range cases {
+		if !stages[i].StartedAt.Equal(tc.started) || !stages[i].CompletedAt.Equal(tc.completed) {
+			t.Errorf("%s: started/completed = %v/%v, want %v/%v",
+				tc.name, stages[i].StartedAt, stages[i].CompletedAt, tc.started, tc.completed)
+		}
+	}
+	data, err := json.Marshal(stages[2])
+	if err != nil {
+		t.Fatalf("marshal pending stage: %v", err)
+	}
+	if strings.Contains(string(data), "started_at") || strings.Contains(string(data), "completed_at") {
+		t.Errorf("pending stage JSON must omit attempt times: %s", data)
+	}
 }
 
 func TestProjectionTypesJSONRoundTrip(t *testing.T) {

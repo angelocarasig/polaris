@@ -30,6 +30,28 @@ describe("fetchSnapshot", () => {
     mockFetch.mockResolvedValue(jsonResponse({}, 500));
     await expect(fetchSnapshot()).rejects.toThrow("fetchSnapshot: 500");
   });
+
+  it("keeps delivery views and defaults missing proof to empty", async () => {
+    const delivery = {
+      branch: "pol-7-add-login",
+      base_sha: "base",
+      head_sha: "head",
+      pr: { number: 42, url: "https://github.com/o/r/pull/42", draft: true },
+      issue: { key: "POL-7", title: "Add login", state: "in_review" },
+      review_round: 1,
+    };
+    const data = {
+      orders: [
+        { id: "POL-7", status: "in_review", stages: [], delivery },
+        { id: "plain", status: "active", stages: [] },
+      ],
+    };
+    mockFetch.mockResolvedValue(jsonResponse(data));
+
+    const result = await fetchSnapshot();
+    expect(result.orders[0]?.delivery).toEqual({ ...delivery, proof: [] });
+    expect(result.orders[1]).not.toHaveProperty("delivery");
+  });
 });
 
 describe("fetchConfig", () => {

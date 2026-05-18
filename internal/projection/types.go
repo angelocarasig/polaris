@@ -60,6 +60,9 @@ type StageProjection struct {
 	ExtraPrompt string                     `json:"extra_prompt,omitempty"`
 	Kind        string                     `json:"kind,omitempty"`
 	ReviewRound int                        `json:"review_round,omitempty"`
+	// StartedAt and CompletedAt come from the stage's last attempt.
+	StartedAt   time.Time `json:"started_at,omitzero"`
+	CompletedAt time.Time `json:"completed_at,omitzero"`
 }
 
 // SnapshotView is the projected payload used by the snapshot API.

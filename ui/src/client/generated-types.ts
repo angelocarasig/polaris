@@ -3,9 +3,6 @@ import type { PendingReviewItem } from "./generated-loop-types";
 export type { PendingReviewItem } from "./generated-loop-types";
 
 //////////
-// source: snapshot_builder.go
-
-//////////
 // source: types.go
 
 /**
@@ -56,7 +53,7 @@ export interface Snapshot {
   orders: Order[];
   active_order_ids: string[];
   action_needed: string[];
-  events_by_session: Record<string, EventLine[]>;
+  events_by_session: { [key: string]: EventLine[] };
   feed_events: FeedEvent[];
   total_cost_usd: number /* float64 */;
   pending_reviews: PendingReviewItem[];
@@ -103,34 +100,78 @@ export interface Order {
   /**
    * Delivery is set for orders delivered as a PR.
    */
-  delivery?: OrderDelivery;
+  delivery?: DeliveryView;
 }
 /**
- * OrderDelivery mirrors the canonical delivery state of an order.
+ * DeliveryView is what the PR-style review and the workpad show for an
+ * order delivered as a PR: its branch, PR, tracker issue and proof.
  */
-export interface OrderDelivery {
+export interface DeliveryView {
   branch: string;
   base_sha: string;
   head_sha: string;
-  pr_number?: number /* int */;
-  pr_url?: string;
-  pr_draft?: boolean;
+  /**
+   * PR is nil until the order's draft PR opens.
+   */
+  pr?: PullRequestView;
+  /**
+   * Issue is nil when the order has no tracker issue.
+   */
+  issue?: IssueView;
   review_round: number /* int */;
-  review_requested_at?: string;
-  tracker?: TrackerRef;
-  last_external_state?: string;
-  last_external_round?: number /* int */;
   last_land_error?: string;
-  sync_pending?: boolean;
+  /**
+   * Proof lists the order's registered proof in manifest order.
+   */
+  proof: ProofView[];
 }
 /**
- * TrackerRef identifies the tracker issue an order delivers.
+ * PullRequestView is the order's GitHub PR.
  */
-export interface TrackerRef {
-  provider: string;
-  id: string;
+export interface PullRequestView {
+  number: number /* int */;
+  url: string;
+  draft: boolean;
+}
+/**
+ * IssueView is the tracker issue an order delivers. Title and State come
+ * from the mise.json backlog entry when there is one, otherwise from the
+ * order title and the last tracker state the poller observed.
+ */
+export interface IssueView {
   key: string;
+  title: string;
+  state: string;
   url?: string;
+}
+/**
+ * ProofView is one proof manifest item as the review UI shows it.
+ */
+export interface ProofView {
+  id: string;
+  kind: string;
+  title: string;
+  caption?: string;
+  /**
+   * URL serves the item's file: /api/proof/<order>/<file>.
+   */
+  url: string;
+  sha: string;
+  stage?: string;
+  /**
+   * Meta holds kind-specific facts; see proof.ProofItem for the schemas.
+   */
+  meta?: { [key: string]: unknown };
+  /**
+   * Stale is true when code changed between SHA and the order's HeadSHA.
+   * Commits that touch only markdown or .polaris/brain/ do not count.
+   */
+  stale: boolean;
+  /**
+   * Superseded is true when a later run of the same stage registered
+   * proof of the same kind.
+   */
+  superseded: boolean;
 }
 /**
  * Stage is a unit of work within an order in the snapshot.
@@ -143,10 +184,16 @@ export interface Stage {
   model: string;
   runtime?: string;
   status: string;
-  extra?: Record<string, unknown>;
+  extra?: { [key: string]: unknown };
   session_id?: string;
   kind?: string;
   review_round?: number /* int */;
+  /**
+   * StartedAt and CompletedAt come from the stage's last attempt; zero
+   * until it starts or finishes.
+   */
+  started_at?: string;
+  completed_at?: string;
 }
 /**
  * EventLine is a single parsed event in a session trace.
@@ -168,5 +215,5 @@ export interface FeedEvent {
   label: string;
   body: string;
   category: string;
-  failure?: unknown /* loop.EventFailureMetadata */;
+  failure?: unknown;
 }

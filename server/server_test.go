@@ -16,6 +16,7 @@ import (
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/snapshot"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/loop"
 	"github.com/gorilla/websocket"
 )
@@ -843,6 +844,45 @@ func serveProof(t *testing.T, s *Server, target string, header http.Header) (*ht
 		t.Fatal(err)
 	}
 	return resp, body
+}
+
+// TestSnapshotProofURLsResolve checks that the proof URLs the snapshot hands
+// the UI are served by the proof route.
+func TestSnapshotProofURLsResolve(t *testing.T) {
+	s, dir, _ := proofServer(t)
+	s.provider = &staticProvider{state: loop.LoopState{
+		Status: "running",
+		Projection: projection.SnapshotView{
+			Orders: []projection.OrderProjection{{
+				ID:       "order-1",
+				Status:   "in_review",
+				Delivery: &state.OrderDeliveryNode{Branch: "polaris/order-1", HeadSHA: "abc1234"},
+			}},
+		},
+	}}
+	manifest := `{"order_id":"order-1","items":[` +
+		`{"id":"p-2c3d","kind":"screenshot","title":"Home","file":"p-2c3d.png","sha":"abc1234","created_at":"2026-11-29T09:00:00Z"}]}`
+	writeTestFile(t, filepath.Join(dir, "proof", "order-1", "manifest.json"), []byte(manifest))
+
+	resp, body := serveProof(t, s, "/api/snapshot", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("snapshot status = %d, want 200", resp.StatusCode)
+	}
+	var snap snapshot.Snapshot
+	if err := json.Unmarshal(body, &snap); err != nil {
+		t.Fatalf("decode snapshot: %v", err)
+	}
+	if len(snap.Orders) != 1 || snap.Orders[0].Delivery == nil || len(snap.Orders[0].Delivery.Proof) != 1 {
+		t.Fatalf("snapshot orders = %s, want one delivery order with one proof item", body)
+	}
+	item := snap.Orders[0].Delivery.Proof[0]
+	if item.URL != "/api/proof/order-1/p-2c3d.png" || item.Stale || item.Superseded {
+		t.Fatalf("proof item = %+v", item)
+	}
+	resp, body = serveProof(t, s, item.URL, nil)
+	if resp.StatusCode != http.StatusOK || string(body) != "\x89PNG fake" {
+		t.Fatalf("GET %s = %d %q, want the screenshot", item.URL, resp.StatusCode, body)
+	}
 }
 
 func TestProofFileServesScreenshot(t *testing.T) {

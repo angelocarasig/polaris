@@ -1,6 +1,6 @@
 package snapshot
 
-//go:generate tygo generate --config ../../tygo.yaml
+//go:generate go tool tygo generate --config ../../tygo.yaml
 
 import (
 	"encoding/json"
@@ -90,32 +90,60 @@ type Order struct {
 	Stages    []Stage  `json:"stages"`
 	Status    string   `json:"status"`
 	// Delivery is set for orders delivered as a PR.
-	Delivery *OrderDelivery `json:"delivery,omitempty"`
+	Delivery *DeliveryView `json:"delivery,omitempty"`
 }
 
-// OrderDelivery mirrors the canonical delivery state of an order.
-type OrderDelivery struct {
-	Branch            string     `json:"branch"`
-	BaseSHA           string     `json:"base_sha"`
-	HeadSHA           string     `json:"head_sha"`
-	PRNumber          int        `json:"pr_number,omitempty"`
-	PRURL             string     `json:"pr_url,omitempty"`
-	PRDraft           bool       `json:"pr_draft,omitempty"`
-	ReviewRound       int        `json:"review_round"`
-	ReviewRequestedAt time.Time  `json:"review_requested_at,omitzero"`
-	Tracker           TrackerRef `json:"tracker,omitzero"`
-	LastExternalState string     `json:"last_external_state,omitempty"`
-	LastExternalRound int        `json:"last_external_round,omitempty"`
-	LastLandError     string     `json:"last_land_error,omitempty"`
-	SyncPending       bool       `json:"sync_pending,omitempty"`
+// DeliveryView is what the PR-style review and the workpad show for an
+// order delivered as a PR: its branch, PR, tracker issue and proof.
+type DeliveryView struct {
+	Branch  string `json:"branch"`
+	BaseSHA string `json:"base_sha"`
+	HeadSHA string `json:"head_sha"`
+	// PR is nil until the order's draft PR opens.
+	PR *PullRequestView `json:"pr,omitempty"`
+	// Issue is nil when the order has no tracker issue.
+	Issue         *IssueView `json:"issue,omitempty"`
+	ReviewRound   int        `json:"review_round"`
+	LastLandError string     `json:"last_land_error,omitempty"`
+	// Proof lists the order's registered proof in manifest order.
+	Proof []ProofView `json:"proof"`
 }
 
-// TrackerRef identifies the tracker issue an order delivers.
-type TrackerRef struct {
-	Provider string `json:"provider"`
-	ID       string `json:"id"`
-	Key      string `json:"key"`
-	URL      string `json:"url,omitempty"`
+// PullRequestView is the order's GitHub PR.
+type PullRequestView struct {
+	Number int    `json:"number"`
+	URL    string `json:"url"`
+	Draft  bool   `json:"draft"`
+}
+
+// IssueView is the tracker issue an order delivers. Title and State come
+// from the mise.json backlog entry when there is one, otherwise from the
+// order title and the last tracker state the poller observed.
+type IssueView struct {
+	Key   string `json:"key"`
+	Title string `json:"title"`
+	State string `json:"state"`
+	URL   string `json:"url,omitempty"`
+}
+
+// ProofView is one proof manifest item as the review UI shows it.
+type ProofView struct {
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	Title   string `json:"title"`
+	Caption string `json:"caption,omitempty"`
+	// URL serves the item's file: /api/proof/<order>/<file>.
+	URL   string `json:"url"`
+	SHA   string `json:"sha"`
+	Stage string `json:"stage,omitempty"`
+	// Meta holds kind-specific facts; see proof.ProofItem for the schemas.
+	Meta map[string]any `json:"meta,omitempty" tstype:"{ [key: string]: unknown }"`
+	// Stale is true when code changed between SHA and the order's HeadSHA.
+	// Commits that touch only markdown or .polaris/brain/ do not count.
+	Stale bool `json:"stale"`
+	// Superseded is true when a later run of the same stage registered
+	// proof of the same kind.
+	Superseded bool `json:"superseded"`
 }
 
 // Stage is a unit of work within an order in the snapshot.
@@ -131,6 +159,10 @@ type Stage struct {
 	SessionID   string                     `json:"session_id,omitempty"`
 	Kind        string                     `json:"kind,omitempty"`
 	ReviewRound int                        `json:"review_round,omitempty"`
+	// StartedAt and CompletedAt come from the stage's last attempt; zero
+	// until it starts or finishes.
+	StartedAt   time.Time `json:"started_at,omitzero"`
+	CompletedAt time.Time `json:"completed_at,omitzero"`
 }
 
 // EventLine is a single parsed event in a session trace.

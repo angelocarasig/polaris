@@ -178,7 +178,7 @@ For each DONE report:
 | 40 | docs-and-revise-skills | ✅ |
 | 41 | land-and-resolve-skills | ☐ |
 | 42 | schedule-skill-pipeline | ☐ |
-| 43 | ui-delivery-types | ☐ |
+| 43 | ui-delivery-types | ✅ (+ proof SHA injection guard) |
 | 44 | proof-media-route | ✅ |
 | 45 | review-header-actions | ☐ |
 | 46 | review-conversation-and-media | ☐ |
