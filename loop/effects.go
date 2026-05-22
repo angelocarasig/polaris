@@ -9,8 +9,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/delivery"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 const (
@@ -307,6 +311,138 @@ func callEffectHandler(ctx context.Context, handler EffectHandler, effect reduce
 		}
 	}()
 	return handler(ctx, effect)
+}
+
+// Tracker providers recorded in an order's tracker ref.
+const (
+	trackerProviderLocal  = "local"
+	trackerProviderLinear = "linear"
+)
+
+// trackerProvider names the tracker the loop is configured with.
+func trackerProvider(cfg config.Config) string {
+	if cfg.Tracker.Linear.Enabled() {
+		return trackerProviderLinear
+	}
+	return trackerProviderLocal
+}
+
+// Outcomes a tracker effect completes with, in its result payload.
+const (
+	trackerOutcomeApplied   = "applied"
+	trackerOutcomeUnchanged = "unchanged"
+	trackerOutcomeNotFound  = "not_found"
+	trackerOutcomeNoRef     = "no_tracker_ref"
+	// trackerOutcomeOtherProvider means the effect was planned for a
+	// tracker the loop no longer uses.
+	trackerOutcomeOtherProvider = "other_provider"
+)
+
+// registerTrackerEffects registers the tracker_transition, tracker_workpad
+// and tracker_link handlers against the loop's tracker. A tracker error only
+// fails the effect, which the executor retries; it never stops the loop.
+func (l *Loop) registerTrackerEffects() {
+	handlers := map[reducer.EffectType]EffectHandler{
+		reducer.EffectTrackerTransition: trackerTransitionHandler(l.deps.Tracker, trackerProvider(l.config)),
+		reducer.EffectTrackerWorkpad:    trackerWorkpadHandler(l.deps.Tracker, trackerProvider(l.config)),
+		reducer.EffectTrackerLink:       trackerLinkHandler(l.deps.Tracker, trackerProvider(l.config)),
+	}
+	for kind, handler := range handlers {
+		if err := l.registerEffectHandler(kind, handler); err != nil {
+			l.logger.Error("register tracker effect handler failed", "type", string(kind), "error", err)
+		}
+	}
+}
+
+// trackerTransitionHandler moves the issue to the payload's state. It reads
+// the issue first and does nothing when the state already matches, so it
+// never fights Linear's own GitHub automation.
+func trackerTransitionHandler(tr tracker.Tracker, provider string) EffectHandler {
+	return func(ctx context.Context, effect reducer.Effect) EffectResult {
+		var payload reducer.TrackerTransitionPayload
+		if err := json.Unmarshal(effect.Payload, &payload); err != nil {
+			return trackerEffectFailed(fmt.Errorf("decode tracker_transition payload: %w", err))
+		}
+		ref, skip := trackerEffectRef(payload.TrackerRef, provider)
+		if skip != "" {
+			return trackerEffectDone(skip)
+		}
+		issues, err := tr.Get(ctx, []string{ref.Key})
+		if err != nil {
+			return trackerEffectFailed(fmt.Errorf("read tracker issue %s: %w", ref.Key, err))
+		}
+		for _, issue := range issues {
+			if issue.Key == ref.Key && issue.State == payload.To {
+				return trackerEffectDone(trackerOutcomeUnchanged)
+			}
+		}
+		return trackerEffectResult(tr.Transition(ctx, ref, payload.To))
+	}
+}
+
+// trackerWorkpadHandler replaces the issue's workpad comment.
+func trackerWorkpadHandler(tr tracker.Tracker, provider string) EffectHandler {
+	return func(ctx context.Context, effect reducer.Effect) EffectResult {
+		var payload reducer.TrackerWorkpadPayload
+		if err := json.Unmarshal(effect.Payload, &payload); err != nil {
+			return trackerEffectFailed(fmt.Errorf("decode tracker_workpad payload: %w", err))
+		}
+		ref, skip := trackerEffectRef(payload.TrackerRef, provider)
+		if skip != "" {
+			return trackerEffectDone(skip)
+		}
+		return trackerEffectResult(tr.UpsertWorkpad(ctx, ref, delivery.RenderWorkpad(payload.Workpad)))
+	}
+}
+
+// trackerLinkHandler attaches the PR link to the issue.
+func trackerLinkHandler(tr tracker.Tracker, provider string) EffectHandler {
+	return func(ctx context.Context, effect reducer.Effect) EffectResult {
+		var payload reducer.TrackerLinkPayload
+		if err := json.Unmarshal(effect.Payload, &payload); err != nil {
+			return trackerEffectFailed(fmt.Errorf("decode tracker_link payload: %w", err))
+		}
+		ref, skip := trackerEffectRef(payload.TrackerRef, provider)
+		if skip != "" {
+			return trackerEffectDone(skip)
+		}
+		return trackerEffectResult(tr.AttachLink(ctx, ref, payload.URL, payload.Title))
+	}
+}
+
+// trackerEffectRef returns the tracker reference to write to, or the outcome
+// to complete with when there is nothing to write.
+func trackerEffectRef(ref state.TrackerRef, provider string) (tracker.Ref, string) {
+	key := strings.TrimSpace(ref.Key)
+	if key == "" {
+		return tracker.Ref{}, trackerOutcomeNoRef
+	}
+	if ref.Provider != "" && ref.Provider != provider {
+		return tracker.Ref{}, trackerOutcomeOtherProvider
+	}
+	return tracker.Ref{ID: strings.TrimSpace(ref.ID), Key: key}, ""
+}
+
+// trackerEffectResult maps a tracker write's error to an effect result. An
+// issue the tracker no longer has completes the effect: retrying can't help.
+func trackerEffectResult(err error) EffectResult {
+	switch {
+	case err == nil:
+		return trackerEffectDone(trackerOutcomeApplied)
+	case errors.Is(err, tracker.ErrNotFound):
+		return trackerEffectDone(trackerOutcomeNotFound)
+	default:
+		return trackerEffectFailed(err)
+	}
+}
+
+func trackerEffectDone(outcome string) EffectResult {
+	payload, _ := json.Marshal(map[string]string{"outcome": outcome})
+	return EffectResult{Status: reducer.EffectResultCompleted, Payload: payload}
+}
+
+func trackerEffectFailed(err error) EffectResult {
+	return EffectResult{Status: reducer.EffectResultFailed, Err: err}
 }
 
 // effectOrderKey groups effects that must run one at a time. Effects without

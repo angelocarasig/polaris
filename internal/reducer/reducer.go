@@ -10,6 +10,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 type reduceHandler func(state.State, ingest.StateEvent) (state.State, []Effect, error)
@@ -150,15 +151,21 @@ func reduceDispatchRequested(current state.State, event ingest.StateEvent) (stat
 	delete(next.PendingReviews, payload.OrderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
-	effect, err := makeEffect(event, 0, EffectDispatch, map[string]any{
+	effects := newEffectBatch(event)
+	if err := effects.add(EffectDispatch, map[string]any{
 		"order_id":    payload.OrderID,
 		"stage_index": payload.StageIndex,
 		"attempt_id":  normalizedAttemptID(payload.AttemptID, event),
-	})
-	if err != nil {
+	}); err != nil {
 		return current, nil, fmt.Errorf("reduce dispatch_requested: %w", err)
 	}
-	return next, []Effect{effect}, nil
+	// Dispatching the first stage claims the order's tracker issue.
+	if payload.StageIndex == 0 {
+		if err := effects.trackerTransition(order, tracker.IssueInProgress); err != nil {
+			return current, nil, fmt.Errorf("reduce dispatch_requested tracker claim: %w", err)
+		}
+	}
+	return next, effects.effects, nil
 }
 
 func reduceDispatchCompleted(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
@@ -237,25 +244,40 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	next.Orders[payload.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
+	effects := newEffectBatch(event)
 	switch finish {
 	case finishReview:
-		effect, err := publishPREffect(event, 0, order)
-		if err != nil {
+		// Tracker effects go before publish: effects for one order run in
+		// order, and the issue should not wait on the push.
+		if err := effects.trackerTransition(order, tracker.IssueInReview); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_completed tracker transition: %w", err)
+		}
+		if err := effects.trackerWorkpad(order); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_completed tracker workpad: %w", err)
+		}
+		if err := effects.add(EffectPublishPR, publishPRPayload(order)); err != nil {
 			return current, nil, fmt.Errorf("reduce stage_completed publish: %w", err)
 		}
-		return next, []Effect{effect}, nil
 	case finishCompleted:
-		e0, err := makeEffect(event, 0, EffectWriteProjection, map[string]any{"order_id": payload.OrderID})
-		if err != nil {
+		if err := effects.add(EffectWriteProjection, map[string]any{"order_id": payload.OrderID}); err != nil {
 			return current, nil, fmt.Errorf("reduce stage_completed projection: %w", err)
 		}
-		e1, err := makeEffect(event, 1, EffectAck, map[string]any{"order_id": payload.OrderID})
-		if err != nil {
+		if err := effects.add(EffectAck, map[string]any{"order_id": payload.OrderID}); err != nil {
 			return current, nil, fmt.Errorf("reduce stage_completed ack: %w", err)
 		}
-		return next, []Effect{e0, e1}, nil
+		if err := effects.trackerWorkpad(order); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_completed tracker workpad: %w", err)
+		}
+		// An order with nothing to review is done once its stages are.
+		if err := effects.trackerTransition(order, tracker.IssueDone); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_completed tracker transition: %w", err)
+		}
+	default:
+		if err := effects.trackerWorkpad(order); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_completed tracker workpad: %w", err)
+		}
 	}
-	return next, nil, nil
+	return next, effects.effects, nil
 }
 
 func reduceStageFailed(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
@@ -282,15 +304,18 @@ func reduceStageFailed(current state.State, event ingest.StateEvent) (state.Stat
 	next.Orders[payload.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
-	effect, err := makeEffect(event, 0, EffectCleanup, map[string]any{
+	effects := newEffectBatch(event)
+	if err := effects.add(EffectCleanup, map[string]any{
 		"order_id":      payload.OrderID,
 		"stage_index":   payload.StageIndex,
 		"worktree_name": latestWorktreeName(stage),
-	})
-	if err != nil {
+	}); err != nil {
 		return current, nil, fmt.Errorf("reduce stage_failed cleanup: %w", err)
 	}
-	return next, []Effect{effect}, nil
+	if err := effects.trackerWorkpad(order); err != nil {
+		return current, nil, fmt.Errorf("reduce stage_failed tracker workpad: %w", err)
+	}
+	return next, effects.effects, nil
 }
 
 func reduceOrderCompleted(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {

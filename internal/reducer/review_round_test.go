@@ -47,6 +47,13 @@ func newReviewSequence(t *testing.T) *reviewSequence {
 	}
 }
 
+// track gives the sequence's order a tracker issue.
+func (s *reviewSequence) track() {
+	order := s.order()
+	order.Delivery.Tracker = testTrackerRef
+	s.state.Orders[deliveryOrderID] = order
+}
+
 // at returns the time of the sequence's next event.
 func (s *reviewSequence) at() time.Time {
 	return fixtureTime().Add(time.Duration(s.nextID) * time.Minute)
@@ -224,7 +231,8 @@ func TestReviewLandCIFailedReturnsToReview(t *testing.T) {
 			s.failLand(outcome)
 			s.requireStatus(state.OrderInReview, 1)
 			s.requireStages("execute:completed", "test-proof:completed", "land:failed")
-			assertEffectTypes(t, s.effects, EffectTrackerTransition, EffectPublishPR)
+			// No tracker ref: only the publish.
+			assertEffectTypes(t, s.effects, EffectPublishPR)
 
 			delivery := s.order().Delivery
 			wantError := outcome
@@ -234,10 +242,21 @@ func TestReviewLandCIFailedReturnsToReview(t *testing.T) {
 			if delivery.LastLandError != wantError || !delivery.ReviewRequestedAt.Equal(failedAt) {
 				t.Fatalf("delivery = %+v, want last_land_error %q at %v", *delivery, wantError, failedAt)
 			}
-			if got := string(s.effects[0].Payload); got != `{"order_id":"d1","to":"in_review","tracker_ref":{"provider":"","id":"","key":""}}` {
-				t.Fatalf("tracker_transition payload = %s", got)
-			}
 		})
+	}
+}
+
+func TestReviewLandFailedWithTrackerRefMovesIssueToReview(t *testing.T) {
+	s := newReviewSequence(t)
+	s.track()
+	s.approve(0)
+
+	s.failLand("ci_failed")
+	s.requireStatus(state.OrderInReview, 1)
+	assertEffectTypes(t, s.effects, EffectTrackerTransition, EffectTrackerWorkpad, EffectPublishPR)
+	want := `{"order_id":"d1","tracker_ref":{"provider":"linear","id":"uuid-d1","key":"ENG-1","url":"https://linear.app/x/issue/ENG-1"},"to":"in_review"}`
+	if got := string(s.effects[0].Payload); got != want {
+		t.Fatalf("tracker_transition payload = %s, want %s", got, want)
 	}
 }
 

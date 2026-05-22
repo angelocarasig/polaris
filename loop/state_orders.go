@@ -81,7 +81,26 @@ func (l *Loop) canonicalOrder(orderID string) (state.OrderNode, bool, error) {
 // emitOrderCreated creates order, or replaces it if its canonical copy is
 // terminal. A create for a live order is a no-op.
 func (l *Loop) emitOrderCreated(order Order) error {
-	return l.emitOrderEvent(ingest.EventOrderCreated, orderCreatedPayload(order, l.registry))
+	payload := orderCreatedPayload(order, l.registry)
+	payload.TrackerRef = l.backlogTrackerRef(payload.OrderID)
+	return l.emitOrderEvent(ingest.EventOrderCreated, payload)
+}
+
+// backlogTrackerRef returns the tracker ref of the backlog issue whose key
+// is orderID, or the zero ref when the order has no issue (schedule and
+// infrastructure orders).
+func (l *Loop) backlogTrackerRef(orderID string) state.TrackerRef {
+	for _, issue := range l.backlog {
+		if issue.Key == orderID && orderID != "" {
+			return state.TrackerRef{
+				Provider: trackerProvider(l.config),
+				ID:       issue.ID,
+				Key:      issue.Key,
+				URL:      issue.URL,
+			}
+		}
+	}
+	return state.TrackerRef{}
 }
 
 // emitOrderAmended amends a live order's stages and metadata from a new

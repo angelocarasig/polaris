@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -144,6 +145,13 @@ func (c *Client) do(ctx context.Context, query string, variables map[string]any,
 		}
 	}
 	if len(decoded.Errors) > 0 {
+		if entity, ok := entityNotFound(decoded.Errors); ok {
+			missing := &EntityNotFoundError{Entity: entity, Message: errorMessages(decoded.Errors)}
+			if entity == "Issue" {
+				return fmt.Errorf("%w: %w", missing, tracker.ErrNotFound)
+			}
+			return missing
+		}
 		return fmt.Errorf("linear query failed: %s", errorMessages(decoded.Errors))
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -233,6 +241,46 @@ func (c *Client) succeeded() {
 
 func unauthorized() error {
 	return fmt.Errorf("linear rejected the API key (%s): %w", unauthorizedHint, tracker.ErrUnauthorized)
+}
+
+// EntityNotFoundError reports a request that names an entity Linear does not
+// have. Only a missing Issue also wraps tracker.ErrNotFound: a missing
+// WorkflowState or Comment is Polaris's stale reference, not a lost issue.
+type EntityNotFoundError struct {
+	// Entity is the type Linear names, such as "Issue" or "WorkflowState".
+	Entity  string
+	Message string
+}
+
+func (e *EntityNotFoundError) Error() string {
+	return fmt.Sprintf("linear %s not found: %s", e.Entity, e.Message)
+}
+
+// entityNotFoundPrefix is how Linear words a missing entity; it reports it
+// only in the message, as "Entity not found: Issue".
+const entityNotFoundPrefix = "entity not found:"
+
+// entityNotFound returns the entity type named by a not-found error.
+func entityNotFound(errs []graphQLError) (string, bool) {
+	for _, e := range errs {
+		lower := strings.ToLower(e.Message)
+		i := strings.Index(lower, entityNotFoundPrefix)
+		if i < 0 {
+			continue
+		}
+		rest := strings.Fields(e.Message[i+len(entityNotFoundPrefix):])
+		if len(rest) == 0 {
+			return "", true
+		}
+		return strings.Trim(rest[0], ".,;:-"), true
+	}
+	return "", false
+}
+
+// isEntityNotFound reports whether err is a missing entity of type entity.
+func isEntityNotFound(err error, entity string) bool {
+	var missing *EntityNotFoundError
+	return errors.As(err, &missing) && missing.Entity == entity
 }
 
 func errorMessages(errs []graphQLError) string {

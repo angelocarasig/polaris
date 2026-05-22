@@ -180,8 +180,9 @@ func reduceOrderRequeued(current state.State, event ingest.StateEvent) (state.St
 		return current, nil, nil
 	}
 	// A cancelled delivery order's branch is queued for deletion and its PR
-	// is closed, so there is nothing to resume. A failed one keeps both.
-	if order.Status == state.OrderCancelled && order.Delivery != nil {
+	// is closed, so there is nothing to resume. A failed one keeps both. A
+	// cancelled order that never got a branch requeues like any other.
+	if order.Status == state.OrderCancelled && HasOrderBranch(order) {
 		return current, nil, nil
 	}
 	reset := false

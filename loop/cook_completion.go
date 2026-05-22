@@ -3,7 +3,6 @@ package loop
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -14,7 +13,6 @@ import (
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
-	"github.com/angelocarasig/polaris/tracker"
 )
 
 func (l *Loop) drainCompletions(ctx context.Context) error {
@@ -339,13 +337,6 @@ func (l *Loop) advanceAndPersist(ctx context.Context, cook *cookHandle, message 
 			} else {
 				l.logger.Warn("schedule bootstrap completed but schedule skill is still missing")
 			}
-		}
-		// Final stage of a non-failing order: mark its tracker issue done.
-		// Orders with no tracker issue (schedule, infrastructure) are not
-		// found and need nothing. Phase 31 moves this into an effect.
-		ref := tracker.Ref{ID: cook.orderID, Key: cook.orderID}
-		if err := l.deps.Tracker.Transition(ctx, ref, tracker.IssueDone); err != nil && !errors.Is(err, tracker.ErrNotFound) {
-			return fmt.Errorf("mark tracker issue %s done: %w", cook.orderID, err)
 		}
 	}
 	return nil

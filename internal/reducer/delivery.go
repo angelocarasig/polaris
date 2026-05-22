@@ -8,6 +8,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 // OrderBranchCreatedPayload is the payload of an order_branch_created event:
@@ -74,9 +75,6 @@ type ReviewReworkExternalPayload struct {
 const (
 	// trackerStateRework is the tracker state recorded when rework applies.
 	trackerStateRework = "rework"
-	// trackerStateInReview is the tracker state an order returns to after a
-	// failed land.
-	trackerStateInReview = "in_review"
 	// landOutcomeConflict is the land outcome that sends an order to a
 	// resolve stage instead of back to review.
 	landOutcomeConflict = "conflict"
@@ -187,7 +185,15 @@ func reducePROpened(current state.State, event ingest.StateEvent) (state.State, 
 	order.UpdatedAt = event.Timestamp
 	next.Orders[order.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-	return next, nil, nil
+
+	effects := newEffectBatch(event)
+	if err := effects.trackerLink(order); err != nil {
+		return current, nil, fmt.Errorf("reduce pr_opened tracker link: %w", err)
+	}
+	if err := effects.trackerWorkpad(order); err != nil {
+		return current, nil, fmt.Errorf("reduce pr_opened tracker workpad: %w", err)
+	}
+	return next, effects.effects, nil
 }
 
 func reducePRUpdated(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
@@ -227,11 +233,16 @@ func reducePRMerged(current state.State, event ingest.StateEvent) (state.State, 
 
 	// A land stage that has not reported yet is moot once the PR merged.
 	next, order := closeDeliveryOrder(current, order.OrderID, state.OrderCompleted, state.StageSkipped, event)
-	effect, err := makeEffect(event, 0, EffectDeleteBranch, deleteBranchPayload(order))
-	if err != nil {
+	// Tracker effects go first: effects for one order run in order, and a
+	// tracker write should not wait on branch cleanup.
+	effects := newEffectBatch(event)
+	if err := effects.trackerTransition(order, tracker.IssueDone); err != nil {
+		return current, nil, fmt.Errorf("reduce pr_merged tracker transition: %w", err)
+	}
+	if err := effects.deleteBranch(order); err != nil {
 		return current, nil, fmt.Errorf("reduce pr_merged delete branch: %w", err)
 	}
-	return next, []Effect{effect}, nil
+	return next, effects.effects, nil
 }
 
 func reducePRClosed(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
@@ -245,11 +256,14 @@ func reducePRClosed(current state.State, event ingest.StateEvent) (state.State, 
 	}
 
 	next, order := closeDeliveryOrder(current, order.OrderID, state.OrderCancelled, state.StageCancelled, event)
-	effect, err := makeEffect(event, 0, EffectDeleteBranch, deleteBranchPayload(order))
-	if err != nil {
+	effects := newEffectBatch(event)
+	if err := effects.trackerTransition(order, tracker.IssueCancelled); err != nil {
+		return current, nil, fmt.Errorf("reduce pr_closed tracker transition: %w", err)
+	}
+	if err := effects.deleteBranch(order); err != nil {
 		return current, nil, fmt.Errorf("reduce pr_closed delete branch: %w", err)
 	}
-	return next, []Effect{effect}, nil
+	return next, effects.effects, nil
 }
 
 // reduceIssueCancelledExternal cancels an order whose tracker issue was
@@ -265,22 +279,23 @@ func reduceIssueCancelledExternal(current state.State, event ingest.StateEvent) 
 	}
 
 	next, order := closeDeliveryOrder(current, order.OrderID, state.OrderCancelled, state.StageCancelled, event)
-	effects := make([]Effect, 0, 2)
+	// The issue is already cancelled, so only the workpad changes.
+	effects := newEffectBatch(event)
+	if err := effects.trackerWorkpad(order); err != nil {
+		return current, nil, fmt.Errorf("reduce issue_cancelled_external tracker workpad: %w", err)
+	}
 	if order.Delivery.PRNumber > 0 {
-		effect, err := makeEffect(event, len(effects), EffectGitHubClosePR, map[string]any{
+		if err := effects.add(EffectGitHubClosePR, map[string]any{
 			"order_id":  order.OrderID,
 			"pr_number": order.Delivery.PRNumber,
-		})
-		if err != nil {
+		}); err != nil {
 			return current, nil, fmt.Errorf("reduce issue_cancelled_external close pr: %w", err)
 		}
-		effects = append(effects, effect)
 	}
-	effect, err := makeEffect(event, len(effects), EffectDeleteBranch, deleteBranchPayload(order))
-	if err != nil {
+	if err := effects.deleteBranch(order); err != nil {
 		return current, nil, fmt.Errorf("reduce issue_cancelled_external delete branch: %w", err)
 	}
-	return next, append(effects, effect), nil
+	return next, effects.effects, nil
 }
 
 // reviewingOrder returns the delivery order with orderID when it is in review
@@ -313,7 +328,12 @@ func reduceReviewApprovedExternal(current state.State, event ingest.StateEvent) 
 	order.UpdatedAt = event.Timestamp
 	next.Orders[order.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-	return next, nil, nil
+
+	effects := newEffectBatch(event)
+	if err := effects.trackerWorkpad(order); err != nil {
+		return current, nil, fmt.Errorf("reduce review_approved_external tracker workpad: %w", err)
+	}
+	return next, effects.effects, nil
 }
 
 // reduceReviewReworkExternal sends an order back to work for the next review
@@ -338,7 +358,12 @@ func reduceReviewReworkExternal(current state.State, event ingest.StateEvent) (s
 	order.UpdatedAt = event.Timestamp
 	next.Orders[order.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-	return next, nil, nil
+
+	effects := newEffectBatch(event)
+	if err := effects.trackerWorkpad(order); err != nil {
+		return current, nil, fmt.Errorf("reduce review_rework_external tracker workpad: %w", err)
+	}
+	return next, effects.effects, nil
 }
 
 // reduceLandFailed handles a failed land stage without failing the order. A
@@ -357,11 +382,15 @@ func reduceLandFailed(current state.State, event ingest.StateEvent, payload orde
 
 	outcome := stringx.Normalize(payload.LandOutcome)
 	order.Delivery.LastLandError = stringx.FirstNonEmpty(outcome, payload.Error)
+	effects := newEffectBatch(event)
 	if outcome == landOutcomeConflict {
 		order.Stages = SynthesizeResolve(order)
 		order.Status = state.OrderActive
 		next.Orders[order.OrderID] = order
-		return next, nil, nil
+		if err := effects.trackerWorkpad(order); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_failed tracker workpad: %w", err)
+		}
+		return next, effects.effects, nil
 	}
 
 	order.Status = state.OrderInReview
@@ -369,15 +398,16 @@ func reduceLandFailed(current state.State, event ingest.StateEvent, payload orde
 	order.Delivery.ReviewRequestedAt = event.Timestamp
 	next.Orders[order.OrderID] = order
 
-	transition, err := trackerTransitionEffect(event, 0, order, trackerStateInReview)
-	if err != nil {
+	if err := effects.trackerTransition(order, tracker.IssueInReview); err != nil {
 		return current, nil, fmt.Errorf("reduce stage_failed tracker transition: %w", err)
 	}
-	publish, err := publishPREffect(event, 1, order)
-	if err != nil {
+	if err := effects.trackerWorkpad(order); err != nil {
+		return current, nil, fmt.Errorf("reduce stage_failed tracker workpad: %w", err)
+	}
+	if err := effects.add(EffectPublishPR, publishPRPayload(order)); err != nil {
 		return current, nil, fmt.Errorf("reduce stage_failed publish: %w", err)
 	}
-	return next, []Effect{transition, publish}, nil
+	return next, effects.effects, nil
 }
 
 // closeDeliveryOrder moves an order to a terminal status. Stages that have
@@ -405,26 +435,30 @@ func closeDeliveryOrder(
 	return next, order
 }
 
-func deleteBranchPayload(order state.OrderNode) map[string]any {
+// deleteBranch plans deleting the order's branch and worktree. An order that
+// never got a branch has nothing to delete.
+func (b *effectBatch) deleteBranch(order state.OrderNode) error {
+	if !HasOrderBranch(order) {
+		return nil
+	}
+	return b.add(EffectDeleteBranch, map[string]any{
+		"order_id": order.OrderID,
+		"branch":   order.Delivery.Branch,
+	})
+}
+
+// HasOrderBranch reports whether the order has a branch of its own. A
+// tracked order has a Delivery from creation but no branch until its first
+// dispatch; until then there is nothing to keep, publish or delete.
+func HasOrderBranch(order state.OrderNode) bool {
+	return order.Delivery != nil && order.Delivery.Branch != ""
+}
+
+// publishPRPayload is the payload of a publish_pr effect: push the order
+// branch and open or update its PR.
+func publishPRPayload(order state.OrderNode) map[string]any {
 	return map[string]any{
 		"order_id": order.OrderID,
 		"branch":   order.Delivery.Branch,
 	}
-}
-
-// publishPREffect pushes the order branch and opens or updates its PR.
-func publishPREffect(event ingest.StateEvent, index int, order state.OrderNode) (Effect, error) {
-	return makeEffect(event, index, EffectPublishPR, map[string]any{
-		"order_id": order.OrderID,
-		"branch":   order.Delivery.Branch,
-	})
-}
-
-// trackerTransitionEffect moves the order's tracker issue to the to state.
-func trackerTransitionEffect(event ingest.StateEvent, index int, order state.OrderNode, to string) (Effect, error) {
-	return makeEffect(event, index, EffectTrackerTransition, map[string]any{
-		"order_id":    order.OrderID,
-		"to":          to,
-		"tracker_ref": order.Delivery.Tracker,
-	})
 }

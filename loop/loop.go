@@ -125,6 +125,7 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 		Mode:   state.RunMode(cfg.Mode),
 	}
 	loop.effectLedger = reducer.NewEffectLedger()
+	loop.registerTrackerEffects()
 	loop.publishState()
 	return loop
 }

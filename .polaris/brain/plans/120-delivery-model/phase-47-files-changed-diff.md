@@ -15,6 +15,7 @@ A GitHub-style "Files changed" view: a file list, a collapsible section per file
   - CSS goes in `ui/src/polaris.css`
 - **`ui/src/routes/reviews.tsx`** and **`ReviewList.tsx`:**
   - `validateSearch` handles `?order=<id>&tab=conversation|files`, which replaces the index-based tab state at `ReviewList.tsx:79`
+  - `tab=conversation` renders phase 46's `<ReviewConversation order={order} />` under phase 45's header. Phase 46 built it but mounted it nowhere.
   - a file list beside the diff, built from `stat`
 - **`server/server.go:294`:** the diff endpoint finds the order worktree from canonical `Delivery`, not from `ReadPendingReview`, and diffs `-M <Delivery.BaseSHA or merge-base origin/<base> HEAD>...HEAD`. Local `main` goes stale when merges happen on GitHub.
 

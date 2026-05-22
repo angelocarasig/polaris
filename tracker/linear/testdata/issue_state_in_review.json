@@ -1,0 +1,10 @@
+{
+  "data": {
+    "issue": {
+      "id": "uuid-eng-4",
+      "identifier": "ENG-4",
+      "state": { "id": "state-review", "name": "In Review", "type": "started" },
+      "team": { "id": "team-eng", "key": "ENG" }
+    }
+  }
+}

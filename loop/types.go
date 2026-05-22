@@ -236,6 +236,9 @@ type Loop struct {
 
 	reconciledFailures []reconciledFailure
 	lastMiseWarnings   []string
+	// backlog is the tracker issues in the latest mise brief. order_created
+	// takes an order's tracker ref from the issue whose key is its ID.
+	backlog []tracker.Issue
 
 	lastLoopFailure *LoopFailureEnvelope
 

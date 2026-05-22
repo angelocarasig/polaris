@@ -24,11 +24,15 @@ type Tracker interface {
 	// tracker has no issue for ref.
 	Transition(ctx context.Context, ref Ref, state IssueState) error
 	// UpsertWorkpad creates or replaces the issue's single Polaris workpad
-	// comment.
+	// comment, the one containing WorkpadMarker.
 	UpsertWorkpad(ctx context.Context, ref Ref, markdown string) error
 	// AttachLink attaches url to the issue, once per url.
 	AttachLink(ctx context.Context, ref Ref, url, title string) error
 }
+
+// WorkpadMarker marks the one comment per issue that Polaris owns. Workpad
+// markdown must contain it; UpsertWorkpad finds the comment to replace by it.
+const WorkpadMarker = "<!-- polaris:workpad -->"
 
 // Ref identifies one issue. Key is the human-facing identifier (the order
 // ID, e.g. "12" or "ENG-12"); ID is the tracker's own identifier, which may

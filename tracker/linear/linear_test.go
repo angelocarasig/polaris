@@ -1,11 +1,9 @@
 package linear
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -441,40 +439,5 @@ func TestMissingApprovalStates(t *testing.T) {
 				t.Fatalf("request = %#v, want workflowStates filtered by team ENG", req)
 			}
 		})
-	}
-}
-
-func TestTransitionIsNoOpWithoutRequests(t *testing.T) {
-	fake, srv := newFakeLinear(t)
-	var logs bytes.Buffer
-	opts := teamOptions()
-	opts.Logger = slog.New(slog.NewTextHandler(&logs, nil))
-	tr := newTestTracker(srv, opts, nil)
-
-	for _, key := range []string{"ENG-4", "schedule"} {
-		if err := tr.Transition(context.Background(), tracker.Ref{Key: key}, tracker.IssueDone); err != nil {
-			t.Fatalf("Transition(%s): %v", key, err)
-		}
-	}
-	if n := len(fake.requests()); n != 0 {
-		t.Fatalf("requests = %d, want 0", n)
-	}
-	if want := "skipping transition of ENG-4 to done"; !strings.Contains(logs.String(), want) {
-		t.Fatalf("logs = %q, want %q", logs.String(), want)
-	}
-}
-
-func TestWritesOtherThanTransitionAreUnsupported(t *testing.T) {
-	fake, srv := newFakeLinear(t)
-	tr := newTestTracker(srv, teamOptions(), nil)
-	ref := tracker.Ref{Key: "ENG-4"}
-	if err := tr.UpsertWorkpad(context.Background(), ref, "pad"); !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("UpsertWorkpad err = %v, want ErrUnsupported", err)
-	}
-	if err := tr.AttachLink(context.Background(), ref, "https://example.com", "PR"); !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("AttachLink err = %v, want ErrUnsupported", err)
-	}
-	if n := len(fake.requests()); n != 0 {
-		t.Fatalf("requests = %d, want 0", n)
 	}
 }

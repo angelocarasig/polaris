@@ -16,6 +16,7 @@ import (
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/tracker"
+	"github.com/angelocarasig/polaris/tracker/linear"
 )
 
 func TestBuilderBuildWritesMiseJSON(t *testing.T) {
@@ -116,6 +117,64 @@ func TestBuilderTrackerErrorFailsBuild(t *testing.T) {
 	_, _, _, err := builder.Build(context.Background(), ActiveSummary{}, nil)
 	if !errors.Is(err, tracker.ErrUnauthorized) {
 		t.Fatalf("err = %v, want ErrUnauthorized", err)
+	}
+}
+
+func TestBuilderKeepsLastBacklogWhenTrackerUnavailable(t *testing.T) {
+	failures := []error{
+		tracker.ErrRateLimited{RetryAt: time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)},
+		&linear.UnavailableError{RetryAt: time.Date(2026, 11, 29, 12, 0, 30, 0, time.UTC), Err: errors.New("linear returned HTTP 502")},
+	}
+	for _, failure := range failures {
+		t.Run(fmt.Sprintf("%T", failure), func(t *testing.T) {
+			issues := []tracker.Issue{{Key: "7", Title: "x", State: tracker.IssueTodo}}
+			tr := &fakeTracker{issues: issues}
+			builder := NewBuilder(t.TempDir(), config.DefaultConfig(), tr)
+			if _, _, _, err := builder.Build(context.Background(), ActiveSummary{}, nil); err != nil {
+				t.Fatalf("first build: %v", err)
+			}
+
+			tr.issues, tr.err = nil, failure
+			brief, warnings, changed, err := builder.Build(context.Background(), ActiveSummary{}, nil)
+			if err != nil {
+				t.Fatalf("build with tracker down: %v", err)
+			}
+			if !reflect.DeepEqual(brief.Backlog, issues) {
+				t.Fatalf("backlog = %#v, want the last known %#v", brief.Backlog, issues)
+			}
+			if changed {
+				t.Fatal("mise reported changed: the warning must not churn mise content")
+			}
+			want := "tracker unavailable: " + failure.Error() + "; using last known backlog"
+			if !reflect.DeepEqual(warnings, []string{want}) {
+				t.Fatalf("warnings = %#v, want %q", warnings, want)
+			}
+		})
+	}
+}
+
+func TestBuilderFallsBackToPreviousMiseBacklog(t *testing.T) {
+	projectDir := t.TempDir()
+	issues := []tracker.Issue{{Key: "9", Title: "from disk", State: tracker.IssueTodo}}
+	first := NewBuilder(projectDir, config.DefaultConfig(), &fakeTracker{issues: issues})
+	if _, _, _, err := first.Build(context.Background(), ActiveSummary{}, nil); err != nil {
+		t.Fatalf("first build: %v", err)
+	}
+
+	// A new process whose first read fails reads the backlog mise.json kept.
+	restarted := NewBuilder(projectDir, config.DefaultConfig(), &fakeTracker{err: tracker.ErrRateLimited{}})
+	brief, warnings, _, err := restarted.Build(context.Background(), ActiveSummary{}, nil)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if len(brief.Backlog) != 1 || brief.Backlog[0].Key != "9" || len(warnings) != 1 {
+		t.Fatalf("backlog = %#v warnings = %#v, want issue 9 and one warning", brief.Backlog, warnings)
+	}
+
+	empty := NewBuilder(t.TempDir(), config.DefaultConfig(), &fakeTracker{err: tracker.ErrRateLimited{}})
+	brief, _, _, err = empty.Build(context.Background(), ActiveSummary{}, nil)
+	if err != nil || len(brief.Backlog) != 0 {
+		t.Fatalf("build with no history = %#v, %v; want an empty backlog", brief.Backlog, err)
 	}
 }
 

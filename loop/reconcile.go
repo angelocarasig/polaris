@@ -234,12 +234,12 @@ func (l *Loop) reconcileStaleDispatchStages() error {
 
 // reconcileFailedOrders archives failed orders with order_archived and stores
 // summaries so the scheduler can decide whether to re-queue the work. The
-// schedule order is kept, and so are delivery orders: they keep their
-// branch, PR and tracker link, and resume on the same branch through requeue.
+// schedule order is kept, and so are orders with a branch: they keep it,
+// their PR and tracker link, and resume on the same branch through requeue.
 func (l *Loop) reconcileFailedOrders() error {
 	var failures []reconciledFailure
 	for _, order := range canonicalOrdersBySequence(l.canonical) {
-		if order.Status != state.OrderFailed || order.Delivery != nil {
+		if order.Status != state.OrderFailed || reducer.HasOrderBranch(order) {
 			continue
 		}
 		if strings.EqualFold(strings.TrimSpace(order.OrderID), scheduleOrderID) {

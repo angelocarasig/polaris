@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 
 	"github.com/angelocarasig/polaris/tracker"
 )
@@ -35,6 +36,11 @@ type Options struct {
 type Tracker struct {
 	client *Client
 	opts   Options
+
+	// statesMu guards teamStates, each team's workflow states, read once
+	// per team for transitions.
+	statesMu   sync.Mutex
+	teamStates map[string][]workflowState
 }
 
 var _ tracker.Tracker = (*Tracker)(nil)
@@ -68,7 +74,7 @@ const issuesQuery = `query PolarisIssues($filter: IssueFilter!, $first: Int!, $a
 
 const workflowStatesQuery = `query PolarisWorkflowStates($filter: WorkflowStateFilter) {
   workflowStates(first: 250, filter: $filter) {
-    nodes { id name type }
+    nodes { id name type position }
   }
 }`
 
@@ -109,9 +115,10 @@ type issueNode struct {
 }
 
 type workflowState struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Type     string  `json:"type"`
+	Position float64 `json:"position"`
 }
 
 type workflowStatesData struct {
@@ -157,35 +164,6 @@ func (t *Tracker) Get(ctx context.Context, keys []string) ([]tracker.Issue, erro
 		return nil, fmt.Errorf("get linear issues: %w", err)
 	}
 	return issues, nil
-}
-
-// Transition does nothing yet and sends no request: the loop calls it on
-// every final stage completion, and an error or a live call there would stop
-// the loop. Writes arrive in phase 31.
-func (t *Tracker) Transition(_ context.Context, ref tracker.Ref, state tracker.IssueState) error {
-	key := ref.Key
-	if key == "" {
-		key = ref.ID
-	}
-	t.logger().Info(fmt.Sprintf("linear tracker writes arrive in phase 31; skipping transition of %s to %s", key, state))
-	return nil
-}
-
-func (t *Tracker) logger() *slog.Logger {
-	if t.opts.Logger == nil {
-		return slog.Default()
-	}
-	return t.opts.Logger
-}
-
-// UpsertWorkpad is unsupported until the tracker's writes are added.
-func (t *Tracker) UpsertWorkpad(_ context.Context, ref tracker.Ref, _ string) error {
-	return fmt.Errorf("linear issue %s workpad: %w", ref.Key, errors.ErrUnsupported)
-}
-
-// AttachLink is unsupported until the tracker's writes are added.
-func (t *Tracker) AttachLink(_ context.Context, ref tracker.Ref, _, _ string) error {
-	return fmt.Errorf("linear issue %s link: %w", ref.Key, errors.ErrUnsupported)
 }
 
 // MissingApprovalStates returns the approval states (merging, rework) with no

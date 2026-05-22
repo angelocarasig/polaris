@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -146,9 +148,13 @@ func (f *fakeWorktree) CommitAll(name, message string) (string, error) {
 	return f.Head(name)
 }
 
-// fakeTracker records done transitions and holds no issues.
+// fakeTracker records writes and holds no issues. Effect handlers call it
+// from executor goroutines, so it locks.
 type fakeTracker struct {
-	doneCalls []string
+	mu          sync.Mutex
+	transitions []string // "key:state"
+	workpads    []string
+	links       []string
 }
 
 func (f *fakeTracker) ListEligible(context.Context) ([]tracker.Issue, error) { return nil, nil }
@@ -156,15 +162,45 @@ func (f *fakeTracker) ListEligible(context.Context) ([]tracker.Issue, error) { r
 func (f *fakeTracker) Get(context.Context, []string) ([]tracker.Issue, error) { return nil, nil }
 
 func (f *fakeTracker) Transition(_ context.Context, ref tracker.Ref, state tracker.IssueState) error {
-	if state == tracker.IssueDone {
-		f.doneCalls = append(f.doneCalls, ref.Key)
-	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.transitions = append(f.transitions, ref.Key+":"+string(state))
 	return nil
 }
 
-func (f *fakeTracker) UpsertWorkpad(context.Context, tracker.Ref, string) error { return nil }
+func (f *fakeTracker) UpsertWorkpad(_ context.Context, ref tracker.Ref, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.workpads = append(f.workpads, ref.Key)
+	return nil
+}
 
-func (f *fakeTracker) AttachLink(context.Context, tracker.Ref, string, string) error { return nil }
+func (f *fakeTracker) AttachLink(_ context.Context, ref tracker.Ref, url, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.links = append(f.links, ref.Key+":"+url)
+	return nil
+}
+
+// transitionsSnapshot returns every transition as "key:state".
+func (f *fakeTracker) transitionsSnapshot() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.transitions)
+}
+
+// doneCalls returns the keys of issues moved to done.
+func (f *fakeTracker) doneCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var keys []string
+	for _, transition := range f.transitions {
+		if key, ok := strings.CutSuffix(transition, ":"+string(tracker.IssueDone)); ok {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
 
 type fakeMise struct {
 	brief    mise.Brief
@@ -617,12 +653,14 @@ func TestCycleCompletesCookAndMarksDone(t *testing.T) {
 		t.Fatalf("sessions = %d", len(rt.sessions))
 	}
 	rt.sessions[0].complete("completed")
+	trackTestOrder(t, l, "42")
 
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("completion cycle: %v", err)
 	}
-	if len(ar.doneCalls) != 1 || ar.doneCalls[0] != "42" {
-		t.Fatalf("backlog done calls = %#v", ar.doneCalls)
+	runEffectsUntilIdle(t, l)
+	if got := ar.doneCalls(); len(got) != 1 || got[0] != "42" {
+		t.Fatalf("backlog done calls = %#v", got)
 	}
 	// Verify the order was removed from orders.json after completion.
 	updatedOrders, err := readOrders(l.deps.OrdersFile)
@@ -1418,12 +1456,14 @@ func TestCycleCompletesAdoptedCookFromMetaState(t *testing.T) {
 	})
 	l.cooks.adoptedTargets = map[string]string{"42": sessionID}
 	l.cooks.adoptedSessions = []string{sessionID}
+	trackTestOrder(t, l, "42")
 
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("cycle: %v", err)
 	}
-	if len(ar.doneCalls) != 1 || ar.doneCalls[0] != "42" {
-		t.Fatalf("unexpected done calls: %#v", ar.doneCalls)
+	runEffectsUntilIdle(t, l)
+	if got := ar.doneCalls(); len(got) != 1 || got[0] != "42" {
+		t.Fatalf("unexpected done calls: %#v", got)
 	}
 	if len(l.cooks.adoptedTargets) != 0 {
 		t.Fatalf("expected adopted targets to be cleared, got %#v", l.cooks.adoptedTargets)

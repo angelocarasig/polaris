@@ -20,6 +20,9 @@ type OrderCreatedPayload struct {
 	Rationale string            `json:"rationale"`
 	Stages    []state.StageNode `json:"stages"`
 	Metadata  map[string]string `json:"metadata,omitempty"`
+	// TrackerRef is the tracker issue the order delivers: the mise backlog
+	// item whose id is the order ID. Zero for orders with no issue.
+	TrackerRef state.TrackerRef `json:"tracker_ref,omitzero"`
 }
 
 // OrderAmendedPayload is the payload of an order_amended event. It rewrites
@@ -61,7 +64,7 @@ func reduceOrderCreated(current state.State, event ingest.StateEvent) (state.Sta
 		delete(next.PendingReviews, orderID)
 	}
 
-	next.Orders[orderID] = state.OrderNode{
+	order := state.OrderNode{
 		OrderID:   orderID,
 		Sequence:  sequence,
 		Title:     strings.TrimSpace(payload.Title),
@@ -73,6 +76,10 @@ func reduceOrderCreated(current state.State, event ingest.StateEvent) (state.Sta
 		UpdatedAt: event.Timestamp,
 		Metadata:  payload.Metadata,
 	}
+	if ref := payload.TrackerRef; strings.TrimSpace(ref.Key) != "" {
+		order.Delivery = &state.OrderDeliveryNode{Tracker: ref}
+	}
+	next.Orders[orderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
 }

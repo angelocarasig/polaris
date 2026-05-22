@@ -1,0 +1,15 @@
+{
+  "data": {
+    "workflowStates": {
+      "nodes": [
+        { "id": "state-canceled", "name": "Canceled", "type": "canceled", "position": 6 },
+        { "id": "state-done", "name": "Done", "type": "completed", "position": 5 },
+        { "id": "state-review", "name": "Code Review", "type": "started", "position": 3 },
+        { "id": "state-progress", "name": "Doing", "type": "started", "position": 2 },
+        { "id": "state-merging", "name": "Merging", "type": "started", "position": 4 },
+        { "id": "state-todo", "name": "Todo", "type": "unstarted", "position": 1 },
+        { "id": "state-backlog", "name": "Backlog", "type": "backlog", "position": 0 }
+      ]
+    }
+  }
+}

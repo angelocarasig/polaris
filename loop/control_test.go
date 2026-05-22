@@ -550,16 +550,19 @@ func TestControlMergeFinalStageActiveOrderFiresDone(t *testing.T) {
 		worktreeName: "42-0-execute",
 		sessionID:    "sess-42",
 	}
+	trackTestOrder(t, l, "42")
 
 	if err := l.controlMerge("42"); err != nil {
 		t.Fatalf("controlMerge: %v", err)
 	}
-	// Order was the final stage of an active order → advanceAndPersist marks the tracker issue done.
-	if len(ar.doneCalls) == 0 {
-		t.Fatal("expected a tracker done transition for final stage of active order")
+	// The final stage of an active order plans the done transition as an
+	// effect; completion never calls the tracker itself.
+	if got := ar.doneCalls(); len(got) != 0 {
+		t.Fatalf("done calls during completion = %#v, want none", got)
 	}
-	if ar.doneCalls[0] != "42" {
-		t.Fatalf("done call arg = %q, want 42", ar.doneCalls[0])
+	runEffectsUntilIdle(t, l)
+	if got := ar.doneCalls(); len(got) != 1 || got[0] != "42" {
+		t.Fatalf("done calls = %#v, want [42]", got)
 	}
 }
 

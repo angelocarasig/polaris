@@ -274,10 +274,15 @@ func TestIntegrationSuccessPipeline(t *testing.T) {
 	})
 	l, deps := env.loop, env
 	seedCanonicalState(l, orders)
+	trackTestOrder(t, l, "pipeline-1")
 
-	// Cycle 1: dispatch stage 0 (execute).
+	// Cycle 1: dispatch stage 0 (execute), which claims the tracker issue.
 	if err := l.Cycle(context.Background()); err != nil {
 		t.Fatalf("cycle 1: %v", err)
+	}
+	runEffectsUntilIdle(t, l)
+	if got := deps.ar.transitionsSnapshot(); !reflect.DeepEqual(got, []string{"pipeline-1:in_progress"}) {
+		t.Fatalf("tracker transitions after dispatch = %#v, want the claim", got)
 	}
 	if len(deps.rt.calls) != 1 {
 		t.Fatalf("cycle 1 spawn calls = %d, want 1", len(deps.rt.calls))
@@ -345,9 +350,11 @@ func TestIntegrationSuccessPipeline(t *testing.T) {
 		}
 	}
 
-	// The tracker issue should have been marked done once for the completed order.
-	if len(deps.ar.doneCalls) != 1 || deps.ar.doneCalls[0] != "pipeline-1" {
-		t.Fatalf("done calls = %#v, want [pipeline-1]", deps.ar.doneCalls)
+	// The tracker issue should have been marked done once for the completed
+	// order, by an effect.
+	runEffectsUntilIdle(t, l)
+	if got := deps.ar.doneCalls(); len(got) != 1 || got[0] != "pipeline-1" {
+		t.Fatalf("done calls = %#v, want [pipeline-1]", got)
 	}
 
 	// Verify total spawn calls: 3 stages = 3 dispatches.
@@ -438,8 +445,8 @@ func TestIntegrationDeliveryPipelineSharesOneWorktreeAndBranch(t *testing.T) {
 	if !reflect.DeepEqual(*order.Delivery, want) {
 		t.Fatalf("delivery = %+v, want %+v", *order.Delivery, want)
 	}
-	if len(env.ar.doneCalls) != 0 {
-		t.Fatalf("tracker done calls = %#v, want none for an order in review", env.ar.doneCalls)
+	if got := env.ar.doneCalls(); len(got) != 0 {
+		t.Fatalf("tracker done calls = %#v, want none for an order in review", got)
 	}
 }
 

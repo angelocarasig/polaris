@@ -44,6 +44,13 @@ const (
 	// EffectTrackerTransition moves an order's tracker issue to a new state.
 	EffectTrackerTransition EffectType = "tracker_transition"
 
+	// EffectTrackerWorkpad replaces the workpad comment on an order's
+	// tracker issue.
+	EffectTrackerWorkpad EffectType = "tracker_workpad"
+
+	// EffectTrackerLink attaches an order's PR link to its tracker issue.
+	EffectTrackerLink EffectType = "tracker_link"
+
 	// EffectNoopTest is a test-only effect kind. No production handler is
 	// registered for it; tests register one to exercise the executor.
 	EffectNoopTest EffectType = "noop_test"

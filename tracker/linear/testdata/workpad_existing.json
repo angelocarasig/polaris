@@ -1,0 +1,12 @@
+{
+  "data": {
+    "issue": {
+      "id": "uuid-eng-4",
+      "comments": {
+        "nodes": [
+          { "id": "comment-pad", "body": "<!-- polaris:workpad -->\nold pad" }
+        ]
+      }
+    }
+  }
+}

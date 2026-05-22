@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,6 +26,9 @@ type Builder struct {
 	now         func() time.Time
 	TaskTypes   []TaskTypeSummary
 	lastContent []byte // JSON sans GeneratedAt for change detection
+	// lastBacklog is the last backlog the tracker returned; nil until the
+	// first successful read.
+	lastBacklog []tracker.Issue
 }
 
 // NewBuilder returns a builder that reads the backlog from tr.
@@ -42,11 +46,15 @@ func NewBuilder(projectDir string, cfg config.Config, tr tracker.Tracker) *Build
 func (b *Builder) Build(ctx context.Context, activeSummary ActiveSummary, recentHistory []HistoryItem) (Brief, []string, bool, error) {
 	warnings := make([]string, 0)
 
-	issues, err := b.tracker.ListEligible(ctx)
+	backlog, warning, err := b.readBacklog(ctx)
 	if err != nil {
-		return Brief{}, warnings, false, fmt.Errorf("list tracker issues: %w", err)
+		return Brief{}, warnings, false, err
 	}
-	backlog := openIssues(issues)
+	if warning != "" {
+		// Returned, not stored in the brief: the error text changes on each
+		// attempt, and mise content changes would reschedule every cycle.
+		warnings = append(warnings, warning)
+	}
 
 	tickets, err := b.readTickets()
 	if err != nil {
@@ -92,7 +100,7 @@ func (b *Builder) Build(ctx context.Context, activeSummary ActiveSummary, recent
 		RecentEvents:  recentEvents,
 		Routing:       routing,
 		TaskTypes:     b.TaskTypes,
-		Warnings:      warnings,
+		Warnings:      []string{},
 	}
 
 	// Only write when content actually changed (ignore GeneratedAt).
@@ -110,6 +118,42 @@ func (b *Builder) Build(ctx context.Context, activeSummary ActiveSummary, recent
 		b.lastContent = content
 	}
 	return brief, warnings, changed, nil
+}
+
+// readBacklog returns the tracker's open issues. When the tracker can't be
+// read, it returns the last known backlog (from this process, else from the
+// previous mise.json) and a warning, so a tracker outage or rate limit never
+// stops the cycle. Rejected credentials stay an error: retrying can't fix
+// them.
+func (b *Builder) readBacklog(ctx context.Context) ([]tracker.Issue, string, error) {
+	issues, err := b.tracker.ListEligible(ctx)
+	if err == nil {
+		b.lastBacklog = openIssues(issues)
+		return b.lastBacklog, "", nil
+	}
+	if errors.Is(err, tracker.ErrUnauthorized) || ctx.Err() != nil {
+		return nil, "", fmt.Errorf("list tracker issues: %w", err)
+	}
+	if b.lastBacklog == nil {
+		b.lastBacklog = b.readPreviousBacklog()
+	}
+	return b.lastBacklog, fmt.Sprintf("tracker unavailable: %v; using last known backlog", err), nil
+}
+
+// readPreviousBacklog returns the backlog in the mise.json an earlier run
+// wrote, or an empty backlog when there is none to read.
+func (b *Builder) readPreviousBacklog() []tracker.Issue {
+	data, err := os.ReadFile(filepath.Join(b.runtimeDir, "mise.json"))
+	if err != nil {
+		return []tracker.Issue{}
+	}
+	var previous struct {
+		Backlog []tracker.Issue `json:"backlog"`
+	}
+	if err := json.Unmarshal(data, &previous); err != nil || previous.Backlog == nil {
+		return []tracker.Issue{}
+	}
+	return previous.Backlog
 }
 
 func routingPolicyFromModelPolicy(policy config.ModelPolicy) RoutingPolicy {

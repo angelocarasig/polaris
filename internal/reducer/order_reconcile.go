@@ -79,8 +79,9 @@ func hasBusyStage(order state.OrderNode) bool {
 }
 
 // reduceOrderArchived deletes a terminal order and its pending review.
-// Delivery orders keep their branch, PR and tracker link, so they are never
-// archived; live orders are not archived either.
+// Orders with a branch keep it, their PR and tracker link, so they are never
+// archived; live orders are not archived either. A tracked order that never
+// got a branch has nothing to keep and is archived like any other.
 func reduceOrderArchived(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
 	var payload OrderArchivedPayload
 	if err := decodeEventPayload(event, &payload); err != nil {
@@ -88,7 +89,7 @@ func reduceOrderArchived(current state.State, event ingest.StateEvent) (state.St
 	}
 	orderID := strings.TrimSpace(payload.OrderID)
 	order, ok := current.Orders[orderID]
-	if !ok || !order.Status.IsTerminal() || order.Delivery != nil {
+	if !ok || !order.Status.IsTerminal() || HasOrderBranch(order) {
 		return current, nil, nil
 	}
 

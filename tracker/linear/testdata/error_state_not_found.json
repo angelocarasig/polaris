@@ -1,0 +1,12 @@
+{
+  "errors": [
+    {
+      "message": "Entity not found: WorkflowState",
+      "extensions": {
+        "code": "INVALID_INPUT",
+        "userPresentableMessage": "Could not find referenced WorkflowState."
+      }
+    }
+  ],
+  "data": null
+}

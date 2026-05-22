@@ -1,0 +1,12 @@
+{
+  "errors": [
+    {
+      "message": "Entity not found: Comment",
+      "extensions": {
+        "code": "INVALID_INPUT",
+        "userPresentableMessage": "Could not find referenced Comment."
+      }
+    }
+  ],
+  "data": null
+}

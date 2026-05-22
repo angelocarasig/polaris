@@ -19,6 +19,7 @@ func (l *Loop) buildCycleBrief(ctx context.Context) (mise.Brief, []string, bool,
 	if err != nil {
 		return mise.Brief{}, warnings, false, false, err
 	}
+	l.backlog = brief.Backlog
 	if l.state != StateRunning && l.state != StateIdle {
 		return brief, warnings, false, miseChanged, nil
 	}
