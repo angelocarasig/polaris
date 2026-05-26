@@ -16,6 +16,7 @@ The review page header shows the issue and the PR. The action buttons map to the
 Use `make-interfaces-feel-better`.
 
 ## Changes
+- **Cancel stops the live cook (from the phase 33 review):** `controlSkip` (`order_cancelled`) marks the order cancelled but never kills its running session. After the event applies, call phase 33's `stopOrderCook`, as `pr_closed` does. Add a test.
 - **`loop/control.go`, `loop/control_review.go`, `server/ws_hub.go:353-360` (the `parseControlRequest` allow-list):**
   - add the actions `review-approve`, `review-rework` (with a comment) and `review-close`
   - each control handler checks the order is `in_review`, then emits **`review_action_requested{order_id, action, round, comment}`** (registered in `internal/ingest/types.go`). The reducer, which alone writes the effect ledger (phase 20), emits:

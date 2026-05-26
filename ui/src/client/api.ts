@@ -6,6 +6,7 @@ import type {
   ConfigDefaults,
   DiffResponse,
 } from "./types";
+import { isProofKind } from "./enums";
 
 // Typed wrapper around res.json(). The Go API server is same-origin and
 // its JSON shapes are defined alongside the Go structs, so the cast is
@@ -38,7 +39,14 @@ function normalizeOrder(order: Snapshot["orders"][number]): Snapshot["orders"][n
     ...order,
     stages: order.stages ?? [],
     plan: order.plan ?? [],
-    ...(delivery && { delivery: { ...delivery, proof: delivery.proof ?? [] } }),
+    ...(delivery && {
+      delivery: {
+        ...delivery,
+        // A manifest written by a newer Polaris can carry kinds this UI
+        // cannot render; drop them here rather than in every component.
+        proof: (delivery.proof ?? []).filter((item) => isProofKind(item.kind)),
+      },
+    }),
   };
 }
 
@@ -90,6 +98,17 @@ export async function fetchConfig(): Promise<ConfigDefaults> {
     throw new Error(`fetchConfig: ${res.status}${body ? ` — ${body.trim()}` : ""}`);
   }
   return jsonBody<ConfigDefaults>(res);
+}
+
+// fetchProofText reads a markdown proof file (docs, quality) from its
+// /api/proof/<order>/<file> URL.
+export async function fetchProofText(url: string): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`fetchProofText: ${res.status}${body ? ` — ${body.trim()}` : ""}`);
+  }
+  return res.text();
 }
 
 export async function fetchReviewDiff(reviewId: string): Promise<DiffResponse> {

@@ -52,6 +52,33 @@ describe("fetchSnapshot", () => {
     expect(result.orders[0]?.delivery).toEqual({ ...delivery, proof: [] });
     expect(result.orders[1]).not.toHaveProperty("delivery");
   });
+
+  it("drops proof items of kinds the UI does not know", async () => {
+    const item = { url: "/api/proof/o/x", sha: "abc", title: "t", stale: false, superseded: false };
+    const data = {
+      orders: [
+        {
+          id: "o",
+          status: "in_review",
+          stages: [],
+          delivery: {
+            branch: "b",
+            base_sha: "base",
+            head_sha: "head",
+            review_round: 1,
+            proof: [
+              { ...item, id: "a", kind: "audio" },
+              { ...item, id: "s", kind: "screenshot" },
+            ],
+          },
+        },
+      ],
+    };
+    mockFetch.mockResolvedValue(jsonResponse(data));
+
+    const result = await fetchSnapshot();
+    expect(result.orders[0]?.delivery?.proof.map((p) => p.id)).toEqual(["s"]);
+  });
 });
 
 describe("fetchConfig", () => {

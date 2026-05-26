@@ -181,7 +181,7 @@ For each DONE report:
 | 43 | ui-delivery-types | ✅ (+ proof SHA injection guard) |
 | 44 | proof-media-route | ✅ |
 | 45 | review-header-actions | ☐ |
-| 46 | review-conversation-and-media | ☐ |
+| 46 | review-conversation-and-media | ✅ (+ unknown-kind guard, markdown URL schemes) |
 | 47 | files-changed-diff | ☐ |
 | 48 | workpad | ☐ |
 | 49 | board-view | ☐ |

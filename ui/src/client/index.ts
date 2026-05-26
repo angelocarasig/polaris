@@ -45,6 +45,7 @@ export {
   useSuspenseSnapshot,
   useSessionEvents,
   useReviewDiff,
+  useProofText,
   useSendControl,
   useWSStatus,
 } from "./hooks";

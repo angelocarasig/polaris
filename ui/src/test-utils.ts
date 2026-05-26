@@ -1,4 +1,47 @@
-import type { Snapshot, Session, Order, Stage, PendingReviewItem } from "~/client";
+import type {
+  Snapshot,
+  Session,
+  Order,
+  Stage,
+  PendingReviewItem,
+  DeliveryView,
+  ProofView,
+} from "~/client";
+
+const EXTENSION: Record<ProofView["kind"], string> = {
+  video: ".mp4",
+  screenshot: ".png",
+  tests: ".md",
+  docs: ".md",
+  quality: ".md",
+};
+
+export function buildProofItem(overrides?: Partial<ProofView>): ProofView {
+  const id = overrides?.id ?? `p-${Math.random().toString(36).slice(2, 6)}`;
+  const kind = overrides?.kind ?? "screenshot";
+  return {
+    id,
+    kind,
+    title: `${kind} ${id}`,
+    url: `/api/proof/order-1/${id}${EXTENSION[kind]}`,
+    sha: "3f2a9c1d8e7b6a5f4c3d2e1f0a9b8c7d6e5f4a3b",
+    stage: "verify",
+    stale: false,
+    superseded: false,
+    ...overrides,
+  };
+}
+
+export function buildDelivery(overrides?: Partial<DeliveryView>): DeliveryView {
+  return {
+    branch: "polaris/order-1",
+    base_sha: "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+    head_sha: "3f2a9c1d8e7b6a5f4c3d2e1f0a9b8c7d6e5f4a3b",
+    review_round: 1,
+    proof: [],
+    ...overrides,
+  };
+}
 
 export function buildStage(overrides?: Partial<Stage>): Stage {
   return {

@@ -9,7 +9,13 @@ import {
   getWSStatus,
 } from "./ws";
 import type { WSStatus } from "./ws";
-import { fetchSnapshot, fetchSessionEvents, sendControl, fetchReviewDiff } from "./api";
+import {
+  fetchSnapshot,
+  fetchSessionEvents,
+  sendControl,
+  fetchReviewDiff,
+  fetchProofText,
+} from "./api";
 import { chooseNewerSnapshot } from "./snapshot-freshness";
 import type {
   Snapshot,
@@ -87,6 +93,16 @@ export function useReviewDiff(itemId: string) {
   return useQuery<DiffResponse>({
     queryKey: ["review-diff", itemId],
     queryFn: () => fetchReviewDiff(itemId),
+    staleTime: Infinity,
+  });
+}
+
+// Proof files are written once under an item ID and never change, so a
+// fetched body stays valid for the page's lifetime.
+export function useProofText(url: string) {
+  return useQuery<string>({
+    queryKey: ["proof-text", url],
+    queryFn: () => fetchProofText(url),
     staleTime: Infinity,
   });
 }
