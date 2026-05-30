@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strings"
+	"time"
 
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/stringx"
@@ -25,7 +26,26 @@ type Config struct {
 	GitHub      GitHubConfig      `toml:"github"`
 	Proof       ProofConfig       `toml:"proof"`
 	Tracker     TrackerConfig     `toml:"tracker"`
+	Polling     PollingConfig     `toml:"polling"`
 }
+
+// PollingConfig is the [polling] section: how often the loop reads tracker
+// and GitHub state for its delivery orders.
+type PollingConfig struct {
+	// RawInterval is the interval as written, a time.ParseDuration string
+	// such as "30s".
+	RawInterval string `toml:"interval"`
+	// Interval is RawInterval parsed, at least MinPollingInterval.
+	Interval time.Duration `toml:"-"`
+}
+
+const (
+	// DefaultPollingInterval is the [polling] interval when none is set.
+	DefaultPollingInterval = 30 * time.Second
+	// MinPollingInterval is the shortest [polling] interval; shorter values
+	// are raised to it.
+	MinPollingInterval = 5 * time.Second
+)
 
 // TrackerConfig selects the issue tracker. With no [tracker.linear] team or
 // project, the backlog is the local .polaris/todos.md tracker.
@@ -264,7 +284,12 @@ func DefaultConfig() Config {
 			Base:           defaultGitHubBase,
 		},
 		Tracker: TrackerConfig{Linear: defaultLinearConfig()},
+		Polling: defaultPollingConfig(),
 	}
+}
+
+func defaultPollingConfig() PollingConfig {
+	return PollingConfig{RawInterval: DefaultPollingInterval.String(), Interval: DefaultPollingInterval}
 }
 
 func defaultLinearConfig() LinearConfig {

@@ -119,16 +119,32 @@ func (l *Loop) cancelSupersededActiveCooks() error {
 // to pending, so the order resumes from canonical state without a further
 // write.
 func (l *Loop) cancelSupersededCook(orderID string, cook *cookHandle) error {
+	l.cancelCook(orderID, cook, "order amendment superseded active stage, cancelling cook")
+	return nil
+}
+
+// stopOrderCook kills the order's live cook, if it has one. The order is
+// already terminal, so the cook's result is recorded as cancelled and its
+// stage stays as the reducer left it.
+func (l *Loop) stopOrderCook(orderID, reason string) {
+	if cook, ok := l.cooks.activeCooksByOrder[orderID]; ok {
+		l.cancelCook(orderID, cook, reason)
+	}
+}
+
+// cancelCook force-kills a cook, records it as cancelled, forgets it and
+// removes its worktree, keeping the branch.
+func (l *Loop) cancelCook(orderID string, cook *cookHandle, reason string) {
 	if cook == nil || cook.session == nil {
 		delete(l.cooks.activeCooksByOrder, orderID)
-		return nil
+		return
 	}
-	l.logger.Info("order amendment superseded active stage, cancelling cook",
+	l.logger.Info(reason,
 		"order", orderID,
 		"session", cook.session.ID(),
 		"stage", cook.stage.TaskKey)
 	if err := cook.session.ForceKill(); err != nil {
-		l.logger.Warn("cancel superseded cook force kill failed",
+		l.logger.Warn("cancel cook force kill failed",
 			"order", orderID,
 			"session", cook.session.ID(),
 			"error", err)
@@ -140,7 +156,6 @@ func (l *Loop) cancelSupersededCook(orderID string, cook *cookHandle) error {
 	})
 	delete(l.cooks.activeCooksByOrder, orderID)
 	l.cleanupCookWorktree(cook)
-	return nil
 }
 
 // handlePromotionError classifies and emits events for a failed orders-next

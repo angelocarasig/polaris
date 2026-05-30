@@ -168,7 +168,7 @@ For each DONE report:
 | 30 | linear-read | ✅ (+ no-op Transition until 31) |
 | 31 | linear-write | ✅ (+ branchless guards, narrow not-found, backlog fallback) |
 | 32 | github-client | ✅ |
-| 33 | external-poller | ☐ |
+| 33 | external-poller | ✅ (+ rework waits for PR read, rotating budget) |
 | 34 | delivery-publish | ☐ |
 | 35 | main-advanced | ☐ |
 | 36 | simulator-spike | ✅ |

@@ -10,6 +10,7 @@
           "url": "https://linear.app/acme/issue/ENG-2/wire-login-to-the-api",
           "priority": 0,
           "state": { "id": "state-todo", "name": "Todo", "type": "unstarted" },
+          "stateHistory": { "nodes": [] },
           "labels": { "nodes": [ { "name": "polaris" } ] },
           "inverseRelations": {
             "nodes": [
@@ -25,6 +26,27 @@
           "url": "https://linear.app/acme/issue/ENG-10/ship-onboarding",
           "priority": 2,
           "state": { "id": "state-merging", "name": "Merging", "type": "started" },
+          "stateHistory": {
+            "nodes": [
+              { "startedAt": "2026-11-29T09:30:00.000Z", "endedAt": null, "stateId": "state-merging" }
+            ]
+          },
+          "labels": { "nodes": [] },
+          "inverseRelations": { "nodes": [] }
+        },
+        {
+          "id": "0b5e6a6e-1111-4c3a-9d1e-000000000011",
+          "identifier": "ENG-11",
+          "title": "Stale history",
+          "description": "",
+          "url": "https://linear.app/acme/issue/ENG-11/stale-history",
+          "priority": 0,
+          "state": { "id": "state-rework", "name": "Rework", "type": "started" },
+          "stateHistory": {
+            "nodes": [
+              { "startedAt": "2026-11-28T09:00:00.000Z", "endedAt": "2026-11-28T10:00:00.000Z", "stateId": "state-in-review" }
+            ]
+          },
           "labels": { "nodes": [] },
           "inverseRelations": { "nodes": [] }
         }

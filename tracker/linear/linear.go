@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/angelocarasig/polaris/tracker"
 )
@@ -52,7 +53,8 @@ func New(client *Client, opts Options) *Tracker {
 
 // issueFields is the issue selection shared by every issue query.
 // inverseRelations are the relations other issues hold to this one; a
-// "blocks" relation there means its issue blocks this one.
+// "blocks" relation there means its issue blocks this one. stateHistory
+// spans run oldest to newest, so last: 1 is the span the issue is in now.
 const issueFields = `
       id
       identifier
@@ -61,6 +63,7 @@ const issueFields = `
       url
       priority
       state { id name type }
+      stateHistory(last: 1) { nodes { startedAt endedAt stateId } }
       labels { nodes { name } }
       inverseRelations { nodes { type issue { identifier state { type } } } }`
 
@@ -89,14 +92,17 @@ type issuesData struct {
 }
 
 type issueNode struct {
-	ID          string        `json:"id"`
-	Identifier  string        `json:"identifier"`
-	Title       string        `json:"title"`
-	Description string        `json:"description"`
-	URL         string        `json:"url"`
-	Priority    float64       `json:"priority"`
-	State       workflowState `json:"state"`
-	Labels      struct {
+	ID           string        `json:"id"`
+	Identifier   string        `json:"identifier"`
+	Title        string        `json:"title"`
+	Description  string        `json:"description"`
+	URL          string        `json:"url"`
+	Priority     float64       `json:"priority"`
+	State        workflowState `json:"state"`
+	StateHistory struct {
+		Nodes []stateSpan `json:"nodes"`
+	} `json:"stateHistory"`
+	Labels struct {
 		Nodes []struct {
 			Name string `json:"name"`
 		} `json:"nodes"`
@@ -112,6 +118,29 @@ type issueNode struct {
 			} `json:"issue"`
 		} `json:"nodes"`
 	} `json:"inverseRelations"`
+}
+
+// stateSpan is one IssueStateSpan: an interval the issue spent in a state.
+// EndedAt is nil for the span the issue is still in.
+type stateSpan struct {
+	StartedAt time.Time  `json:"startedAt"`
+	EndedAt   *time.Time `json:"endedAt"`
+	StateID   string     `json:"stateId"`
+}
+
+// stateChangedAt returns when the issue entered its current state: the
+// start of the open span for that state, or the zero time when Linear
+// reports no such span.
+func (n issueNode) stateChangedAt() time.Time {
+	spans := n.StateHistory.Nodes
+	if len(spans) == 0 {
+		return time.Time{}
+	}
+	current := spans[len(spans)-1]
+	if current.EndedAt != nil || current.StateID != n.State.ID {
+		return time.Time{}
+	}
+	return current.StartedAt
 }
 
 type workflowState struct {
@@ -228,13 +257,14 @@ func (t *Tracker) queryIssues(ctx context.Context, filter map[string]any) ([]tra
 // blocked.
 func (t *Tracker) toIssue(node issueNode) tracker.Issue {
 	issue := tracker.Issue{
-		Key:         node.Identifier,
-		ID:          node.ID,
-		Title:       node.Title,
-		Description: node.Description,
-		State:       normalizeState(node.State.Name, node.State.Type, t.opts.States),
-		Priority:    int(node.Priority),
-		URL:         node.URL,
+		Key:            node.Identifier,
+		ID:             node.ID,
+		Title:          node.Title,
+		Description:    node.Description,
+		State:          normalizeState(node.State.Name, node.State.Type, t.opts.States),
+		StateChangedAt: node.stateChangedAt(),
+		Priority:       int(node.Priority),
+		URL:            node.URL,
 	}
 	for _, label := range node.Labels.Nodes {
 		issue.Labels = append(issue.Labels, label.Name)

@@ -233,6 +233,9 @@ type Loop struct {
 	effectLedger    *reducer.EffectLedger
 	effects         *effectExecutor
 	eventCounter    atomic.Uint64
+	// external polls the tracker and GitHub; its observations are applied
+	// in runCycleMaintenance.
+	external *externalSyncer
 
 	reconciledFailures []reconciledFailure
 	lastMiseWarnings   []string

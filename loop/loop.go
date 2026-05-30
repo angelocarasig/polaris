@@ -126,6 +126,7 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 	}
 	loop.effectLedger = reducer.NewEffectLedger()
 	loop.registerTrackerEffects()
+	loop.external = newExternalSyncer(deps.Tracker, deps.GitHub, cfg, deps.Now, deps.Logger)
 	loop.publishState()
 	return loop
 }
@@ -320,6 +321,11 @@ func (l *Loop) Run(ctx context.Context) error {
 	if err := l.hydrateProcessedCommands(); err != nil {
 		return err
 	}
+	// Catch up on tracker and GitHub changes made while Polaris was stopped
+	// before the first cycle dispatches anything.
+	if err := l.syncExternalNow(ctx); err != nil {
+		return err
+	}
 	if err := l.Cycle(ctx); err != nil {
 		return err
 	}
@@ -348,6 +354,7 @@ func (l *Loop) Run(ctx context.Context) error {
 	defer ticker.Stop()
 	cycleTrigger := make(chan struct{}, 1)
 	l.setEffectWake(cycleTrigger)
+	l.external.start(ctx, cycleTrigger)
 	watchErr := make(chan error, 1)
 	go l.forwardRuntimeWatcher(ctx, watcher.Events, watcher.Errors, cycleTrigger, watchErr)
 
@@ -563,9 +570,13 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 	if err := l.drainCompletions(ctx); err != nil {
 		return false, err
 	}
+	if err := l.drainExternalObservations(); err != nil {
+		return false, err
+	}
 	if err := l.drainEffects(ctx); err != nil {
 		return false, err
 	}
+	l.publishExternalTargets()
 	return true, nil
 }
 
@@ -595,6 +606,7 @@ func (l *Loop) shutdownAndDrain() {
 	}
 
 	l.waitForEffects(shutdownDeadline)
+	l.external.wait(externalStopTimeout)
 	_ = l.drainCompletions(context.Background())
 }
 

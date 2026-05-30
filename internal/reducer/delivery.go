@@ -355,6 +355,9 @@ func reduceReviewReworkExternal(current state.State, event ingest.StateEvent) (s
 	order.Delivery.ReviewRound++
 	order.Delivery.LastExternalState = trackerStateRework
 	order.Delivery.LastExternalRound = payload.ReviewRound
+	// The reviewer has answered the land failure that reopened review, so
+	// the next round may auto-approve again.
+	order.Delivery.LastLandError = ""
 	order.UpdatedAt = event.Timestamp
 	next.Orders[order.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)

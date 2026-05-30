@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 	"github.com/angelocarasig/polaris/internal/state"
@@ -175,6 +176,10 @@ func applyDefaultsFromMetadata(config *Config, metadata toml.MetaData, diagnosti
 	}
 	if !metadata.IsDefined("tracker", "linear", "api_key_env") {
 		config.Tracker.Linear.APIKeyEnv = defaultLinearAPIKeyEnv
+	}
+
+	if !metadata.IsDefined("polling", "interval") {
+		config.Polling = defaultPollingConfig()
 	}
 }
 
@@ -352,6 +357,29 @@ func normalizeParsedValues(config *Config, metadata toml.MetaData, diagnostics *
 	normalizeRequiredString(diagnostics, "github.base", &config.GitHub.Base, defaultGitHubBase)
 
 	normalizeLinear(&config.Tracker.Linear, diagnostics)
+	normalizePolling(&config.Polling, diagnostics)
+}
+
+// normalizePolling parses [polling] interval. An unparsable or non-positive
+// interval falls back to the default, and one under MinPollingInterval is
+// raised to it, each with a diagnostic.
+func normalizePolling(polling *PollingConfig, diagnostics *[]ConfigDiagnostic) {
+	raw := strings.TrimSpace(polling.RawInterval)
+	interval, err := time.ParseDuration(raw)
+	switch {
+	case err != nil || interval <= 0:
+		appendNormalizedValueDiagnostic(diagnostics, "polling.interval",
+			fmt.Sprintf("polling.interval %q is not a positive duration; using %q", polling.RawInterval, DefaultPollingInterval),
+		)
+		interval = DefaultPollingInterval
+	case interval < MinPollingInterval:
+		appendNormalizedValueDiagnostic(diagnostics, "polling.interval",
+			fmt.Sprintf("polling.interval %q is under the %s minimum; using %q", polling.RawInterval, MinPollingInterval, MinPollingInterval),
+		)
+		interval = MinPollingInterval
+	}
+	polling.RawInterval = interval.String()
+	polling.Interval = interval
 }
 
 // normalizeLinear trims [tracker.linear], falls back to defaults for blank

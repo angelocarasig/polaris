@@ -215,7 +215,7 @@ func TestGetByIdentifiersReportsBlockers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if got, want := keys(issues), []string{"ENG-2", "ENG-10"}; !reflect.DeepEqual(got, want) {
+	if got, want := keys(issues), []string{"ENG-2", "ENG-10", "ENG-11"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("keys = %v, want %v", got, want)
 	}
 	if issues[0].State != tracker.IssueBlocked || !reflect.DeepEqual(issues[0].BlockedBy, []string{"ENG-9"}) {
@@ -224,9 +224,35 @@ func TestGetByIdentifiersReportsBlockers(t *testing.T) {
 	if issues[1].State != tracker.IssueMerging {
 		t.Fatalf("ENG-10 state = %q, want merging", issues[1].State)
 	}
+	if !strings.Contains(fake.requests()[0].query, "stateHistory(last: 1)") {
+		t.Fatalf("issue query does not read the current state span: %s", fake.requests()[0].query)
+	}
 	want := jsonValue(t, map[string]any{"id": map[string]any{"in": []string{"ENG-2", "ENG-10", "ENG-404"}}})
 	if got := fake.requests()[0].variables["filter"]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("filter = %#v, want %#v", got, want)
+	}
+}
+
+// StateChangedAt is the start of the open stateHistory span for the current
+// state. No span, or a closed span for another state, leaves it zero so the
+// poller's "changed after review" check never passes on a guess.
+func TestGetStateChangedAtFromStateHistory(t *testing.T) {
+	_, srv := newFakeLinear(t, reply{file: "issues_get.json"})
+	tr := newTestTracker(srv, teamOptions(), nil)
+
+	issues, err := tr.Get(context.Background(), []string{"ENG-2", "ENG-10", "ENG-11"})
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	want := map[string]time.Time{
+		"ENG-2":  {},
+		"ENG-10": time.Date(2026, 11, 29, 9, 30, 0, 0, time.UTC),
+		"ENG-11": {},
+	}
+	for _, issue := range issues {
+		if !issue.StateChangedAt.Equal(want[issue.Key]) {
+			t.Errorf("%s StateChangedAt = %v, want %v", issue.Key, issue.StateChangedAt, want[issue.Key])
+		}
 	}
 }
 

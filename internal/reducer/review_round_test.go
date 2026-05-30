@@ -300,6 +300,23 @@ func TestReviewApproveAfterLandFailureNeedsNewRound(t *testing.T) {
 	s.requireStages("execute:completed", "test-proof:completed", "land:failed", "land:pending")
 }
 
+// TestReviewReworkClearsLastLandError checks that rework answers the land
+// failure that reopened review, so the next round can auto-approve.
+func TestReviewReworkClearsLastLandError(t *testing.T) {
+	s := newReviewSequence(t)
+	s.approve(0)
+	s.failLand("ci_failed")
+	if got := s.order().Delivery.LastLandError; got != "ci_failed" {
+		t.Fatalf("last_land_error = %q, want ci_failed", got)
+	}
+
+	s.rework(1, "fix the flaky test")
+	s.requireStatus(state.OrderActive, 2)
+	if got := s.order().Delivery.LastLandError; got != "" {
+		t.Fatalf("last_land_error after rework = %q, want empty", got)
+	}
+}
+
 func TestReviewEventsIgnoreNonDeliveryOrder(t *testing.T) {
 	s := newReviewSequence(t)
 	order := s.order()
