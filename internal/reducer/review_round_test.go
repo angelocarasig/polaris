@@ -253,7 +253,10 @@ func TestReviewLandFailedWithTrackerRefMovesIssueToReview(t *testing.T) {
 
 	s.failLand("ci_failed")
 	s.requireStatus(state.OrderInReview, 1)
-	assertEffectTypes(t, s.effects, EffectTrackerTransition, EffectTrackerWorkpad, EffectPublishPR)
+	// The issue moves to In Review only once publish succeeds.
+	assertEffectTypes(t, s.effects, EffectTrackerWorkpad, EffectPublishPR)
+	s.apply(ingest.EventPRPublished, map[string]any{"order_id": deliveryOrderID, "pr_number": s.order().Delivery.PRNumber})
+	assertEffectTypes(t, s.effects, EffectTrackerTransition)
 	want := `{"order_id":"d1","tracker_ref":{"provider":"linear","id":"uuid-d1","key":"ENG-1","url":"https://linear.app/x/issue/ENG-1"},"to":"in_review"}`
 	if got := string(s.effects[0].Payload); got != want {
 		t.Fatalf("tracker_transition payload = %s, want %s", got, want)

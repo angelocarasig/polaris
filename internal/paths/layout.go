@@ -42,7 +42,8 @@ type Layout struct {
 	Brain string
 	// Todos is .polaris/todos.md, the local tracker backlog.
 	Todos string
-	// ProofFlows is .polaris/proof/flows, AXe flows and optional pr-body.md.
+	// ProofFlows is .polaris/proof/flows, the AXe flows. The optional PR body
+	// template lives beside it, at .polaris/proof/pr-body.md.
 	ProofFlows string
 	// MergeLock is .polaris/state/.merge-lock.
 	MergeLock string

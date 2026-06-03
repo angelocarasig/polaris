@@ -167,6 +167,7 @@ type GitHub interface {
 	ClosePR(ctx context.Context, number int) error
 	CommentPR(ctx context.Context, number int, body string) error
 	ViewPR(ctx context.Context, number int) (github.PRState, error)
+	PRBody(ctx context.Context, number int) (string, error)
 	LineComments(ctx context.Context, number int) ([]github.LineComment, error)
 	PRForBranch(ctx context.Context, branch string) (github.PRSummary, bool, error)
 	DeleteRemoteBranch(ctx context.Context, branch string) error

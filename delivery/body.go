@@ -1,0 +1,421 @@
+package delivery
+
+import (
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"text/template"
+
+	"github.com/angelocarasig/polaris/proof"
+)
+
+const (
+	// PRBodyMarker tags a PR description Polaris wrote.
+	PRBodyMarker = "<!-- polaris:pr-body -->"
+	// ReviewCommentMarker tags a PR comment Polaris posted for the reviewer,
+	// so the poller does not read it back as feedback.
+	ReviewCommentMarker = "<!-- polaris:review -->"
+	// PRBodyTemplateFile is the optional section template in
+	// .polaris/proof/. It is a Go text/template over PRBodySections.
+	PRBodyTemplateFile = "pr-body.md"
+)
+
+// shortSHALen is how many characters of a commit SHA the body shows.
+const shortSHALen = 7
+
+// maxFailureMessage caps one test failure's message in the tests table.
+const maxFailureMessage = 200
+
+// PRBody is a rendered PR description and the proof files it references.
+// Attachments are file names inside the order's proof directory, in the
+// order the markdown references them; the markdown references each by that
+// bare name, so the body file must sit in the proof directory.
+type PRBody struct {
+	Markdown    string
+	Attachments []string
+}
+
+// PRBodyInput is everything the PR body shows.
+type PRBodyInput struct {
+	OrderID string
+	// IssueKey is the tracker issue the PR fixes; empty for an order with no
+	// issue.
+	IssueKey  string
+	Title     string
+	Rationale string
+	Plan      []string
+	// Round is the review round; 0 is the original pipeline.
+	Round    int
+	Manifest proof.Manifest
+	// StageStarts decides which items are superseded; see proof.Superseded.
+	StageStarts proof.StageStarts
+	// Texts holds the markdown of docs and quality items' files, by item ID.
+	Texts map[string]string
+	// Template replaces the default section layout when non-empty. See
+	// PRBodySections for the fields it can use.
+	Template string
+}
+
+// PRBodySections are the rendered sections a custom template arranges. Each
+// is empty or complete markdown ending in a blank line, heading included.
+type PRBodySections struct {
+	Summary     string
+	Demo        string
+	Screenshots string
+	Tests       string
+	Docs        string
+	Quality     string
+	Footer      string
+}
+
+const defaultPRBodyTemplate = "{{.Summary}}{{.Demo}}{{.Screenshots}}{{.Tests}}{{.Docs}}{{.Quality}}{{.Footer}}"
+
+// RenderPRBody renders the PR description for an order from its current
+// (not superseded) proof. It is pure: the same input gives the same body. The
+// footer, with PRBodyMarker, is appended when a custom template leaves it
+// out. It fails only on a template that does not parse or execute.
+func RenderPRBody(in PRBodyInput) (PRBody, error) {
+	current := currentItems(in.Manifest.Items, in.StageStarts)
+	var attachments []string
+	sections := PRBodySections{
+		Summary:     summarySection(in),
+		Demo:        demoSection(current, &attachments),
+		Screenshots: screenshotsSection(current, &attachments),
+		Tests:       testsSection(current),
+		Docs:        docsSection(current, in.Texts),
+		Quality:     qualitySection(current, in.Texts),
+		Footer:      footerSection(in),
+	}
+
+	text := in.Template
+	if strings.TrimSpace(text) == "" {
+		text = defaultPRBodyTemplate
+	}
+	tmpl, err := template.New(PRBodyTemplateFile).Option("missingkey=error").Parse(text)
+	if err != nil {
+		return PRBody{}, fmt.Errorf("parse PR body template: %w", err)
+	}
+	var b strings.Builder
+	if err := tmpl.Execute(&b, sections); err != nil {
+		return PRBody{}, fmt.Errorf("render PR body template: %w", err)
+	}
+	markdown := strings.TrimSpace(b.String())
+	if !strings.Contains(markdown, PRBodyMarker) {
+		markdown = strings.TrimSpace(markdown + "\n\n" + sections.Footer)
+	}
+	return PRBody{Markdown: markdown + "\n", Attachments: referenced(markdown, attachments)}, nil
+}
+
+// currentItems drops superseded items, keeping manifest order.
+func currentItems(items []proof.ProofItem, starts proof.StageStarts) []proof.ProofItem {
+	superseded := proof.Superseded(items, starts)
+	out := make([]proof.ProofItem, 0, len(items))
+	for i, item := range items {
+		if !superseded[i] {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func ofKind(items []proof.ProofItem, kind proof.Kind) []proof.ProofItem {
+	var out []proof.ProofItem
+	for _, item := range items {
+		if item.Kind == kind {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// referenced keeps the attachments a (possibly custom) body still links to,
+// in the order the body references them. A template may move sections, and
+// uploaded links are named by that order.
+func referenced(markdown string, attachments []string) []string {
+	out := []string{}
+	at := map[string]int{}
+	for _, name := range attachments {
+		if i := strings.Index(markdown, "]("+name+")"); i >= 0 {
+			out = append(out, name)
+			at[name] = i
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return at[out[i]] < at[out[j]] })
+	return out
+}
+
+func section(heading, body string) string {
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return ""
+	}
+	return "## " + heading + "\n\n" + body + "\n\n"
+}
+
+func summarySection(in PRBodyInput) string {
+	if rationale := strings.TrimSpace(in.Rationale); rationale != "" {
+		return section("Summary", rationale)
+	}
+	var b strings.Builder
+	for _, step := range in.Plan {
+		if step = inline(step); step != "" {
+			fmt.Fprintf(&b, "- %s\n", step)
+		}
+	}
+	if b.Len() > 0 {
+		return section("Summary", b.String())
+	}
+	return section("Summary", inline(in.Title))
+}
+
+// demoSection shows the newest current video, alone in its paragraph so
+// GitHub renders it as a player.
+func demoSection(current []proof.ProofItem, attachments *[]string) string {
+	videos := ofKind(current, proof.KindVideo)
+	for i := len(videos) - 1; i >= 0; i-- {
+		video := videos[i]
+		if !attachable(video.File) {
+			continue
+		}
+		*attachments = append(*attachments, video.File)
+		return section("Demo", fmt.Sprintf("![demo](%s)\n\n%s", video.File, itemLine(video)))
+	}
+	return ""
+}
+
+func screenshotsSection(current []proof.ProofItem, attachments *[]string) string {
+	var b strings.Builder
+	for _, shot := range ofKind(current, proof.KindScreenshot) {
+		if !attachable(shot.File) {
+			continue
+		}
+		*attachments = append(*attachments, shot.File)
+		fmt.Fprintf(&b, "%s\n\n![%s](%s)\n\n", itemLine(shot), altText(shot), shot.File)
+	}
+	return section("Screenshots", b.String())
+}
+
+// testsSection renders one summary table per tests item, items with
+// failures first, each followed by its failures.
+func testsSection(current []proof.ProofItem) string {
+	items := ofKind(current, proof.KindTests)
+	sort.SliceStable(items, func(i, j int) bool {
+		return metaNumber(items[i].Meta, "failed") > 0 && metaNumber(items[j].Meta, "failed") <= 0
+	})
+	var b strings.Builder
+	for _, item := range items {
+		b.WriteString(itemLine(item))
+		if runner := metaString(item.Meta, "runner"); runner != "" {
+			fmt.Fprintf(&b, " · %s", inline(runner))
+		}
+		b.WriteString("\n\n| Passed | Failed | Skipped | Duration | Coverage |\n|---|---|---|---|---|\n")
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n\n",
+			countCell(item.Meta, "passed"), countCell(item.Meta, "failed"), countCell(item.Meta, "skipped"),
+			durationCell(item.Meta), coverageCell(item.Meta))
+		failures := metaFailures(item.Meta)
+		if len(failures) == 0 {
+			continue
+		}
+		b.WriteString("| Failing test | Location | Message |\n|---|---|---|\n")
+		for _, f := range failures {
+			fmt.Fprintf(&b, "| %s | %s | %s |\n", cell(f.name), cell(f.location), cell(truncate(f.message, maxFailureMessage)))
+		}
+		b.WriteString("\n")
+	}
+	return section("Tests", b.String())
+}
+
+func docsSection(current []proof.ProofItem, texts map[string]string) string {
+	var b strings.Builder
+	for _, item := range ofKind(current, proof.KindDocs) {
+		b.WriteString(itemLine(item) + "\n\n")
+		files := metaDocFiles(item.Meta)
+		for _, f := range files {
+			if f.summary != "" {
+				fmt.Fprintf(&b, "- `%s`: %s\n", code(f.path), inline(f.summary))
+			} else {
+				fmt.Fprintf(&b, "- `%s`\n", code(f.path))
+			}
+		}
+		if len(files) == 0 {
+			if text := strings.TrimSpace(texts[item.ID]); text != "" {
+				b.WriteString(text + "\n")
+			}
+		}
+		b.WriteString("\n")
+	}
+	return section("Docs", b.String())
+}
+
+func qualitySection(current []proof.ProofItem, texts map[string]string) string {
+	var b strings.Builder
+	for _, item := range ofKind(current, proof.KindQuality) {
+		b.WriteString(itemLine(item) + "\n\n")
+		if text := strings.TrimSpace(texts[item.ID]); text != "" {
+			b.WriteString(text + "\n\n")
+		}
+	}
+	return section("Quality review", b.String())
+}
+
+func footerSection(in PRBodyInput) string {
+	ref := fmt.Sprintf("Order `%s`", code(in.OrderID))
+	if key := inline(in.IssueKey); key != "" {
+		ref = "Fixes " + key
+	}
+	return fmt.Sprintf("---\n\n%s · Review round %d\n\n%s\n", ref, in.Round, PRBodyMarker)
+}
+
+// itemLine is an item's title, caption and the commit it was registered at.
+func itemLine(item proof.ProofItem) string {
+	title := inline(item.Title)
+	if title == "" {
+		title = string(item.Kind)
+	}
+	line := "**" + escapeEmphasis(title) + "**"
+	if caption := inline(item.Caption); caption != "" {
+		line += ": " + caption
+	}
+	sha := shortSHA(item.SHA)
+	if sha == "" {
+		sha = "no commit"
+	}
+	line += " · `" + code(sha) + "`"
+	if dirty, _ := item.Meta["dirty"].(bool); dirty {
+		line += " (uncommitted changes)"
+	}
+	return line
+}
+
+func shortSHA(sha string) string {
+	sha = strings.TrimSpace(sha)
+	if len(sha) > shortSHALen {
+		return sha[:shortSHALen]
+	}
+	return sha
+}
+
+// attachableFile matches the proof file names the manifest writes,
+// <itemID><ext>. Anything else is left out of the body: an agent-written
+// manifest must not inject markdown or gh's '#' alt separator.
+var attachableFile = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+func attachable(file string) bool {
+	return attachableFile.MatchString(file)
+}
+
+func altText(item proof.ProofItem) string {
+	alt := inline(item.Title)
+	if alt == "" {
+		alt = string(item.Kind)
+	}
+	return strings.NewReplacer("[", "(", "]", ")").Replace(alt)
+}
+
+func escapeEmphasis(s string) string {
+	return strings.ReplaceAll(s, "*", "\\*")
+}
+
+// code makes s safe inside an inline code span.
+func code(s string) string {
+	return strings.ReplaceAll(inline(s), "`", "'")
+}
+
+func truncate(s string, limit int) string {
+	s = inline(s)
+	if len([]rune(s)) <= limit {
+		return s
+	}
+	return string([]rune(s)[:limit-1]) + "…"
+}
+
+// Tests meta, as phase 28 defines it. Numbers arrive from JSON as float64.
+
+func metaNumber(meta map[string]any, key string) float64 {
+	switch v := meta[key].(type) {
+	case float64:
+		return v
+	case int:
+		return float64(v)
+	case int64:
+		return float64(v)
+	default:
+		return math.NaN()
+	}
+}
+
+func metaString(meta map[string]any, key string) string {
+	s, _ := meta[key].(string)
+	return strings.TrimSpace(s)
+}
+
+func countCell(meta map[string]any, key string) string {
+	n := metaNumber(meta, key)
+	if math.IsNaN(n) {
+		return "—"
+	}
+	return fmt.Sprintf("%d", int64(n))
+}
+
+func durationCell(meta map[string]any) string {
+	d := metaNumber(meta, "duration_s")
+	if math.IsNaN(d) {
+		return "—"
+	}
+	return fmt.Sprintf("%.1fs", d)
+}
+
+// coverageCell shows coverage_pct, or "—" when it is null or missing
+// (unmeasured), never 0%.
+func coverageCell(meta map[string]any) string {
+	pct := metaNumber(meta, "coverage_pct")
+	if math.IsNaN(pct) {
+		return "—"
+	}
+	out := fmt.Sprintf("%.1f%%", pct)
+	if delta := metaNumber(meta, "coverage_delta_pct"); !math.IsNaN(delta) {
+		out += fmt.Sprintf(" (%+.1f)", delta)
+	}
+	return out
+}
+
+type testFailure struct{ name, location, message string }
+
+func metaFailures(meta map[string]any) []testFailure {
+	raw, _ := meta["failures"].([]any)
+	out := make([]testFailure, 0, len(raw))
+	for _, entry := range raw {
+		m, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		f := testFailure{name: metaString(m, "name"), message: metaString(m, "message")}
+		if file := metaString(m, "file"); file != "" {
+			f.location = file
+			if line := metaNumber(m, "line"); !math.IsNaN(line) && line > 0 {
+				f.location += fmt.Sprintf(":%d", int64(line))
+			}
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+type docFile struct{ path, summary string }
+
+func metaDocFiles(meta map[string]any) []docFile {
+	raw, _ := meta["files"].([]any)
+	out := make([]docFile, 0, len(raw))
+	for _, entry := range raw {
+		m, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		if path := metaString(m, "path"); path != "" {
+			out = append(out, docFile{path: path, summary: metaString(m, "summary")})
+		}
+	}
+	return out
+}

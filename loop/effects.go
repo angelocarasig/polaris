@@ -182,6 +182,8 @@ func (l *Loop) applyEffectResult(result EffectResult) error {
 	l.logger.Warn("effect failed", "effect_id", result.EffectID, "type", string(record.Effect.Type), "attempt", record.Attempts, "error", errText)
 	return l.emitEventChecked(ingest.EventEffectFailed, reducer.EffectFailedPayload{
 		EffectID: result.EffectID,
+		OrderID:  effectOrderID(record.Effect),
+		Type:     record.Effect.Type,
 		Error:    errText,
 		RetryAt:  effectRetryAt(record.Attempts, timeNowUTC(l.deps.Now)),
 	})
@@ -448,14 +450,19 @@ func trackerEffectFailed(err error) EffectResult {
 // effectOrderKey groups effects that must run one at a time. Effects without
 // an order_id are independent of each other.
 func effectOrderKey(effect reducer.Effect) string {
+	if orderID := effectOrderID(effect); orderID != "" {
+		return "order:" + orderID
+	}
+	return "effect:" + effect.EffectID
+}
+
+// effectOrderID returns the order_id in an effect's payload, or "".
+func effectOrderID(effect reducer.Effect) string {
 	var payload struct {
 		OrderID string `json:"order_id"`
 	}
 	if len(effect.Payload) > 0 {
 		_ = json.Unmarshal(effect.Payload, &payload)
 	}
-	if orderID := strings.TrimSpace(payload.OrderID); orderID != "" {
-		return "order:" + orderID
-	}
-	return "effect:" + effect.EffectID
+	return strings.TrimSpace(payload.OrderID)
 }

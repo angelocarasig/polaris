@@ -100,7 +100,7 @@ func externalEvents(order state.OrderNode, obs ExternalObservation, runMode stat
 	var events []externalEvent
 	draft := delivery.PRDraft
 	// An observation queued before the order last changed may predate a
-	// draft flip Polaris made itself (publish_pr's pr_updated follow-up),
+	// draft flip Polaris made itself (publish_pr's pr_published follow-up),
 	// so it must not flip the flag back. Delivery has no PR-specific change
 	// time, so the order's UpdatedAt stands in: at worst a real flip waits
 	// for the next poll.

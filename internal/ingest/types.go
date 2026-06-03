@@ -68,6 +68,9 @@ const (
 	EventPRMerged               EventType = "pr_merged"
 	EventPRClosed               EventType = "pr_closed"
 	EventIssueCancelledExternal EventType = "issue_cancelled_external"
+	// EventPRPublished is publish_pr's follow-up: the PR is ready for
+	// review with its proof attached, or there is no GitHub to publish to.
+	EventPRPublished EventType = "pr_published"
 
 	// Review round events: the reviewer approved the order's PR or asked for
 	// rework, observed from the tracker.
@@ -108,6 +111,7 @@ var allEventTypes = []EventType{
 	EventPRMerged,
 	EventPRClosed,
 	EventIssueCancelledExternal,
+	EventPRPublished,
 	EventReviewApprovedExternal,
 	EventReviewReworkExternal,
 }

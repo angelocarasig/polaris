@@ -284,13 +284,8 @@ func reduceIssueCancelledExternal(current state.State, event ingest.StateEvent) 
 	if err := effects.trackerWorkpad(order); err != nil {
 		return current, nil, fmt.Errorf("reduce issue_cancelled_external tracker workpad: %w", err)
 	}
-	if order.Delivery.PRNumber > 0 {
-		if err := effects.add(EffectGitHubClosePR, map[string]any{
-			"order_id":  order.OrderID,
-			"pr_number": order.Delivery.PRNumber,
-		}); err != nil {
-			return current, nil, fmt.Errorf("reduce issue_cancelled_external close pr: %w", err)
-		}
+	if err := effects.closePR(order); err != nil {
+		return current, nil, fmt.Errorf("reduce issue_cancelled_external close pr: %w", err)
 	}
 	if err := effects.deleteBranch(order); err != nil {
 		return current, nil, fmt.Errorf("reduce issue_cancelled_external delete branch: %w", err)
@@ -401,14 +396,8 @@ func reduceLandFailed(current state.State, event ingest.StateEvent, payload orde
 	order.Delivery.ReviewRequestedAt = event.Timestamp
 	next.Orders[order.OrderID] = order
 
-	if err := effects.trackerTransition(order, tracker.IssueInReview); err != nil {
-		return current, nil, fmt.Errorf("reduce stage_failed tracker transition: %w", err)
-	}
-	if err := effects.trackerWorkpad(order); err != nil {
-		return current, nil, fmt.Errorf("reduce stage_failed tracker workpad: %w", err)
-	}
-	if err := effects.add(EffectPublishPR, publishPRPayload(order)); err != nil {
-		return current, nil, fmt.Errorf("reduce stage_failed publish: %w", err)
+	if err := effects.reviewReady(order); err != nil {
+		return current, nil, fmt.Errorf("reduce stage_failed: %w", err)
 	}
 	return next, effects.effects, nil
 }
@@ -444,10 +433,7 @@ func (b *effectBatch) deleteBranch(order state.OrderNode) error {
 	if !HasOrderBranch(order) {
 		return nil
 	}
-	return b.add(EffectDeleteBranch, map[string]any{
-		"order_id": order.OrderID,
-		"branch":   order.Delivery.Branch,
-	})
+	return b.add(EffectDeleteBranch, DeleteBranchPayload{OrderID: order.OrderID, Branch: order.Delivery.Branch})
 }
 
 // HasOrderBranch reports whether the order has a branch of its own. A
@@ -455,13 +441,4 @@ func (b *effectBatch) deleteBranch(order state.OrderNode) error {
 // dispatch; until then there is nothing to keep, publish or delete.
 func HasOrderBranch(order state.OrderNode) bool {
 	return order.Delivery != nil && order.Delivery.Branch != ""
-}
-
-// publishPRPayload is the payload of a publish_pr effect: push the order
-// branch and open or update its PR.
-func publishPRPayload(order state.OrderNode) map[string]any {
-	return map[string]any{
-		"order_id": order.OrderID,
-		"branch":   order.Delivery.Branch,
-	}
 }

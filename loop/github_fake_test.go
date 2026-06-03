@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 
@@ -20,6 +23,8 @@ type fakeGitHub struct {
 	mu sync.Mutex
 
 	prs          map[int]*github.PRState
+	bodies       map[int]string // PR body as GitHub stores it, uploads replaced
+	uploads      int
 	lineComments map[int][]github.LineComment
 	branches     map[string]string // remote branch -> head SHA
 	nextNumber   int
@@ -31,6 +36,7 @@ type fakeGitHub struct {
 func newFakeGitHub() *fakeGitHub {
 	return &fakeGitHub{
 		prs:          map[int]*github.PRState{},
+		bodies:       map[int]string{},
 		lineComments: map[int][]github.LineComment{},
 		branches:     map[string]string{},
 		nextNumber:   1,
@@ -108,6 +114,7 @@ func (f *fakeGitHub) CreatePR(_ context.Context, in github.CreatePRInput) (githu
 		BaseRef: "main",
 		HeadSHA: f.branches[in.Branch],
 	}
+	f.storeBody(number, in.BodyFile, in.Attachments)
 	return github.PRRef{Number: number, URL: url}, nil
 }
 
@@ -117,8 +124,58 @@ func (f *fakeGitHub) EditPR(_ context.Context, number int, bodyFile string, atta
 	if err := f.record("EditPR", number, bodyFile, len(attachments)); err != nil {
 		return err
 	}
-	_, err := f.pr(number)
-	return err
+	if _, err := f.pr(number); err != nil {
+		return err
+	}
+	f.storeBody(number, bodyFile, attachments)
+	return nil
+}
+
+// storeBody keeps the body file's text as GitHub would: each reference to
+// an attachment, by its name relative to the body file, becomes an upload
+// URL. An unreadable body file stores nothing. Callers must hold f.mu.
+func (f *fakeGitHub) storeBody(number int, bodyFile string, attachments []github.Attachment) {
+	data, err := os.ReadFile(bodyFile)
+	if err != nil {
+		return
+	}
+	body := string(data)
+	for _, a := range attachments {
+		f.uploads++
+		rel, err := filepath.Rel(filepath.Dir(bodyFile), a.Path)
+		if err != nil {
+			continue
+		}
+		body = strings.ReplaceAll(body, "]("+filepath.ToSlash(rel)+")",
+			fmt.Sprintf("](https://github.com/user-attachments/assets/fake-%d)", f.uploads))
+	}
+	f.bodies[number] = body
+}
+
+func (f *fakeGitHub) PRBody(_ context.Context, number int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record("PRBody", number); err != nil {
+		return "", err
+	}
+	if _, err := f.pr(number); err != nil {
+		return "", err
+	}
+	return f.bodies[number], nil
+}
+
+// Body returns a PR's stored body.
+func (f *fakeGitHub) Body(number int) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.bodies[number]
+}
+
+// PRCount returns how many PRs exist.
+func (f *fakeGitHub) PRCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.prs)
 }
 
 func (f *fakeGitHub) setDraft(method string, number int, draft bool) error {

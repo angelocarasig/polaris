@@ -16,6 +16,7 @@ The review page header shows the issue and the PR. The action buttons map to the
 Use `make-interfaces-feel-better`.
 
 ## Changes
+- **Retry publish (from the phase 34 review):** a `publish_pr` that fails permanently sets `Delivery.LastPublishError` and leaves the tracker alone. Show it in the review header, and add a `retry-publish` control (allow-listed in `parseControlRequest`) that re-plans `publish_pr` for an `in_review` order through a reducer event. `github_pr_comment` (the effect kind and payload) already exists from phase 34.
 - **Cancel stops the live cook (from the phase 33 review):** `controlSkip` (`order_cancelled`) marks the order cancelled but never kills its running session. After the event applies, call phase 33's `stopOrderCook`, as `pr_closed` does. Add a test.
 - **`loop/control.go`, `loop/control_review.go`, `server/ws_hub.go:353-360` (the `parseControlRequest` allow-list):**
   - add the actions `review-approve`, `review-rework` (with a comment) and `review-close`

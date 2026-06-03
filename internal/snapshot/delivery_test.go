@@ -298,66 +298,6 @@ func TestIssueView(t *testing.T) {
 	}
 }
 
-func TestMarkSupersededSameSHARetry(t *testing.T) {
-	t.Parallel()
-	t0 := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
-	firstRun := t0.Add(time.Minute)
-	retryStart := t0.Add(10 * time.Minute)
-	retryRun := t0.Add(11 * time.Minute)
-
-	type entry struct {
-		id, kind string
-		at       time.Time
-	}
-	cases := []struct {
-		name    string
-		entries []entry
-		want    map[string]bool // id -> superseded
-	}{
-		{
-			name: "retry registered proof",
-			entries: []entry{
-				{"old-shot1", "screenshot", firstRun},
-				{"old-shot2", "screenshot", firstRun},
-				{"new-shot1", "screenshot", retryRun},
-				{"new-shot2", "screenshot", retryRun},
-			},
-			want: map[string]bool{"old-shot1": true, "old-shot2": true, "new-shot1": false, "new-shot2": false},
-		},
-		{
-			name: "retry still running",
-			entries: []entry{
-				{"old-shot1", "screenshot", firstRun},
-				{"old-shot2", "screenshot", firstRun},
-			},
-			want: map[string]bool{"old-shot1": false, "old-shot2": false},
-		},
-		{
-			name: "retry registered another kind only",
-			entries: []entry{
-				{"old-video", "video", firstRun},
-				{"old-shot", "screenshot", firstRun},
-				{"new-video", "video", retryRun},
-			},
-			want: map[string]bool{"old-video": true, "old-shot": false, "new-video": false},
-		},
-	}
-	for _, tc := range cases {
-		items := make([]ProofView, 0, len(tc.entries))
-		created := make([]time.Time, 0, len(tc.entries))
-		for _, e := range tc.entries {
-			items = append(items, ProofView{ID: e.id, Kind: e.kind, Stage: "verify-ios", SHA: "abc1234"})
-			created = append(created, e.at)
-		}
-		markSuperseded(items, created, map[string]time.Time{"verify-ios": retryStart})
-		for _, item := range items {
-			if item.Superseded != tc.want[item.ID] {
-				t.Errorf("%s: %s superseded = %v, want %v", tc.name, item.ID, item.Superseded, tc.want[item.ID])
-			}
-		}
-	}
-}
-
 func TestLatestStageStarts(t *testing.T) {
 	t.Parallel()
 	t0 := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
@@ -367,7 +307,7 @@ func TestLatestStageStarts(t *testing.T) {
 		{TaskKey: "verify-ios", StartedAt: t0.Add(2 * time.Hour)},
 		{TaskKey: "land"},
 	})
-	want := map[string]time.Time{"verify-ios": t0.Add(2 * time.Hour), "revise": t0.Add(time.Hour)}
+	want := proof.StageStarts{"verify-ios": t0.Add(2 * time.Hour), "revise": t0.Add(time.Hour)}
 	if !reflect.DeepEqual(starts, want) {
 		t.Errorf("starts = %v, want %v", starts, want)
 	}

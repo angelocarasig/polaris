@@ -36,6 +36,18 @@ type OrderDeliveryNode struct {
 	LastLandError     string `json:"last_land_error,omitempty"`
 	// SyncPending marks a tracker or PR write still owed to the outside world.
 	SyncPending bool `json:"sync_pending,omitempty"`
+	// ProofLinks are the GitHub URLs of the proof the last publish uploaded,
+	// shown on the tracker workpad.
+	ProofLinks []ProofLink `json:"proof_links,omitempty"`
+	// LastPublishError is the error of the last publish_pr that failed for
+	// good; a later successful publish clears it.
+	LastPublishError string `json:"last_publish_error,omitempty"`
+}
+
+// ProofLink is one piece of proof uploaded to the order's PR.
+type ProofLink struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
 }
 
 // TrackerRef identifies the tracker issue an order delivers.

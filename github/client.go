@@ -37,6 +37,10 @@ type Client struct {
 	Env    []string // extra KEY=VALUE entries appended to the process environment
 	Remote string   // git remote; "origin" when empty
 	Base   string   // PR base branch; "main" when empty
+	// Repo is the GitHub repository as owner/repo, derived from Remote's URL
+	// with RepoFromRemoteURL. When set, every gh call names it explicitly;
+	// when empty, gh resolves the repository from the checkout.
+	Repo string
 }
 
 // CommandError is a gh or git invocation that exited unsuccessfully.
@@ -75,7 +79,37 @@ func orDefault(value, fallback string) string {
 }
 
 func (c *Client) gh(ctx context.Context, stdin string, args ...string) ([]byte, error) {
-	return c.run(ctx, stdin, c.bin(), args...)
+	return c.run(ctx, stdin, c.bin(), c.withRepo(args)...)
+}
+
+// repoPlaceholder is gh api's stand-in for the current repository.
+const repoPlaceholder = "{owner}/{repo}"
+
+// withRepo pins a gh invocation to c.Repo, so gh never guesses the
+// repository from the checkout's remotes: with several remotes and prompts
+// disabled, that guess can fail or pick the wrong one. pr subcommands get
+// --repo, repo view gets the repository as its argument, and api endpoints
+// have {owner}/{repo} replaced. With no Repo, args are unchanged.
+func (c *Client) withRepo(args []string) []string {
+	repo := strings.TrimSpace(c.Repo)
+	if repo == "" || len(args) == 0 {
+		return args
+	}
+	switch args[0] {
+	case "pr":
+		return append(append([]string(nil), args...), "--repo", repo)
+	case "repo":
+		if len(args) >= 2 && args[1] == "view" {
+			return append([]string{"repo", "view", repo}, args[2:]...)
+		}
+	case "api":
+		out := make([]string, len(args))
+		for i, arg := range args {
+			out[i] = strings.ReplaceAll(arg, repoPlaceholder, repo)
+		}
+		return out
+	}
+	return args
 }
 
 func (c *Client) git(ctx context.Context, args ...string) ([]byte, error) {
@@ -249,6 +283,26 @@ func (c *Client) ViewPR(ctx context.Context, number int) (PRState, error) {
 	return state, nil
 }
 
+// PRBody reads a PR's description as GitHub stores it. After an upload
+// with --attach it holds the attachments' GitHub URLs in place of the local
+// paths the body file referenced.
+func (c *Client) PRBody(ctx context.Context, number int) (string, error) {
+	if err := validateNumber(number); err != nil {
+		return "", err
+	}
+	out, err := c.gh(ctx, "", "pr", "view", strconv.Itoa(number), "--json", "body")
+	if err != nil {
+		return "", err
+	}
+	var view struct {
+		Body string `json:"body"`
+	}
+	if err := json.Unmarshal(out, &view); err != nil {
+		return "", fmt.Errorf("decode gh pr view %d body: %w", number, err)
+	}
+	return view.Body, nil
+}
+
 // LineComments lists review comments attached to file lines. gh pr view does
 // not return these, so they come from the REST API.
 func (c *Client) LineComments(ctx context.Context, number int) ([]LineComment, error) {
@@ -407,6 +461,10 @@ func validateBranch(branch string) error {
 		return fmt.Errorf("branch name %q starts with '-'", branch)
 	case strings.ContainsAny(branch, " \t\n"):
 		return fmt.Errorf("branch name %q contains whitespace", branch)
+	case strings.Contains(branch, ".."):
+		// git refuses ".." in ref names, and DeleteRemoteBranch puts the
+		// name in an API path.
+		return fmt.Errorf("branch name %q contains '..'", branch)
 	}
 	return nil
 }

@@ -96,11 +96,22 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 		return err
 	}
 
-	runtimeLoop := newStartRuntimeLoop(cwd, polarisBin, app.Config, loop.Dependencies{
+	gh, err := loop.StartGitHub(ctx, cwd, app.Config, logger)
+	if err != nil {
+		return err
+	}
+
+	deps := loop.Dependencies{
 		EventSink: broker,
 		Logger:    logger,
 		Tracker:   tr,
-	})
+	}
+	if gh != nil {
+		// Assigned only when set, so a project without delivery keeps a nil
+		// interface rather than a typed nil client.
+		deps.GitHub = gh
+	}
+	runtimeLoop := newStartRuntimeLoop(cwd, polarisBin, app.Config, deps)
 	startServer := shouldStartServer(app.Config.Server)
 
 	apiLogger.Info("start initialized",

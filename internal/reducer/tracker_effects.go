@@ -116,6 +116,9 @@ func orderWorkpad(order state.OrderNode) delivery.Workpad {
 	if order.Delivery != nil {
 		pad.Round = order.Delivery.ReviewRound
 		pad.PRURL = order.Delivery.PRURL
+		for _, link := range order.Delivery.ProofLinks {
+			pad.ProofLinks = append(pad.ProofLinks, delivery.ProofLink{Title: link.Title, URL: link.URL})
+		}
 	}
 	for _, stage := range order.Stages {
 		kind := stage.Kind

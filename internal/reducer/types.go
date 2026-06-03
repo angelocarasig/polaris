@@ -35,6 +35,16 @@ const (
 	// EffectPublishPR pushes an order branch and opens or updates its PR.
 	EffectPublishPR EffectType = "publish_pr"
 
+	// EffectOpenDraftPR pushes an order branch and opens its draft PR after
+	// the first stage commit.
+	EffectOpenDraftPR EffectType = "open_draft_pr"
+
+	// EffectPushBranch pushes new stage commits to an order's open PR.
+	EffectPushBranch EffectType = "push_branch"
+
+	// EffectGitHubPRComment posts a Polaris comment on an order's PR.
+	EffectGitHubPRComment EffectType = "github_pr_comment"
+
 	// EffectDeleteBranch deletes a finished order's branch and worktree.
 	EffectDeleteBranch EffectType = "delete_branch"
 

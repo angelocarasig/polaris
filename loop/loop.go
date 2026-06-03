@@ -126,6 +126,7 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 	}
 	loop.effectLedger = reducer.NewEffectLedger()
 	loop.registerTrackerEffects()
+	loop.registerDeliveryEffects()
 	loop.external = newExternalSyncer(deps.Tracker, deps.GitHub, cfg, deps.Now, deps.Logger)
 	loop.publishState()
 	return loop

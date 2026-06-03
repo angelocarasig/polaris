@@ -64,7 +64,15 @@ func TestTrackerEffectsPerTrigger(t *testing.T) {
 			start:   func() state.State { return deliveryState(state.OrderActive, 0) },
 			event:   ingest.EventStageCompleted,
 			payload: map[string]any{"order_id": deliveryOrderID, "stage_index": 0, "head_sha": "new-head"},
-			want:    []EffectType{EffectTrackerTransition, EffectTrackerWorkpad, EffectPublishPR},
+			// The issue moves to In Review from pr_published, not here.
+			want: []EffectType{EffectTrackerWorkpad, EffectPublishPR},
+		},
+		{
+			name:    "a published PR moves the issue to review",
+			start:   func() state.State { return deliveryState(state.OrderInReview, 7) },
+			event:   ingest.EventPRPublished,
+			payload: map[string]any{"order_id": deliveryOrderID, "pr_number": 7},
+			want:    []EffectType{EffectTrackerTransition},
 			to:      tracker.IssueInReview,
 		},
 		{
@@ -101,8 +109,7 @@ func TestTrackerEffectsPerTrigger(t *testing.T) {
 			start:   func() state.State { return deliveryState(state.OrderLanding, 7) },
 			event:   ingest.EventStageFailed,
 			payload: map[string]any{"order_id": deliveryOrderID, "stage_index": 1, "land_outcome": "ci_failed"},
-			want:    []EffectType{EffectTrackerTransition, EffectTrackerWorkpad, EffectPublishPR},
-			to:      tracker.IssueInReview,
+			want:    []EffectType{EffectTrackerWorkpad, EffectPublishPR},
 		},
 		{
 			name:    "approval updates the workpad",

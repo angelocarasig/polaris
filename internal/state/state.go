@@ -239,6 +239,9 @@ func (s State) Clone() State {
 
 		if order.Delivery != nil {
 			deliveryCopy := *order.Delivery
+			if order.Delivery.ProofLinks != nil {
+				deliveryCopy.ProofLinks = append([]ProofLink(nil), order.Delivery.ProofLinks...)
+			}
 			orderCopy.Delivery = &deliveryCopy
 		}
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/dispatcher"
+	"github.com/angelocarasig/polaris/github"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/mise"
@@ -88,6 +89,44 @@ func StartTracker(ctx context.Context, projectDir string, cfg config.Config, log
 		logger.Warn("approval needs custom Linear states Merging and Rework", "missing", missing)
 	}
 	return tr, nil
+}
+
+// githubStartupTimeout bounds StartGitHub's git and gh checks.
+const githubStartupTimeout = time.Minute
+
+// StartGitHub builds the GitHub client for `polaris start`. Delivery to
+// GitHub is in use when the project has the git remote [github].remote
+// names and it is a github.com repository. Without such a remote it returns
+// nil and no checks run; a remote on another host only warns. Failing to
+// read the remote at all (a timeout, git missing) is an error. With a GitHub
+// remote, gh must pass github.CheckStartup; a failure is a fatal
+// *github.StartupError carrying the fix. The client is pinned to the
+// remote's owner/repo, so gh never guesses the repository. Remote URLs are
+// only ever shown redacted.
+func StartGitHub(ctx context.Context, projectDir string, cfg config.Config, logger *slog.Logger) (*github.Client, error) {
+	ctx, cancel := context.WithTimeout(ctx, githubStartupTimeout)
+	defer cancel()
+	client := &github.Client{Dir: projectDir, Remote: cfg.GitHub.Remote, Base: cfg.GitHub.Base}
+	remoteURL, err := client.RemoteURL(ctx)
+	if errors.Is(err, github.ErrNoRemote) {
+		logger.Info("GitHub delivery off: project has no delivery remote", "remote", cfg.GitHub.Remote)
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read git remote %s: %w", cfg.GitHub.Remote, err)
+	}
+	repo, err := github.RepoFromRemoteURL(remoteURL)
+	if err != nil {
+		logger.Warn(fmt.Sprintf("delivery disabled: remote %s is not on github.com", github.RedactRemoteURL(remoteURL)),
+			"remote", cfg.GitHub.Remote)
+		return nil, nil
+	}
+	client.Repo = repo
+	if err := client.CheckStartup(ctx); err != nil {
+		return nil, err
+	}
+	logger.Info("GitHub delivery on", "repo", repo, "remote", cfg.GitHub.Remote, "base", cfg.GitHub.Base)
+	return client, nil
 }
 
 // failedTracker stands in for a tracker that could not be built, so every

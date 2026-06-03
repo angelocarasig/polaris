@@ -18,11 +18,15 @@ type EffectCompletedPayload struct {
 }
 
 // EffectFailedPayload is the payload of an effect_failed event. A zero
-// RetryAt means the effect has used its attempts and stays failed.
+// RetryAt means the effect has used its attempts and stays failed. OrderID
+// (empty for an effect with no order) and Type name the failed effect, so
+// the reducer can react to a terminal failure.
 type EffectFailedPayload struct {
-	EffectID string    `json:"effect_id"`
-	Error    string    `json:"error"`
-	RetryAt  time.Time `json:"retry_at"`
+	EffectID string     `json:"effect_id"`
+	OrderID  string     `json:"order_id"`
+	Type     EffectType `json:"type"`
+	Error    string     `json:"error"`
+	RetryAt  time.Time  `json:"retry_at"`
 }
 
 func reduceEffectCompleted(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
@@ -44,7 +48,7 @@ func reduceEffectFailed(current state.State, event ingest.StateEvent) (state.Sta
 	if strings.TrimSpace(payload.EffectID) == "" {
 		return current, nil, fmt.Errorf("reduce effect_failed: missing effect_id")
 	}
-	return withLastEventID(current, event), nil, nil
+	return withLastEventID(recordPublishFailure(current, payload), event), nil, nil
 }
 
 func withLastEventID(current state.State, event ingest.StateEvent) state.State {

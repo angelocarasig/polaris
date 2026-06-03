@@ -45,6 +45,7 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventOrderBranchCreated:          reduceOrderBranchCreated,
 	ingest.EventPROpened:                    reducePROpened,
 	ingest.EventPRUpdated:                   reducePRUpdated,
+	ingest.EventPRPublished:                 reducePRPublished,
 	ingest.EventPRMerged:                    reducePRMerged,
 	ingest.EventPRClosed:                    reducePRClosed,
 	ingest.EventIssueCancelledExternal:      reduceIssueCancelledExternal,
@@ -227,7 +228,9 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	stage = order.Stages[payload.StageIndex]
 	order.UpdatedAt = event.Timestamp
 	finalizeAttempt(&stage, payload, event, state.AttemptCompleted)
+	headMoved := false
 	if headSHA := strings.TrimSpace(payload.HeadSHA); headSHA != "" && order.Delivery != nil {
+		headMoved = headSHA != order.Delivery.HeadSHA
 		order.Delivery.HeadSHA = headSHA
 	}
 
@@ -247,16 +250,9 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	effects := newEffectBatch(event)
 	switch finish {
 	case finishReview:
-		// Tracker effects go before publish: effects for one order run in
-		// order, and the issue should not wait on the push.
-		if err := effects.trackerTransition(order, tracker.IssueInReview); err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed tracker transition: %w", err)
-		}
-		if err := effects.trackerWorkpad(order); err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed tracker workpad: %w", err)
-		}
-		if err := effects.add(EffectPublishPR, publishPRPayload(order)); err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed publish: %w", err)
+		// publish_pr pushes the final commit itself, so no push is planned.
+		if err := effects.reviewReady(order); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_completed: %w", err)
 		}
 	case finishCompleted:
 		if err := effects.add(EffectWriteProjection, map[string]any{"order_id": payload.OrderID}); err != nil {
@@ -275,6 +271,12 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	default:
 		if err := effects.trackerWorkpad(order); err != nil {
 			return current, nil, fmt.Errorf("reduce stage_completed tracker workpad: %w", err)
+		}
+		// A new commit mid-pipeline opens the draft PR, or shows on it.
+		if headMoved && finish == finishNone {
+			if err := effects.pushStageCommit(order); err != nil {
+				return current, nil, fmt.Errorf("reduce stage_completed push: %w", err)
+			}
 		}
 	}
 	return next, effects.effects, nil
