@@ -36,6 +36,10 @@ func (noOpWorktree) BranchExists(string) bool                      { return fals
 func (noOpWorktree) DeleteBranch(string) error                     { return nil }
 func (noOpWorktree) RemoveWorktree(string) error                   { return nil }
 
+func (noOpWorktree) Rebase(context.Context, string, string) (worktree.RebaseResult, error) {
+	return worktree.RebaseResult{}, nil
+}
+
 // defaultTracker returns the project's tracker: Linear when [tracker.linear]
 // names a team or project, else the local todos.md tracker. Linear's API key
 // is read from the environment here, so only the loop needs it.

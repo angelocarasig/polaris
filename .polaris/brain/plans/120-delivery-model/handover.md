@@ -170,7 +170,7 @@ For each DONE report:
 | 32 | github-client | ✅ |
 | 33 | external-poller | ✅ (+ rework waits for PR read, rotating budget) |
 | 34 | delivery-publish | ✅ (+ URL redaction, non-GitHub warns, publish-gated In Review) |
-| 35 | main-advanced | ☐ |
+| 35 | main-advanced | ✅ (+ 2 fix rounds: clone explosion, stuck SyncPending, empty-rebase guard, lease) |
 | 36 | simulator-spike | ✅ |
 | 37 | skills-library | ✅ |
 | 38 | verify-ios-skill | ✅ (+ invalid `[proof.ios]` warns instead of failing) |

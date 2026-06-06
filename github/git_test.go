@@ -150,6 +150,65 @@ func TestRemoteHeadMissingBranch(t *testing.T) {
 	}
 }
 
+func TestFetchBringsInRemoteBase(t *testing.T) {
+	clone, origin := newGitPair(t)
+
+	// main moves in another clone; this clone has not seen the commit.
+	other := filepath.Join(t.TempDir(), "other")
+	runGit(t, filepath.Dir(other), "clone", origin, other)
+	runGit(t, other, "commit", "--allow-empty", "-m", "merged elsewhere")
+	runGit(t, other, "push", "origin", "main")
+	moved := runGit(t, other, "rev-parse", "HEAD")
+
+	if err := gitClient(clone).Fetch(context.Background(), ""); err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	if got := runGit(t, clone, "rev-parse", "origin/main"); got != moved {
+		t.Fatalf("origin/main = %s, want %s", got, moved)
+	}
+	if got := runGit(t, clone, "cat-file", "-t", moved); got != "commit" {
+		t.Fatalf("fetched commit type = %q", got)
+	}
+}
+
+func TestPushLeaseChecksTheNamedCommit(t *testing.T) {
+	clone, _ := newGitPair(t)
+	ctx := context.Background()
+	client := gitClient(clone)
+
+	runGit(t, clone, "checkout", "-b", "polaris/order-42")
+	runGit(t, clone, "commit", "--allow-empty", "-m", "stage 1")
+	first := runGit(t, clone, "rev-parse", "HEAD")
+	// An empty lease creates the branch only while the remote lacks it.
+	if err := client.PushLease(ctx, "polaris/order-42", ""); err != nil {
+		t.Fatalf("PushLease new branch: %v", err)
+	}
+	runGit(t, clone, "commit", "--amend", "--allow-empty", "-m", "stage 1 (rebased)")
+	if err := client.PushLease(ctx, "polaris/order-42", ""); err == nil {
+		t.Fatal("empty lease overwrote an existing remote branch")
+	}
+
+	stale := strings.Repeat("0", 40)
+	if err := client.PushLease(ctx, "polaris/order-42", stale); err == nil {
+		t.Fatal("lease on a commit the remote is not at succeeded")
+	}
+	if err := client.PushLease(ctx, "polaris/order-42", first); err != nil {
+		t.Fatalf("PushLease at the remote's commit: %v", err)
+	}
+	if got := runGit(t, clone, "ls-remote", "origin", "refs/heads/polaris/order-42"); !strings.HasPrefix(got, runGit(t, clone, "rev-parse", "HEAD")) {
+		t.Fatalf("remote = %q, want the rewritten head", got)
+	}
+	if err := client.PushLease(ctx, "polaris/order-42", "main"); err == nil {
+		t.Fatal("PushLease accepted a lease that is not a SHA")
+	}
+}
+
+func TestFetchRejectsBadBranch(t *testing.T) {
+	if err := gitClient(t.TempDir()).Fetch(context.Background(), "-f"); err == nil {
+		t.Fatal("Fetch accepted a branch starting with '-'")
+	}
+}
+
 func TestPushRejectsBadBranch(t *testing.T) {
 	for _, branch := range []string{"", "-f", "has space"} {
 		if err := gitClient(t.TempDir()).Push(context.Background(), branch); err == nil {

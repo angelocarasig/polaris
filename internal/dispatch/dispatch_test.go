@@ -57,6 +57,40 @@ func TestPlanDispatches(t *testing.T) {
 			wantRemaining: 3,
 		},
 		{
+			name: "holds orders owing a rebase, landing included",
+			input: state.State{
+				Orders: map[string]state.OrderNode{
+					"order-a": {
+						OrderID:  "order-a",
+						Status:   state.OrderActive,
+						Stages:   []state.StageNode{{StageIndex: 0, Status: state.StagePending}},
+						Delivery: &state.OrderDeliveryNode{Branch: "polaris/a", SyncPending: true},
+					},
+					"order-b": {
+						OrderID:  "order-b",
+						Status:   state.OrderLanding,
+						Stages:   []state.StageNode{{StageIndex: 0, Status: state.StagePending}},
+						Delivery: &state.OrderDeliveryNode{Branch: "polaris/b", SyncPending: true},
+					},
+					"order-c": {
+						OrderID:  "order-c",
+						Status:   state.OrderActive,
+						Stages:   []state.StageNode{{StageIndex: 0, Status: state.StagePending}},
+						Delivery: &state.OrderDeliveryNode{Branch: "polaris/c"},
+					},
+				},
+			},
+			maxConcurrent: 5,
+			wantCand: []DispatchCandidate{
+				{OrderID: "order-c", StageIndex: 0, Runtime: "process"},
+			},
+			wantBlocked: []BlockedCandidate{
+				{OrderID: "order-a", StageIndex: 0, Reason: "sync_pending"},
+				{OrderID: "order-b", StageIndex: 0, Reason: "sync_pending"},
+			},
+			wantRemaining: 4,
+		},
+		{
 			name: "skips busy orders with active stages",
 			input: state.State{
 				Orders: map[string]state.OrderNode{

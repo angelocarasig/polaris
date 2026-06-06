@@ -406,7 +406,7 @@ func TestExternalPollRotatesStartUnderBudget(t *testing.T) {
 	var read []int
 	for range 4 {
 		h.l.external.budget = requestBudget{limit: 1, window: time.Hour}
-		for _, obs := range h.l.external.poll(context.Background(), targets) {
+		for _, obs := range h.l.external.poll(context.Background(), targets).Observations {
 			if obs.PR != nil {
 				read = append(read, obs.PR.Number)
 			}

@@ -152,9 +152,29 @@ func TestValidateActiveDeliveryOrderAllTerminalStagesFails(t *testing.T) {
 	s := deliveryState()
 	order := s.Orders["order-d"]
 	order.Status = OrderActive
+	order.Delivery.SyncPending = false
 	s.Orders["order-d"] = order
 	if err := s.Validate(); err == nil {
 		t.Fatal("active order with all stages terminal must fail validation")
+	}
+}
+
+func TestValidateActiveOrderOwingRebaseAllowsAllTerminalStages(t *testing.T) {
+	s := deliveryState()
+	order := s.Orders["order-d"]
+	order.Status = OrderActive
+	order.Delivery.SyncPending = true
+	s.Orders["order-d"] = order
+	if err := s.Validate(); err != nil {
+		t.Fatalf("active order waiting on a rebase should validate, got: %v", err)
+	}
+
+	// Without a branch there is nothing to rebase, so the flag excuses
+	// nothing.
+	order.Delivery.Branch = ""
+	s.Orders["order-d"] = order
+	if err := s.Validate(); err == nil {
+		t.Fatal("active order with no branch and all stages terminal must fail validation")
 	}
 }
 

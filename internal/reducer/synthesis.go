@@ -3,6 +3,7 @@ package reducer
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,7 +16,7 @@ import (
 const extraPromptMaxRunes = 1000
 
 // SynthesizeRework returns the order's stages followed by a revise stage for
-// the next review round and fresh clones of the original proof stages. The
+// the next review round and a fresh clone of each proof task. The
 // revise prompt carries the round, PR number and review request time, so the
 // revise skill can re-read the full feedback from GitHub; summary is trimmed
 // to keep the prompt within extraPromptMaxRunes. order must have Delivery.
@@ -42,18 +43,65 @@ func SynthesizeLand(order state.OrderNode) []state.StageNode {
 	})
 }
 
-// SynthesizeResolve returns the order's stages followed by a resolve stage and
-// fresh clones of the original proof stages, all in the current review
-// round. order must have Delivery.
+// SynthesizeResolve returns the order's stages with a resolve stage in the
+// current review round inserted before the first unfinished stage (at the
+// end when every stage is done), so it runs next. Fresh proof clones follow
+// at the end, unless a proof stage is still to run: that proof already runs
+// after resolve. Stages shifted by the insert keep their attempts; IDs that
+// name the old index are renamed to the new one, so a later dispatch of the
+// stage now at that index can't reuse them. order must have Delivery and no
+// busy stage.
 func SynthesizeResolve(order state.OrderNode) []state.StageNode {
 	round := order.Delivery.ReviewRound
-	stages := appendStage(cloneStageNodes(order.Stages), state.StageNode{
+	stages := cloneStageNodes(order.Stages)
+	at := len(stages)
+	for i, stage := range stages {
+		if !stage.Status.IsTerminal() {
+			at = i
+			break
+		}
+	}
+	resolve := state.StageNode{
+		StageIndex:  at,
 		Kind:        state.StageKindResolve,
 		TaskKey:     "resolve",
 		Skill:       "resolve",
+		Status:      state.StagePending,
 		ReviewRound: round,
-	})
+	}
+	stages = slices.Insert(stages, at, resolve)
+	proofPending := false
+	for i := at + 1; i < len(stages); i++ {
+		renumberAttempts(&stages[i], order.OrderID, i-1, i)
+		stages[i].StageIndex = i
+		if !stages[i].Status.IsTerminal() {
+			proofPending = proofPending || stages[i].Kind == state.StageKindProof
+		}
+	}
+	if proofPending {
+		return stages
+	}
 	return appendProofClones(stages, order.Stages, round)
+}
+
+// SynthesizeReprove returns the order's stages followed by fresh clones of
+// each proof task in the current review round, so proof made
+// before a rebase is redone on the rebased branch. order must have Delivery.
+func SynthesizeReprove(order state.OrderNode) []state.StageNode {
+	return appendProofClones(cloneStageNodes(order.Stages), order.Stages, order.Delivery.ReviewRound)
+}
+
+// renumberAttempts renames stage's attempt IDs that name stage index from
+// (the loop's "<order>-<index>-attempt-<n>") to name index to. Other IDs
+// are kept as they are.
+func renumberAttempts(stage *state.StageNode, orderID string, from, to int) {
+	oldPrefix := fmt.Sprintf("%s-%d-attempt-", strings.TrimSpace(orderID), from)
+	newPrefix := fmt.Sprintf("%s-%d-attempt-", strings.TrimSpace(orderID), to)
+	for i := range stage.Attempts {
+		if rest, ok := strings.CutPrefix(stage.Attempts[i].AttemptID, oldPrefix); ok {
+			stage.Attempts[i].AttemptID = newPrefix + rest
+		}
+	}
 }
 
 // reworkPrompt formats the revise stage's scheduling context:
@@ -85,13 +133,24 @@ func appendStage(stages []state.StageNode, stage state.StageNode) []state.StageN
 	return append(stages, stage)
 }
 
-// appendProofClones appends a fresh copy of every original (round 0) proof
-// stage in source, tagged with round.
+// appendProofClones appends one fresh copy per proof task in source, tagged
+// with round. Each copy is of the task's latest stage, whatever its round,
+// so earlier clones are never cloned again and the proof added per call
+// stays one stage per task. Tasks keep the order they first appear in.
 func appendProofClones(stages, source []state.StageNode, round int) []state.StageNode {
+	var keys []string
+	latest := map[string]state.StageNode{}
 	for _, stage := range source {
-		if stage.Kind != state.StageKindProof || stage.ReviewRound != 0 {
+		if stage.Kind != state.StageKindProof {
 			continue
 		}
+		if _, seen := latest[stage.TaskKey]; !seen {
+			keys = append(keys, stage.TaskKey)
+		}
+		latest[stage.TaskKey] = stage
+	}
+	for _, key := range keys {
+		stage := latest[key]
 		stage.Extra = maps.Clone(stage.Extra)
 		stage.Attempts = nil
 		stage.ReviewRound = round

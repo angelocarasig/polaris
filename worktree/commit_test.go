@@ -1,6 +1,8 @@
 package worktree
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -228,5 +230,147 @@ func TestHeadMissingWorktree(t *testing.T) {
 	app := &App{Root: setupTestRepo(t), Quiet: true}
 	if _, err := app.Head("missing"); err == nil {
 		t.Fatal("Head of a missing worktree returned no error")
+	}
+}
+
+// rebaseFixture returns a repo whose order-8 worktree has one commit on
+// polaris/order-8, and whose main then gains a commit writing mainFile.
+func rebaseFixture(t *testing.T, mainFile string) (*App, string, string) {
+	t.Helper()
+	dir := setupTestRepo(t)
+	app := &App{Root: dir, Quiet: true}
+	if err := app.Create("order-8", CreateOpts{Branch: "polaris/order-8"}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	wtPath := WorktreePath(dir, "order-8")
+	writeFile(t, filepath.Join(wtPath, "shared.txt"), "order\n")
+	if _, err := app.CommitAll("order-8", "polaris(order-8): execute"); err != nil {
+		t.Fatalf("CommitAll: %v", err)
+	}
+	writeFile(t, filepath.Join(dir, mainFile), "main\n")
+	runGitIn(t, dir, "add", mainFile)
+	runGitIn(t, dir, "commit", "-q", "-m", "main moved")
+	return app, wtPath, gitOutputIn(t, dir, "rev-parse", "main")
+}
+
+func TestRebaseOntoNewMain(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	app, wtPath, mainSHA := rebaseFixture(t, "other.txt")
+	before := gitOutputIn(t, wtPath, "rev-parse", "HEAD")
+	result, err := app.Rebase(context.Background(), "order-8", mainSHA)
+	if err != nil {
+		t.Fatalf("Rebase: %v", err)
+	}
+	if got := gitOutputIn(t, wtPath, "rev-parse", "HEAD"); result.Head != got || result.Before != before {
+		t.Fatalf("Rebase = %+v, want before %s head %s", result, before, got)
+	}
+	if got := gitOutputIn(t, wtPath, "rev-parse", "HEAD~1"); got != mainSHA {
+		t.Fatalf("rebased commit's parent = %s, want main %s", got, mainSHA)
+	}
+	if !fileExists(filepath.Join(wtPath, "other.txt")) || !fileExists(filepath.Join(wtPath, "shared.txt")) {
+		t.Fatal("rebased worktree is missing main's file or the order's file")
+	}
+}
+
+func TestRebaseConflictAbortsAndKeepsBranch(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	app, wtPath, mainSHA := rebaseFixture(t, "shared.txt")
+	before := gitOutputIn(t, wtPath, "rev-parse", "HEAD")
+	_, err := app.Rebase(context.Background(), "order-8", mainSHA)
+	var conflict *MergeConflictError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("Rebase err = %v, want *MergeConflictError", err)
+	}
+	if conflict.Branch != "polaris/order-8" {
+		t.Fatalf("conflict branch = %q", conflict.Branch)
+	}
+	if got := gitOutputIn(t, wtPath, "rev-parse", "HEAD"); got != before {
+		t.Fatalf("HEAD after aborted rebase = %s, want %s", got, before)
+	}
+	if got := gitOutputIn(t, wtPath, "status", "--porcelain"); got != "" {
+		t.Fatalf("worktree not clean after abort: %q", got)
+	}
+	if app.rebaseInProgress(wtPath) {
+		t.Fatal("rebase still in progress after abort")
+	}
+}
+
+func TestRebaseWithLocalChangesFailsWithoutConflict(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	app, wtPath, mainSHA := rebaseFixture(t, "other.txt")
+	writeFile(t, filepath.Join(wtPath, "shared.txt"), "uncommitted\n")
+	_, err := app.Rebase(context.Background(), "order-8", mainSHA)
+	var conflict *MergeConflictError
+	if err == nil || errors.As(err, &conflict) {
+		t.Fatalf("Rebase err = %v, want a plain error", err)
+	}
+}
+
+// TestRebaseAbortsLeftoverRebase leaves a rebase stopped half-way, as an
+// interrupted run would: the next Rebase aborts it and succeeds instead of
+// reporting a conflict.
+func TestRebaseAbortsLeftoverRebase(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	app, wtPath, mainSHA := rebaseFixture(t, "other.txt")
+	before := gitOutputIn(t, wtPath, "rev-parse", "HEAD")
+	stop := exec.Command("git", "rebase", "--exec", "false", mainSHA)
+	stop.Dir = wtPath
+	if out, err := stop.CombinedOutput(); err == nil {
+		t.Fatalf("rebase with a failing exec succeeded:\n%s", out)
+	}
+	if !app.rebaseInProgress(wtPath) {
+		t.Fatal("fixture left no rebase in progress")
+	}
+
+	result, err := app.Rebase(context.Background(), "order-8", mainSHA)
+	if err != nil {
+		t.Fatalf("Rebase after leftover: %v", err)
+	}
+	if result.Before != before {
+		t.Fatalf("Before = %s, want the branch head %s from before the leftover", result.Before, before)
+	}
+	if got := gitOutputIn(t, wtPath, "rev-parse", "HEAD~1"); got != mainSHA {
+		t.Fatalf("rebased commit's parent = %s, want main %s", got, mainSHA)
+	}
+	if app.rebaseInProgress(wtPath) {
+		t.Fatal("rebase still in progress")
+	}
+}
+
+func TestRebaseStopsWhenContextEnds(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	app, wtPath, mainSHA := rebaseFixture(t, "shared.txt")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := app.Rebase(ctx, "order-8", mainSHA)
+	var conflict *MergeConflictError
+	if !errors.Is(err, context.Canceled) || errors.As(err, &conflict) {
+		t.Fatalf("Rebase err = %v, want context.Canceled and no conflict", err)
+	}
+	if app.rebaseInProgress(wtPath) {
+		t.Fatal("rebase left in progress after ctx ended")
+	}
+}
+
+func TestRebaseRejectsBadTargets(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	app := &App{Root: setupTestRepo(t), Quiet: true}
+	if _, err := app.Rebase(context.Background(), "missing", "main"); err == nil {
+		t.Fatal("Rebase of a missing worktree returned no error")
+	}
+	if _, err := app.Rebase(context.Background(), "missing", "--exec=x"); err == nil || !strings.Contains(err.Error(), "dash") {
+		t.Fatalf("Rebase onto a flag = %v, want a dash error", err)
 	}
 }

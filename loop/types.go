@@ -137,6 +137,10 @@ type WorktreeManager interface {
 	// CommitAll commits every change in the named worktree and returns its
 	// head. A clean worktree makes no commit.
 	CommitAll(name, message string) (string, error)
+	// Rebase rebases the named worktree's branch onto onto, aborting any
+	// leftover rebase first. A conflict is aborted and returned as a
+	// *worktree.MergeConflictError.
+	Rebase(ctx context.Context, name, onto string) (worktree.RebaseResult, error)
 	// BranchExists reports whether a local branch exists.
 	BranchExists(branch string) bool
 	// DeleteBranch force-deletes exactly the named local branch. Delete an
@@ -172,6 +176,8 @@ type GitHub interface {
 	PRForBranch(ctx context.Context, branch string) (github.PRSummary, bool, error)
 	DeleteRemoteBranch(ctx context.Context, branch string) error
 	RemoteHead(ctx context.Context, base string) (string, error)
+	Fetch(ctx context.Context, base string) error
+	PushLease(ctx context.Context, branch, expect string) error
 }
 
 type Dependencies struct {

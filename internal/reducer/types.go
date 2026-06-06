@@ -51,6 +51,10 @@ const (
 	// EffectGitHubClosePR closes an order's PR on GitHub.
 	EffectGitHubClosePR EffectType = "github_close_pr"
 
+	// EffectRebaseOrder rebases an order branch onto a new main head and
+	// pushes it.
+	EffectRebaseOrder EffectType = "rebase_order"
+
 	// EffectTrackerTransition moves an order's tracker issue to a new state.
 	EffectTrackerTransition EffectType = "tracker_transition"
 

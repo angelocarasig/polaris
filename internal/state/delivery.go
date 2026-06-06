@@ -34,7 +34,9 @@ type OrderDeliveryNode struct {
 	LastExternalState string `json:"last_external_state,omitempty"`
 	LastExternalRound int    `json:"last_external_round,omitempty"`
 	LastLandError     string `json:"last_land_error,omitempty"`
-	// SyncPending marks a tracker or PR write still owed to the outside world.
+	// SyncPending marks an order that owes a rebase onto a new main head.
+	// Dispatch holds the order until rebase_completed or rebase_conflicted
+	// clears it.
 	SyncPending bool `json:"sync_pending,omitempty"`
 	// ProofLinks are the GitHub URLs of the proof the last publish uploaded,
 	// shown on the tracker workpad.

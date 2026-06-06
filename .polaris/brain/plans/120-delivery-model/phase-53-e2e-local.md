@@ -19,6 +19,14 @@ No product code. Fix any bug found in the area that owns it, with a test; don't 
 6. B is rebased or resolved, its proof is redone with the new base SHA, and it's back in review.
 7. Restart Polaris after A's `land` session starts and before `gh pr merge`. Polaris recovers with exactly one PR per order, one merge and no duplicate effects.
 
+**Checks carried from earlier reviews (deferred runtime checks):**
+- **Phase 33:** close a PR on GitHub. The order becomes cancelled and its branch is deleted. A Rework set while the PR read fails waits for the next successful read.
+- **Phase 34:** `UploadedLinks` pairs attachment URLs with the right titles in the workpad. The PR body plays the video inline.
+- **Phase 35:** `main` moving while B is in review rebases B and refreshes its proof.
+- **Phase 41:**
+  - force a land failure (for example, a failing CI check) and confirm the order returns to `in_review` with `LastLandError`
+  - check that `resolve`'s quality note isn't wrongly marked superseded by later proof commits
+
 ## Data structures
 None.
 

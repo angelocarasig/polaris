@@ -322,6 +322,9 @@ func (l *Loop) Run(ctx context.Context) error {
 	if err := l.hydrateProcessedCommands(); err != nil {
 		return err
 	}
+	if err := l.replanLostRebases(); err != nil {
+		return err
+	}
 	// Catch up on tracker and GitHub changes made while Polaris was stopped
 	// before the first cycle dispatches anything.
 	if err := l.syncExternalNow(ctx); err != nil {

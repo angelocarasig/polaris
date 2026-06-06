@@ -51,6 +51,9 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventIssueCancelledExternal:      reduceIssueCancelledExternal,
 	ingest.EventReviewApprovedExternal:      reduceReviewApprovedExternal,
 	ingest.EventReviewReworkExternal:        reduceReviewReworkExternal,
+	ingest.EventMainAdvanced:                reduceMainAdvanced,
+	ingest.EventRebaseCompleted:             reduceRebaseCompleted,
+	ingest.EventRebaseConflicted:            reduceRebaseConflicted,
 }
 
 // Reduce is the default reducer implementation.
@@ -239,6 +242,28 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	stage.Status = state.StageCompleted
 	order.Stages[payload.StageIndex] = stage
 
+	effects := newEffectBatch(event)
+	// main moved while the stage ran: rebase before anything else runs, and
+	// settle the pipeline once the rebase reports.
+	if owesRebase(order) {
+		next.Orders[payload.OrderID] = order
+		next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+		if err := effects.trackerWorkpad(order); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_completed tracker workpad: %w", err)
+		}
+		// Push the stage commit first, so the remote branch is at the head
+		// the rebase's push lease names.
+		if headMoved {
+			if err := effects.pushStageCommit(order); err != nil {
+				return current, nil, fmt.Errorf("reduce stage_completed push: %w", err)
+			}
+		}
+		if err := effects.rebaseOrder(order, next.MainHeadSHA); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_completed rebase: %w", err)
+		}
+		return next, effects.effects, nil
+	}
+
 	finish := finishNone
 	if allStagesTerminal(order) {
 		finish = finishPipeline(&order, event)
@@ -247,39 +272,46 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	next.Orders[payload.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
-	effects := newEffectBatch(event)
-	switch finish {
-	case finishReview:
-		// publish_pr pushes the final commit itself, so no push is planned.
-		if err := effects.reviewReady(order); err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed: %w", err)
-		}
-	case finishCompleted:
-		if err := effects.add(EffectWriteProjection, map[string]any{"order_id": payload.OrderID}); err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed projection: %w", err)
-		}
-		if err := effects.add(EffectAck, map[string]any{"order_id": payload.OrderID}); err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed ack: %w", err)
-		}
-		if err := effects.trackerWorkpad(order); err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed tracker workpad: %w", err)
-		}
-		// An order with nothing to review is done once its stages are.
-		if err := effects.trackerTransition(order, tracker.IssueDone); err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed tracker transition: %w", err)
-		}
-	default:
-		if err := effects.trackerWorkpad(order); err != nil {
-			return current, nil, fmt.Errorf("reduce stage_completed tracker workpad: %w", err)
-		}
-		// A new commit mid-pipeline opens the draft PR, or shows on it.
-		if headMoved && finish == finishNone {
-			if err := effects.pushStageCommit(order); err != nil {
-				return current, nil, fmt.Errorf("reduce stage_completed push: %w", err)
-			}
+	if err := effects.pipelineFinished(order, finish); err != nil {
+		return current, nil, fmt.Errorf("reduce stage_completed: %w", err)
+	}
+	// A new commit mid-pipeline opens the draft PR, or shows on it.
+	if headMoved && finish == finishNone {
+		if err := effects.pushStageCommit(order); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_completed push: %w", err)
 		}
 	}
 	return next, effects.effects, nil
+}
+
+// pipelineFinished plans the effects of finish for order. An order going to
+// review publishes its PR, which pushes the final commit itself; an order
+// with nothing to review is done; any other order updates its workpad.
+func (b *effectBatch) pipelineFinished(order state.OrderNode, finish pipelineFinish) error {
+	switch finish {
+	case finishReview:
+		return b.reviewReady(order)
+	case finishCompleted:
+		if err := b.add(EffectWriteProjection, map[string]any{"order_id": order.OrderID}); err != nil {
+			return fmt.Errorf("projection: %w", err)
+		}
+		if err := b.add(EffectAck, map[string]any{"order_id": order.OrderID}); err != nil {
+			return fmt.Errorf("ack: %w", err)
+		}
+		if err := b.trackerWorkpad(order); err != nil {
+			return fmt.Errorf("tracker workpad: %w", err)
+		}
+		// An order with nothing to review is done once its stages are.
+		if err := b.trackerTransition(order, tracker.IssueDone); err != nil {
+			return fmt.Errorf("tracker transition: %w", err)
+		}
+		return nil
+	default:
+		if err := b.trackerWorkpad(order); err != nil {
+			return fmt.Errorf("tracker workpad: %w", err)
+		}
+		return nil
+	}
 }
 
 func reduceStageFailed(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
@@ -303,6 +335,7 @@ func reduceStageFailed(current state.State, event ingest.StateEvent) (state.Stat
 	finalizeAttempt(&stage, payload, event, state.AttemptFailed)
 	order.Stages[payload.StageIndex] = stage
 	order.Status = state.OrderFailed
+	releaseSync(&order)
 	next.Orders[payload.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
@@ -333,6 +366,7 @@ func reduceOrderCompleted(current state.State, event ingest.StateEvent) (state.S
 	next := current.Clone()
 	order = next.Orders[payload.OrderID]
 	order.Status = state.OrderCompleted
+	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[payload.OrderID] = order
 	delete(next.PendingReviews, payload.OrderID)
@@ -362,6 +396,7 @@ func reduceOrderFailed(current state.State, event ingest.StateEvent) (state.Stat
 	next := current.Clone()
 	order = next.Orders[payload.OrderID]
 	order.Status = state.OrderFailed
+	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[payload.OrderID] = order
 	delete(next.PendingReviews, payload.OrderID)
@@ -638,6 +673,7 @@ func reduceStageReviewChangesRequested(current state.State, event ingest.StateEv
 	}
 	order.Stages[payload.StageIndex] = stage
 	order.Status = state.OrderFailed
+	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[payload.OrderID] = order
 	delete(next.PendingReviews, payload.OrderID)
@@ -674,6 +710,7 @@ func reduceStageReviewRejected(current state.State, event ingest.StateEvent) (st
 		order.Stages[i].Status = state.StageCancelled
 	}
 	order.Status = state.OrderCancelled
+	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[payload.OrderID] = order
 	delete(next.PendingReviews, payload.OrderID)

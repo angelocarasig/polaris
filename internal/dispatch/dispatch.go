@@ -18,6 +18,9 @@ const (
 	blockedReasonTicketed  blockedReason = "ticketed"
 	blockedReasonReview    blockedReason = "pending_review"
 	blockedReasonNoPending blockedReason = "no pending stage"
+	// blockedReasonSyncPending holds an order until its rebase onto a new
+	// main head reports, so no stage runs in a worktree being rebased.
+	blockedReasonSyncPending blockedReason = "sync_pending"
 )
 
 // PlanDispatches scans canonical state and returns dispatch candidates plus
@@ -72,6 +75,15 @@ func PlanDispatches(s state.State, maxConcurrent int, blockedOrders map[string]s
 				OrderID:    orderID,
 				StageIndex: -1,
 				Reason:     string(blockedReasonNoPending),
+			})
+			continue
+		}
+
+		if order.Delivery != nil && order.Delivery.SyncPending {
+			plan.Blocked = append(plan.Blocked, BlockedCandidate{
+				OrderID:    orderID,
+				StageIndex: stageIndex,
+				Reason:     string(blockedReasonSyncPending),
 			})
 			continue
 		}

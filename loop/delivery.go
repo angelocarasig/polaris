@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/angelocarasig/polaris/delivery"
@@ -65,6 +66,8 @@ type deliveryEffects struct {
 	worktree     WorktreeManager
 	layout       paths.Layout
 	draftOnStart bool
+	base         string     // the branch PRs target; rebases fetch it
+	fetchMu      sync.Mutex // rebases of different orders fetch in turn
 }
 
 // registerDeliveryEffects registers the GitHub effect handlers. They are
@@ -76,6 +79,7 @@ func (l *Loop) registerDeliveryEffects() {
 		worktree:     l.deps.Worktree,
 		layout:       paths.New(l.projectDir),
 		draftOnStart: l.config.GitHub.DraftPROnStart,
+		base:         l.config.GitHub.Base,
 	}
 	handlers := map[reducer.EffectType]EffectHandler{
 		reducer.EffectOpenDraftPR:     d.openDraftPR,
@@ -84,6 +88,7 @@ func (l *Loop) registerDeliveryEffects() {
 		reducer.EffectGitHubPRComment: d.commentPR,
 		reducer.EffectGitHubClosePR:   d.closePR,
 		reducer.EffectDeleteBranch:    d.deleteBranch,
+		reducer.EffectRebaseOrder:     d.rebaseOrder,
 	}
 	for kind, handler := range handlers {
 		if err := l.registerEffectHandler(kind, handler); err != nil {

@@ -91,6 +91,9 @@ type State struct {
 	ModeTransitions []ModeTransitionRecord       `json:"mode_transitions"`
 	SchemaVersion   statever.SchemaVersion       `json:"schema_version"`
 	LastEventID     string                       `json:"last_event_id"`
+	// MainHeadSHA is the last head of the delivery base branch (main) seen
+	// on the remote. Delivery orders are rebased when it moves.
+	MainHeadSHA string `json:"main_head_sha"`
 }
 
 // OrderNode represents an order's canonical state.
@@ -383,8 +386,11 @@ func (s *State) Validate() error {
 
 	for orderID, order := range s.Orders {
 		// Active order must have at least one non-terminal stage. Only
-		// OrderActive: in_review orders have every stage terminal.
-		if order.Status == OrderActive {
+		// OrderActive: in_review orders have every stage terminal. A
+		// delivery order whose last stage finished while it owed a rebase
+		// stays active until the rebase reports.
+		syncing := order.Delivery != nil && order.Delivery.Branch != "" && order.Delivery.SyncPending
+		if order.Status == OrderActive && !syncing {
 			hasNonTerminal := false
 			for _, stage := range order.Stages {
 				if !stage.Status.IsTerminal() {

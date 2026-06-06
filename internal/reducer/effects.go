@@ -48,7 +48,11 @@ func reduceEffectFailed(current state.State, event ingest.StateEvent) (state.Sta
 	if strings.TrimSpace(payload.EffectID) == "" {
 		return current, nil, fmt.Errorf("reduce effect_failed: missing effect_id")
 	}
-	return withLastEventID(recordPublishFailure(current, payload), event), nil, nil
+	next, effects, err := recordRebaseFailure(recordPublishFailure(current, payload), payload, event)
+	if err != nil {
+		return current, nil, err
+	}
+	return withLastEventID(next, event), effects, nil
 }
 
 func withLastEventID(current state.State, event ingest.StateEvent) state.State {

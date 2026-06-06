@@ -305,6 +305,27 @@ func (f *fakeGitHub) RemoteHead(_ context.Context, base string) (string, error) 
 	return sha, nil
 }
 
+func (f *fakeGitHub) Fetch(_ context.Context, base string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.record("Fetch", base)
+}
+
+// PushLease pushes branch when its remote head is expect ("" meaning no
+// such branch); the pushed head is not modelled, so it records "pushed".
+func (f *fakeGitHub) PushLease(_ context.Context, branch, expect string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record("PushLease", branch, expect); err != nil {
+		return err
+	}
+	if got, ok := f.branches[branch]; ok != (expect != "") || (ok && got != expect) {
+		return fmt.Errorf("fake github: stale lease on %s: remote at %q, lease %q", branch, got, expect)
+	}
+	f.branches[branch] = "pushed"
+	return nil
+}
+
 func TestFakeGitHubLifecycle(t *testing.T) {
 	ctx := context.Background()
 	gh := newFakeGitHub()

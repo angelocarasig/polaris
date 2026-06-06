@@ -50,6 +50,10 @@ type fakeWorktree struct {
 	deletedBranches []string
 	removed         []string
 	removeErr       error
+	// rebases records Rebase calls as "name@onto"; rebaseErr makes them
+	// fail.
+	rebases   []string
+	rebaseErr error
 }
 
 func (f *fakeWorktree) Create(name string, opts ...worktree.CreateOpts) error {
@@ -133,6 +137,17 @@ func (f *fakeWorktree) RemoveWorktree(name string) error {
 // Head returns a fake SHA that changes with each commit in the worktree.
 func (f *fakeWorktree) Head(name string) (string, error) {
 	return fmt.Sprintf("%s-sha-%d", name, len(f.commits[name])), nil
+}
+
+// Rebase records the rebase and fails with rebaseErr when set. It returns
+// a head naming the worktree and target.
+func (f *fakeWorktree) Rebase(_ context.Context, name, onto string) (worktree.RebaseResult, error) {
+	f.rebases = append(f.rebases, name+"@"+onto)
+	if f.rebaseErr != nil {
+		return worktree.RebaseResult{}, f.rebaseErr
+	}
+	before, _ := f.Head(name)
+	return worktree.RebaseResult{Before: before, Head: name + "-on-" + onto}, nil
 }
 
 func (f *fakeWorktree) CommitAll(name, message string) (string, error) {

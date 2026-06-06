@@ -12,6 +12,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/tracker"
 )
@@ -51,23 +52,44 @@ func (t externalTarget) wantsLineComments(issue *tracker.Issue) bool {
 		issue.StateChangedAt.After(t.ReviewRequestedAt)
 }
 
+// externalPoll is one poll's result.
+type externalPoll struct {
+	Observations []ExternalObservation
+	// MainHead is the base branch's head on the remote, or "" when the
+	// poll did not read it.
+	MainHead string
+}
+
+func (p externalPoll) empty() bool {
+	return len(p.Observations) == 0 && p.MainHead == ""
+}
+
 // externalSyncer polls the tracker and GitHub for the loop's delivery
-// orders and hands observations to the main goroutine over a channel. It
-// never changes canonical state.
+// orders, and the remote for the base branch's head, and hands what it
+// read to the main goroutine over a channel. It never changes canonical
+// state.
 type externalSyncer struct {
 	tracker  tracker.Tracker
 	github   GitHub // nil until delivery is wired
+	base     string // the branch PRs target, read for main_advanced
 	interval time.Duration
 	now      func() time.Time
 	logger   *slog.Logger
 
-	targets      atomic.Pointer[[]externalTarget]
-	observations chan []ExternalObservation
+	targets atomic.Pointer[[]externalTarget]
+	// watchMain is set while some order follows main, so its head is
+	// worth reading.
+	watchMain    atomic.Bool
+	observations chan externalPoll
 
 	// Owned by whichever goroutine is polling: the startup poll on the
 	// main goroutine, then the background goroutine.
 	trackerRetryAt time.Time
 	budget         requestBudget
+	// appliedMainHead is the base branch head the main goroutine last
+	// applied, so an unchanged head is not sent again. It is set only after
+	// the apply succeeds, so a failed one is sent again on the next poll.
+	appliedMainHead atomic.Pointer[string]
 	// nextStart is the index in the sorted targets where the next poll
 	// starts reading.
 	nextStart int
@@ -84,17 +106,20 @@ func newExternalSyncer(tr tracker.Tracker, gh GitHub, cfg config.Config, now fun
 	return &externalSyncer{
 		tracker:      tr,
 		github:       gh,
+		base:         cfg.GitHub.Base,
 		interval:     interval,
 		now:          now,
 		logger:       logger,
-		observations: make(chan []ExternalObservation, 1),
+		observations: make(chan externalPoll, 1),
 		budget:       requestBudget{limit: githubPollBudget, window: githubBudgetWindow},
 	}
 }
 
-// setTargets replaces the orders the next poll reads.
-func (s *externalSyncer) setTargets(targets []externalTarget) {
+// setTargets replaces the orders the next poll reads, and whether it reads
+// the base branch's head.
+func (s *externalSyncer) setTargets(targets []externalTarget, watchMain bool) {
 	s.targets.Store(&targets)
+	s.watchMain.Store(watchMain)
 }
 
 func (s *externalSyncer) currentTargets() []externalTarget {
@@ -121,12 +146,12 @@ func (s *externalSyncer) start(ctx context.Context, wake chan<- struct{}) {
 				return
 			case <-ticker.C:
 			}
-			observations := s.poll(ctx, s.currentTargets())
-			if len(observations) == 0 {
+			result := s.poll(ctx, s.currentTargets())
+			if result.empty() {
 				continue
 			}
 			select {
-			case s.observations <- observations:
+			case s.observations <- result:
 				enqueueRuntimeCycle(wake)
 			case <-ctx.Done():
 				return
@@ -153,14 +178,54 @@ func (s *externalSyncer) wait(timeout time.Duration) {
 // poll reads every target's issue and PR once. Issues come from one
 // tracker call, skipped while the tracker's rate limit is in force; each
 // PR costs one GitHub call, plus one for line comments when the order is
-// in review and its issue asks for rework. A read that fails is left out
-// and retried on the next poll.
-func (s *externalSyncer) poll(ctx context.Context, targets []externalTarget) []ExternalObservation {
-	if len(targets) == 0 {
-		return nil
+// in review and its issue asks for rework. While some order follows main,
+// the base branch's head is read last, so it is at least as new as any
+// merge the poll saw. A read that fails is left out and retried on the
+// next poll.
+func (s *externalSyncer) poll(ctx context.Context, targets []externalTarget) externalPoll {
+	watchMain := s.watchMain.Load()
+	if len(targets) == 0 && !watchMain {
+		return externalPoll{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, externalPollTimeout)
 	defer cancel()
+	result := externalPoll{Observations: s.readTargets(ctx, targets)}
+	if watchMain {
+		result.MainHead = s.readMainHead(ctx)
+	}
+	return result
+}
+
+// readMainHead returns the base branch's head on the remote when it differs
+// from the last one applied, or "" when it is unchanged or can't be read.
+// ls-remote is a git call, not a GitHub API request, so it costs nothing
+// from the budget.
+func (s *externalSyncer) readMainHead(ctx context.Context) string {
+	if s.github == nil {
+		return ""
+	}
+	head, err := s.github.RemoteHead(ctx, s.base)
+	if err != nil {
+		s.logger.Warn("external poll: base branch head read failed", "base", s.base, "error", err)
+		return ""
+	}
+	head = strings.TrimSpace(head)
+	if applied := s.appliedMainHead.Load(); applied != nil && *applied == head {
+		return ""
+	}
+	return head
+}
+
+// mainHeadApplied records head as applied by the main goroutine.
+func (s *externalSyncer) mainHeadApplied(head string) {
+	s.appliedMainHead.Store(&head)
+}
+
+// readTargets reads every target's issue and PR once.
+func (s *externalSyncer) readTargets(ctx context.Context, targets []externalTarget) []ExternalObservation {
+	if len(targets) == 0 {
+		return nil
+	}
 	now := s.now()
 	issues := s.readIssues(ctx, targets, now)
 
@@ -312,7 +377,17 @@ func (l *Loop) publishExternalTargets() {
 	if l.external == nil {
 		return
 	}
-	l.external.setTargets(externalTargets(l.canonical, trackerProvider(l.config)))
+	l.external.setTargets(externalTargets(l.canonical, trackerProvider(l.config)), watchesMain(l.canonical))
+}
+
+// watchesMain reports whether any order is rebased when main moves.
+func watchesMain(current state.State) bool {
+	for _, order := range current.Orders {
+		if reducer.FollowsMain(order) {
+			return true
+		}
+	}
+	return false
 }
 
 // syncExternalNow polls once on the main goroutine and applies the result.
@@ -323,7 +398,7 @@ func (l *Loop) syncExternalNow(ctx context.Context) error {
 		return nil
 	}
 	l.publishExternalTargets()
-	return l.applyExternalObservations(l.external.poll(ctx, l.external.currentTargets()))
+	return l.applyExternalPoll(l.external.poll(ctx, l.external.currentTargets()))
 }
 
 // drainExternalObservations applies the poller's waiting observations.
@@ -333,8 +408,8 @@ func (l *Loop) drainExternalObservations() error {
 	}
 	for {
 		select {
-		case observations := <-l.external.observations:
-			if err := l.applyExternalObservations(observations); err != nil {
+		case result := <-l.external.observations:
+			if err := l.applyExternalPoll(result); err != nil {
 				return err
 			}
 		default:
@@ -343,19 +418,22 @@ func (l *Loop) drainExternalObservations() error {
 	}
 }
 
-// applyExternalObservations turns observations into reducer events against
+// applyExternalPoll turns a poll's observations into reducer events against
 // current canonical state. A PR closed or an issue cancelled mid-cook also
-// stops the order's live session. Only a failure to persist canonical
-// state is returned.
-func (l *Loop) applyExternalObservations(observations []ExternalObservation) error {
-	if len(observations) == 0 {
+// stops the order's live session. Then, if main has a new head, it emits
+// main_advanced: the head the poll read, or else the merge commit of a PR
+// whose merge it just applied. Only a failure to persist canonical state is
+// returned.
+func (l *Loop) applyExternalPoll(result externalPoll) error {
+	if result.empty() {
 		return nil
 	}
 	if err := l.ensureCanonicalLoaded(); err != nil {
 		return err
 	}
 	changed := false
-	for _, obs := range observations {
+	mainHead := result.MainHead
+	for _, obs := range result.Observations {
 		order, ok := l.canonical.Orders[obs.OrderID]
 		if !ok {
 			continue
@@ -370,10 +448,32 @@ func (l *Loop) applyExternalObservations(observations []ExternalObservation) err
 			}
 			changed = true
 			l.logger.Info("external change applied", "order_id", obs.OrderID, "event", string(ev.Type))
-			if ev.Type == ingest.EventPRClosed || ev.Type == ingest.EventIssueCancelledExternal {
+			switch ev.Type {
+			case ingest.EventPRClosed, ingest.EventIssueCancelledExternal:
 				l.stopOrderCook(obs.OrderID, "order cancelled outside Polaris, stopping cook")
+			case ingest.EventPRMerged:
+				if merged, ok := ev.Payload.(reducer.PRMergedPayload); ok && mainHead == "" {
+					mainHead = strings.TrimSpace(merged.MergeSHA)
+				}
 			}
 		}
+	}
+	if mainHead != "" && mainHead != l.canonical.MainHeadSHA {
+		applied, err := l.emitOrderEventApplied(ingest.EventMainAdvanced, reducer.MainAdvancedPayload{
+			NewBaseSHA:     mainHead,
+			ReplanOrderIDs: l.lostRebases(),
+		})
+		if err != nil {
+			return err
+		}
+		if applied {
+			changed = true
+			l.logger.Info("main advanced", "head", mainHead)
+		}
+	}
+	// The head the poll read is in canonical state now, or already was.
+	if result.MainHead != "" && l.external != nil {
+		l.external.mainHeadApplied(result.MainHead)
 	}
 	if !changed {
 		return nil

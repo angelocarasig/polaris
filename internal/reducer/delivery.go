@@ -100,6 +100,7 @@ const (
 func finishPipeline(order *state.OrderNode, event ingest.StateEvent) pipelineFinish {
 	if !hasDeliveryChanges(order.Delivery) {
 		order.Status = state.OrderCompleted
+		releaseSync(order)
 		return finishCompleted
 	}
 	if order.Status == state.OrderLanding {
@@ -420,6 +421,7 @@ func closeDeliveryOrder(
 		order.Stages[i].Status = stageStatus
 	}
 	order.Status = status
+	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[orderID] = order
 	delete(next.PendingReviews, orderID)

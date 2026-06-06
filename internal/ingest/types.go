@@ -76,6 +76,15 @@ const (
 	// rework, observed from the tracker.
 	EventReviewApprovedExternal EventType = "review_approved_external"
 	EventReviewReworkExternal   EventType = "review_rework_external"
+
+	// EventMainAdvanced reports a new head of the delivery base branch on
+	// the remote. Open delivery orders are rebased onto it.
+	EventMainAdvanced EventType = "main_advanced"
+	// EventRebaseCompleted and EventRebaseConflicted are rebase_order's
+	// follow-ups: the order branch was rebased and pushed, or the rebase
+	// stopped on a conflict and was aborted.
+	EventRebaseCompleted  EventType = "rebase_completed"
+	EventRebaseConflicted EventType = "rebase_conflicted"
 )
 
 var allEventTypes = []EventType{
@@ -114,6 +123,9 @@ var allEventTypes = []EventType{
 	EventPRPublished,
 	EventReviewApprovedExternal,
 	EventReviewReworkExternal,
+	EventMainAdvanced,
+	EventRebaseCompleted,
+	EventRebaseConflicted,
 }
 
 var knownEventTypeSet = func() map[EventType]struct{} {

@@ -63,7 +63,17 @@ func reduceStageReset(current state.State, event ingest.StateEvent) (state.State
 	order.UpdatedAt = event.Timestamp
 	next.Orders[orderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-	return next, nil, nil
+
+	// main moved while the reset stage ran; with no stage running now, the
+	// rebase it was waiting for can start.
+	if !owesRebase(order) {
+		return next, nil, nil
+	}
+	effects := newEffectBatch(event)
+	if err := effects.rebaseOrder(order, next.MainHeadSHA); err != nil {
+		return current, nil, fmt.Errorf("reduce stage_reset rebase: %w", err)
+	}
+	return next, effects.effects, nil
 }
 
 // hasBusyStage reports whether any stage of order is dispatching, running or

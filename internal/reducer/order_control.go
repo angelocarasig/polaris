@@ -148,6 +148,7 @@ func reduceOrderCancelled(current state.State, event ingest.StateEvent) (state.S
 		order.Stages[i].Status = state.StageCancelled
 	}
 	order.Status = state.OrderCancelled
+	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[orderID] = order
 	delete(next.PendingReviews, orderID)
@@ -205,6 +206,9 @@ func reduceOrderRequeued(current state.State, event ingest.StateEvent) (state.St
 		}
 	}
 	order.Status = state.OrderPending
+	// The requeued order resumes on its branch as it stands; land rebases
+	// it later, and the next main_advanced catches it up.
+	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[orderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)

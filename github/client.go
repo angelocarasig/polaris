@@ -396,6 +396,35 @@ func (c *Client) DeleteRemoteBranch(ctx context.Context, branch string) error {
 	return err
 }
 
+// PushLease force-pushes a rewritten branch, but only if the remote branch
+// is still at expect; an empty expect requires the remote to have no such
+// branch. Unlike Push, the lease names its commit, so it holds even when
+// the remote-tracking ref was updated by a fetch.
+func (c *Client) PushLease(ctx context.Context, branch, expect string) error {
+	if err := validateBranch(branch); err != nil {
+		return err
+	}
+	expect = strings.TrimSpace(expect)
+	if expect != "" && !shaPattern.MatchString(expect) {
+		return fmt.Errorf("lease commit %q is not a SHA", expect)
+	}
+	_, err := c.git(ctx, "push", "--force-with-lease="+branch+":"+expect, c.remote(), branch)
+	return err
+}
+
+var shaPattern = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// Fetch fetches base from the remote, updating its remote-tracking branch
+// and bringing its commits into the local repository.
+func (c *Client) Fetch(ctx context.Context, base string) error {
+	base = orDefault(base, c.base())
+	if err := validateBranch(base); err != nil {
+		return err
+	}
+	_, err := c.git(ctx, "fetch", "--no-tags", c.remote(), base)
+	return err
+}
+
 // RemoteHead returns the SHA of base on the remote. It returns
 // ErrRemoteRefNotFound when the remote has no such branch.
 func (c *Client) RemoteHead(ctx context.Context, base string) (string, error) {
