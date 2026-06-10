@@ -81,7 +81,7 @@ func externalEvents(order state.OrderNode, obs ExternalObservation, runMode stat
 				return nil
 			}
 			return []externalEvent{{Type: ingest.EventPRMerged, Payload: reducer.PRMergedPayload{
-				OrderID: order.OrderID, PRNumber: pr.Number, MergeSHA: pr.MergeSHA,
+				OrderID: order.OrderID, PRNumber: pr.Number, MergeSHA: pr.MergeSHA, HeadSHA: pr.HeadSHA,
 			}}}
 		case github.PRStatusClosed:
 			return []externalEvent{{Type: ingest.EventPRClosed, Payload: reducer.PRClosedPayload{

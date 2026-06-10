@@ -452,7 +452,15 @@ func (l *Loop) applyExternalPoll(result externalPoll) error {
 			case ingest.EventPRClosed, ingest.EventIssueCancelledExternal:
 				l.stopOrderCook(obs.OrderID, "order cancelled outside Polaris, stopping cook")
 			case ingest.EventPRMerged:
-				if merged, ok := ev.Payload.(reducer.PRMergedPayload); ok && mainHead == "" {
+				merged, ok := ev.Payload.(reducer.PRMergedPayload)
+				if !ok {
+					break
+				}
+				if head := strings.TrimSpace(merged.HeadSHA); head != "" && order.Delivery != nil && head != order.Delivery.HeadSHA {
+					l.logger.Warn("PR merged at a head Polaris did not prove",
+						"order_id", obs.OrderID, "pr", merged.PRNumber, "merged_head", head, "proved_head", order.Delivery.HeadSHA)
+				}
+				if mainHead == "" {
 					mainHead = strings.TrimSpace(merged.MergeSHA)
 				}
 			}

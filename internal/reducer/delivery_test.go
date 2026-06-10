@@ -200,6 +200,29 @@ func TestPRMergedFromLandingSkipsUnfinishedLandStage(t *testing.T) {
 	}
 }
 
+// TestPRMergedAtUntestedHeadCompletesWithWarning checks that a PR merged at
+// a head other than the recorded one still completes the order, records
+// merged_untested_head, and keeps HeadSHA local; a merge at the recorded
+// head records nothing.
+func TestPRMergedAtUntestedHeadCompletesWithWarning(t *testing.T) {
+	for head, wantError := range map[string]string{"other-head": "merged_untested_head", "head": "", "": ""} {
+		t.Run("head "+head, func(t *testing.T) {
+			next, _, err := Reduce(deliveryState(state.OrderLanding, 7), mustStateEvent(11, ingest.EventPRMerged,
+				map[string]any{"order_id": deliveryOrderID, "pr_number": 7, "merge_sha": "m", "head_sha": head}, fixtureTime()))
+			if err != nil {
+				t.Fatalf("reduce: %v", err)
+			}
+			order := next.Orders[deliveryOrderID]
+			if order.Status != state.OrderCompleted {
+				t.Fatalf("status = %q, want completed", order.Status)
+			}
+			if order.Delivery.LastLandError != wantError || order.Delivery.HeadSHA != "head" {
+				t.Fatalf("delivery = %+v, want last_land_error %q and the local head", *order.Delivery, wantError)
+			}
+		})
+	}
+}
+
 func TestPREventsIgnoreOtherPRNumbers(t *testing.T) {
 	for _, eventType := range []ingest.EventType{ingest.EventPRUpdated, ingest.EventPRMerged, ingest.EventPRClosed} {
 		t.Run(string(eventType), func(t *testing.T) {

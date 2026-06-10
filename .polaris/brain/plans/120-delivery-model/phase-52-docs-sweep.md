@@ -34,6 +34,7 @@ Every description of how Polaris works matches the new model, so nothing reads l
   - `FailureClassBackendRecoverable`
   - the test-only `loop/orders.go` helpers `dispatchableStages` and `cancelOrder`
   - from phase 26: `worktree.App.HasUnmergedCommits`, and the stale `"merging"` case in `loop/integration_test.go` `normalizeCanonicalStageStatus`
+- **Leftover review controls (from the phase 45 review):** `.polaris/brain/architecture.md` (around line 200) still lists `merge` and `reject` as controls. Phase 45 removed them; the review actions are now `review-approve`, `review-rework`, `review-close` and `retry-publish`.
 - **Skill config gaps (from the phase 41 review):** `polaris proof config --json` doesn't expose `[github].remote` or the base branch, so the `land` and `resolve` skills hard-code `origin`. Add `remote` and `base` fields, and update both skills to read them.
 - **Sprites runtime (from the phase 26 review):** delivery orders reject the sprites runtime only at completion, after the session has already run. Add a config diagnostic (warning) when `runtime.default = "sprites"`, saying delivery orders need the process runtime, and document it.
 - **`examples/minimal` and `examples/multi-skill`:** convert to `.polaris/config.toml`, `.polaris/todos.md` and `.polaris/skills`. Add **`examples/ios-linear/`** showing `[tracker.linear]` and `[proof.ios]` plus a sample AXe flow. Add a Go test that parses every example config.

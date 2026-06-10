@@ -471,3 +471,604 @@ func TestTestProofDetect(t *testing.T) {
 		})
 	}
 }
+
+// TestLandAndResolveRegistration checks that land and resolve are registered
+// for the reducer under their stage kinds but hidden from the scheduler:
+// only an approval or a conflict may add them.
+func TestLandAndResolveRegistration(t *testing.T) {
+	r := skill.Resolver{SearchPaths: []string{"."}}
+	taskTypes, err := r.DiscoverTaskTypes()
+	if err != nil {
+		t.Fatalf("discover task types: %v", err)
+	}
+	registered, err := r.DiscoverRegistered()
+	if err != nil {
+		t.Fatalf("discover registered: %v", err)
+	}
+	for _, m := range taskTypes {
+		if m.Name == "land" || m.Name == "resolve" {
+			t.Errorf("%s: schedulable; only the reducer may add it", m.Name)
+		}
+	}
+	kinds := map[string]string{}
+	for _, m := range registered {
+		kinds[m.Name] = m.Frontmatter.StageKind
+	}
+	for _, name := range []string{"land", "resolve"} {
+		if kind, ok := kinds[name]; !ok {
+			t.Errorf("%s: not registered", name)
+		} else if kind != name {
+			t.Errorf("%s: stage_kind = %q, want %q", name, kind, name)
+		}
+	}
+}
+
+// TestLandAndResolveContracts pins what Polaris depends on: land merges only
+// through merge.sh, with the head guard and without --delete-branch; it
+// reports through report.sh and never yields; resolve pushes with a lease
+// and registers a quality note.
+func TestLandAndResolveContracts(t *testing.T) {
+	want := map[string][]string{
+		"land/SKILL.md": {
+			`"$S/report.sh" conflict`,
+			`"$S/report.sh" ci_failed`,
+			`"$S/report.sh" unaddressed_comments`,
+			`"$S/report.sh" merged`,
+			`"$S/merge.sh"`,
+			"Never run `gh pr merge` yourself",
+		},
+		"land/scripts/merge.sh": {
+			`gh pr merge "$PR" --squash --match-head-commit "$head"`,
+			`[ "$remote_head" = "$head" ]`,
+			`[ "$tested" = "$head" ]`,
+		},
+		"land/scripts/report.sh": {
+			`stage_message --payload "$payload"`,
+			`{message: $m, blocking: false, outcome: $o}`,
+			"merged | conflict | ci_failed | unaddressed_comments)",
+		},
+		"land/scripts/rebase.sh":  {"--force-with-lease", "rebase --abort"},
+		"land/scripts/threads.sh": {"reviewThreads(", "isResolved"},
+		"land/scripts/ci.sh":      {"statusCheckRollup", "LAND_CI_TIMEOUT:-1800", "no checks reported"},
+		"resolve/SKILL.md": {
+			`git rebase "origin/$BASE"`,
+			`git push --force-with-lease origin "$BRANCH"`,
+			"--kind quality",
+			"stage_yield",
+		},
+	}
+	for name, needles := range want {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		for _, needle := range needles {
+			if !strings.Contains(string(data), needle) {
+				t.Errorf("%s no longer contains %q", name, needle)
+			}
+		}
+	}
+
+	err := filepath.WalkDir("land", func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		text := string(data)
+		if strings.Contains(text, "stage_yield") && path != filepath.Join("land", "SKILL.md") {
+			t.Errorf("%s emits stage_yield; report.sh's outcome is the land stage's only result", path)
+		}
+		for _, line := range strings.Split(text, "\n") {
+			// SKILL.md prose names the flags it forbids; only commands count.
+			if !strings.HasSuffix(path, ".sh") || !strings.Contains(line, "gh pr merge") ||
+				strings.HasPrefix(strings.TrimSpace(line), "#") {
+				continue
+			}
+			if strings.Contains(line, "--delete-branch") || strings.Contains(line, " -d") {
+				t.Errorf("%s: %q deletes the branch; Polaris does that after pr_merged", path, line)
+			}
+			if path != filepath.Join("land", "scripts", "merge.sh") {
+				t.Errorf("%s runs gh pr merge; only merge.sh may merge", path)
+			}
+			if !strings.Contains(line, "--match-head-commit") {
+				t.Errorf("%s: %q merges without --match-head-commit", path, line)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	skillMD, err := os.ReadFile(filepath.Join("land", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(skillMD), "event emit") {
+		t.Error("land/SKILL.md emits events itself; report.sh must be the only reporter")
+	}
+}
+
+// fakeGH is a gh stand-in for the land scripts. Each call is appended to
+// calls. It answers with <dir>/<key>.json, where key is the first two
+// arguments joined by "-" (pr-view, pr-checks, pr-merge, api-graphql), with
+// "-watch" added for --watch; pr view answers from pr-view-merged.json once
+// pr merge ran. --jq is applied with jq -r, and <key>.rc sets the exit code.
+type fakeGH struct {
+	dir, calls string
+}
+
+func newFakeGH(t *testing.T) fakeGH {
+	t.Helper()
+	bin := t.TempDir()
+	f := fakeGH{dir: t.TempDir()}
+	f.calls = filepath.Join(f.dir, "calls.txt")
+	script := `#!/bin/sh
+echo "$*" >>"$FAKE_GH/calls.txt"
+key="$1-$2"
+expr=""
+prev=""
+for arg in "$@"; do
+	[ "$arg" = --watch ] && key="$key-watch"
+	[ "$prev" = --jq ] && expr=$arg
+	prev=$arg
+done
+[ "$key" = pr-merge ] && : >"$FAKE_GH/merged"
+file="$FAKE_GH/$key.json"
+if [ "$key" = pr-view ] && [ -e "$FAKE_GH/merged" ]; then
+	file="$FAKE_GH/pr-view-merged.json"
+fi
+if [ -f "$file" ]; then
+	if [ -n "$expr" ]; then jq -r "$expr" "$file"; else cat "$file"; fi
+fi
+rc=0
+[ -f "$FAKE_GH/$key.rc" ] && rc=$(cat "$FAKE_GH/$key.rc")
+exit "$rc"
+`
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return f
+}
+
+// set writes the answer for key.
+func (f fakeGH) set(t *testing.T, key, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(f.dir, key), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f fakeGH) readCalls(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(f.calls)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func runGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// landRepo is a local bare remote, a clone that pushes to its main, and the
+// order worktree on branch order-1, which changes a.txt and adds b.txt.
+type landRepo struct {
+	remote, upstream, worktree string
+}
+
+func newLandRepo(t *testing.T) landRepo {
+	t.Helper()
+	for _, tool := range []string{"bash", "jq", "git"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(k, "Polaris Test")
+	}
+	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "test@example.com")
+	}
+	root := t.TempDir()
+	r := landRepo{
+		remote:   filepath.Join(root, "remote.git"),
+		upstream: filepath.Join(root, "upstream"),
+		worktree: filepath.Join(root, "worktree"),
+	}
+	runGit(t, root, "init", "--quiet", "--bare", "-b", "main", r.remote)
+	runGit(t, root, "clone", "--quiet", r.remote, r.upstream)
+	runGit(t, r.upstream, "checkout", "--quiet", "-b", "main")
+	writeFile(t, filepath.Join(r.upstream, "a.txt"), "base\n")
+	runGit(t, r.upstream, "add", ".")
+	runGit(t, r.upstream, "commit", "--quiet", "-m", "base")
+	runGit(t, r.upstream, "push", "--quiet", "origin", "main")
+
+	runGit(t, root, "clone", "--quiet", r.remote, r.worktree)
+	runGit(t, r.worktree, "checkout", "--quiet", "-b", "order-1")
+	writeFile(t, filepath.Join(r.worktree, "a.txt"), "order\n")
+	writeFile(t, filepath.Join(r.worktree, "b.txt"), "order\n")
+	runGit(t, r.worktree, "add", ".")
+	runGit(t, r.worktree, "commit", "--quiet", "-m", "order change")
+	runGit(t, r.worktree, "push", "--quiet", "origin", "order-1")
+	return r
+}
+
+// advanceMain commits file=content to the remote's main.
+func (r landRepo) advanceMain(t *testing.T, file, content string) {
+	t.Helper()
+	writeFile(t, filepath.Join(r.upstream, file), content)
+	runGit(t, r.upstream, "add", ".")
+	runGit(t, r.upstream, "commit", "--quiet", "-m", "main moves "+file)
+	runGit(t, r.upstream, "push", "--quiet", "origin", "main")
+}
+
+// landEnv is one land run's fakes: polaris, gh and the order worktree.
+type landEnv struct {
+	repo    landRepo
+	polaris fakePolaris
+	gh      fakeGH
+}
+
+// newLandEnv sets up an order worktree whose open PR #7 targets main, and
+// records it with start.sh.
+func newLandEnv(t *testing.T) landEnv {
+	t.Helper()
+	e := landEnv{repo: newLandRepo(t), polaris: newFakePolaris(t, false), gh: newFakeGH(t)}
+	e.setPR(t, "OPEN")
+	stdout, stderr, err := e.run(t, "start.sh")
+	if err != nil {
+		t.Fatalf("start.sh: %v\n%s", err, stderr)
+	}
+	if got := strings.TrimSpace(stdout); got != "OPEN 7 main order-1" {
+		t.Fatalf("start.sh = %q, want OPEN 7 main order-1", got)
+	}
+	return e
+}
+
+// setPR answers gh pr view with PR #7 in state, headed at the worktree's HEAD.
+func (e landEnv) setPR(t *testing.T, state string) {
+	t.Helper()
+	head := runGit(t, e.repo.worktree, "rev-parse", "HEAD")
+	e.gh.set(t, "pr-view.json", `{"number":7,"state":"`+state+`","isDraft":false,"baseRefName":"main",`+
+		`"headRefName":"order-1","headRefOid":"`+head+`","mergeCommit":null,"statusCheckRollup":[]}`)
+}
+
+func (e landEnv) work() string {
+	return filepath.Join(e.polaris.state, "land", "ord-1")
+}
+
+// run runs a land script as order ord-1 in session sess-1.
+func (e landEnv) run(t *testing.T, script string, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	skillDir, absErr := filepath.Abs("land")
+	if absErr != nil {
+		t.Fatal(absErr)
+	}
+	cmd := exec.Command("bash", append([]string{filepath.Join(skillDir, "scripts", script)}, args...)...)
+	cmd.Dir = e.repo.worktree
+	cmd.Env = append(os.Environ(),
+		"POLARIS_BIN="+e.polaris.bin,
+		"POLARIS_ORDER_ID=ord-1",
+		"POLARIS_SESSION_ID=sess-1",
+		"POLARIS_WORKTREE="+e.repo.worktree,
+		"POLARIS_SKILL_DIR="+skillDir,
+		"FAKE_GH="+e.gh.dir,
+		"LAND_CI_GRACE=0",
+		"LAND_CI_INTERVAL=1",
+		"LAND_MERGE_WAIT=0",
+	)
+	var so, se bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &so, &se
+	err = cmd.Run()
+	return so.String(), se.String(), err
+}
+
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	if exit, ok := err.(*exec.ExitError); ok {
+		return exit.ExitCode()
+	}
+	return -1
+}
+
+// TestLandRebase checks a clean rebase lands the branch on the new main and
+// pushes it, and a conflicting one is aborted and reported as conflict with
+// the branch left as it was.
+func TestLandRebase(t *testing.T) {
+	t.Run("clean", func(t *testing.T) {
+		e := newLandEnv(t)
+		e.repo.advanceMain(t, "c.txt", "main\n")
+		stdout, stderr, err := e.run(t, "rebase.sh")
+		if err != nil {
+			t.Fatalf("rebase.sh: %v\n%s", err, stderr)
+		}
+		head := runGit(t, e.repo.worktree, "rev-parse", "HEAD")
+		if got := strings.TrimSpace(stdout); got != "rebased "+head {
+			t.Fatalf("rebase.sh = %q, want rebased %s", got, head)
+		}
+		if remote := runGit(t, e.repo.remote, "rev-parse", "order-1"); remote != head {
+			t.Fatalf("remote order-1 = %s, want the rebased head %s", remote, head)
+		}
+		main := runGit(t, e.repo.remote, "rev-parse", "main")
+		runGit(t, e.repo.worktree, "merge-base", "--is-ancestor", main, head)
+	})
+	t.Run("conflict", func(t *testing.T) {
+		e := newLandEnv(t)
+		before := runGit(t, e.repo.worktree, "rev-parse", "HEAD")
+		e.repo.advanceMain(t, "a.txt", "main\n")
+		stdout, _, err := e.run(t, "rebase.sh")
+		if exitCode(err) != 2 || strings.TrimSpace(stdout) != "conflict" {
+			t.Fatalf("rebase.sh = %q (exit %d), want conflict with exit 2", stdout, exitCode(err))
+		}
+		if head := runGit(t, e.repo.worktree, "rev-parse", "HEAD"); head != before {
+			t.Fatalf("HEAD = %s, want the branch unchanged at %s", head, before)
+		}
+		if status := runGit(t, e.repo.worktree, "status", "--porcelain"); status != "" {
+			t.Fatalf("worktree not clean after the abort:\n%s", status)
+		}
+		if remote := runGit(t, e.repo.remote, "rev-parse", "order-1"); remote != before {
+			t.Fatalf("remote order-1 = %s, want it untouched at %s", remote, before)
+		}
+	})
+}
+
+// TestLandChecks checks checks.sh runs test-proof's runner on HEAD and
+// stamps the result with it.
+func TestLandChecks(t *testing.T) {
+	e := newLandEnv(t)
+	stdout, stderr, err := e.run(t, "checks.sh")
+	if err != nil {
+		t.Fatalf("checks.sh: %v\n%s", err, stderr)
+	}
+	if !strings.HasPrefix(stdout, "none: 0 passed, 0 failed") {
+		t.Fatalf("checks.sh = %q, want the none runner's totals", stdout)
+	}
+	sha, err := os.ReadFile(filepath.Join(e.work(), "tests.sha"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head := runGit(t, e.repo.worktree, "rev-parse", "HEAD"); strings.TrimSpace(string(sha)) != head {
+		t.Fatalf("tests.sha = %q, want HEAD %s", sha, head)
+	}
+}
+
+// TestLandCI covers the three CI results: no checks after the grace period,
+// passing checks, and failing checks listed by name.
+func TestLandCI(t *testing.T) {
+	e := newLandEnv(t)
+	stdout, stderr, err := e.run(t, "ci.sh")
+	if err != nil || strings.TrimSpace(stdout) != "none" {
+		t.Fatalf("no checks: ci.sh = %q, %v\n%s", stdout, err, stderr)
+	}
+	if strings.Contains(e.gh.readCalls(t), "pr checks") {
+		t.Fatal("ci.sh polled checks the PR does not have")
+	}
+
+	e.gh.set(t, "pr-view.json", `{"statusCheckRollup":[{"name":"test"}]}`)
+	e.gh.set(t, "pr-checks.json", `[{"name":"test","bucket":"pass","link":"https://ci/1"},{"name":"docs","bucket":"skipping","link":""}]`)
+	stdout, stderr, err = e.run(t, "ci.sh")
+	if err != nil || strings.TrimSpace(stdout) != "passed" {
+		t.Fatalf("passing: ci.sh = %q, %v\n%s", stdout, err, stderr)
+	}
+
+	// gh exits 1 when a check failed; the JSON still lists them.
+	e.gh.set(t, "pr-checks.rc", "1")
+	e.gh.set(t, "pr-checks.json", `[{"name":"test","bucket":"fail","link":"https://ci/1"},{"name":"lint","bucket":"pass","link":"https://ci/2"}]`)
+	stdout, _, err = e.run(t, "ci.sh")
+	if exitCode(err) != 1 || stdout != "failed\nFAIL test https://ci/1\n" {
+		t.Fatalf("failing: ci.sh = %q (exit %d), want the failed check", stdout, exitCode(err))
+	}
+	if strings.Contains(e.gh.readCalls(t), "--watch") {
+		t.Fatal("ci.sh used gh pr checks --watch, which has no time limit")
+	}
+}
+
+// TestLandCITimeout checks that checks that stay pending end in timeout at
+// the limit, and that a second run for the same head keeps the first run's
+// deadline instead of starting a new one.
+func TestLandCITimeout(t *testing.T) {
+	e := newLandEnv(t)
+	e.gh.set(t, "pr-view.json", `{"statusCheckRollup":[{"name":"test"}]}`)
+	e.gh.set(t, "pr-checks.rc", "8")
+	e.gh.set(t, "pr-checks.json", `[{"name":"test","bucket":"pending","link":"https://ci/1"},{"name":"lint","bucket":"pass","link":"https://ci/2"}]`)
+
+	t.Setenv("LAND_CI_TIMEOUT", "0")
+	stdout, _, err := e.run(t, "ci.sh")
+	if exitCode(err) != 4 || stdout != "timeout\nPENDING test https://ci/1\n" {
+		t.Fatalf("pending: ci.sh = %q (exit %d), want timeout with exit 4", stdout, exitCode(err))
+	}
+
+	t.Setenv("LAND_CI_TIMEOUT", "3600")
+	stdout, _, err = e.run(t, "ci.sh")
+	if exitCode(err) != 4 || !strings.HasPrefix(stdout, "timeout\n") {
+		t.Fatalf("rerun: ci.sh = %q (exit %d), want the first deadline kept", stdout, exitCode(err))
+	}
+}
+
+// TestLandGuards checks report.sh refuses a failure outcome once merge.sh
+// merged, and merge.sh refuses to merge from a dirty tree.
+func TestLandGuards(t *testing.T) {
+	t.Run("report after merge", func(t *testing.T) {
+		e := newLandEnv(t)
+		if _, stderr, err := e.run(t, "checks.sh"); err != nil {
+			t.Fatalf("checks.sh: %v\n%s", err, stderr)
+		}
+		e.gh.set(t, "pr-view-merged.json", `{"state":"MERGED","mergeCommit":{"oid":"`+strings.Repeat("ef", 20)+`"}}`)
+		if _, stderr, err := e.run(t, "merge.sh"); err != nil {
+			t.Fatalf("merge.sh: %v\n%s", err, stderr)
+		}
+		for _, outcome := range []string{"conflict", "ci_failed", "unaddressed_comments"} {
+			if _, stderr, err := e.run(t, "report.sh", outcome, "x"); err == nil || !strings.Contains(stderr, "report merged, not "+outcome) {
+				t.Fatalf("report.sh %s after a merge: %v\n%s", outcome, err, stderr)
+			}
+		}
+		if _, err := os.Stat(e.polaris.calls); !os.IsNotExist(err) {
+			t.Fatal("a refused report still emitted an event")
+		}
+	})
+	t.Run("merge from a dirty tree", func(t *testing.T) {
+		e := newLandEnv(t)
+		if _, stderr, err := e.run(t, "checks.sh"); err != nil {
+			t.Fatalf("checks.sh: %v\n%s", err, stderr)
+		}
+		writeFile(t, filepath.Join(e.repo.worktree, "a.txt"), "uncommitted\n")
+		if _, stderr, err := e.run(t, "merge.sh"); err == nil || !strings.Contains(stderr, "uncommitted changes") {
+			t.Fatalf("merge.sh on a dirty tree: %v\n%s", err, stderr)
+		}
+		if strings.Contains(e.gh.readCalls(t), "pr merge") {
+			t.Fatal("merge.sh called gh pr merge from a dirty tree")
+		}
+	})
+}
+
+// TestLandThreads checks an unresolved review thread is listed and a fully
+// resolved PR passes.
+func TestLandThreads(t *testing.T) {
+	e := newLandEnv(t)
+	e.gh.set(t, "api-graphql.json", `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[
+		{"isResolved":true,"path":"a.txt","line":1,"comments":{"nodes":[{"url":"https://gh/1"}]}},
+		{"isResolved":false,"path":"b.txt","line":2,"comments":{"nodes":[{"url":"https://gh/2"}]}}]}}}}}`)
+	stdout, _, err := e.run(t, "threads.sh")
+	if exitCode(err) != 3 || stdout != "unresolved\nb.txt:2 https://gh/2\n" {
+		t.Fatalf("threads.sh = %q (exit %d), want the unresolved thread with exit 3", stdout, exitCode(err))
+	}
+	if !strings.Contains(e.gh.readCalls(t), "number=7") {
+		t.Fatalf("threads.sh did not query PR 7:\n%s", e.gh.readCalls(t))
+	}
+
+	e.gh.set(t, "api-graphql.json", `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`)
+	stdout, stderr, err := e.run(t, "threads.sh")
+	if err != nil || strings.TrimSpace(stdout) != "resolved" {
+		t.Fatalf("threads.sh = %q, %v\n%s", stdout, err, stderr)
+	}
+}
+
+// TestLandMerge checks merge.sh's guards stop a merge before gh is asked,
+// and that a guarded merge pins the head, keeps the branch and writes the
+// coverage baseline under the merge commit.
+func TestLandMerge(t *testing.T) {
+	e := newLandEnv(t)
+	head := runGit(t, e.repo.worktree, "rev-parse", "HEAD")
+
+	if _, stderr, err := e.run(t, "merge.sh"); err == nil || !strings.Contains(stderr, "run checks.sh") {
+		t.Fatalf("merge.sh without checks: %v\n%s", err, stderr)
+	}
+	if _, stderr, err := e.run(t, "checks.sh"); err != nil {
+		t.Fatalf("checks.sh: %v\n%s", err, stderr)
+	}
+
+	e.gh.set(t, "pr-view.json", `{"state":"OPEN","headRefOid":"0000000000000000000000000000000000000000"}`)
+	if _, stderr, err := e.run(t, "merge.sh"); err == nil || !strings.Contains(stderr, "someone else pushed") {
+		t.Fatalf("merge.sh with a moved head: %v\n%s", err, stderr)
+	}
+	if strings.Contains(e.gh.readCalls(t), "pr merge") {
+		t.Fatal("merge.sh called gh pr merge although a guard failed")
+	}
+
+	mergeSHA := strings.Repeat("ab", 20)
+	e.setPR(t, "OPEN")
+	e.gh.set(t, "pr-view-merged.json", `{"state":"MERGED","mergeCommit":{"oid":"`+mergeSHA+`"}}`)
+	stdout, stderr, err := e.run(t, "merge.sh")
+	if err != nil {
+		t.Fatalf("merge.sh: %v\n%s", err, stderr)
+	}
+	if got := strings.TrimSpace(stdout); got != "merged "+mergeSHA {
+		t.Fatalf("merge.sh = %q, want merged %s", got, mergeSHA)
+	}
+	calls := e.gh.readCalls(t)
+	if !strings.Contains(calls, "pr merge 7 --squash --match-head-commit "+head+"\n") {
+		t.Fatalf("gh calls lack the guarded merge:\n%s", calls)
+	}
+	if strings.Contains(calls, "--delete-branch") {
+		t.Fatalf("merge.sh deleted the branch:\n%s", calls)
+	}
+	baseline, err := os.ReadFile(filepath.Join(e.polaris.state, "proof-baseline", mergeSHA+".json"))
+	if err != nil {
+		t.Fatalf("coverage baseline: %v", err)
+	}
+	tests, err := os.ReadFile(filepath.Join(e.work(), "tests.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(baseline, tests) {
+		t.Fatalf("baseline = %s, want the checks result %s", baseline, tests)
+	}
+
+	if stdout, stderr, err := e.run(t, "report.sh", "merged", "Squash-merged PR #7"); err != nil {
+		t.Fatalf("report.sh merged = %q: %v\n%s", stdout, err, stderr)
+	}
+}
+
+// TestLandReport checks report.sh emits one non-blocking stage_message with
+// the outcome, exits non-zero for every outcome but merged, refuses a second
+// report, and refuses merged when nothing was merged.
+func TestLandReport(t *testing.T) {
+	e := newLandEnv(t)
+	if _, stderr, err := e.run(t, "report.sh", "pushed", "x"); err == nil || !strings.Contains(stderr, "unknown outcome") {
+		t.Fatalf("unknown outcome: %v\n%s", err, stderr)
+	}
+	if _, stderr, err := e.run(t, "report.sh", "merged", "x"); err == nil || !strings.Contains(stderr, "no merge recorded") {
+		t.Fatalf("merged without a merge: %v\n%s", err, stderr)
+	}
+
+	stdout, _, err := e.run(t, "report.sh", "conflict", `Rebase conflicted in "a.txt"`)
+	if exitCode(err) != 1 || strings.TrimSpace(stdout) != "reported conflict" {
+		t.Fatalf("report.sh conflict = %q (exit %d), want reported with exit 1", stdout, exitCode(err))
+	}
+	calls, err := os.ReadFile(e.polaris.calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `event emit --session sess-1 stage_message --payload ` +
+		`{"message":"Rebase conflicted in \"a.txt\"","blocking":false,"outcome":"conflict"}` + "\n"
+	if string(calls) != want {
+		t.Fatalf("polaris calls:\n%q\nwant:\n%q", calls, want)
+	}
+
+	if _, stderr, err := e.run(t, "report.sh", "ci_failed", "again"); err == nil || !strings.Contains(stderr, "already reported conflict") {
+		t.Fatalf("second report: %v\n%s", err, stderr)
+	}
+}
+
+// TestLandStartMerged checks a PR an earlier attempt merged is recorded, so
+// the stage can report merged without merging again.
+func TestLandStartMerged(t *testing.T) {
+	e := newLandEnv(t)
+	mergeSHA := strings.Repeat("cd", 20)
+	e.gh.set(t, "pr-view.json", `{"number":7,"state":"MERGED","isDraft":false,"baseRefName":"main",`+
+		`"headRefName":"order-1","headRefOid":"x","mergeCommit":{"oid":"`+mergeSHA+`"}}`)
+	stdout, stderr, err := e.run(t, "start.sh")
+	if err != nil || strings.TrimSpace(stdout) != "MERGED 7 "+mergeSHA {
+		t.Fatalf("start.sh = %q, %v\n%s", stdout, err, stderr)
+	}
+	if _, stderr, err := e.run(t, "report.sh", "ci_failed", "x"); err == nil || !strings.Contains(stderr, "report merged") {
+		t.Fatalf("ci_failed on a merged PR: %v\n%s", err, stderr)
+	}
+	if _, stderr, err := e.run(t, "report.sh", "merged", "already merged"); err != nil {
+		t.Fatalf("report.sh merged: %v\n%s", err, stderr)
+	}
+}

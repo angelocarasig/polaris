@@ -51,7 +51,7 @@ func extIssue(s tracker.IssueState, changedAt time.Time) *tracker.Issue {
 }
 
 func extPR(status github.PRStatus, draft bool) *github.PRState {
-	return &github.PRState{Number: 7, State: status, Draft: draft, MergeSHA: "merge-sha"}
+	return &github.PRState{Number: 7, State: status, Draft: draft, HeadSHA: "pr-head", MergeSHA: "merge-sha"}
 }
 
 func eventTypes(events []externalEvent) []ingest.EventType {
@@ -190,7 +190,7 @@ func TestExternalEventsMapping(t *testing.T) {
 			obs:   ExternalObservation{PR: extPR(github.PRStatusMerged, false), Issue: extIssue(tracker.IssueRework, extAfter)},
 			mode:  state.RunModeSupervised,
 			want: []externalEvent{{Type: ingest.EventPRMerged, Payload: reducer.PRMergedPayload{
-				OrderID: "ENG-1", PRNumber: 7, MergeSHA: "merge-sha",
+				OrderID: "ENG-1", PRNumber: 7, MergeSHA: "merge-sha", HeadSHA: "pr-head",
 			}}},
 		},
 		{
@@ -199,7 +199,7 @@ func TestExternalEventsMapping(t *testing.T) {
 			obs:   ExternalObservation{PR: extPR(github.PRStatusMerged, false)},
 			mode:  state.RunModeSupervised,
 			want: []externalEvent{{Type: ingest.EventPRMerged, Payload: reducer.PRMergedPayload{
-				OrderID: "ENG-1", PRNumber: 7, MergeSHA: "merge-sha",
+				OrderID: "ENG-1", PRNumber: 7, MergeSHA: "merge-sha", HeadSHA: "pr-head",
 			}}},
 		},
 		{

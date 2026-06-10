@@ -246,6 +246,46 @@ func TestReviewLandCIFailedReturnsToReview(t *testing.T) {
 	}
 }
 
+// TestReviewLandFailedAfterPushReprovesNewHead checks that a land which
+// pushed a rebased head and then failed records that head and proves it
+// again before the order returns to review, as after a rebase.
+func TestReviewLandFailedAfterPushReprovesNewHead(t *testing.T) {
+	s := newReviewSequence(t)
+	s.approve(0)
+	land := s.order().Stages[len(s.order().Stages)-1]
+
+	s.apply(ingest.EventStageFailed, map[string]any{
+		"order_id": deliveryOrderID, "stage_index": land.StageIndex,
+		"error": "land: ci_failed", "land_outcome": "ci_failed", "head_sha": "head-rebased",
+	})
+	s.requireStatus(state.OrderActive, 1)
+	s.requireStages("execute:completed", "test-proof:completed", "land:failed", "test-proof:pending")
+	delivery := s.order().Delivery
+	if delivery.HeadSHA != "head-rebased" || delivery.LastLandError != "ci_failed" {
+		t.Fatalf("delivery = %+v, want head-rebased with last_land_error ci_failed", *delivery)
+	}
+
+	s.completeRemaining()
+	s.requireStatus(state.OrderInReview, 1)
+	assertEffectTypes(t, s.effects, EffectPublishPR)
+}
+
+// TestReviewLandFailedAtSameHeadReturnsToReview checks that a failed land
+// whose head did not move goes straight back to review: its proof stands.
+func TestReviewLandFailedAtSameHeadReturnsToReview(t *testing.T) {
+	s := newReviewSequence(t)
+	s.approve(0)
+	land := s.order().Stages[len(s.order().Stages)-1]
+
+	s.apply(ingest.EventStageFailed, map[string]any{
+		"order_id": deliveryOrderID, "stage_index": land.StageIndex,
+		"land_outcome": "unaddressed_comments", "head_sha": s.order().Delivery.HeadSHA,
+	})
+	s.requireStatus(state.OrderInReview, 1)
+	s.requireStages("execute:completed", "test-proof:completed", "land:failed")
+	assertEffectTypes(t, s.effects, EffectPublishPR)
+}
+
 func TestReviewLandFailedWithTrackerRefMovesIssueToReview(t *testing.T) {
 	s := newReviewSequence(t)
 	s.track()

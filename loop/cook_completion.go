@@ -141,6 +141,11 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
 		if pushedBranch {
 			return l.failStage(ctx, cook, errSpritesDelivery)
 		}
+		// An agent session completes however it ends, so a land stage
+		// fails by reporting an outcome other than merged.
+		if outcome := l.landFailureOutcome(cook); outcome != "" {
+			return l.failStage(ctx, cook, "land: "+outcome)
+		}
 		headSHA, err := l.commitStage(cook)
 		if err != nil {
 			return l.failStage(ctx, cook, fmt.Sprintf("commit stage: %v", err))
@@ -154,6 +159,49 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
 	}
 
 	return l.handleStageFailure(ctx, cook, resultStatus, status)
+}
+
+// landNoOutcome is the failure of a land stage that reported no outcome.
+const landNoOutcome = "no outcome reported"
+
+// landFailureOutcome returns why a completed land stage failed: the outcome
+// its last stage_message reported, or landNoOutcome when it reported none.
+// It returns "" for other stages and for an explicit merged.
+func (l *Loop) landFailureOutcome(cook *cookHandle) string {
+	_, stage, ok := l.canonical.LookupStage(cook.orderID, cook.stageIndex)
+	if !ok || stage.Kind != state.StageKindLand {
+		return ""
+	}
+	var outcome string
+	if cook.session != nil {
+		if msg := l.readStageMessage(cook.session.ID()); msg != nil {
+			outcome = stringx.Normalize(msg.Outcome)
+		}
+	}
+	switch outcome {
+	case "merged":
+		return ""
+	case "":
+		return landNoOutcome
+	default:
+		return outcome
+	}
+}
+
+// landStageHead returns the order worktree's head for a land stage, and ""
+// for other stages or when the head can't be read.
+func (l *Loop) landStageHead(cook *cookHandle) string {
+	name := strings.TrimSpace(cook.worktreeName)
+	_, stage, ok := l.canonical.LookupStage(cook.orderID, cook.stageIndex)
+	if !ok || stage.Kind != state.StageKindLand || name == "" || l.deps.Worktree == nil {
+		return ""
+	}
+	head, err := l.deps.Worktree.Head(name)
+	if err != nil {
+		l.logger.Warn("read land stage head", "order", cook.orderID, "worktree", name, "err", err)
+		return ""
+	}
+	return strings.TrimSpace(head)
 }
 
 // stageCompletedPayload is the stage_completed payload of a cook whose stage
@@ -255,6 +303,11 @@ func (l *Loop) failStage(_ context.Context, cook *cookHandle, reason string) err
 		if msg := l.readStageMessage(cook.session.ID()); msg != nil && msg.Outcome != "" {
 			payload["land_outcome"] = msg.Outcome
 		}
+	}
+	// land may have rebased and pushed before failing, so the order returns
+	// to review at the branch's real head.
+	if head := l.landStageHead(cook); head != "" {
+		payload["head_sha"] = head
 	}
 	if err := l.emitEventChecked(ingest.EventStageFailed, payload); err != nil {
 		return err

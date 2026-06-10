@@ -40,7 +40,13 @@ type PRMergedPayload struct {
 	OrderID  string `json:"order_id"`
 	PRNumber int    `json:"pr_number"`
 	MergeSHA string `json:"merge_sha"`
+	// HeadSHA is the PR's head on GitHub when it merged.
+	HeadSHA string `json:"head_sha"`
 }
+
+// landMergedUntestedHead is the LastLandError of an order whose PR merged
+// at a head other than the one Polaris last recorded and proved.
+const landMergedUntestedHead = "merged_untested_head"
 
 // PRClosedPayload is the payload of a pr_closed event: the PR was closed
 // without merging.
@@ -234,6 +240,12 @@ func reducePRMerged(current state.State, event ingest.StateEvent) (state.State, 
 
 	// A land stage that has not reported yet is moot once the PR merged.
 	next, order := closeDeliveryOrder(current, order.OrderID, state.OrderCompleted, state.StageSkipped, event)
+	// The merge stands, but flag a head nobody proved. HeadSHA stays the
+	// local one: GitHub observations never set it.
+	if head := strings.TrimSpace(payload.HeadSHA); head != "" && head != order.Delivery.HeadSHA {
+		order.Delivery.LastLandError = landMergedUntestedHead
+		next.Orders[order.OrderID] = order
+	}
 	// Tracker effects go first: effects for one order run in order, and a
 	// tracker write should not wait on branch cleanup.
 	effects := newEffectBatch(event)
@@ -381,6 +393,12 @@ func reduceLandFailed(current state.State, event ingest.StateEvent, payload orde
 
 	outcome := stringx.Normalize(payload.LandOutcome)
 	order.Delivery.LastLandError = stringx.FirstNonEmpty(outcome, payload.Error)
+	// land may have rebased and pushed before failing: record the real head.
+	moved := false
+	if head := strings.TrimSpace(payload.HeadSHA); head != "" {
+		moved = head != order.Delivery.HeadSHA
+		order.Delivery.HeadSHA = head
+	}
 	effects := newEffectBatch(event)
 	if outcome == landOutcomeConflict {
 		order.Stages = SynthesizeResolve(order)
@@ -392,8 +410,22 @@ func reduceLandFailed(current state.State, event ingest.StateEvent, payload orde
 		return next, effects.effects, nil
 	}
 
-	order.Status = state.OrderInReview
 	order.Delivery.ReviewRound++
+	// A moved head makes the proof stale, as after a rebase: prove it again,
+	// and the finished pipeline returns the order to review.
+	if moved && hasStaleProof(order) {
+		order.Stages = SynthesizeReprove(order)
+		order.Status = state.OrderActive
+		next.Orders[order.OrderID] = order
+		if err := effects.trackerWorkpad(order); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_failed tracker workpad: %w", err)
+		}
+		if err := effects.leftReview(order); err != nil {
+			return current, nil, fmt.Errorf("reduce stage_failed: %w", err)
+		}
+		return next, effects.effects, nil
+	}
+	order.Status = state.OrderInReview
 	order.Delivery.ReviewRequestedAt = event.Timestamp
 	next.Orders[order.OrderID] = order
 

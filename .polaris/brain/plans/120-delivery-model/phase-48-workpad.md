@@ -11,6 +11,7 @@ Check on an order in progress at a glance. The stage rail becomes a workpad chec
 - **UI `StageStatus` (from the phase 43 review):** `ui/src/client/enums.ts` still lists `active`, which the snapshot never sends, and lacks the canonical `dispatching`, `running`, `review` and `skipped`. So `StageRail`'s `status === "active"` check never matches. Make the union match the Go stage statuses exactly, and fix every comparison.
 - **`ui/src/components/StageRail.tsx`** becomes **`Workpad.tsx`** (CSS `.stage-rail` at `polaris.css:1609` becomes `.workpad`).
   - It includes the `revise`, `land` and `resolve` stages the reducer adds.
+  - **Parked stages (from the phase 45 review):** a stage parked with `park-review` (status `review`) now has no review UI. The old pending-review panel was deleted. In the workpad, show the parked stage's blocking message and an **Advance** button (the `advance` control), plus Skip.
   - Durations come from `StartedAt` and `CompletedAt` (phase 43).
   - Proof chips link to the Conversation tab.
 - **`ui/src/components/ContextPanel.tsx:185-203`:** use `Workpad`, linking to the issue and PR. `AgentFeed.tsx:153` keeps `ReviewBanner`, updated in phase 45.
