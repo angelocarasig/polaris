@@ -14,43 +14,61 @@ Operate fully autonomously. Never ask the user to choose or pause for confirmati
 
 ## One Plan at a Time
 
-This is the cardinal scheduling rule. Pick the highest-priority plan with remaining phases and schedule all of them. Do not spread work across multiple plans — finishing one plan end-to-end produces shippable results; advancing many plans one phase each produces nothing usable. If the current plan is blocked, idle (empty orders) rather than context-switching to a different plan. Exception: shared infra orders can run alongside a plan's phases.
+This is the cardinal scheduling rule. Pick the highest-priority plan with remaining phases and schedule all of them. Do not spread work across multiple plans — finishing one plan end-to-end produces shippable results; advancing many plans one phase each produces nothing usable. If the current plan is blocked, idle (empty orders) rather than context-switching to a different plan. Exception: infrastructure orders can run alongside a plan's phases.
 
 ## Orders Model
 
-Output is `{orders: [...]}` where each order is a **pipeline of stages** executed sequentially. Group related work into stages within one order rather than separate orders.
+**One tracker issue = one order = one branch = one PR.** Output is `{orders: [...]}`. Each order is a pipeline of stages that run one at a time, in order, in the order's own worktree, and commit to the order's branch. Polaris opens a draft PR after the first commit and pushes after each stage. When the last stage finishes, the order goes to review: the PR carries every stage's commits and proof.
 
-### Stages
+Each stage has a `do` field (a task key from `task_types` in mise). Stages never run in parallel.
 
-Each stage has a `do` field (task key, must match a registered task type) and runs one at a time within the order. The loop advances to the next stage when the current one completes.
+## Delivery Pipeline
 
-A typical order pipeline: execute, then quality, then reflect — all as stages of one order.
+Compose every issue order from these stages, in this order:
 
-## Task Types
+| # | `do` | Include when |
+|---|------|--------------|
+| 1 | `plan` | The issue's `labels` contain `needs-plan` and it has no `plan` field |
+| 2 | `execute` | Always. One stage per remaining plan phase, or one stage for an unplanned issue |
+| 3 | `verify-ios` | `polaris proof config --json` shows a non-null `ios` (the project has `[proof.ios]`) |
+| 4 | `test-proof` | Always |
+| 5 | `docs` | Always |
+| 6 | `quality` | Always |
+| 7 | `reflect` | Always. Its brain notes are committed on the order branch, so they're reviewed in the same PR |
 
-Read `task_types` from mise to discover every schedulable task type and its `schedule` hint. Any registered task type can be a stage within an order. Use `do` on each stage to bind it to a task type.
+Run `polaris proof config --json` once per schedule run to decide on `verify-ios`.
 
-### Execute Tasks
+**Never schedule `revise`, `land` or `resolve`.** They aren't in `task_types`: Polaris adds them itself when a reviewer requests rework, approves, or the branch stops rebasing cleanly. Proof stages (`verify-ios`, `test-proof`, `docs`, `quality`) re-run automatically after each rework round.
 
-Schedule execute tasks from the `backlog` array in mise. Each item is one tracker issue; use its `id` (a string) as the order `id`.
+## Which Issues to Schedule
 
-Backlog items always have `id`, `title` and `state` (`todo`, `in_progress`, `in_review`, `merging`, `rework`, `blocked` or `other`; done and cancelled issues are left out). They may also have `tracker_id`, `description`, `labels`, `priority`, `blocked_by`, `url`, `plan` and `meta`. The local tracker (`.polaris/todos.md`) fills `labels` from `#tags`, `plan` from plan links, and `meta.section` and `meta.estimate`. Treat every field as useful context.
+Schedule from the `backlog` array in mise. Each item is one tracker issue.
 
-**Shared infrastructure:** When multiple plans depend on common infrastructure (shared types, utilities, base packages), propose a standalone infra order before the plan's phases. Use a descriptive slug ID (e.g., `"infra-shared-types"`).
+Backlog items always have `id`, `title` and `state` (`todo`, `in_progress`, `in_review`, `merging`, `rework`, `blocked` or `other`; done and cancelled issues are left out). They may also have `tracker_id`, `description`, `labels`, `priority`, `blocked_by`, `url`, `plan` and `meta`. The local tracker (`.polaris/todos.md`) fills `labels` from `#tags` (without the `#`), `plan` from plan links, and `meta.section` and `meta.estimate`. Treat every field as useful context.
 
-**Items with plans:** When a backlog item has a `plan` field (a relative path like `.polaris/brain/plans/29-foo/overview.md`), read the plan overview and phase files to understand the work. Schedule one order with a stage per remaining unfinished phase (each unchecked `- [ ]` item). Populate `order.plan` with the plan path(s). Use `extra_prompt` on each stage to inject plan context: the phase brief and any cross-phase dependencies.
+- **The order `id` is the issue `id`, exactly** (a string such as `"42"` or `"ENG-123"`). No prefixes, suffixes or slugs: Polaris links the order to its tracker issue through this ID.
+- **Skip blocked issues:** any item with a non-empty `blocked_by`, or with state `blocked`. Schedule it once its blockers are gone.
+- **Never amend `in_review` or `landing` orders.** Leave out every item in state `in_review`, `merging` or `rework`: the reviewer and Polaris own those orders now, and the reducer ignores amendments to them.
+- **`todo` items** get a new order. **`in_progress` items** already have one; re-proposing the same ID amends its not-yet-started stages, so include it only to change its remaining pipeline on purpose. Leaving an order out of `orders-next.json` never removes it.
 
-**Parallelizing phases:** Read the plan to identify dependencies between phases. Phases that depend on earlier phases' output (shared types, APIs, schemas) must be sequential stages. Phases that touch independent areas of the codebase (separate packages, unrelated features, docs vs code) can be parallel stages within the same order. When in doubt, sequential is safer — but don't serialize work that has no real dependency.
+**Items with plans:** When a backlog item has a `plan` field (a relative path like `.polaris/brain/plans/29-foo/overview.md`), read the plan overview and phase files. Add one `execute` stage per remaining unfinished phase (each unchecked `- [ ]` item), in phase order, then the proof stages. Populate `order.plan` with the plan path(s). Use `extra_prompt` on each execute stage to inject the phase brief and any cross-phase dependencies.
 
-**Items without plans:** Assess complexity before scheduling. If the item is straightforward (single concern, clear scope, small change), schedule as a simple execute task using the backlog item's title and description as the prompt. If the item is complex (multi-file, cross-cutting, ambiguous scope, or you'd want to see an architecture sketch before coding), schedule a plan-first order: a `prompt`-only stage (no `do`) that invokes `/plan`, followed by a `review` stage to challenge the plan. No quality or reflect stages — planning output is a design document, not code. **Do NOT use `"do": "execute"` for plan-first stages** — the execute skill tells the agent to implement, which conflicts with the plan skill's "stop after planning" instruction. The plan skill will write phased plans to `.polaris/brain/plans/`; on the next scheduling cycle, the item will have a `plan` field and can be scheduled normally with the standard execute → quality → reflect pipeline.
+**Items labelled `needs-plan`:** start the pipeline with a `plan` stage. Give the `execute` stage after it an `extra_prompt` telling it to implement the plan the previous stage wrote under `.polaris/brain/plans/`. The plan lands in the same PR as its implementation.
 
-**Standalone orders:** Orders can have arbitrary IDs — they don't need to correspond to a backlog item. A standalone order has no tracker issue, so it causes no tracker effect: nothing is claimed or marked done. Use standalone orders for shared infrastructure, maintenance tasks, or cross-cutting work that serves multiple backlog items.
+**Other items:** a single `execute` stage, using the item's title and description as the prompt context, then the proof stages.
 
-**Nothing to schedule:** When no backlog items are actionable (all blocked, all in-progress, all done, etc.), still write `orders-next.json` with an empty orders array (`{"orders":[]}`). This signals to the loop that scheduling ran but found nothing — preventing hot-loop re-spawns.
+## Infrastructure and Standalone Orders
 
-### Follow-Up and Standalone Stages
+Orders that serve no single issue (shared infrastructure, maintenance, brain upkeep) use a descriptive slug `id` (for example `"infra-shared-types"` or `"meditate-2026-11-29"`) that can't collide with an issue ID. They have no tracker issue, so they cause no tracker effects: nothing is claimed, moved or marked done. They still go through the normal delivery path: their own branch, PR and review.
 
-Each task type's `schedule` field describes when and how to schedule it — as a follow-up stage within an order, as a standalone order, or both. Read these hints from `task_types` in mise and compose orders accordingly.
+- **Shared infrastructure:** when several plans depend on common infrastructure (shared types, utilities, base packages), propose an infra order before the plan's phases, with the same pipeline from `execute` on.
+- **Meditate:** schedule a standalone single-stage `meditate` order when its `schedule` hint in `task_types` says so. Its brain changes are reviewed in their own PR.
+
+## Follow-Up and Standalone Stages
+
+Each task type's `schedule` field describes when and how to schedule it — as a follow-up stage within an order, as a standalone order, or both. Read these hints from `task_types` in mise; for the stages in the delivery pipeline, the table above sets their order.
+
+**Nothing to schedule:** When no backlog items are actionable (all blocked, all in review, all done, etc.), still write `orders-next.json` with an empty orders array (`{"orders":[]}`). This signals to the loop that scheduling ran but found nothing — preventing hot-loop re-spawns.
 
 ## Recent Events
 
@@ -61,8 +79,9 @@ The mise brief includes a `recent_events` array — lifecycle events emitted by 
 Events are context, not commands. Consider them alongside backlog state and session history when deciding what to schedule:
 
 - After `stage.failed` or `order.failed` — consider whether the failure needs a debugging order, or if the item should be retried with a different approach.
-- After `order.completed` — consider follow-up work (reflect, related items that were blocked).
-- After `merge.conflict` — the affected order may need manual attention; avoid re-scheduling it immediately.
+- After `order.completed` — only orders that skip review fire it. A delivery order goes to review when its last stage finishes, so follow its issue's tracker `state` instead (`in_review`, `merging`, then gone from the backlog once done); items it blocked become schedulable when their `blocked_by` clears.
+- After `promotion.failed` — your previous `orders-next.json` was rejected; read the reason and don't repeat the mistake.
+- After `bootstrap.completed` or `bootstrap.exhausted` — the schedule skill was restored, or needs manual repair; nothing to schedule for it.
 - After external events like `ci.failed` — consider scheduling an investigation or fix order if it seems actionable.
 - After `registry.rebuilt` — new task types may be available; check `task_types` for scheduling opportunities.
 
@@ -76,11 +95,11 @@ Don't react mechanically to every event. Use judgment: a single stage failure in
 
 ## Model Routing
 
-See [references/model-routing.md](references/model-routing.md) for model selection.
+See [references/model-routing.md](references/model-routing.md) for model selection, including a default per pipeline stage.
 
 ## Runtime Routing
 
-Always set `"runtime": "process"` on all stages. The `sprites` runtime is still WIP and should not be used yet. Always include `"runtime"` on scheduled stages so dispatch routing is explicit.
+Always set `"runtime": "process"` on all stages. Delivery orders run only on the `process` runtime. Always include `"runtime"` on scheduled stages so dispatch routing is explicit.
 
 ## Output
 

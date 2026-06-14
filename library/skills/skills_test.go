@@ -9,9 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/skill"
 )
 
@@ -1070,5 +1072,202 @@ func TestLandStartMerged(t *testing.T) {
 	}
 	if _, stderr, err := e.run(t, "report.sh", "merged", "already merged"); err != nil {
 		t.Fatalf("report.sh merged: %v\n%s", err, stderr)
+	}
+}
+
+// pipelineRank is the delivery pipeline's stage order. A stage may repeat
+// (one execute per plan phase) but never runs before a lower-ranked one.
+var pipelineRank = map[string]int{
+	"plan":       0,
+	"execute":    1,
+	"verify-ios": 2,
+	"test-proof": 3,
+	"docs":       4,
+	"quality":    5,
+	"reflect":    6,
+}
+
+// scheduleExampleOrders parses every json block in the schedule skill's
+// examples the way the loop parses orders-next.json.
+func scheduleExampleOrders(t *testing.T) []orderx.Order {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("schedule", "references", "examples.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var orders []orderx.Order
+	for _, block := range regexp.MustCompile("(?s)```json\\r?\\n(.*?)```").FindAllSubmatch(data, -1) {
+		compact, err := orderx.ParseCompactOrders(block[1])
+		if err != nil {
+			t.Fatalf("parse example: %v\n%s", err, block[1])
+		}
+		of, err := orderx.ExpandCompactOrders(compact)
+		if err != nil {
+			t.Fatalf("expand example: %v", err)
+		}
+		orders = append(orders, of.Orders...)
+	}
+	if len(orders) == 0 {
+		t.Fatal("schedule examples have no orders")
+	}
+	return orders
+}
+
+// TestScheduleExamplesPipeline checks that every example order uses only
+// stages the scheduler can see, never a reducer-synthesised one, and that
+// delivery orders follow the pipeline: work, then proof (verify-ios,
+// test-proof, docs), then quality and reflect.
+func TestScheduleExamplesPipeline(t *testing.T) {
+	r := skill.Resolver{SearchPaths: []string{"."}}
+	taskTypes, err := r.DiscoverTaskTypes()
+	if err != nil {
+		t.Fatalf("discover task types: %v", err)
+	}
+	// meditate is a project skill, not a library one.
+	schedulable := map[string]bool{"meditate": true}
+	for _, m := range taskTypes {
+		schedulable[m.Name] = true
+	}
+	for _, order := range scheduleExampleOrders(t) {
+		last, seen := -1, map[string]bool{}
+		for i, stage := range order.Stages {
+			if !schedulable[stage.TaskKey] {
+				t.Errorf("order %q stage %d: %q is not a schedulable task type", order.ID, i, stage.TaskKey)
+			}
+			seen[stage.TaskKey] = true
+			rank, ok := pipelineRank[stage.TaskKey]
+			if !ok {
+				continue
+			}
+			if rank < last {
+				t.Errorf("order %q stage %d: %s runs after a later pipeline stage", order.ID, i, stage.TaskKey)
+			}
+			last = rank
+		}
+		if !seen["execute"] {
+			continue
+		}
+		for _, name := range []string{"test-proof", "docs", "quality", "reflect"} {
+			if !seen[name] {
+				t.Errorf("order %q: delivery pipeline is missing %s", order.ID, name)
+			}
+		}
+	}
+}
+
+// TestSchedulePipelineContracts pins the scheduling rules and the stage
+// contracts the delivery pipeline depends on.
+func TestSchedulePipelineContracts(t *testing.T) {
+	want := map[string][]string{
+		"schedule/SKILL.md": {
+			"`needs-plan`",
+			"`blocked_by`",
+			"Never amend `in_review` or `landing` orders",
+			"The order `id` is the issue `id`, exactly",
+			"slug `id`",
+			"no tracker effects",
+			"polaris proof config --json",
+			"Never schedule `revise`, `land` or `resolve`",
+		},
+		"quality/SKILL.md": {
+			`git diff "$BASE"...HEAD`,
+			"polaris proof list",
+			"--kind quality",
+			"stage_message",
+			// Staleness follows the review page's prose rule, not "sha != HEAD".
+			`git diff --name-only --no-renames <sha> HEAD | grep -v -i -e '\.md$' -e '^\.polaris/brain/'`,
+			"parks the stage for human review",
+		},
+		"reflect/SKILL.md": {
+			`[ -n "$POLARIS_WORKTREE" ] && [ "$POLARIS_WORKTREE" != "$POLARIS_PROJECT_DIR" ]`,
+			"**never commit**",
+			"`.polaris/brain/` **in the order's worktree**",
+			"Don't push",
+			"stage_yield",
+		},
+	}
+	for path, needles := range want {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, needle := range needles {
+			if !strings.Contains(string(data), needle) {
+				t.Errorf("%s no longer contains %q", path, needle)
+			}
+		}
+	}
+
+	banned := []string{
+		"parallel stage", "Parallelizing", "\"group\"", "adapter",
+		"a commit other than `HEAD`", "add oops stage", "merge_failed", "merge.conflict",
+	}
+	for _, path := range []string{
+		"schedule/SKILL.md", "schedule/references/examples.md",
+		"schedule/references/events.md", "quality/SKILL.md",
+	} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, needle := range banned {
+			if strings.Contains(string(data), needle) {
+				t.Errorf("%s still contains %q", path, needle)
+			}
+		}
+	}
+}
+
+// TestScheduleEventNames checks that every internal event the schedule skill
+// names is a loop event type the scheduler can actually see in mise
+// recent_events, which come from loop-events.ndjson.
+func TestScheduleEventNames(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "event", "loop_event.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := map[string]bool{}
+	for _, m := range regexp.MustCompile(`LoopEventType = "([^"]+)"`).FindAllSubmatch(src, -1) {
+		known[string(m[1])] = true
+	}
+	if len(known) == 0 {
+		t.Fatal("no loop event types found in event/loop_event.go")
+	}
+
+	catalog, err := os.ReadFile(filepath.Join("schedule", "references", "events.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	internal, _, ok := strings.Cut(string(catalog), "## External Events")
+	if !ok {
+		t.Fatal("events.md has no External Events section")
+	}
+	rows := regexp.MustCompile("(?m)^\\| `([^`]+)` \\|").FindAllStringSubmatch(internal, -1)
+	if len(rows) == 0 {
+		t.Fatal("events.md lists no internal events")
+	}
+	for _, row := range rows {
+		if !known[row[1]] {
+			t.Errorf("events.md: %q is not a loop event type", row[1])
+		}
+	}
+
+	skillText, err := os.ReadFile(filepath.Join("schedule", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(skillText), "### Using Events")
+	if !ok {
+		t.Fatal("schedule/SKILL.md has no Using Events section")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	// ci.failed is the example of an external, user-emitted event.
+	external := map[string]bool{"ci.failed": true}
+	for _, m := range regexp.MustCompile("`([a-z_]+\\.[a-z_]+)`").FindAllStringSubmatch(section, -1) {
+		if !known[m[1]] && !external[m[1]] {
+			t.Errorf("schedule/SKILL.md Using Events: %q is not a loop event type", m[1])
+		}
 	}
 }

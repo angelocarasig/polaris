@@ -2,18 +2,21 @@
 
 ## Internal Events
 
-Emitted automatically by the loop. The V2 backend uses canonical event types:
+The loop appends these to `.polaris/state/loop-events.ndjson`. Mise's `recent_events` holds the ones after the latest `schedule.completed`, at most 50.
 
 | Event type | Meaning |
 |------------|---------|
-| `stage_completed` | A stage finished successfully (includes order ID, stage index) |
-| `stage_failed` | A stage failed (includes reason) |
-| `order_completed` | All stages in an order finished — the order is done |
-| `order_failed` | An order failed terminally |
-| `merge_failed` | A merge failed (includes error reason) |
+| `stage.completed` | A stage finished successfully (order ID, stage index, task key, and the stage's message if it sent one) |
+| `stage.failed` | A stage failed (includes the reason) |
+| `order.completed` | An order finished without going to review (loop-control orders, orders that changed nothing). Delivery orders go to review instead |
+| `order.failed` | An order failed terminally |
 | `order.dropped` | An order was removed because its task type is no longer registered |
 | `order.requeued` | A failed order was reset and re-queued for another attempt |
+| `schedule.completed` | A schedule run finished. It is the watermark for `recent_events`, so you rarely see one |
 | `registry.rebuilt` | The skill registry was rebuilt (skills added or removed) |
+| `bootstrap.completed` | The bootstrap order restored a missing schedule skill |
+| `bootstrap.exhausted` | Bootstrapping the schedule skill failed too many times; it needs manual repair |
+| `promotion.failed` | The loop couldn't promote your last `orders-next.json` (invalid JSON or orders); the reason is in the summary. Fix it in your next output |
 
 ## External Events
 

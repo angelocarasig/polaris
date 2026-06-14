@@ -4,15 +4,15 @@ Emitted by agents via `polaris event emit --session $POLARIS_SESSION_ID stage_me
 
 ```json
 {
-  "message": "string — content for the scheduler, natural language",
-  "blocking": "boolean — if true, scheduler must decide before stage advances. Omit or null = true"
+  "message": "string — findings in natural language, for a human reviewer",
+  "blocking": "boolean — if true, the stage is parked for human review instead of advancing. Omit or null = true"
 }
 ```
 
 ## Blocking Behavior
 
-- **`blocking: true` (or omitted)** — loop forwards message to scheduler, does NOT auto-advance. Scheduler must issue a control command (advance, add stage, etc.) before the pipeline continues.
-- **`blocking: false`** — loop auto-advances AND forwards the message to the scheduler for information. The scheduler sees it but doesn't need to act.
+- **`blocking: true` (or omitted)** — the loop does NOT advance. It parks the stage for human review in the Polaris UI, with the message as the reason, and also forwards the message to the scheduler if one is running.
+- **`blocking: false`** — the loop advances to the next stage and forwards the message to a running scheduler for information.
 
 ## Examples
 

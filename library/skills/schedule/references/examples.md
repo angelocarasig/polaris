@@ -1,5 +1,7 @@
 # Order Examples and Field Reference
 
+Every ```json block below is a complete `orders-next.json`. A test (`internal/orderx/skill_examples_test.go`) parses each one the way the loop does, so keep them valid.
+
 ## extra_prompt
 
 Optional string on each stage — supplemental instructions about *how* to approach the task. Distinct from `prompt` (what to do) and `rationale` (why it's scheduled).
@@ -11,18 +13,21 @@ Use cases:
 
 ~1000 chars max (silently truncated). Leave empty when there's nothing extra to say.
 
-## Multi-stage order
+## Plain issue
+
+Backlog item `{"id": "57", "title": "add --dry-run to polaris migrate", "state": "todo"}`: no plan, no `needs-plan` label, and `polaris proof config --json` shows `"ios": null`. The order ID is the issue ID.
 
 ```json
 {
   "orders": [
     {
-      "id": "49",
-      "title": "implement work orders redesign",
-      "plan": ["plans/49-work-orders-redesign/overview"],
-      "rationale": "foundation-before-feature: core infra needed by all other work",
+      "id": "57",
+      "title": "add --dry-run to polaris migrate",
+      "rationale": "small single-concern item; standard delivery pipeline without iOS proof",
       "stages": [
-        {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
+        {"do": "execute", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "docs", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
         {"do": "quality", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
         {"do": "reflect", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
       ]
@@ -31,40 +36,76 @@ Use cases:
 }
 ```
 
-## Plan-first order (no plan yet)
+## Issue labelled needs-plan
 
-No `do` on the planning stage — avoids loading the execute skill, which would conflict with the plan skill's "stop after planning" instruction. Use `prompt` to describe the planning task directly.
+Backlog item `{"id": "97", "title": "proof metadata schema validator", "labels": ["needs-plan"], "state": "todo"}` with no `plan` field. The plan stage writes the plan on the order branch; execute implements it in the same PR.
 
 ```json
 {
   "orders": [
     {
       "id": "97",
-      "title": "adapter schema validator — plan",
-      "rationale": "complex cross-cutting item without a plan; needs plan-first then review",
+      "title": "proof metadata schema validator",
+      "rationale": "labelled needs-plan with no linked plan; plan first, then implement in the same PR",
       "stages": [
-        {"with": "claude", "model": "claude-opus-5-5", "runtime": "process",
-         "prompt": "Plan backlog item #97: adapter schema validator. Use /plan to break it down into phases. Do not implement — planning only."},
-        {"do": "review", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
+        {"do": "plan", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
+        {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process",
+         "extra_prompt": "Implement the plan the previous stage wrote under .polaris/brain/plans/ for this issue. Work through its phases in order."},
+        {"do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "docs", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "quality", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
+        {"do": "reflect", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
       ]
     }
   ]
 }
 ```
 
-## Order with debate stage
+## Planned issue in an iOS project
+
+Linear issue `ENG-84` links `.polaris/brain/plans/84-notifications/overview.md`, whose phases 2 and 3 are unchecked, and `polaris proof config --json` shows a non-null `ios`. One `execute` stage per remaining phase, in phase order, then `verify-ios` before the other proof stages.
 
 ```json
 {
   "orders": [
     {
-      "id": "52",
-      "title": "design cache invalidation strategy",
-      "rationale": "unresolved design question needs structured debate before implementation",
+      "id": "ENG-84",
+      "title": "notifications",
+      "plan": [".polaris/brain/plans/84-notifications/overview.md"],
+      "rationale": "one-plan-at-a-time: highest-priority plan with remaining phases; [proof.ios] configured",
       "stages": [
-        {"do": "debate", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
-        {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
-        {"do": "quality", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
+        {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process",
+         "extra_prompt": "Phase 2: wire the shared event types from phase 1 into the notification service."},
+        {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process",
+         "extra_prompt": "Phase 3: build the notification panel. Depends on phase 2's service API."},
+        {"do": "verify-ios", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
+        {"do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "docs", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "quality", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
+        {"do": "reflect", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
+      ]
+    }
+  ]
+}
+```
+
+## Blocked and in-review issues are skipped
+
+Backlog: `57` (`todo`), `58` (`todo`, `"blocked_by": ["57"]`), `41` (`in_review`) and `39` (`merging`). Only `57` gets an order. `58` waits for its blocker, and `41` and `39` belong to the reviewer and Polaris, so they are never re-proposed or amended.
+
+```json
+{
+  "orders": [
+    {
+      "id": "57",
+      "title": "add --dry-run to polaris migrate",
+      "rationale": "only unblocked todo item; 58 is blocked by 57, 41 and 39 are under review or landing",
+      "stages": [
+        {"do": "execute", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "docs", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "quality", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
+        {"do": "reflect", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
       ]
     }
   ]
@@ -72,6 +113,8 @@ No `do` on the planning stage — avoids loading the execute skill, which would 
 ```
 
 ## Shared infrastructure order
+
+A slug ID, so it has no tracker issue and causes no tracker effects. It still gets its own branch and PR.
 
 ```json
 {
@@ -83,52 +126,39 @@ No `do` on the planning stage — avoids loading the execute skill, which would 
       "stages": [
         {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process",
          "extra_prompt": "Create shared event types in internal/event/ that both subagent-tracking and diffs-integration will consume. Keep scope narrow — only the shared interfaces, not plan-specific logic."},
-        {"do": "quality", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
+        {"do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "docs", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
+        {"do": "quality", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
+        {"do": "reflect", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
       ]
     }
   ]
 }
 ```
 
-## Parallel stages from one plan
+## Standalone meditate order
 
-One order, three execute stages. Phase 1 is sequential (phases 2 and 3 depend on its shared types). Phases 2 and 3 touch independent packages (`internal/adapter/` vs `internal/ui/`), so they run as parallel stages within the same order.
-
-```json
-{
-  "orders": [
-    {
-      "id": "84",
-      "title": "plan 84: notifications",
-      "plan": [".polaris/brain/plans/84-notifications/overview.md"],
-      "rationale": "one-plan-at-a-time: highest-priority plan with remaining phases; phases 2+3 parallelized (independent packages)",
-      "stages": [
-        {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process",
-         "extra_prompt": "Phase 1: define shared event types in internal/event/. Phases 2 and 3 depend on these types."},
-        {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process",
-         "extra_prompt": "Phase 2: wire event types into internal/adapter/. Independent of phase 3 — can run in parallel."},
-        {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process",
-         "extra_prompt": "Phase 3: build notification panel in internal/ui/. Independent of phase 2 — can run in parallel."},
-        {"do": "quality", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
-      ]
-    }
-  ]
-}
-```
-
-## Single-stage order
+A slug ID and a single stage. Its brain changes get their own branch and PR through the normal delivery path.
 
 ```json
 {
   "orders": [
     {
-      "id": "meditate-1",
+      "id": "meditate-2026-11-29",
       "title": "audit brain vault after recent reflects",
-      "rationale": "3 reflects accumulated, time to consolidate",
+      "rationale": "several reflect stages merged since the last meditate; time to consolidate",
       "stages": [
         {"do": "meditate", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
       ]
     }
   ]
 }
+```
+
+## Nothing to schedule
+
+Every item is blocked, in review or already running.
+
+```json
+{"orders": []}
 ```

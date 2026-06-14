@@ -177,7 +177,7 @@ For each DONE report:
 | 39 | test-proof-skill | ✅ (+ golden-simulator destination guard) |
 | 40 | docs-and-revise-skills | ✅ |
 | 41 | land-and-resolve-skills | ✅ (+ loop land-outcome fix, CI cap, head on failure, merge-head check) |
-| 42 | schedule-skill-pipeline | ☐ |
+| 42 | schedule-skill-pipeline | ✅ (+ code-only staleness, real event catalog) |
 | 43 | ui-delivery-types | ✅ (+ proof SHA injection guard) |
 | 44 | proof-media-route | ✅ |
 | 45 | review-header-actions | ☐ |

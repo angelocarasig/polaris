@@ -12,6 +12,21 @@ stage_kind: work
 
 Review the conversation and persist learnings — to `.polaris/brain/`, to skill files, or as structural enforcement.
 
+## In a Delivery Order
+
+This section applies only when `$POLARIS_WORKTREE` is set and differs from `$POLARIS_PROJECT_DIR`:
+
+```sh
+[ -n "$POLARIS_WORKTREE" ] && [ "$POLARIS_WORKTREE" != "$POLARIS_PROJECT_DIR" ] && echo delivery
+```
+
+Otherwise you are in the main checkout: follow only the Process below and **never commit**. In a delivery order you are the last stage of the order's pipeline. Work fully autonomously; never ask the user.
+
+- **Source:** there is no conversation to scan. Read what the order did instead: `git log --oneline` and `git diff` against the PR's base, `polaris proof list` (test results, docs summary, quality note), and the earlier stages' messages in your prompt.
+- **Destination:** write brain notes under `.polaris/brain/` **in the order's worktree** (your current directory), never in the main checkout. They are committed on the order branch, so the reviewer sees them in the same PR as the change they describe.
+- **Commit:** commit only the brain and skill files you changed, with `docs(brain): <What was learned>`. **Don't push**: Polaris pushes the branch and updates the PR. If nothing is worth keeping, commit nothing.
+- **Finish:** `polaris event emit --session $POLARIS_SESSION_ID stage_yield --payload '{"message": "Reflect: <N notes written | nothing new>"}'`
+
 ## Process
 
 **Use Tasks to track progress** (TaskCreate per step, TaskUpdate to in_progress/completed).
