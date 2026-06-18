@@ -11,11 +11,26 @@ import type {
   DeliveryView as RawDeliveryView,
   ProofView as RawProofView,
 } from "./generated-types";
-import type { LoopState, Health, TraceFilter, StageStatus, OrderStatus, ProofKind } from "./enums";
+import type {
+  LoopState,
+  Health,
+  TraceFilter,
+  StageStatus,
+  OrderStatus,
+  ProofKind,
+  ReviewAction,
+} from "./enums";
 export type { FeedEvent, IssueView, PullRequestView } from "./generated-types";
-export type { PendingReviewItem } from "./generated-loop-types";
 
-export type { LoopState, Health, TraceFilter, StageStatus, OrderStatus, ProofKind } from "./enums";
+export type {
+  LoopState,
+  Health,
+  TraceFilter,
+  StageStatus,
+  OrderStatus,
+  ProofKind,
+  ReviewAction,
+} from "./enums";
 
 export interface EventLine extends Omit<RawEventLine, "category"> {
   category: TraceFilter;
@@ -47,8 +62,9 @@ export interface ProofView extends Omit<RawProofView, "kind"> {
   kind: ProofKind;
 }
 
-export interface DeliveryView extends Omit<RawDeliveryView, "proof"> {
+export interface DeliveryView extends Omit<RawDeliveryView, "proof" | "review_action"> {
   proof: ProofView[];
+  review_action?: ReviewAction;
 }
 
 export interface Order extends Omit<RawOrder, "status" | "stages" | "delivery"> {
@@ -79,14 +95,17 @@ export type ControlCommand = { id?: string } & (
   | { action: "drain" }
   | { action: "stop-all" }
   | { action: "skip"; order_id: string }
-  | { action: "merge"; order_id: string }
-  | { action: "reject"; order_id: string }
   | { action: "requeue"; order_id: string }
   | { action: "advance"; order_id: string }
   | { action: "kill"; name: string }
   | { action: "stop"; name: string }
   | { action: "steer"; target: string; prompt: string }
-  | { action: "request-changes"; order_id: string; prompt?: string }
+  // Review actions on an order in review. `value` is the review round the
+  // reviewer was looking at; the loop refuses the action once it is stale.
+  | { action: "review-approve"; order_id: string; value: string }
+  | { action: "review-rework"; order_id: string; value: string; prompt: string }
+  | { action: "review-close"; order_id: string; value: string }
+  | { action: "retry-publish"; order_id: string }
   | { action: "park-review"; order_id: string; prompt?: string }
   | { action: "mode"; value: string }
   | { action: "set-max-concurrency"; value: string }

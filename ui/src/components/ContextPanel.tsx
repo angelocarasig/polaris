@@ -5,7 +5,8 @@ import {
   formatCost,
   formatDuration,
 } from "~/client";
-import type { Snapshot, Session, Order, PendingReviewItem } from "~/client";
+import type { Snapshot, Session, Order } from "~/client";
+import { reviewOrderForSession } from "~/lib/reviews";
 import { MetricCard } from "./MetricCard";
 import { StageRail } from "./StageRail";
 import { DiffViewer } from "./DiffViewer";
@@ -207,8 +208,8 @@ function AgentContext({ session, snapshot }: { session: Session; snapshot: Snaps
   );
 }
 
-function ReviewDiffPanel({ review }: { review: PendingReviewItem }) {
-  const { data, isLoading, error } = useReviewDiff(review.order_id);
+function ReviewDiffPanel({ orderId }: { orderId: string }) {
+  const { data, isLoading, error } = useReviewDiff(orderId);
 
   return (
     <>
@@ -232,9 +233,9 @@ export function ContextPanel() {
       ? snapshot.sessions.find((s) => s.id === activeChannel.sessionId)
       : undefined;
 
-  const pendingReview =
+  const reviewOrder =
     activeChannel.type === "agent"
-      ? snapshot.pending_reviews?.find((r) => r.session_id === activeChannel.sessionId)
+      ? reviewOrderForSession(snapshot, activeChannel.sessionId)
       : undefined;
 
   let content = (
@@ -256,8 +257,8 @@ export function ContextPanel() {
 
   if (activeChannel.type === "scheduler") {
     content = <SchedulerContext snapshot={snapshot} />;
-  } else if (pendingReview) {
-    content = <ReviewDiffPanel review={pendingReview} />;
+  } else if (reviewOrder) {
+    content = <ReviewDiffPanel orderId={reviewOrder.id} />;
   } else if (session) {
     content = <AgentContext session={session} snapshot={snapshot} />;
   }

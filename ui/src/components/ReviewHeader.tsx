@@ -1,0 +1,381 @@
+import { useEffect, useId, useState } from "react";
+import { useSendControl } from "~/client";
+import type { ControlCommand, ReviewAction } from "~/client";
+import type { ReviewOrder } from "~/lib/reviews";
+
+// How long a sent action may go unconfirmed by the snapshot before the
+// header stops waiting. The loop applies controls within a cycle (about a
+// second); a longer silence means it refused the action.
+export const UNCONFIRMED_AFTER_MS = 15_000;
+
+const ACTION_LABEL: Record<ReviewAction, string> = {
+  approve: "Approve",
+  rework: "Request changes",
+  close: "Close",
+};
+
+const TRACKER_STATE_TONE: Record<string, string> = {
+  in_review: "accent",
+  merging: "green",
+  done: "green",
+  rework: "yellow",
+  in_progress: "blue",
+  cancelled: "red",
+  blocked: "red",
+};
+
+function stateLabel(state: string): string {
+  return state.replaceAll("_", " ");
+}
+
+function shortSHA(sha: string): string {
+  return sha.slice(0, 7);
+}
+
+interface SentAction {
+  action: ReviewAction;
+  round: number;
+}
+
+// useReviewActions sends the review controls for one order and tracks the
+// "sent to tracker" state. The loop records the action on the order once it
+// applies the control, and the snapshot carries it from then on, so a reload
+// keeps the waiting state; the local copy only bridges the second before
+// that snapshot arrives.
+function useReviewActions(order: ReviewOrder) {
+  const { mutate: send, isPending } = useSendControl();
+  const round = order.delivery.review_round;
+  const [sent, setSent] = useState<SentAction | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<ReviewAction | null>(null);
+
+  const confirmed = order.delivery.review_action;
+  // Once the loop has recorded the action the snapshot owns the waiting
+  // state, so a failed effect that releases the round ends it at once.
+  if (confirmed && sent) {
+    setSent(null);
+  }
+  const localWaiting = sent !== null && sent.round === round ? sent.action : undefined;
+  const waitingFor = confirmed ?? localWaiting;
+
+  useEffect(() => {
+    if (!localWaiting || confirmed) {
+      return;
+    }
+    const timer = globalThis.setTimeout(() => {
+      setSent(null);
+      setUnconfirmed(localWaiting);
+    }, UNCONFIRMED_AFTER_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [localWaiting, confirmed]);
+
+  function act(action: ReviewAction, comment = "") {
+    const value = String(round);
+    const commands = {
+      approve: { action: "review-approve", order_id: order.id, value },
+      rework: { action: "review-rework", order_id: order.id, value, prompt: comment },
+      close: { action: "review-close", order_id: order.id, value },
+    } satisfies Record<ReviewAction, ControlCommand>;
+    setUnconfirmed(null);
+    setSent({ action, round });
+    send(commands[action], {
+      onError: () => {
+        setSent(null);
+        setUnconfirmed(action);
+      },
+    });
+  }
+
+  function retryPublish() {
+    send({ action: "retry-publish", order_id: order.id });
+  }
+
+  return { act, retryPublish, waitingFor, unconfirmed, isPending };
+}
+
+// availability mirrors the loop's checks, so a button is only live when the
+// loop would accept it: approve and rework move the tracker issue, rework
+// also comments on the PR, and close needs an issue or a PR to close.
+function availability(order: ReviewOrder) {
+  const hasIssue = order.delivery.issue !== undefined;
+  const hasPR = order.delivery.pr !== undefined;
+  let rework: string | null = null;
+  if (!hasIssue) {
+    rework = "No tracker issue to send back";
+  } else if (!hasPR) {
+    rework = "No PR to comment on";
+  }
+  return {
+    approve: hasIssue ? null : "No tracker issue to move to Merging",
+    rework,
+    close: hasIssue || hasPR ? null : "No tracker issue or PR to close",
+  } satisfies Record<ReviewAction, string | null>;
+}
+
+export function ReviewActions({ order }: { order: ReviewOrder }) {
+  const { act, waitingFor, unconfirmed, isPending } = useReviewActions(order);
+  const [mode, setMode] = useState<"idle" | "rework" | "close">("idle");
+  const [comment, setComment] = useState("");
+  const commentId = useId();
+  const blocked = availability(order);
+  const { pr } = order.delivery;
+
+  if (waitingFor) {
+    return (
+      <div className="review-header-actions">
+        <div className="review-waiting" role="status">
+          <span className="review-waiting-dot" aria-hidden="true" />
+          <span className="review-waiting-text">
+            Sent to tracker, waiting for sync…
+            <span className="review-waiting-detail">
+              {ACTION_LABEL[waitingFor]} · round {order.delivery.review_round}
+            </span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  const disabled = isPending;
+
+  function sendRework() {
+    const text = comment.trim();
+    if (!text) {
+      return;
+    }
+    act("rework", text);
+    setComment("");
+    setMode("idle");
+  }
+
+  return (
+    <div className="review-header-actions">
+      {order.delivery.review_action_error && (
+        <p className="review-header-alert" role="alert">
+          <strong>The last review action failed.</strong> {order.delivery.review_action_error}. You
+          can try again.
+        </p>
+      )}
+      {unconfirmed && (
+        <p className="review-header-alert" role="alert">
+          {ACTION_LABEL[unconfirmed]} was not confirmed by the loop. It may have refused it; check
+          the loop log.
+        </p>
+      )}
+
+      {mode === "rework" && (
+        <div className="review-rework">
+          <label htmlFor={commentId} className="review-meta-label">
+            Comment posted on the PR
+          </label>
+          <textarea
+            id={commentId}
+            className="review-feedback-input review-rework-input"
+            placeholder="What needs to change?"
+            rows={3}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                sendRework();
+              }
+              if (e.key === "Escape") {
+                setMode("idle");
+              }
+            }}
+            autoFocus
+          />
+          <div className="review-action-row">
+            <button
+              type="button"
+              className="review-action-btn review-action-outline"
+              onClick={() => setMode("idle")}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="review-action-btn review-action-primary"
+              onClick={sendRework}
+              disabled={disabled || comment.trim() === ""}
+            >
+              Send for rework
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "close" && (
+        <div className="review-confirm" role="group" aria-label="Confirm close">
+          <p className="review-confirm-text">
+            Cancel the tracker issue{pr ? ` and close PR #${pr.number}` : ""}?
+          </p>
+          <div className="review-action-row">
+            <button
+              type="button"
+              className="review-action-btn review-action-outline"
+              onClick={() => setMode("idle")}
+              autoFocus
+            >
+              Keep open
+            </button>
+            <button
+              type="button"
+              className="review-action-btn review-action-danger"
+              onClick={() => {
+                act("close");
+                setMode("idle");
+              }}
+              disabled={disabled}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "idle" && (
+        <div className="review-action-row">
+          <button
+            type="button"
+            className="review-action-btn review-action-primary"
+            onClick={() => act("approve")}
+            disabled={disabled || blocked.approve !== null}
+            title={blocked.approve ?? "Move the issue to Merging; Polaris lands the PR"}
+          >
+            Approve
+          </button>
+          <button
+            type="button"
+            className="review-action-btn review-action-outline"
+            onClick={() => setMode("rework")}
+            disabled={disabled || blocked.rework !== null}
+            title={blocked.rework ?? "Comment on the PR and move the issue to Rework"}
+          >
+            Request changes
+          </button>
+          <button
+            type="button"
+            className="review-action-btn review-action-danger"
+            onClick={() => setMode("close")}
+            disabled={disabled || blocked.close !== null}
+            title={blocked.close ?? "Cancel the issue and close the PR"}
+          >
+            Close
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// PublishError is mounted only while the order has a publish error. The
+// loop clears the error when it accepts the retry, so a later failure
+// mounts it afresh with the button live again.
+function PublishError({ order, error }: { order: ReviewOrder; error: string }) {
+  const { retryPublish, isPending } = useReviewActions(order);
+  const [retried, setRetried] = useState(false);
+  return (
+    <div className="review-header-alert review-header-alert-row" role="alert">
+      <span>
+        <strong>Publishing the PR failed.</strong> {error}
+      </span>
+      <button
+        type="button"
+        className="review-action-btn review-action-outline review-action-compact"
+        onClick={() => {
+          setRetried(true);
+          retryPublish();
+        }}
+        disabled={isPending || retried}
+      >
+        {retried ? "Retrying…" : "Retry publish"}
+      </button>
+    </div>
+  );
+}
+
+// ReviewHeader heads the review page: the tracker issue, the PR, where the
+// order stands, and the reviewer's actions.
+export function ReviewHeader({ order }: { order: ReviewOrder }) {
+  const { delivery } = order;
+  const { issue, pr } = delivery;
+  const title = issue?.title || order.title || order.id;
+  const tone = issue ? (TRACKER_STATE_TONE[issue.state] ?? "neutral") : "neutral";
+
+  return (
+    <header className="review-header">
+      <div className="review-header-main">
+        <div className="review-header-kicker">
+          {issue ? (
+            <>
+              {issue.url ? (
+                <a className="review-header-key" href={issue.url} target="_blank" rel="noreferrer">
+                  {issue.key}
+                </a>
+              ) : (
+                <span className="review-header-key">{issue.key}</span>
+              )}
+              {issue.state && (
+                <span className={`review-pill review-pill-${tone}`}>{stateLabel(issue.state)}</span>
+              )}
+            </>
+          ) : (
+            <span className="review-header-key review-header-key-muted">No tracker issue</span>
+          )}
+        </div>
+
+        <h1 className="review-header-title">{title}</h1>
+
+        <dl className="review-header-meta">
+          <div>
+            <dt>PR</dt>
+            <dd>
+              {pr ? (
+                <>
+                  <a href={pr.url} target="_blank" rel="noreferrer">
+                    #{pr.number}
+                  </a>
+                  <span
+                    className={`review-pill ${pr.draft ? "review-pill-neutral" : "review-pill-green"}`}
+                  >
+                    {pr.draft ? "Draft" : "Ready"}
+                  </span>
+                </>
+              ) : (
+                <span className="review-header-muted">Not opened</span>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Branch</dt>
+            <dd className="review-header-mono">{delivery.branch}</dd>
+          </div>
+          <div>
+            <dt>Round</dt>
+            <dd className="review-header-mono">{delivery.review_round}</dd>
+          </div>
+          {delivery.head_sha && (
+            <div>
+              <dt>Head</dt>
+              <dd className="review-header-mono" title={delivery.head_sha}>
+                {shortSHA(delivery.head_sha)}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {delivery.last_land_error && (
+          <p className="review-header-alert" role="alert">
+            <strong>Landing failed:</strong> {delivery.last_land_error}
+          </p>
+        )}
+        {delivery.last_publish_error && (
+          <PublishError order={order} error={delivery.last_publish_error} />
+        )}
+      </div>
+
+      <ReviewActions order={order} />
+    </header>
+  );
+}

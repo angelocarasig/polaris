@@ -872,8 +872,6 @@ source_hash: 06f21fb95fb82c860540488ef2900f8522411bc98468e7da275ebad8452ea1ff
   "events_by_session": {},
   "feed_events": [],
   "total_cost_usd": 0,
-  "pending_reviews": [],
-  "pending_review_count": 0,
   "mode": "",
   "max_concurrency": 0,
   "warnings": null

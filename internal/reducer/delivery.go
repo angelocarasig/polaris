@@ -456,7 +456,6 @@ func closeDeliveryOrder(
 	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[orderID] = order
-	delete(next.PendingReviews, orderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, order
 }

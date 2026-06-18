@@ -202,26 +202,6 @@ func TestRemoveOrderMissingIsNoop(t *testing.T) {
 	}
 }
 
-func TestReconcilePendingReviewDropsOrphanThroughReducer(t *testing.T) {
-	l, _ := controlEventsTestLoop(t, OrdersFile{})
-	l.canonical.PendingReviews = map[string]state.PendingReviewNode{
-		"gone": {OrderID: "gone", StageIndex: 0},
-	}
-	if err := l.loadPendingReview(); err != nil {
-		t.Fatalf("load pending review: %v", err)
-	}
-
-	if err := l.reconcilePendingReview(); err != nil {
-		t.Fatalf("reconcilePendingReview: %v", err)
-	}
-	if _, ok := l.canonical.PendingReviews["gone"]; ok {
-		t.Fatal("orphaned canonical review should be dropped")
-	}
-	if _, ok := l.cooks.pendingReview["gone"]; ok {
-		t.Fatal("orphaned in-memory review should be dropped")
-	}
-}
-
 func TestRescheduleForChefPromptReplacesOrdersOnce(t *testing.T) {
 	l, runtimeDir := controlEventsTestLoop(t, OrdersFile{Orders: []Order{
 		{ID: "a", Status: OrderStatusActive, Stages: []Stage{pendingStage("execute")}},

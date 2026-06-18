@@ -225,22 +225,28 @@ func (d *deliveryEffects) publishPR(ctx context.Context, effect reducer.Effect) 
 	return effectDone(deliveryOutcomeApplied, prPublishedEvent(payload.OrderID, existing.Number, existing.URL, links))
 }
 
-// commentPR posts a Polaris comment, tagged so the poller never reads it
-// back as reviewer feedback.
+// commentPR posts the reviewer's own comment from the Polaris review page.
+// It carries no Polaris marker: it is reviewer feedback, which the poller
+// and the revise skill must read like a comment made on GitHub.
 func (d *deliveryEffects) commentPR(ctx context.Context, effect reducer.Effect) EffectResult {
 	var payload reducer.GitHubPRCommentPayload
 	if err := decodeEffect(effect, &payload); err != nil {
 		return effectFailed(err)
 	}
+	// Without GitHub the feedback can't reach the PR, so the rework must not
+	// go ahead: failing releases the round for the reviewer.
 	if d.github == nil {
-		return effectDone(deliveryOutcomeNoGitHub, nil)
+		return effectFailed(fmt.Errorf("comment on PR #%d: no GitHub client", payload.PRNumber))
 	}
 	ctx, cancel := context.WithTimeout(ctx, githubEffectTimeout)
 	defer cancel()
-	if err := d.github.CommentPR(ctx, payload.PRNumber, reviewComment(payload.Body)); err != nil {
+	if err := d.github.CommentPR(ctx, payload.PRNumber, strings.TrimSpace(payload.Body)); err != nil {
 		return effectFailed(fmt.Errorf("comment on PR #%d: %w", payload.PRNumber, err))
 	}
-	return effectDone(deliveryOutcomeApplied, nil)
+	return effectDone(deliveryOutcomeApplied, followUpEvent(ingest.EventReviewCommentPosted, reducer.ReviewCommentPostedPayload{
+		OrderID:     payload.OrderID,
+		ReviewRound: payload.ReviewRound,
+	}))
 }
 
 // closePR closes the order's PR. A PR that is no longer open counts as
@@ -447,15 +453,6 @@ func draftPRBody(payload reducer.OpenDraftPRPayload) string {
 	b.WriteString(delivery.RenderWorkpad(payload.Workpad))
 	b.WriteString("\n\n" + delivery.PRBodyMarker + "\n")
 	return b.String()
-}
-
-// reviewComment tags body with the review marker, once.
-func reviewComment(body string) string {
-	body = strings.TrimSpace(body)
-	if strings.Contains(body, delivery.ReviewCommentMarker) {
-		return body
-	}
-	return body + "\n\n" + delivery.ReviewCommentMarker
 }
 
 func prOpenedEvent(orderID string, number int, url string, draft bool) *ingest.StateEvent {

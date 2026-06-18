@@ -19,7 +19,7 @@ import (
 // seedCanonicalState replaces l's canonical state with the one-time import of
 // orders, as a loop starting without state.snapshot.json would.
 func seedCanonicalState(l *Loop, orders OrdersFile) {
-	l.canonical = synthesizeCanonicalState(orders, nil, state.RunMode(l.config.Mode), time.Now().UTC(), l.registry)
+	l.canonical = synthesizeCanonicalState(orders, state.RunMode(l.config.Mode), time.Now().UTC(), l.registry)
 	l.canonicalLoaded = true
 }
 

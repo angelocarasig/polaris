@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/internal/filex"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
@@ -249,12 +250,6 @@ func (l *Loop) dispatchControlCommand(cmd ControlCommand) error {
 		return l.controlKill(cmd.Name)
 	case "steer":
 		return l.controlSteer(cmd.Target, cmd.Prompt)
-	case "merge":
-		return l.controlMerge(cmd.OrderID)
-	case "reject":
-		return l.controlReject(cmd.OrderID)
-	case "request-changes":
-		return l.controlRequestChanges(cmd.OrderID, cmd.Prompt)
 	case "mode":
 		return l.controlMode(cmd.Value)
 	case "enqueue":
@@ -278,6 +273,14 @@ func (l *Loop) dispatchControlCommand(cmd ControlCommand) error {
 		return l.controlAddStage(cmd)
 	case "park-review":
 		return l.controlParkReview(cmd.OrderID, cmd.Prompt)
+	case "review-approve":
+		return l.controlReviewAction(cmd, state.ReviewActionApprove)
+	case "review-rework":
+		return l.controlReviewAction(cmd, state.ReviewActionRework)
+	case "review-close":
+		return l.controlReviewAction(cmd, state.ReviewActionClose)
+	case "retry-publish":
+		return l.controlRetryPublish(cmd.OrderID)
 	default:
 		return fmt.Errorf("unsupported action")
 	}

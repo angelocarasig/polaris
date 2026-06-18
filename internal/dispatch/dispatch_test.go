@@ -271,12 +271,12 @@ func TestPlanDispatches(t *testing.T) {
 				},
 			},
 			maxConcurrent: 1,
-			blockedOrders: map[string]string{"order-a": string(blockedReasonReview)},
+			blockedOrders: map[string]string{"order-a": string(blockedReasonTicketed)},
 			wantCand: []DispatchCandidate{
 				{OrderID: "order-b", StageIndex: 0, Runtime: "process"},
 			},
 			wantBlocked: []BlockedCandidate{
-				{OrderID: "order-a", StageIndex: 0, Reason: "pending_review"},
+				{OrderID: "order-a", StageIndex: 0, Reason: "ticketed"},
 			},
 			wantRemaining: 0,
 		},

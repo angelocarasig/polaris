@@ -33,10 +33,6 @@ func reconcileTestState() state.State {
 				stageNode(0, "execute", "", state.StageFailed),
 			}},
 		},
-		PendingReviews: map[string]state.PendingReviewNode{
-			"rev":    {OrderID: "rev", StageIndex: 0},
-			"failed": {OrderID: "failed", StageIndex: 0},
-		},
 		LastEventID: "10",
 	}
 }
@@ -151,9 +147,6 @@ func TestOrderArchivedDeletesTerminalOrder(t *testing.T) {
 	}
 	if _, ok := next.Orders["failed"]; ok {
 		t.Error("archived order still present")
-	}
-	if _, ok := next.PendingReviews["failed"]; ok {
-		t.Error("archived order's pending review still present")
 	}
 	if next.LastEventID != "11" {
 		t.Errorf("LastEventID = %q, want 11", next.LastEventID)

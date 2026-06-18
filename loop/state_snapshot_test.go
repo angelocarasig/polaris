@@ -2,11 +2,14 @@ package loop
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/internal/projection"
+	canonstate "github.com/angelocarasig/polaris/internal/state"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
@@ -59,5 +62,29 @@ func TestStateIncludesBootstrapInFlightInActiveCooks(t *testing.T) {
 	}
 	if got.TaskKey != scheduleOrderID {
 		t.Fatalf("task_key = %q, want %q", got.TaskKey, scheduleOrderID)
+	}
+}
+
+// The server reads orders through State(), so the copy it gets must keep
+// each order's delivery: the review page is built from it.
+func TestCloneLoopStateKeepsDelivery(t *testing.T) {
+	delivery := &canonstate.OrderDeliveryNode{
+		Branch:       "polaris/eng-1",
+		PRNumber:     7,
+		ProofLinks:   []canonstate.ProofLink{{Title: "Demo", URL: "https://x/demo.mp4"}},
+		ReviewAction: canonstate.ReviewActionRequest{Action: canonstate.ReviewActionApprove, Round: 1},
+	}
+	original := LoopState{Projection: projection.SnapshotView{
+		Orders: []projection.OrderProjection{{ID: "ENG-1", Status: "in_review", Delivery: delivery}},
+	}}
+
+	cloned := cloneLoopState(original)
+	got := cloned.Projection.Orders[0].Delivery
+	if !reflect.DeepEqual(got, delivery) {
+		t.Fatalf("delivery = %+v, want %+v", got, delivery)
+	}
+	got.ProofLinks[0].URL = "changed"
+	if delivery.ProofLinks[0].URL == "changed" {
+		t.Fatal("clone shares proof links with the published state")
 	}
 }

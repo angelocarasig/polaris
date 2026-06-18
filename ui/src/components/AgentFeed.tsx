@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useSuspenseSnapshot, useSessionEvents, useSendControl, formatCost } from "~/client";
 import type { Session } from "~/client";
+import { reviewOrderForSession } from "~/lib/reviews";
 import { ReviewBanner } from "./ReviewBanner";
 import { Tooltip } from "./Tooltip";
 import { StreamingDelta } from "./StreamingDelta";
@@ -81,7 +82,7 @@ export function AgentFeed({ sessionId }: { sessionId: string }) {
   const activeSession = snapshot.active.find((s) => s.id === sessionId && s.status === "running");
   const isSessionThinking =
     snapshot.loop_state === "running" && Boolean(activeSession?.current_action?.trim());
-  const pendingReview = snapshot.pending_reviews?.find((r) => r.session_id === sessionId);
+  const reviewOrder = reviewOrderForSession(snapshot, sessionId);
 
   const items = useMemo(() => groupConsecutiveTools(events), [events]);
 
@@ -150,7 +151,7 @@ export function AgentFeed({ sessionId }: { sessionId: string }) {
         tail={isSessionThinking ? <StreamingDelta sessionId={sessionId} /> : undefined}
       />
 
-      {pendingReview && <ReviewBanner review={pendingReview} />}
+      {reviewOrder && <ReviewBanner key={reviewOrder.id} order={reviewOrder} />}
 
       <div className="input-area">
         <div className="input-label">

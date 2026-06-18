@@ -74,7 +74,7 @@ func consumeOrdersNextAndPersist(t *testing.T, nextPath, ordersPath string) prom
 	if err != nil {
 		t.Fatalf("read existing orders: %v", err)
 	}
-	canonical := synthesizeCanonicalState(existing, nil, state.RunModeAuto, time.Now().UTC(), promotionTestRegistry())
+	canonical := synthesizeCanonicalState(existing, state.RunModeAuto, time.Now().UTC(), promotionTestRegistry())
 	result, err := consumeOrdersNext(nextPath, canonical, promotionTestRegistry(), config.DefaultConfig())
 	if err != nil {
 		t.Fatalf("consumeOrdersNext: %v", err)
@@ -319,7 +319,7 @@ func TestSynthesizeCanonicalStateSetsStageKind(t *testing.T) {
 		{TaskKey: "execute", Status: StageStatusCompleted},
 		{TaskKey: "land", Status: StageStatusPending},
 	}}}}
-	canonical := synthesizeCanonicalState(legacy, nil, state.RunModeAuto, time.Now().UTC(), stageKindTestRegistry())
+	canonical := synthesizeCanonicalState(legacy, state.RunModeAuto, time.Now().UTC(), stageKindTestRegistry())
 	assertStageKinds(t, "synthesized", canonical.Orders["deliver"].Stages, []state.StageKind{"", state.StageKindLand})
 }
 

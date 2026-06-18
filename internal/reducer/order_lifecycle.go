@@ -61,7 +61,6 @@ func reduceOrderCreated(current state.State, event ingest.StateEvent) (state.Sta
 	if exists {
 		// Replacing a terminal order keeps its queue position.
 		sequence = existing.Sequence
-		delete(next.PendingReviews, orderID)
 	}
 
 	order := state.OrderNode{

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { buildSnapshot, buildSession } from "~/test-utils";
+import { buildDelivery, buildOrder, buildSnapshot, buildSession, buildStage } from "~/test-utils";
 import { Dashboard } from "./Dashboard";
 import type { Snapshot } from "~/client";
 
@@ -57,21 +57,19 @@ describe("Dashboard", () => {
     expect(mockNavigate).toHaveBeenCalledWith({ to: "/reviews" });
   });
 
-  it("clicking a pending-review session row navigates to review route", async () => {
+  it("clicking the session of an order in review navigates to review route", async () => {
     const user = userEvent.setup();
     setSnapshot({
       active: [buildSession({ id: "s3", status: "running", title: "Needs Review Session" })],
       recent: [],
-      pending_reviews: [
-        {
-          order_id: "order-1",
-          stage_index: 0,
-          worktree_name: "wt-order-1",
-          worktree_path: "/tmp/wt-order-1",
-          session_id: "s3",
-        },
+      orders: [
+        buildOrder({
+          id: "order-1",
+          status: "in_review",
+          stages: [buildStage({ status: "completed", session_id: "s3" })],
+          delivery: buildDelivery(),
+        }),
       ],
-      pending_review_count: 1,
     });
     mockNavigate.mockReset();
 

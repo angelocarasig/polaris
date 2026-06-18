@@ -137,6 +137,9 @@ func (l *Loop) controlSkip(orderID string) error {
 	}); err != nil {
 		return err
 	}
+	// The reducer cancelled the order's stages; the session still running
+	// one of them must stop too, as on pr_closed.
+	l.stopOrderCook(orderID, "order cancelled by control command, stopping cook")
 	return l.writeProjectionState()
 }
 

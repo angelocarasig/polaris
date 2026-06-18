@@ -56,7 +56,6 @@ func TestRefreshAdoptedTargetsPrunesDeadPIDs(t *testing.T) {
 				"order-b": deadSessionID,
 			},
 			adoptedSessions: []string{aliveSessionID, deadSessionID},
-			pendingReview:   map[string]*pendingReviewCook{},
 		},
 	}
 

@@ -50,11 +50,9 @@ type Snapshot struct {
 	FeedEvents      []FeedEvent            `json:"feed_events"`
 	TotalCostUSD    float64                `json:"total_cost_usd"`
 
-	PendingReviews     []loop.PendingReviewItem `json:"pending_reviews"`
-	PendingReviewCount int                      `json:"pending_review_count"`
-	Mode               string                   `json:"mode"`
-	MaxConcurrency     int                      `json:"max_concurrency"`
-	Warnings           []string                 `json:"warnings"`
+	Mode           string   `json:"mode"`
+	MaxConcurrency int      `json:"max_concurrency"`
+	Warnings       []string `json:"warnings"`
 }
 
 // Session represents a single agent session.
@@ -105,6 +103,16 @@ type DeliveryView struct {
 	Issue         *IssueView `json:"issue,omitempty"`
 	ReviewRound   int        `json:"review_round"`
 	LastLandError string     `json:"last_land_error,omitempty"`
+	// LastPublishError is set when publishing the PR failed for good; the
+	// review page offers a retry.
+	LastPublishError string `json:"last_publish_error,omitempty"`
+	// ReviewAction is the action ("approve", "rework" or "close") the
+	// reviewer requested for the current round of an order still in
+	// review: sent to the tracker, waiting for the poller to see it.
+	ReviewAction string `json:"review_action,omitempty"`
+	// ReviewActionError is why the reviewer's last action failed for good,
+	// for an order still in review; the reviewer may act again.
+	ReviewActionError string `json:"review_action_error,omitempty"`
 	// Proof lists the order's registered proof in manifest order.
 	Proof []ProofView `json:"proof"`
 }

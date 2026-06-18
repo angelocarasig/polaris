@@ -82,9 +82,6 @@ func TestStageWithChangesCommitsAndGoesToReviewInEveryMode(t *testing.T) {
 			env.rt.sessions[0].complete("completed")
 			env.cycle(t)
 
-			if len(env.loop.cooks.pendingReview) != 0 {
-				t.Fatalf("pending reviews = %d, want no per-stage review", len(env.loop.cooks.pendingReview))
-			}
 			if got := env.wt.commits["42"]; len(got) != 1 || got[0] != "polaris(42): execute" {
 				t.Fatalf("commits = %#v, want one stage commit", got)
 			}
@@ -115,9 +112,6 @@ func TestOrderWithoutChangesCompletesWithoutReview(t *testing.T) {
 	}
 	if len(env.wt.commits["42"]) != 0 {
 		t.Fatalf("commits = %#v, want none", env.wt.commits["42"])
-	}
-	if len(env.loop.cooks.pendingReview) != 0 {
-		t.Fatalf("pending reviews = %d, want none", len(env.loop.cooks.pendingReview))
 	}
 	// Nothing to keep: the worktree and the branch both go.
 	// The branch is deleted by its exact name, never by Cleanup's guess.

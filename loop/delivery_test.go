@@ -304,26 +304,28 @@ func TestPublishPRQuotesQualityReview(t *testing.T) {
 	}
 }
 
-func TestCommentPRCarriesReviewMarker(t *testing.T) {
+// The comment is the reviewer's own rework feedback from the review page,
+// so the poller must read it back as feedback.
+func TestCommentPRPostsReviewerFeedback(t *testing.T) {
 	h := newDeliveryHarness(t)
 	ctx := context.Background()
 	mustComplete(t, h.effects.openDraftPR(ctx, openDraftEffect(t)))
-	for range 2 {
-		result := h.effects.commentPR(ctx, deliveryEffect(t, reducer.EffectGitHubPRComment,
-			reducer.GitHubPRCommentPayload{OrderID: pubOrder, PRNumber: 1, Body: "Please rebase"}))
-		mustComplete(t, result)
+	result := h.effects.commentPR(ctx, deliveryEffect(t, reducer.EffectGitHubPRComment,
+		reducer.GitHubPRCommentPayload{OrderID: pubOrder, PRNumber: 1, Body: "  Please rebase\n", ReviewRound: 2}))
+	mustComplete(t, result)
+	posted := followUpPayload[reducer.ReviewCommentPostedPayload](t, result, ingest.EventReviewCommentPosted)
+	if posted.OrderID != pubOrder || posted.ReviewRound != 2 {
+		t.Fatalf("review_comment_posted = %+v, want order %s round 2", posted, pubOrder)
 	}
 	pr, err := h.gh.ViewPR(ctx, 1)
-	if err != nil || len(pr.Comments) != 2 {
+	if err != nil || len(pr.Comments) != 1 {
 		t.Fatalf("PR = %+v, %v", pr, err)
 	}
-	for _, c := range pr.Comments {
-		if c.Body != "Please rebase\n\n"+delivery.ReviewCommentMarker {
-			t.Fatalf("comment body = %q", c.Body)
-		}
+	if got := pr.Comments[0].Body; got != "Please rebase" {
+		t.Fatalf("comment body = %q, want the reviewer's text unmarked", got)
 	}
-	if got := reviewComment("x " + delivery.ReviewCommentMarker); strings.Count(got, delivery.ReviewCommentMarker) != 1 {
-		t.Fatalf("marker duplicated: %q", got)
+	if strings.Contains(pr.Comments[0].Body, polarisMarkerPrefix) {
+		t.Fatalf("comment body %q carries a Polaris marker, so the poller would drop it", pr.Comments[0].Body)
 	}
 }
 
@@ -389,13 +391,18 @@ func TestGitHubEffectsWithoutGitHubComplete(t *testing.T) {
 		"open":    h.effects.openDraftPR(ctx, openDraftEffect(t)),
 		"push":    h.effects.pushBranch(ctx, deliveryEffect(t, reducer.EffectPushBranch, reducer.PushBranchPayload{OrderID: pubOrder, Branch: pubBranch})),
 		"publish": h.effects.publishPR(ctx, publishEffect(t)),
-		"comment": h.effects.commentPR(ctx, deliveryEffect(t, reducer.EffectGitHubPRComment, reducer.GitHubPRCommentPayload{OrderID: pubOrder, PRNumber: 1, Body: "x"})),
 		"close":   h.effects.closePR(ctx, deliveryEffect(t, reducer.EffectGitHubClosePR, reducer.GitHubClosePRPayload{OrderID: pubOrder, PRNumber: 1})),
 	}
 	for name, result := range results {
 		if got := mustComplete(t, result); got != deliveryOutcomeNoGitHub {
 			t.Errorf("%s outcome = %q, want %q", name, got, deliveryOutcomeNoGitHub)
 		}
+	}
+	// The reviewer's rework comment can't be dropped quietly: it fails, so
+	// the rework never moves the issue without its feedback.
+	comment := h.effects.commentPR(ctx, deliveryEffect(t, reducer.EffectGitHubPRComment, reducer.GitHubPRCommentPayload{OrderID: pubOrder, PRNumber: 1, Body: "x"}))
+	if comment.Status != reducer.EffectResultFailed || comment.FollowUp != nil {
+		t.Fatalf("no-GitHub comment = %+v, want a failure with no follow-up", comment)
 	}
 	// Publish still follows up, so the issue moves to In Review.
 	if published := followUpPayload[reducer.PRPublishedPayload](t, results["publish"], ingest.EventPRPublished); published.PRNumber != 0 || published.OrderID != pubOrder {

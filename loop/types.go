@@ -120,15 +120,6 @@ type cookHandle struct {
 	dispatchedRuntime string // actual runtime used (may differ from stage.Runtime after fallback)
 }
 
-// pendingReviewCook is a completed cook waiting for human merge/reject.
-type pendingReviewCook struct {
-	cookIdentity
-	worktreeName string
-	worktreePath string
-	sessionID    string
-	reason       string
-}
-
 type WorktreeManager interface {
 	Create(name string, opts ...worktree.CreateOpts) error
 	Cleanup(name string, opts ...worktree.CleanupOpts) error

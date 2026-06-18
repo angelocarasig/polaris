@@ -174,12 +174,6 @@ func (l *Loop) flushState() error {
 	if l.TestFlushBarrier != nil {
 		l.TestFlushBarrier()
 	}
-	if err := l.writePendingReview(); err != nil {
-		return fmt.Errorf("flush pending review: %w", err)
-	}
-	if l.TestFlushBarrier != nil {
-		l.TestFlushBarrier()
-	}
 	if err := l.writeLastAppliedSeq(); err != nil {
 		return fmt.Errorf("flush last-applied-seq: %w", err)
 	}

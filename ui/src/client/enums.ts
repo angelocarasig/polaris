@@ -14,6 +14,15 @@ export function isProofKind(value: string): value is ProofKind {
   return PROOF_KINDS.some((kind) => kind === value);
 }
 
+// state.ReviewAction in internal/state/delivery.go: what the reviewer asked
+// for in the current round, while the tracker has not answered yet.
+export const REVIEW_ACTIONS = ["approve", "rework", "close"] as const;
+export type ReviewAction = (typeof REVIEW_ACTIONS)[number];
+
+export function isReviewAction(value: string): value is ReviewAction {
+  return REVIEW_ACTIONS.some((action) => action === value);
+}
+
 // UI-only enums (no Go constants exist).
 export type StageStatus = "pending" | "active" | "completed" | "failed" | "cancelled";
 export type OrderStatus = "active" | "completed" | "failed" | "failing" | "in_review" | "landing";

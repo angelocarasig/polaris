@@ -27,22 +27,21 @@ const (
 	EventDispatchRequested EventType = "dispatch_requested"
 	EventDispatchCompleted EventType = "dispatch_completed"
 
-	EventStageCompleted              EventType = "stage_completed"
-	EventStageFailed                 EventType = "stage_failed"
-	EventStageReviewParked           EventType = "stage_review_parked"
-	EventStageReviewApproved         EventType = "stage_review_approved"
-	EventStageReviewChangesRequested EventType = "stage_review_changes_requested"
-	EventStageReviewRejected         EventType = "stage_review_rejected"
-	EventOrderCompleted              EventType = "order_completed"
-	EventOrderFailed                 EventType = "order_failed"
-	EventOrderCreated                EventType = "order_created"
-	EventOrderAmended                EventType = "order_amended"
-	EventOrderEdited                 EventType = "order_edited"
-	EventOrderCancelled              EventType = "order_cancelled"
-	EventOrderRequeued               EventType = "order_requeued"
-	EventOrdersReordered             EventType = "orders_reordered"
-	EventStageAdded                  EventType = "stage_added"
-	EventOrderRemoved                EventType = "order_removed"
+	EventStageCompleted EventType = "stage_completed"
+	EventStageFailed    EventType = "stage_failed"
+	// EventStageReviewParked parks a stage for a human (park-review, or a
+	// blocking stage message) until advance, skip or requeue resolves it.
+	EventStageReviewParked EventType = "stage_review_parked"
+	EventOrderCompleted    EventType = "order_completed"
+	EventOrderFailed       EventType = "order_failed"
+	EventOrderCreated      EventType = "order_created"
+	EventOrderAmended      EventType = "order_amended"
+	EventOrderEdited       EventType = "order_edited"
+	EventOrderCancelled    EventType = "order_cancelled"
+	EventOrderRequeued     EventType = "order_requeued"
+	EventOrdersReordered   EventType = "orders_reordered"
+	EventStageAdded        EventType = "stage_added"
+	EventOrderRemoved      EventType = "order_removed"
 
 	// EventStageReset and EventOrderArchived are emitted by startup
 	// reconciliation.
@@ -77,6 +76,18 @@ const (
 	EventReviewApprovedExternal EventType = "review_approved_external"
 	EventReviewReworkExternal   EventType = "review_rework_external"
 
+	// EventReviewActionRequested is a reviewer's Approve, Request changes or
+	// Close from the Polaris UI. The reducer turns it into tracker and
+	// GitHub effects; the resulting state change arrives from the poller.
+	EventReviewActionRequested EventType = "review_action_requested"
+	// EventReviewCommentPosted is github_pr_comment's follow-up: the
+	// reviewer's rework comment is on the PR, so the issue may move to
+	// Rework.
+	EventReviewCommentPosted EventType = "review_comment_posted"
+	// EventPublishRetryRequested re-plans publish_pr for an order in review
+	// whose last publish failed for good.
+	EventPublishRetryRequested EventType = "publish_retry_requested"
+
 	// EventMainAdvanced reports a new head of the delivery base branch on
 	// the remote. Open delivery orders are rebased onto it.
 	EventMainAdvanced EventType = "main_advanced"
@@ -95,9 +106,6 @@ var allEventTypes = []EventType{
 	EventStageCompleted,
 	EventStageFailed,
 	EventStageReviewParked,
-	EventStageReviewApproved,
-	EventStageReviewChangesRequested,
-	EventStageReviewRejected,
 	EventOrderCompleted,
 	EventOrderFailed,
 	EventOrderCreated,
@@ -123,6 +131,9 @@ var allEventTypes = []EventType{
 	EventPRPublished,
 	EventReviewApprovedExternal,
 	EventReviewReworkExternal,
+	EventReviewActionRequested,
+	EventReviewCommentPosted,
+	EventPublishRetryRequested,
 	EventMainAdvanced,
 	EventRebaseCompleted,
 	EventRebaseConflicted,

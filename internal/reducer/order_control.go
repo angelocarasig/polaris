@@ -151,7 +151,6 @@ func reduceOrderCancelled(current state.State, event ingest.StateEvent) (state.S
 	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[orderID] = order
-	delete(next.PendingReviews, orderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
 	effect, err := makeEffect(event, 0, EffectCleanup, map[string]any{
@@ -343,15 +342,12 @@ func reduceOrderRemoved(current state.State, event ingest.StateEvent) (state.Sta
 		return current, nil, fmt.Errorf("reduce order_removed: %w", err)
 	}
 	orderID := strings.TrimSpace(payload.OrderID)
-	_, hasOrder := current.Orders[orderID]
-	_, hasReview := current.PendingReviews[orderID]
-	if !hasOrder && !hasReview {
+	if _, ok := current.Orders[orderID]; !ok {
 		return current, nil, nil
 	}
 
 	next := current.Clone()
 	delete(next.Orders, orderID)
-	delete(next.PendingReviews, orderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
 }

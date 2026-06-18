@@ -334,12 +334,11 @@ func (l *Loop) planCycleSpawns(brief mise.Brief, capacity int) ([]dispatchCandid
 			return nil, err
 		}
 	}
-	blockedOrders := make(map[string]string, len(l.cooks.pendingReview)+len(brief.Tickets))
+	// A stage parked for review is busy in canonical state, so its order
+	// waits without an external blocker.
+	blockedOrders := make(map[string]string, len(brief.Tickets))
 	for targetID := range activeTicketTargetSet(brief) {
 		blockedOrders[targetID] = "ticketed"
-	}
-	for targetID := range l.cooks.pendingReview {
-		blockedOrders[targetID] = "pending_review"
 	}
 
 	plan := dispatch.PlanDispatches(l.canonical, capacity, blockedOrders)

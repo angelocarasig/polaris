@@ -263,6 +263,52 @@ func TestLoadSnapshotBuildsDeliveryProof(t *testing.T) {
 	}
 }
 
+// The header's "sent to tracker" state comes from the snapshot, so it
+// survives a reload. It shows only while the order is still in the round
+// the action was requested for.
+func TestBuildDeliveryReviewAction(t *testing.T) {
+	t.Parallel()
+	runtimeDir := t.TempDir()
+	cases := []struct {
+		name   string
+		status state.OrderLifecycleStatus
+		round  int
+		action state.ReviewActionRequest
+		want   string
+	}{
+		{"requested this round", state.OrderInReview, 2, state.ReviewActionRequest{Action: state.ReviewActionApprove, Round: 2}, "approve"},
+		{"requested in an earlier round", state.OrderInReview, 3, state.ReviewActionRequest{Action: state.ReviewActionRework, Round: 2}, ""},
+		{"order left review", state.OrderLanding, 2, state.ReviewActionRequest{Action: state.ReviewActionApprove, Round: 2}, ""},
+		{"nothing requested", state.OrderInReview, 0, state.ReviewActionRequest{}, ""},
+	}
+	for _, tc := range cases {
+		order := projection.OrderProjection{
+			ID:     "o-1",
+			Status: string(tc.status),
+			Delivery: &state.OrderDeliveryNode{
+				ReviewRound:           tc.round,
+				ReviewAction:          tc.action,
+				LastPublishError:      "gh: HTTP 502",
+				LastReviewActionError: "approve: linear: HTTP 500",
+			},
+		}
+		view := buildDelivery(runtimeDir, order, nil, proofStale)
+		if view.ReviewAction != tc.want {
+			t.Errorf("%s: review_action = %q, want %q", tc.name, view.ReviewAction, tc.want)
+		}
+		wantErr := ""
+		if tc.status == state.OrderInReview {
+			wantErr = "approve: linear: HTTP 500"
+		}
+		if view.ReviewActionError != wantErr {
+			t.Errorf("%s: review_action_error = %q, want %q", tc.name, view.ReviewActionError, wantErr)
+		}
+		if view.LastPublishError != "gh: HTTP 502" {
+			t.Errorf("%s: last_publish_error = %q", tc.name, view.LastPublishError)
+		}
+	}
+}
+
 func TestIssueView(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

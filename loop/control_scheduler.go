@@ -109,8 +109,9 @@ func (l *Loop) controlAddStage(cmd ControlCommand) error {
 	return l.writeProjectionState()
 }
 
-// controlParkReview parks an order for human review. The scheduler uses this
-// as the sole creation path for pending reviews.
+// controlParkReview parks an order's current stage for a human: the stage
+// takes the review status, which holds the order's dispatch until advance,
+// skip or requeue resolves it.
 func (l *Loop) controlParkReview(orderID, reason string) error {
 	orderID = strings.TrimSpace(orderID)
 	if orderID == "" {
@@ -164,8 +165,44 @@ func (l *Loop) controlParkReview(orderID, reason string) error {
 	}); err != nil {
 		return err
 	}
-	if err := l.writeProjectionState(); err != nil {
+	return l.writeProjectionState()
+}
+
+// parkStageForReview parks the cook's stage for a human, as park-review
+// does, when the cook's own stage message blocks advancing.
+func (l *Loop) parkStageForReview(cook *cookHandle, reason string) error {
+	if err := l.requireCanonicalOrder(cook.orderID); err != nil {
 		return err
 	}
-	return l.syncPendingReviewProjection()
+	if err := l.emitEventChecked(ingest.EventStageReviewParked, reviewPayloadForCook(cook, reason)); err != nil {
+		return err
+	}
+	return l.writeProjectionState()
+}
+
+func reviewPayloadForCook(cook *cookHandle, reason string) map[string]any {
+	sessionID := ""
+	if cook.session != nil {
+		sessionID = cook.session.ID()
+	}
+	attemptID := ""
+	if cook.attempt > 0 || cook.session != nil {
+		attemptID = dispatchAttemptID(cook.orderID, cook.stageIndex, cook.attempt)
+	}
+	return map[string]any{
+		"order_id":      cook.orderID,
+		"stage_index":   cook.stageIndex,
+		"attempt_id":    attemptID,
+		"session_id":    sessionID,
+		"worktree_name": cook.worktreeName,
+		"worktree_path": cook.worktreePath,
+		"reason":        reason,
+		"task_key":      cook.stage.TaskKey,
+		"prompt":        cook.stage.Prompt,
+		"provider":      cook.stage.Provider,
+		"model":         cook.stage.Model,
+		"runtime":       cook.stage.Runtime,
+		"skill":         cook.stage.Skill,
+		"plan":          append([]string(nil), cook.plan...),
+	}
 }

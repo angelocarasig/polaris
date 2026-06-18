@@ -44,6 +44,51 @@ type OrderDeliveryNode struct {
 	// LastPublishError is the error of the last publish_pr that failed for
 	// good; a later successful publish clears it.
 	LastPublishError string `json:"last_publish_error,omitempty"`
+	// ReviewAction is the last review action requested from the Polaris UI.
+	// It is sent to the tracker and GitHub as effects; until the poller
+	// sees the result, the order stays in review in the same round.
+	ReviewAction ReviewActionRequest `json:"review_action,omitzero"`
+	// LastReviewActionError is the error of the last review action whose
+	// tracker or GitHub effect failed for good. The next request clears it.
+	LastReviewActionError string `json:"last_review_action_error,omitempty"`
+}
+
+// ReviewActionRequest records a reviewer's action on an order in review.
+// When one of its effects fails for good, Action is cleared so the reviewer
+// can act again, and Attempt counts up so the retry's effects get IDs the
+// ledger does not already hold.
+type ReviewActionRequest struct {
+	Action  ReviewAction `json:"action"`
+	Round   int          `json:"round"`
+	Attempt int          `json:"attempt,omitempty"`
+}
+
+// ReviewAction is what the reviewer decided in the Polaris UI.
+type ReviewAction string
+
+const (
+	// ReviewActionApprove moves the tracker issue to Merging.
+	ReviewActionApprove ReviewAction = "approve"
+	// ReviewActionRework posts the reviewer's comment on the PR, then moves
+	// the issue to Rework.
+	ReviewActionRework ReviewAction = "rework"
+	// ReviewActionClose cancels the issue and closes the PR.
+	ReviewActionClose ReviewAction = "close"
+)
+
+// Valid reports whether a is a known review action.
+func (a ReviewAction) Valid() bool {
+	switch a {
+	case ReviewActionApprove, ReviewActionRework, ReviewActionClose:
+		return true
+	}
+	return false
+}
+
+// ActionRequestedFor reports whether a review action was already requested
+// in round.
+func (d *OrderDeliveryNode) ActionRequestedFor(round int) bool {
+	return d != nil && d.ReviewAction.Action != "" && d.ReviewAction.Round == round
 }
 
 // ProofLink is one piece of proof uploaded to the order's PR.

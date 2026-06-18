@@ -41,16 +41,28 @@ type TrackerLinkPayload struct {
 type effectBatch struct {
 	event   ingest.StateEvent
 	effects []Effect
+	// key, when set, names the effects "<key>:<type>" instead of after the
+	// event, so a second event asking for the same thing plans effects the
+	// ledger already holds.
+	key string
 }
 
 func newEffectBatch(event ingest.StateEvent) *effectBatch {
 	return &effectBatch{event: event}
 }
 
+// newKeyedEffectBatch is an effectBatch whose effect IDs derive from key.
+func newKeyedEffectBatch(event ingest.StateEvent, key string) *effectBatch {
+	return &effectBatch{event: event, key: key}
+}
+
 func (b *effectBatch) add(effectType EffectType, payload any) error {
 	effect, err := makeEffect(b.event, len(b.effects), effectType, payload)
 	if err != nil {
 		return err
+	}
+	if b.key != "" {
+		effect.EffectID = b.key + ":" + string(effectType)
 	}
 	b.effects = append(b.effects, effect)
 	return nil

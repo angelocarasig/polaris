@@ -90,7 +90,6 @@ func loadFixtureLoopState(t *testing.T, runtimeDir string) loop.LoopState {
 	var state loop.LoopState
 
 	var ordersFile orderx.OrdersFile
-	var pendingReviews []loop.PendingReviewItem
 
 	// Read status.json for loop metadata.
 	if data, err := os.ReadFile(filepath.Join(runtimeDir, "status.json")); err == nil {
@@ -111,16 +110,7 @@ func loadFixtureLoopState(t *testing.T, runtimeDir string) loop.LoopState {
 		}
 	}
 
-	// Read pending-review.json.
-	if data, err := os.ReadFile(filepath.Join(runtimeDir, "pending-review.json")); err == nil {
-		var pr struct {
-			Items []loop.PendingReviewItem `json:"items"`
-		}
-		if json.Unmarshal(data, &pr) == nil {
-			pendingReviews = append([]loop.PendingReviewItem(nil), pr.Items...)
-		}
-	}
-	state.Projection = fixtureProjection(ordersFile, pendingReviews)
+	state.Projection = fixtureProjection(ordersFile)
 
 	// Read sessions.
 	sessionsDir := filepath.Join(runtimeDir, "sessions")
@@ -195,13 +185,10 @@ func loadFixtureLoopState(t *testing.T, runtimeDir string) loop.LoopState {
 
 // fixtureStageStatus maps a fixture's legacy stage status to the canonical
 // status the projection carries, as the one-time import does: an active
-// stage is running, or in review when a pending review names it.
-func fixtureStageStatus(status orderx.StageStatus, inReview bool) string {
+// stage is running.
+func fixtureStageStatus(status orderx.StageStatus) string {
 	switch status {
 	case orderx.StageStatusActive:
-		if inReview {
-			return string(state.StageReview)
-		}
 		return string(state.StageRunning)
 	case orderx.StageStatusCompleted:
 		return string(state.StageCompleted)
@@ -215,18 +202,13 @@ func fixtureStageStatus(status orderx.StageStatus, inReview bool) string {
 }
 
 // fixtureProjection builds the snapshot view a loop would publish for the
-// fixture's legacy orders.json and pending-review.json.
-func fixtureProjection(orders orderx.OrdersFile, pendingReviews []loop.PendingReviewItem) projection.SnapshotView {
-	reviewStage := make(map[string]int, len(pendingReviews))
-	for _, review := range pendingReviews {
-		reviewStage[review.OrderID] = review.StageIndex
-	}
+// fixture's legacy orders.json.
+func fixtureProjection(orders orderx.OrdersFile) projection.SnapshotView {
 	projectedOrders := make([]projection.OrderProjection, 0, len(orders.Orders))
 	activeOrderIDs := make([]string, 0, len(orders.Orders))
 	for _, order := range orders.Orders {
 		stages := make([]projection.StageProjection, 0, len(order.Stages))
-		for i, stage := range order.Stages {
-			reviewIndex, hasReview := reviewStage[order.ID]
+		for _, stage := range order.Stages {
 			stages = append(stages, projection.StageProjection{
 				TaskKey:     stage.TaskKey,
 				Prompt:      stage.Prompt,
@@ -234,7 +216,7 @@ func fixtureProjection(orders orderx.OrdersFile, pendingReviews []loop.PendingRe
 				Provider:    stage.Provider,
 				Model:       stage.Model,
 				Runtime:     stage.Runtime,
-				Status:      fixtureStageStatus(stage.Status, hasReview && reviewIndex == i),
+				Status:      fixtureStageStatus(stage.Status),
 				Extra:       stage.Extra,
 				ExtraPrompt: stage.ExtraPrompt,
 			})
@@ -252,31 +234,10 @@ func fixtureProjection(orders orderx.OrdersFile, pendingReviews []loop.PendingRe
 		}
 	}
 
-	projectedReviews := make([]projection.PendingReviewProjection, 0, len(pendingReviews))
-	for _, review := range pendingReviews {
-		projectedReviews = append(projectedReviews, projection.PendingReviewProjection{
-			OrderID:      review.OrderID,
-			StageIndex:   review.StageIndex,
-			TaskKey:      review.TaskKey,
-			Prompt:       review.Prompt,
-			Provider:     review.Provider,
-			Model:        review.Model,
-			Runtime:      review.Runtime,
-			Skill:        review.Skill,
-			Plan:         append([]string(nil), review.Plan...),
-			WorktreeName: review.WorktreeName,
-			WorktreePath: review.WorktreePath,
-			SessionID:    review.SessionID,
-			Reason:       review.Reason,
-		})
-	}
-
 	return projection.SnapshotView{
-		Orders:             projectedOrders,
-		ActiveOrderIDs:     activeOrderIDs,
-		ActionNeeded:       append([]string(nil), orders.ActionNeeded...),
-		PendingReviews:     projectedReviews,
-		PendingReviewCount: len(projectedReviews),
+		Orders:         projectedOrders,
+		ActiveOrderIDs: activeOrderIDs,
+		ActionNeeded:   append([]string(nil), orders.ActionNeeded...),
 	}
 }
 

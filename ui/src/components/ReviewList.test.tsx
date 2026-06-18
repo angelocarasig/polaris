@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewList } from "./ReviewList";
-import { buildReview, buildSnapshot } from "~/test-utils";
+import { buildDelivery, buildOrder, buildSnapshot, buildStage } from "~/test-utils";
+import type { Order } from "~/client";
 
 let mockSnapshot = buildSnapshot();
 const mockMutate = vi.fn();
@@ -16,31 +17,73 @@ vi.mock("~/client", async () => {
   };
 });
 
+function inReview(id: string, key: string, title: string): Order {
+  return buildOrder({
+    id,
+    title,
+    status: "in_review",
+    stages: [buildStage({ status: "completed" })],
+    delivery: buildDelivery({
+      issue: { key, title, state: "in_review" },
+      pr: { number: 7, url: "https://github.com/x/y/pull/7", draft: false },
+    }),
+  });
+}
+
 describe("ReviewList", () => {
   beforeEach(() => {
     mockMutate.mockReset();
     mockSnapshot = buildSnapshot();
   });
 
-  it("keeps a valid selection when reviews shrink", () => {
-    const first = buildReview({ order_id: "o-1", title: "First" });
-    const second = buildReview({ order_id: "o-2", title: "Second" });
+  it("lists only orders in review from the delivery view", () => {
     mockSnapshot = buildSnapshot({
-      pending_reviews: [first, second],
-      pending_review_count: 2,
+      orders: [
+        inReview("o-1", "ENG-1", "Show login errors"),
+        buildOrder({ id: "o-active", status: "active" }),
+        // In review without delivery data is not a PR to review.
+        buildOrder({ id: "o-bare", status: "in_review" }),
+      ],
     });
+
+    render(<ReviewList />);
+
+    expect(screen.getByRole("heading", { name: "Show login errors" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+  });
+
+  it("shows an empty state with nothing in review", () => {
+    mockSnapshot = buildSnapshot({ orders: [buildOrder({ status: "active" })] });
+
+    render(<ReviewList />);
+
+    expect(screen.getByText(/Nothing to review/)).toBeInTheDocument();
+  });
+
+  it("keeps a valid selection when reviews shrink", () => {
+    const first = inReview("o-1", "ENG-1", "First");
+    const second = inReview("o-2", "ENG-2", "Second");
+    mockSnapshot = buildSnapshot({ orders: [first, second] });
 
     const view = render(<ReviewList />);
-    fireEvent.click(screen.getByRole("tab", { name: "Second" }));
+    fireEvent.click(screen.getByRole("tab", { name: "ENG-2" }));
+    expect(screen.getByRole("heading", { name: "Second" })).toBeInTheDocument();
 
-    mockSnapshot = buildSnapshot({
-      pending_reviews: [first],
-      pending_review_count: 1,
-    });
+    mockSnapshot = buildSnapshot({ orders: [first] });
     view.rerender(<ReviewList />);
 
-    expect(screen.getByText("Review Actions")).toBeInTheDocument();
-    expect(screen.getByText(/Quality Review:/)).toBeInTheDocument();
-    expect(screen.getByText("o-1")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "First" })).toBeInTheDocument();
+  });
+
+  it("approves with the new review action", () => {
+    mockSnapshot = buildSnapshot({ orders: [inReview("o-1", "ENG-1", "First")] });
+
+    render(<ReviewList />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+    expect(mockMutate).toHaveBeenCalledWith(
+      { action: "review-approve", order_id: "o-1", value: "1" },
+      expect.anything(),
+    );
   });
 });

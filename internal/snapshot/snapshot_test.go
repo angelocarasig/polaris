@@ -422,40 +422,6 @@ func TestLoopEventsMultipleDrops(t *testing.T) {
 	}
 }
 
-func TestSnapshotPendingReviewIncludesReason(t *testing.T) {
-	snap := Snapshot{
-		PendingReviews: []loop.PendingReviewItem{
-			{
-				OrderID: "o-1",
-				TaskKey: "execute",
-				Reason:  "max retries exceeded",
-			},
-		},
-		PendingReviewCount: 1,
-	}
-
-	data, err := json.Marshal(snap)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-
-	var parsed struct {
-		PendingReviews []struct {
-			OrderID string `json:"order_id"`
-			Reason  string `json:"reason"`
-		} `json:"pending_reviews"`
-	}
-	if err := json.Unmarshal(data, &parsed); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if len(parsed.PendingReviews) != 1 {
-		t.Fatalf("pending_reviews count = %d", len(parsed.PendingReviews))
-	}
-	if parsed.PendingReviews[0].Reason != "max retries exceeded" {
-		t.Errorf("reason = %q, want %q", parsed.PendingReviews[0].Reason, "max retries exceeded")
-	}
-}
-
 func TestLoadSnapshotFromLoopState(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 2, 26, 12, 0, 0, 0, time.UTC)
@@ -713,7 +679,7 @@ func TestLoadSnapshotNilSlicesMarshalAsEmptyArrays(t *testing.T) {
 	// None of the array fields should be null — they must be [].
 	for _, field := range []string{
 		"sessions", "active", "recent", "orders",
-		"active_order_ids", "action_needed", "feed_events", "pending_reviews",
+		"active_order_ids", "action_needed", "feed_events",
 	} {
 		needle := `"` + field + `":null`
 		if strings.Contains(jsonStr, needle) {

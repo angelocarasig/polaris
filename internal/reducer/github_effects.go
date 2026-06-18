@@ -53,10 +53,13 @@ type GitHubClosePRPayload struct {
 }
 
 // GitHubPRCommentPayload is the payload of a github_pr_comment effect.
+// It is the reviewer's rework comment for ReviewRound; its handler follows
+// up with review_comment_posted.
 type GitHubPRCommentPayload struct {
-	OrderID  string `json:"order_id"`
-	PRNumber int    `json:"pr_number"`
-	Body     string `json:"body"`
+	OrderID     string `json:"order_id"`
+	PRNumber    int    `json:"pr_number"`
+	Body        string `json:"body"`
+	ReviewRound int    `json:"review_round"`
 }
 
 // DeleteBranchPayload is the payload of a delete_branch effect: remove the

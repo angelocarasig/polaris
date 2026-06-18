@@ -3,7 +3,6 @@ package reducer
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -16,44 +15,44 @@ import (
 type reduceHandler func(state.State, ingest.StateEvent) (state.State, []Effect, error)
 
 var reduceHandlers = map[ingest.EventType]reduceHandler{
-	ingest.EventDispatchRequested:           reduceDispatchRequested,
-	ingest.EventDispatchCompleted:           reduceDispatchCompleted,
-	ingest.EventStageCompleted:              reduceStageCompleted,
-	ingest.EventStageFailed:                 reduceStageFailed,
-	ingest.EventStageReviewParked:           reduceStageReviewParked,
-	ingest.EventStageReviewApproved:         reduceStageReviewApproved,
-	ingest.EventStageReviewChangesRequested: reduceStageReviewChangesRequested,
-	ingest.EventStageReviewRejected:         reduceStageReviewRejected,
-	ingest.EventOrderCompleted:              reduceOrderCompleted,
-	ingest.EventOrderFailed:                 reduceOrderFailed,
-	ingest.EventOrderCreated:                reduceOrderCreated,
-	ingest.EventOrderAmended:                reduceOrderAmended,
-	ingest.EventOrderEdited:                 reduceOrderEdited,
-	ingest.EventOrderCancelled:              reduceOrderCancelled,
-	ingest.EventOrderRequeued:               reduceOrderRequeued,
-	ingest.EventOrdersReordered:             reduceOrdersReordered,
-	ingest.EventStageAdded:                  reduceStageAdded,
-	ingest.EventOrderRemoved:                reduceOrderRemoved,
-	ingest.EventStageReset:                  reduceStageReset,
-	ingest.EventOrderArchived:               reduceOrderArchived,
-	ingest.EventModeChanged:                 reduceModeChanged,
-	ingest.EventEffectCompleted:             reduceEffectCompleted,
-	ingest.EventEffectFailed:                reduceEffectFailed,
-	ingest.EventControlReceived:             reduceControlReceived,
-	ingest.EventSchedulePromoted:            reduceSchedulePromoted,
-	ingest.EventSessionAdopted:              reduceSessionAdopted,
-	ingest.EventOrderBranchCreated:          reduceOrderBranchCreated,
-	ingest.EventPROpened:                    reducePROpened,
-	ingest.EventPRUpdated:                   reducePRUpdated,
-	ingest.EventPRPublished:                 reducePRPublished,
-	ingest.EventPRMerged:                    reducePRMerged,
-	ingest.EventPRClosed:                    reducePRClosed,
-	ingest.EventIssueCancelledExternal:      reduceIssueCancelledExternal,
-	ingest.EventReviewApprovedExternal:      reduceReviewApprovedExternal,
-	ingest.EventReviewReworkExternal:        reduceReviewReworkExternal,
-	ingest.EventMainAdvanced:                reduceMainAdvanced,
-	ingest.EventRebaseCompleted:             reduceRebaseCompleted,
-	ingest.EventRebaseConflicted:            reduceRebaseConflicted,
+	ingest.EventDispatchRequested:      reduceDispatchRequested,
+	ingest.EventDispatchCompleted:      reduceDispatchCompleted,
+	ingest.EventStageCompleted:         reduceStageCompleted,
+	ingest.EventStageFailed:            reduceStageFailed,
+	ingest.EventStageReviewParked:      reduceStageReviewParked,
+	ingest.EventOrderCompleted:         reduceOrderCompleted,
+	ingest.EventOrderFailed:            reduceOrderFailed,
+	ingest.EventOrderCreated:           reduceOrderCreated,
+	ingest.EventOrderAmended:           reduceOrderAmended,
+	ingest.EventOrderEdited:            reduceOrderEdited,
+	ingest.EventOrderCancelled:         reduceOrderCancelled,
+	ingest.EventOrderRequeued:          reduceOrderRequeued,
+	ingest.EventOrdersReordered:        reduceOrdersReordered,
+	ingest.EventStageAdded:             reduceStageAdded,
+	ingest.EventOrderRemoved:           reduceOrderRemoved,
+	ingest.EventStageReset:             reduceStageReset,
+	ingest.EventOrderArchived:          reduceOrderArchived,
+	ingest.EventModeChanged:            reduceModeChanged,
+	ingest.EventEffectCompleted:        reduceEffectCompleted,
+	ingest.EventEffectFailed:           reduceEffectFailed,
+	ingest.EventControlReceived:        reduceControlReceived,
+	ingest.EventSchedulePromoted:       reduceSchedulePromoted,
+	ingest.EventSessionAdopted:         reduceSessionAdopted,
+	ingest.EventOrderBranchCreated:     reduceOrderBranchCreated,
+	ingest.EventPROpened:               reducePROpened,
+	ingest.EventPRUpdated:              reducePRUpdated,
+	ingest.EventPRPublished:            reducePRPublished,
+	ingest.EventPRMerged:               reducePRMerged,
+	ingest.EventPRClosed:               reducePRClosed,
+	ingest.EventIssueCancelledExternal: reduceIssueCancelledExternal,
+	ingest.EventReviewApprovedExternal: reduceReviewApprovedExternal,
+	ingest.EventReviewReworkExternal:   reduceReviewReworkExternal,
+	ingest.EventReviewActionRequested:  reduceReviewActionRequested,
+	ingest.EventReviewCommentPosted:    reduceReviewCommentPosted,
+	ingest.EventPublishRetryRequested:  reducePublishRetryRequested,
+	ingest.EventMainAdvanced:           reduceMainAdvanced,
+	ingest.EventRebaseCompleted:        reduceRebaseCompleted,
+	ingest.EventRebaseConflicted:       reduceRebaseConflicted,
 }
 
 // Reduce is the default reducer implementation.
@@ -152,7 +151,6 @@ func reduceDispatchRequested(current state.State, event ingest.StateEvent) (stat
 	order.UpdatedAt = event.Timestamp
 	order.Stages[payload.StageIndex] = stage
 	next.Orders[payload.OrderID] = order
-	delete(next.PendingReviews, payload.OrderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
 	effects := newEffectBatch(event)
@@ -211,7 +209,6 @@ func reduceDispatchCompleted(current state.State, event ingest.StateEvent) (stat
 
 	order.Stages[payload.StageIndex] = stage
 	next.Orders[payload.OrderID] = order
-	delete(next.PendingReviews, payload.OrderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
 }
@@ -369,7 +366,6 @@ func reduceOrderCompleted(current state.State, event ingest.StateEvent) (state.S
 	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[payload.OrderID] = order
-	delete(next.PendingReviews, payload.OrderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
 	e0, err := makeEffect(event, 0, EffectWriteProjection, map[string]any{"order_id": payload.OrderID})
@@ -399,7 +395,6 @@ func reduceOrderFailed(current state.State, event ingest.StateEvent) (state.Stat
 	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
 	next.Orders[payload.OrderID] = order
-	delete(next.PendingReviews, payload.OrderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
 	e0, err := makeEffect(event, 0, EffectWriteProjection, map[string]any{"order_id": payload.OrderID})
@@ -608,9 +603,6 @@ func reduceStageReviewParked(current state.State, event ingest.StateEvent) (stat
 	}
 
 	next := current.Clone()
-	if next.PendingReviews == nil {
-		next.PendingReviews = make(map[string]state.PendingReviewNode)
-	}
 	order = next.Orders[payload.OrderID]
 	stage = order.Stages[payload.StageIndex]
 	stage.Status = state.StageReview
@@ -619,101 +611,6 @@ func reduceStageReviewParked(current state.State, event ingest.StateEvent) (stat
 	recordReviewAttempt(&stage, payload, event)
 	order.Stages[payload.StageIndex] = stage
 	next.Orders[payload.OrderID] = order
-	next.PendingReviews[payload.OrderID] = state.PendingReviewNode{
-		OrderID:      payload.OrderID,
-		StageIndex:   payload.StageIndex,
-		TaskKey:      strings.TrimSpace(payload.TaskKey),
-		Prompt:       strings.TrimSpace(payload.Prompt),
-		Provider:     strings.TrimSpace(payload.Provider),
-		Model:        strings.TrimSpace(payload.Model),
-		Runtime:      strings.TrimSpace(payload.Runtime),
-		Skill:        strings.TrimSpace(payload.Skill),
-		Plan:         slices.Clone(payload.Plan),
-		WorktreeName: strings.TrimSpace(payload.WorktreeName),
-		WorktreePath: strings.TrimSpace(payload.WorktreePath),
-		SessionID:    strings.TrimSpace(payload.SessionID),
-		Reason:       strings.TrimSpace(payload.Reason),
-	}
-	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-	return next, nil, nil
-}
-
-func reduceStageReviewApproved(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
-	var payload reviewPayload
-	if err := decodeEventPayload(event, &payload); err != nil {
-		return current, nil, fmt.Errorf("reduce stage_review_approved: %w", err)
-	}
-	if _, ok := current.PendingReviews[payload.OrderID]; !ok {
-		return current, nil, nil
-	}
-	next := current.Clone()
-	delete(next.PendingReviews, payload.OrderID)
-	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-	return next, nil, nil
-}
-
-func reduceStageReviewChangesRequested(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
-	var payload reviewPayload
-	if err := decodeEventPayload(event, &payload); err != nil {
-		return current, nil, fmt.Errorf("reduce stage_review_changes_requested: %w", err)
-	}
-	order, stage, ok := current.LookupStage(payload.OrderID, payload.StageIndex)
-	if !ok || order.Status.IsTerminal() {
-		return current, nil, nil
-	}
-
-	next := current.Clone()
-	order = next.Orders[payload.OrderID]
-	stage = order.Stages[payload.StageIndex]
-	stage.Status = state.StageFailed
-	if len(stage.Attempts) > 0 {
-		last := len(stage.Attempts) - 1
-		stage.Attempts[last].Status = state.AttemptFailed
-		stage.Attempts[last].Error = strings.TrimSpace(payload.Reason)
-	}
-	order.Stages[payload.StageIndex] = stage
-	order.Status = state.OrderFailed
-	releaseSync(&order)
-	order.UpdatedAt = event.Timestamp
-	next.Orders[payload.OrderID] = order
-	delete(next.PendingReviews, payload.OrderID)
-	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-	return next, nil, nil
-}
-
-func reduceStageReviewRejected(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
-	var payload reviewPayload
-	if err := decodeEventPayload(event, &payload); err != nil {
-		return current, nil, fmt.Errorf("reduce stage_review_rejected: %w", err)
-	}
-	if _, orderExists := current.Orders[payload.OrderID]; !orderExists {
-		// A review left behind by a removed order: drop it.
-		if _, orphaned := current.PendingReviews[payload.OrderID]; !orphaned {
-			return current, nil, nil
-		}
-		next := current.Clone()
-		delete(next.PendingReviews, payload.OrderID)
-		next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-		return next, nil, nil
-	}
-	order, _, ok := current.LookupStage(payload.OrderID, payload.StageIndex)
-	if !ok || order.Status.IsTerminal() {
-		return current, nil, nil
-	}
-
-	next := current.Clone()
-	order = next.Orders[payload.OrderID]
-	for i := range order.Stages {
-		if order.Stages[i].Status.IsTerminal() {
-			continue
-		}
-		order.Stages[i].Status = state.StageCancelled
-	}
-	order.Status = state.OrderCancelled
-	releaseSync(&order)
-	order.UpdatedAt = event.Timestamp
-	next.Orders[payload.OrderID] = order
-	delete(next.PendingReviews, payload.OrderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
 }

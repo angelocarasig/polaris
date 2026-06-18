@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowUp, ArrowDown } from "lucide-react";
 import { useSuspenseSnapshot, formatCost, formatDuration } from "~/client";
 import type { Snapshot } from "~/client";
+import { reviewOrderForSession } from "~/lib/reviews";
 
 type SortKey = "id" | "title" | "status" | "host" | "model" | "duration" | "cost";
 type SortDir = "asc" | "desc";
@@ -39,7 +40,7 @@ function isCompletedStatus(status: string): boolean {
 }
 
 function needsReview(snapshot: Snapshot, sessionID: string): boolean {
-  return (snapshot.pending_reviews ?? []).some((review) => review.session_id === sessionID);
+  return reviewOrderForSession(snapshot, sessionID) !== undefined;
 }
 
 function sortRows(rows: SessionRow[], key: SortKey, dir: SortDir): SessionRow[] {

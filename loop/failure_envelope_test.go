@@ -397,13 +397,16 @@ func TestCycleClassifiesFlushFailureAsSystemHard(t *testing.T) {
 	l.TestFlushBarrier = func() {
 		barrierCalls++
 		if barrierCalls == 1 {
+			// The write after the barrier is last-applied-seq, which is
+			// skipped until a command has been applied.
 			l.runtimeDir = brokenRuntimePath
+			l.cmds.lastAppliedSeq = 1
 		}
 	}
 
 	err := l.Cycle(context.Background())
 	if err == nil {
-		t.Fatal("cycle should fail when flushState cannot write pending-review")
+		t.Fatal("cycle should fail when flushState cannot write last-applied-seq")
 	}
 	if barrierCalls == 0 {
 		t.Fatal("flush barrier was not called")

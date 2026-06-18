@@ -61,7 +61,6 @@ No numeric index math is used for expectation lookup.
 Loop `state-01/setup.json` supports opt-in dump capture fields for richer
 assertions without affecting legacy fixtures:
 
-- `capture_pending_review`: includes `pending_review` order->reason in runtime dump
 - `capture_orders`: includes normalized `orders` snapshot (order + stage statuses)
 
 Loop fixture `.polaris.toml` can also set top-level `mode` (for example,

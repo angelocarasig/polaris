@@ -19,6 +19,7 @@ import (
 	"github.com/angelocarasig/polaris/cmdmeta"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/lockfile"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/statever"
 	"github.com/angelocarasig/polaris/loop"
 	"github.com/angelocarasig/polaris/server"
@@ -136,7 +137,7 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 
 	if startServer {
 		go func() {
-			if err := runWebServer(ctx, runtimeDir, app.Config, runtimeLoop, warnings, broker, apiLogger.With("component", "server")); err != nil {
+			if err := runWebServer(ctx, paths.New(cwd), app.Config, runtimeLoop, warnings, broker, apiLogger.With("component", "server")); err != nil {
 				apiLogger.Error("web server exited", "error", err)
 			}
 		}()
@@ -157,7 +158,7 @@ func shouldStartServer(cfg config.ServerConfig) bool {
 
 func runWebServer(
 	ctx context.Context,
-	runtimeDir string,
+	layout paths.Layout,
 	cfg config.Config,
 	provider server.LoopStateProvider,
 	warnings []string,
@@ -173,7 +174,8 @@ func runWebServer(
 		return err
 	}
 	srv, err := server.New(server.Options{
-		RuntimeDir:        runtimeDir,
+		RuntimeDir:        layout.State,
+		WorktreesDir:      layout.Worktrees,
 		Addr:              addr,
 		UI:                uiClientFS(),
 		Config:            &cfg,

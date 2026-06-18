@@ -6,7 +6,7 @@ import type {
   ConfigDefaults,
   DiffResponse,
 } from "./types";
-import { isProofKind } from "./enums";
+import { isProofKind, isReviewAction } from "./enums";
 
 // Typed wrapper around res.json(). The Go API server is same-origin and
 // its JSON shapes are defined alongside the Go structs, so the cast is
@@ -28,7 +28,6 @@ export function normalizeSnapshot(raw: Snapshot): Snapshot {
     action_needed: raw.action_needed ?? [],
     events_by_session: raw.events_by_session ?? {},
     feed_events: raw.feed_events ?? [],
-    pending_reviews: raw.pending_reviews ?? [],
     warnings: raw.warnings ?? [],
   };
 }
@@ -45,6 +44,11 @@ function normalizeOrder(order: Snapshot["orders"][number]): Snapshot["orders"][n
         // A manifest written by a newer Polaris can carry kinds this UI
         // cannot render; drop them here rather than in every component.
         proof: (delivery.proof ?? []).filter((item) => isProofKind(item.kind)),
+        // An action this UI does not know reads as none requested.
+        review_action:
+          delivery.review_action && isReviewAction(delivery.review_action)
+            ? delivery.review_action
+            : undefined,
       },
     }),
   };

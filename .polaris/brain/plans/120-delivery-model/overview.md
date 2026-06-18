@@ -141,7 +141,7 @@ Per [[principles/outcome-oriented-execution]]:
 | ID | What | Needed by |
 |---|---|---|
 | P1 | A Linear test team with workflow states **Todo, In Progress, In Review, Merging, Rework, Done, Canceled**, a `polaris` label, and a personal API key exported as `LINEAR_API_KEY` | runtime checks in 30, 31, 51; gate 54 |
-| P2 | A sandbox GitHub repo under `angelocarasig` (a small Go module with tests), with push access; `gh` logged in as angelocarasig (already active) | runtime checks in 32–35, 40, 41, 45; gate 53 |
+| P2 | A sandbox GitHub repo under `angelocarasig` (a small Go module with tests), with push access; `gh` logged in as angelocarasig (already active). **Exists (2026-11-29):** private `angelocarasig/polaris-sandbox`, cloned at `~/Repositories/polaris-sandbox` (`textutil` package with tests). | runtime checks in 32–35, 40, 41, 45; gate 53 |
 | P3 | A fork of Aletheia under `angelocarasig` (it already has accessibility identifiers, shared schemes and tests), cloned locally | runtime checks in 38, 39; gate 54 |
 | P4 | A GUI login session on this Mac during iOS proof runs, unless phase 36 shows it isn't needed | 36, 38, 54 |
 

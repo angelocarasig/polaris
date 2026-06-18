@@ -55,6 +55,12 @@ func nonEmpty(value, fallback string) string {
 	return stringx.NonEmpty(value, fallback)
 }
 
+// OrderWorktreeName returns the name of the worktree, under
+// .polaris/worktrees, that every stage of the order shares.
+func OrderWorktreeName(orderID string) string {
+	return orderWorktreeName(orderID)
+}
+
 // orderWorktreeName returns the worktree name every stage of an order shares.
 // It is dasherized so it stays fs-safe. When dasherizing changes the ID (it
 // is cut to length, or has other characters), a short hash of the ID keeps

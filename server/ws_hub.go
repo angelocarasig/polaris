@@ -353,11 +353,12 @@ var wsUpgrader = websocket.Upgrader{
 func parseControlRequest(action string, req controlRequest) (loop.ControlCommand, error) {
 	validActions := map[string]bool{
 		"pause": true, "resume": true, "drain": true, "skip": true,
-		"kill": true, "steer": true, "merge": true, "reject": true,
-		"request-changes": true, "mode": true, "enqueue": true,
+		"kill": true, "steer": true, "mode": true, "enqueue": true,
 		"stop-all": true, "requeue": true, "edit-item": true,
 		"reorder": true, "stop": true, "set-max-concurrency": true,
-		"advance": true,
+		"advance": true, "add-stage": true, "park-review": true,
+		"review-approve": true, "review-rework": true, "review-close": true,
+		"retry-publish": true,
 	}
 	if !validActions[action] {
 		return loop.ControlCommand{}, fmt.Errorf("unknown action: %s", action)

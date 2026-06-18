@@ -7,6 +7,7 @@ import (
 
 	"github.com/angelocarasig/polaris/internal/mode"
 	"github.com/angelocarasig/polaris/internal/projection"
+	canonstate "github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
@@ -111,19 +112,28 @@ func (l *Loop) appendActiveCookSummary(activeCooks *[]CookSummary, totalCost *fl
 	})
 }
 
+// cloneDelivery deep-copies an order's delivery state for a published
+// snapshot.
+func cloneDelivery(d *canonstate.OrderDeliveryNode) *canonstate.OrderDeliveryNode {
+	if d == nil {
+		return nil
+	}
+	clone := *d
+	clone.ProofLinks = append([]canonstate.ProofLink(nil), d.ProofLinks...)
+	return &clone
+}
+
 func cloneLoopState(state LoopState) LoopState {
 	cloned := state
 	cloned.Projection = projection.SnapshotView{
-		Orders:             make([]projection.OrderProjection, 0, len(state.Projection.Orders)),
-		ActiveOrderIDs:     append([]string(nil), state.Projection.ActiveOrderIDs...),
-		ActionNeeded:       append([]string(nil), state.Projection.ActionNeeded...),
-		PendingReviews:     make([]projection.PendingReviewProjection, 0, len(state.Projection.PendingReviews)),
-		PendingReviewCount: state.Projection.PendingReviewCount,
-		Mode:               state.Projection.Mode,
-		ModeEpoch:          state.Projection.ModeEpoch,
-		SchemaVersion:      state.Projection.SchemaVersion,
-		LastEventID:        state.Projection.LastEventID,
-		GeneratedAt:        state.Projection.GeneratedAt,
+		Orders:         make([]projection.OrderProjection, 0, len(state.Projection.Orders)),
+		ActiveOrderIDs: append([]string(nil), state.Projection.ActiveOrderIDs...),
+		ActionNeeded:   append([]string(nil), state.Projection.ActionNeeded...),
+		Mode:           state.Projection.Mode,
+		ModeEpoch:      state.Projection.ModeEpoch,
+		SchemaVersion:  state.Projection.SchemaVersion,
+		LastEventID:    state.Projection.LastEventID,
+		GeneratedAt:    state.Projection.GeneratedAt,
 	}
 	for _, order := range state.Projection.Orders {
 		stageCopy := make([]projection.StageProjection, 0, len(order.Stages))
@@ -144,12 +154,8 @@ func cloneLoopState(state LoopState) LoopState {
 			Rationale: order.Rationale,
 			Status:    order.Status,
 			Stages:    stageCopy,
+			Delivery:  cloneDelivery(order.Delivery),
 		})
-	}
-	for _, review := range state.Projection.PendingReviews {
-		reviewCopy := review
-		reviewCopy.Plan = append([]string(nil), review.Plan...)
-		cloned.Projection.PendingReviews = append(cloned.Projection.PendingReviews, reviewCopy)
 	}
 	cloned.ActiveCooks = append([]CookSummary(nil), state.ActiveCooks...)
 	cloned.RecentHistory = append([]mise.HistoryItem(nil), state.RecentHistory...)

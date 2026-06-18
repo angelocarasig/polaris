@@ -4,6 +4,5 @@
   ],
   "delivery_order_ids": ["42"],
   "worktree_dirty_names": ["42"],
-  "capture_pending_review": true,
   "capture_orders": true
 }

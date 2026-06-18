@@ -27,20 +27,6 @@ func (l *Loop) reconcile(ctx context.Context) error {
 			)
 		}
 	}
-	if err := l.loadPendingReview(); err != nil {
-		return l.classifySystemHard(
-			"reconcile.load_pending_review",
-			"reconcile load pending review failed",
-			err,
-		)
-	}
-	if err := l.reconcilePendingReview(); err != nil {
-		return l.classifySystemHard(
-			"reconcile.pending_review_prune",
-			"reconcile pending review prune failed",
-			err,
-		)
-	}
 	if err := os.MkdirAll(filepath.Join(l.runtimeDir, "sessions"), 0o755); err != nil {
 		return l.classifySystemHard(
 			"reconcile.sessions_dir",
@@ -353,7 +339,7 @@ func (l *Loop) refreshAdoptedTargets() {
 }
 
 // adoptedSession is a minimal SessionHandle for a cook whose dispatcher
-// session no longer exists, such as an approved pending review.
+// session no longer exists, such as a stage force-completed by advance.
 type adoptedSession struct {
 	id     string
 	status string

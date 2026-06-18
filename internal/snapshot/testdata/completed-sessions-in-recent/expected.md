@@ -56,8 +56,6 @@ source_hash: 1cb77c7d977fa7ad6d286af69ee2c182b1064fb984df3d4c841ae5726389bbdd
   "events_by_session": {},
   "feed_events": [],
   "total_cost_usd": 0,
-  "pending_reviews": [],
-  "pending_review_count": 0,
   "mode": "",
   "max_concurrency": 0,
   "warnings": null

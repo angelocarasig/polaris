@@ -27,7 +27,11 @@ var placeholderHTML []byte
 
 // Options configures the HTTP server.
 type Options struct {
-	RuntimeDir        string
+	RuntimeDir string
+	// WorktreesDir is the layout's worktrees directory (paths.Layout's
+	// Worktrees), where the review diff finds each order's worktree. Empty
+	// means review diffs are unavailable.
+	WorktreesDir      string
 	Addr              string // host:port, defaults to "127.0.0.1:0"
 	Now               func() time.Time
 	UI                fs.FS          // embedded SPA assets; nil = placeholder only
@@ -43,15 +47,16 @@ type LoopStateProvider interface {
 
 // Server serves the web UI API.
 type Server struct {
-	runtimeDir string
-	now        func() time.Time
-	httpServer *http.Server
-	listener   net.Listener
-	ws         *wsHub
-	config     config.Config
-	provider   LoopStateProvider
-	warnings   []string
-	ready      chan struct{}
+	runtimeDir   string
+	worktreesDir string
+	now          func() time.Time
+	httpServer   *http.Server
+	listener     net.Listener
+	ws           *wsHub
+	config       config.Config
+	provider     LoopStateProvider
+	warnings     []string
+	ready        chan struct{}
 }
 
 // New creates a Server but does not start it. RuntimeDir is required: the
@@ -82,13 +87,14 @@ func New(opts Options) (*Server, error) {
 	}
 
 	s := &Server{
-		runtimeDir: runtimeDir,
-		now:        now,
-		ws:         newWSHub(broker),
-		config:     cfg,
-		provider:   opts.LoopStateProvider,
-		warnings:   opts.Warnings,
-		ready:      make(chan struct{}),
+		runtimeDir:   runtimeDir,
+		worktreesDir: strings.TrimSpace(opts.WorktreesDir),
+		now:          now,
+		ws:           newWSHub(broker),
+		config:       cfg,
+		provider:     opts.LoopStateProvider,
+		warnings:     opts.Warnings,
+		ready:        make(chan struct{}),
 	}
 
 	mux := http.NewServeMux()
@@ -295,25 +301,20 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleReviewDiff(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	items, err := loop.ReadPendingReview(s.runtimeDir)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	var found *loop.PendingReviewItem
-	for i := range items {
-		if items[i].OrderID == id {
-			found = &items[i]
-			break
-		}
-	}
-	if found == nil {
+	if !s.deliveryOrder(id) {
 		http.Error(w, "review not found", http.StatusNotFound)
 		return
 	}
-	result, err := worktree.DiffWorktree(found.WorktreePath)
+	if s.worktreesDir == "" {
+		http.Error(w, "review diff unavailable: worktrees directory not configured", http.StatusNotFound)
+		return
+	}
+	// The order's stages share one worktree in the layout's worktrees
+	// directory.
+	path := filepath.Join(s.worktreesDir, loop.OrderWorktreeName(id))
+	result, err := worktree.DiffWorktree(path)
 	if err != nil {
-		// Worktree may have been cleaned up by a concurrent merge/reject.
+		// The worktree is gone once the order is cleaned up.
 		if strings.Contains(err.Error(), "worktree path not found") {
 			http.Error(w, "worktree no longer available", http.StatusNotFound)
 			return

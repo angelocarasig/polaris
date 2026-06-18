@@ -1,155 +1,113 @@
 package loop
 
 import (
-	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
-	"github.com/angelocarasig/polaris/worktree"
+	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/internal/state"
 )
 
-func (l *Loop) controlMerge(orderID string) error {
-	orderID = strings.TrimSpace(orderID)
+// controlReviewAction queues a reviewer's Approve, Request changes or Close
+// for an order in review. It emits review_action_requested; the reducer
+// plans the tracker and GitHub effects, and the poller later observes their
+// result and moves the order. The ack therefore means "queued".
+//
+// cmd.Value, when set, is the review round the reviewer was looking at, so a
+// click on a page that predates a new round can't decide that round.
+// cmd.Prompt is the rework comment.
+func (l *Loop) controlReviewAction(cmd ControlCommand, action state.ReviewAction) error {
+	orderID := strings.TrimSpace(cmd.OrderID)
 	if orderID == "" {
-		return fmt.Errorf("merge: order ID empty")
+		return fmt.Errorf("review %s: order ID empty", action)
 	}
-	pending, ok := l.cooks.pendingReview[orderID]
-	if !ok {
-		return fmt.Errorf("no pending review for %q", orderID)
-	}
-	if err := l.requireCanonicalOrder(orderID); err != nil {
-		return err
-	}
-
-	// Approving completes the stage on the order branch. Nothing merges into
-	// the integration branch: the order is reviewed as one PR.
-	cook := &cookHandle{
-		cookIdentity: pending.cookIdentity,
-		orderStatus:  OrderStatusActive,
-		worktreeName: pending.worktreeName,
-		worktreePath: pending.worktreePath,
-		session:      &adoptedSession{id: pending.sessionID, status: "completed"},
-	}
-	headSHA, err := l.commitStage(cook)
+	order, ok, err := l.canonicalOrder(orderID)
 	if err != nil {
-		return fmt.Errorf("commit stage: %w", err)
+		return err
 	}
-	if err := l.emitEventChecked(ingest.EventStageReviewApproved, map[string]any{
-		"order_id":    cook.orderID,
-		"stage_index": cook.stageIndex,
-		"reason":      "approved by user",
+	if !ok {
+		return fmt.Errorf("order %q not found", orderID)
+	}
+	if order.Status != state.OrderInReview || order.Delivery == nil {
+		return fmt.Errorf("order %q not in review (status %s)", orderID, order.Status)
+	}
+	delivery := order.Delivery
+	round := delivery.ReviewRound
+	if raw := strings.TrimSpace(cmd.Value); raw != "" {
+		seen, err := strconv.Atoi(raw)
+		if err != nil {
+			return fmt.Errorf("review %s: review round %q unreadable", action, raw)
+		}
+		if seen != round {
+			return fmt.Errorf("order %q review round %d no longer current (now %d)", orderID, seen, round)
+		}
+	}
+	if prior := delivery.ReviewAction; delivery.ActionRequestedFor(round) {
+		if prior.Action == action {
+			// Already queued for this round: nothing more to do.
+			return nil
+		}
+		return fmt.Errorf("order %q review round %d already has %s requested", orderID, round, prior.Action)
+	}
+	comment := strings.TrimSpace(cmd.Prompt)
+	hasTracker := strings.TrimSpace(delivery.Tracker.Key) != ""
+	switch action {
+	case state.ReviewActionApprove:
+		if !hasTracker {
+			return fmt.Errorf("order %q has no tracker issue to approve", orderID)
+		}
+	case state.ReviewActionRework:
+		if comment == "" {
+			return fmt.Errorf("review rework: comment empty")
+		}
+		if !hasTracker {
+			return fmt.Errorf("order %q has no tracker issue to send back", orderID)
+		}
+		if delivery.PRNumber <= 0 {
+			return fmt.Errorf("order %q has no PR to comment on", orderID)
+		}
+	case state.ReviewActionClose:
+		if !hasTracker && delivery.PRNumber <= 0 {
+			return fmt.Errorf("order %q has no tracker issue or PR to close", orderID)
+		}
+	}
+	if err := l.emitOrderEvent(ingest.EventReviewActionRequested, reducer.ReviewActionRequestedPayload{
+		OrderID: orderID,
+		Action:  action,
+		Round:   round,
+		Comment: comment,
 	}); err != nil {
 		return err
 	}
-	if err := l.emitEventChecked(ingest.EventStageCompleted, stageCompletedPayload(cook, headSHA)); err != nil {
-		return err
-	}
-	if err := l.advanceAndPersist(context.Background(), cook); err != nil {
-		return err
-	}
-	return l.syncPendingReviewProjection()
+	return l.writeProjectionState()
 }
 
-func (l *Loop) controlReject(orderID string) error {
+// controlRetryPublish re-plans publish_pr for an order in review whose last
+// publish failed for good.
+func (l *Loop) controlRetryPublish(orderID string) error {
 	orderID = strings.TrimSpace(orderID)
 	if orderID == "" {
-		return fmt.Errorf("reject: order ID empty")
+		return fmt.Errorf("retry-publish: order ID empty")
 	}
-	pending, ok := l.cooks.pendingReview[orderID]
-	if !ok {
-		return fmt.Errorf("no pending review for %q", orderID)
-	}
-	if err := l.requireCanonicalOrder(orderID); err != nil {
+	order, ok, err := l.canonicalOrder(orderID)
+	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(pending.worktreeName) != "" {
-		_ = l.deps.Worktree.Cleanup(pending.worktreeName, worktree.CleanupOpts{Force: true, KeepBranch: true})
+	if !ok {
+		return fmt.Errorf("order %q not found", orderID)
 	}
-	if err := l.emitEventChecked(ingest.EventStageReviewRejected, map[string]any{
-		"order_id":    orderID,
-		"stage_index": pending.stageIndex,
-		"reason":      "rejected by user",
+	if order.Status != state.OrderInReview || order.Delivery == nil {
+		return fmt.Errorf("order %q not in review (status %s)", orderID, order.Status)
+	}
+	if order.Delivery.LastPublishError == "" {
+		return fmt.Errorf("order %q has no failed publish to retry", orderID)
+	}
+	if err := l.emitOrderEvent(ingest.EventPublishRetryRequested, reducer.PublishRetryRequestedPayload{
+		OrderID: orderID,
 	}); err != nil {
 		return err
 	}
-	if err := l.writeProjectionState(); err != nil {
-		return err
-	}
-	if err := l.syncPendingReviewProjection(); err != nil {
-		return err
-	}
-	mistake := newCookMistakeEnvelope(cookRejectReasonForTask(pending.stage.TaskKey), orderID, pending.stageIndex)
-	cook := &cookHandle{
-		cookIdentity: pending.cookIdentity,
-		session:      &adoptedSession{id: pending.sessionID, status: "completed"},
-	}
-	l.recordStageFailure(cook, "rejected by user", OrderFailureClassOrderTerminal, &mistake)
-	l.classifyCookMistake(
-		"control.review_reject",
-		OrderFailureClassOrderTerminal,
-		orderID,
-		pending.stageIndex,
-		"rejected by user",
-		mistake.CookReason,
-	)
-	l.forwardToScheduler(cook, "review_rejected", "rejected by user", &mistake)
-	return nil
-}
-
-func (l *Loop) controlRequestChanges(orderID, feedback string) error {
-	orderID = strings.TrimSpace(orderID)
-	if orderID == "" {
-		return fmt.Errorf("request-changes: order ID empty")
-	}
-	pending, ok := l.cooks.pendingReview[orderID]
-	if !ok {
-		return fmt.Errorf("no pending review for %q", orderID)
-	}
-	if err := l.requireCanonicalOrder(orderID); err != nil {
-		return err
-	}
-	if l.atMaxConcurrency() {
-		l.logger.Info("request-changes deferred: at max concurrency", "order", orderID)
-		return nil
-	}
-
-	reason := "changes requested"
-	trimmedFeedback := strings.TrimSpace(feedback)
-	if trimmedFeedback != "" {
-		reason += ": " + trimmedFeedback
-	}
-	mistake := newCookMistakeEnvelope(CookMistakeReasonRequestChanges, orderID, pending.stageIndex)
-	if err := l.emitEventChecked(ingest.EventStageReviewChangesRequested, map[string]any{
-		"order_id":    orderID,
-		"stage_index": pending.stageIndex,
-		"reason":      reason,
-	}); err != nil {
-		return err
-	}
-	if err := l.writeProjectionState(); err != nil {
-		return err
-	}
-	if err := l.syncPendingReviewProjection(); err != nil {
-		return err
-	}
-	cook := &cookHandle{
-		cookIdentity: pending.cookIdentity,
-		worktreeName: pending.worktreeName,
-		session:      &adoptedSession{id: pending.sessionID, status: "completed"},
-	}
-	l.recordStageFailure(cook, reason, OrderFailureClassStageTerminal, &mistake)
-	l.classifyCookMistake(
-		"control.request_changes",
-		OrderFailureClassStageTerminal,
-		orderID,
-		pending.stageIndex,
-		reason,
-		mistake.CookReason,
-	)
-	l.forwardToScheduler(cook, "request_changes", reason, &mistake)
-
-	// Clean up the worktree for the failed stage.
-	l.cleanupCookWorktree(cook)
-	return nil
+	return l.writeProjectionState()
 }

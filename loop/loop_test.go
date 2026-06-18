@@ -763,8 +763,8 @@ func TestCycleCommitFailureForwardsToSchedulerWithoutCrashing(t *testing.T) {
 	if !found {
 		t.Fatal("order 42 should remain in orders.json after commit failure")
 	}
-	if _, ok := l.cooks.pendingReview["42"]; ok {
-		t.Fatal("commit failure should not park pending review")
+	if got := l.canonical.Orders["42"].Stages[0].Status; got == state.StageReview {
+		t.Fatal("commit failure should not park the stage for review")
 	}
 
 	deadline := time.Now().Add(2 * time.Second)
@@ -1238,7 +1238,6 @@ func TestCycleRegistryErrorBlocksAfterThreeFailures(t *testing.T) {
 		cooks: cookTracker{
 			activeCooksByOrder: map[string]*cookHandle{},
 			adoptedTargets:     map[string]string{},
-			pendingReview:      map[string]*pendingReviewCook{},
 		},
 		cmds: cmdProcessor{
 			processedIDs: map[string]struct{}{},

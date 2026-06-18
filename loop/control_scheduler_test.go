@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/dispatch"
 	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/internal/state"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
@@ -167,26 +169,24 @@ func TestControlParkReviewCreatesReview(t *testing.T) {
 		t.Fatalf("controlParkReview: %v", err)
 	}
 
-	pending, ok := l.cooks.pendingReview["42"]
-	if !ok {
-		t.Fatal("expected pending review for order 42")
+	// The stage is parked in canonical state, which holds the order's
+	// dispatch: a parked stage is busy.
+	stage := l.canonical.Orders["42"].Stages[0]
+	if stage.Status != state.StageReview {
+		t.Fatalf("stage status = %q, want review", stage.Status)
 	}
-	if pending.reason != "needs human review" {
-		t.Fatalf("reason = %q, want 'needs human review'", pending.reason)
+	if _, busy := l.canonical.OrderBusyIndex()["42"]; !busy {
+		t.Fatal("parked order is not busy, so it would dispatch")
 	}
-	if pending.orderID != "42" {
-		t.Fatalf("orderID = %q, want 42", pending.orderID)
+	if plan := dispatch.PlanDispatches(l.canonical, 4, nil); len(plan.Candidates) != 0 {
+		t.Fatalf("dispatch candidates = %+v, want none while parked", plan.Candidates)
 	}
 
-	// Verify persisted to disk.
-	items, err := ReadPendingReview(runtimeDir)
-	if err != nil {
-		t.Fatalf("read pending review: %v", err)
+	// advance resolves the park.
+	if err := l.controlAdvance("42"); err != nil {
+		t.Fatalf("controlAdvance: %v", err)
 	}
-	if len(items) != 1 {
-		t.Fatalf("pending review items = %d, want 1", len(items))
-	}
-	if items[0].OrderID != "42" {
-		t.Fatalf("persisted order_id = %q, want 42", items[0].OrderID)
+	if got := l.canonical.Orders["42"].Stages[0].Status; got != state.StageCompleted {
+		t.Fatalf("stage status after advance = %q, want completed", got)
 	}
 }

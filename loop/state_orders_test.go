@@ -125,11 +125,10 @@ func TestFlushStateWritesStateMarker(t *testing.T) {
 			OrdersFile: filepath.Join(dir, "orders.json"),
 			Now:        func() time.Time { return now },
 		},
-		cooks: cookTracker{pendingReview: map[string]*pendingReviewCook{}},
 	}
 	l.canonical = synthesizeCanonicalState(OrdersFile{Orders: []Order{
 		makeOrder("1", OrderStatusActive, []Stage{makeStage(StageStatusPending)}),
-	}}, nil, state.RunModeSupervised, now, l.registry)
+	}}, state.RunModeSupervised, now, l.registry)
 	l.canonicalLoaded = true
 
 	if err := l.flushState(); err != nil {

@@ -31,7 +31,6 @@ func Project(s state.State, modeState mode.ModeState) (ProjectionBundle, error) 
 	generatedAt := projectionGeneratedAt(s, modeState)
 	orders := projectOrders(s)
 	activeOrderIDs := projectActiveOrderIDs(s)
-	pendingReviews := projectPendingReviews(s)
 	version := versionFromLastEventID(s.LastEventID)
 	effectiveMode := modeState.EffectiveMode
 	if effectiveMode == "" {
@@ -39,16 +38,14 @@ func Project(s state.State, modeState mode.ModeState) (ProjectionBundle, error) 
 	}
 
 	snapshot := SnapshotView{
-		Orders:             cloneOrderProjections(orders),
-		ActiveOrderIDs:     append([]string(nil), activeOrderIDs...),
-		ActionNeeded:       append([]string(nil), s.ActionNeeded...),
-		PendingReviews:     clonePendingReviewProjections(pendingReviews),
-		PendingReviewCount: len(pendingReviews),
-		Mode:               string(effectiveMode),
-		ModeEpoch:          uint64(modeState.Epoch),
-		SchemaVersion:      int(s.SchemaVersion),
-		LastEventID:        s.LastEventID,
-		GeneratedAt:        generatedAt,
+		Orders:         cloneOrderProjections(orders),
+		ActiveOrderIDs: append([]string(nil), activeOrderIDs...),
+		ActionNeeded:   append([]string(nil), s.ActionNeeded...),
+		Mode:           string(effectiveMode),
+		ModeEpoch:      uint64(modeState.Epoch),
+		SchemaVersion:  int(s.SchemaVersion),
+		LastEventID:    s.LastEventID,
+		GeneratedAt:    generatedAt,
 	}
 
 	bundle := ProjectionBundle{
@@ -105,16 +102,14 @@ func ComputeHash(bundle ProjectionBundle) (ProjectionHash, error) {
 			GeneratedAt:   normalizeTime(bundle.StateMarker.GeneratedAt),
 		},
 		SnapshotView: SnapshotView{
-			Orders:             cloneOrderProjections(bundle.SnapshotView.Orders),
-			ActiveOrderIDs:     append([]string(nil), bundle.SnapshotView.ActiveOrderIDs...),
-			ActionNeeded:       append([]string(nil), bundle.SnapshotView.ActionNeeded...),
-			PendingReviews:     clonePendingReviewProjections(bundle.SnapshotView.PendingReviews),
-			PendingReviewCount: bundle.SnapshotView.PendingReviewCount,
-			Mode:               bundle.SnapshotView.Mode,
-			ModeEpoch:          bundle.SnapshotView.ModeEpoch,
-			SchemaVersion:      bundle.SnapshotView.SchemaVersion,
-			LastEventID:        bundle.SnapshotView.LastEventID,
-			GeneratedAt:        normalizeTime(bundle.SnapshotView.GeneratedAt),
+			Orders:         cloneOrderProjections(bundle.SnapshotView.Orders),
+			ActiveOrderIDs: append([]string(nil), bundle.SnapshotView.ActiveOrderIDs...),
+			ActionNeeded:   append([]string(nil), bundle.SnapshotView.ActionNeeded...),
+			Mode:           bundle.SnapshotView.Mode,
+			ModeEpoch:      bundle.SnapshotView.ModeEpoch,
+			SchemaVersion:  bundle.SnapshotView.SchemaVersion,
+			LastEventID:    bundle.SnapshotView.LastEventID,
+			GeneratedAt:    normalizeTime(bundle.SnapshotView.GeneratedAt),
 		},
 		Version:     bundle.Version,
 		GeneratedAt: normalizeTime(bundle.GeneratedAt),
@@ -226,38 +221,6 @@ func projectStages(stages []state.StageNode) []StageProjection {
 	return projected
 }
 
-func projectPendingReviews(s state.State) []PendingReviewProjection {
-	if len(s.PendingReviews) == 0 {
-		return []PendingReviewProjection{}
-	}
-	orderIDs := make([]string, 0, len(s.PendingReviews))
-	for orderID := range s.PendingReviews {
-		orderIDs = append(orderIDs, orderID)
-	}
-	sort.Strings(orderIDs)
-
-	reviews := make([]PendingReviewProjection, 0, len(orderIDs))
-	for _, orderID := range orderIDs {
-		review := s.PendingReviews[orderID]
-		reviews = append(reviews, PendingReviewProjection{
-			OrderID:      review.OrderID,
-			StageIndex:   review.StageIndex,
-			TaskKey:      review.TaskKey,
-			Prompt:       review.Prompt,
-			Provider:     review.Provider,
-			Model:        review.Model,
-			Runtime:      review.Runtime,
-			Skill:        review.Skill,
-			Plan:         append([]string(nil), review.Plan...),
-			WorktreeName: review.WorktreeName,
-			WorktreePath: review.WorktreePath,
-			SessionID:    review.SessionID,
-			Reason:       review.Reason,
-		})
-	}
-	return reviews
-}
-
 func projectionGeneratedAt(s state.State, modeState mode.ModeState) time.Time {
 	latest := time.Time{}
 	updateLatest := func(t time.Time) {
@@ -338,31 +301,6 @@ func cloneDelivery(delivery *state.OrderDeliveryNode) *state.OrderDeliveryNode {
 	}
 	out := *delivery
 	return &out
-}
-
-func clonePendingReviewProjections(reviews []PendingReviewProjection) []PendingReviewProjection {
-	if len(reviews) == 0 {
-		return []PendingReviewProjection{}
-	}
-	cloned := make([]PendingReviewProjection, 0, len(reviews))
-	for _, review := range reviews {
-		cloned = append(cloned, PendingReviewProjection{
-			OrderID:      review.OrderID,
-			StageIndex:   review.StageIndex,
-			TaskKey:      review.TaskKey,
-			Prompt:       review.Prompt,
-			Provider:     review.Provider,
-			Model:        review.Model,
-			Runtime:      review.Runtime,
-			Skill:        review.Skill,
-			Plan:         append([]string(nil), review.Plan...),
-			WorktreeName: review.WorktreeName,
-			WorktreePath: review.WorktreePath,
-			SessionID:    review.SessionID,
-			Reason:       review.Reason,
-		})
-	}
-	return cloned
 }
 
 func legacyOrdersFileProjection(bundle ProjectionBundle) orderx.OrdersFile {

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/event"
-	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/loop"
@@ -147,21 +146,19 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 	})
 
 	return Snapshot{
-		UpdatedAt:          now.UTC(),
-		LoopState:          NormalizeLoopState(state.Status),
-		Sessions:           sessions,
-		Active:             active,
-		Recent:             recent,
-		Orders:             orders,
-		ActiveOrderIDs:     nonNilStrings(projected.ActiveOrderIDs),
-		ActionNeeded:       nonNilStrings(projected.ActionNeeded),
-		EventsBySession:    map[string][]EventLine{},
-		FeedEvents:         nonNilFeedEvents(feedEvents),
-		TotalCostUSD:       state.TotalCostUSD,
-		PendingReviews:     projectedPendingReviews(projected.PendingReviews),
-		PendingReviewCount: projected.PendingReviewCount,
-		Mode:               projected.Mode,
-		MaxConcurrency:     state.MaxConcurrency,
+		UpdatedAt:       now.UTC(),
+		LoopState:       NormalizeLoopState(state.Status),
+		Sessions:        sessions,
+		Active:          active,
+		Recent:          recent,
+		Orders:          orders,
+		ActiveOrderIDs:  nonNilStrings(projected.ActiveOrderIDs),
+		ActionNeeded:    nonNilStrings(projected.ActionNeeded),
+		EventsBySession: map[string][]EventLine{},
+		FeedEvents:      nonNilFeedEvents(feedEvents),
+		TotalCostUSD:    state.TotalCostUSD,
+		Mode:            projected.Mode,
+		MaxConcurrency:  state.MaxConcurrency,
 	}, nil
 }
 
@@ -174,28 +171,6 @@ func stageHoldsActiveSession(status string) bool {
 	default:
 		return false
 	}
-}
-
-func projectedPendingReviews(reviews []projection.PendingReviewProjection) []loop.PendingReviewItem {
-	items := make([]loop.PendingReviewItem, 0, len(reviews))
-	for _, review := range reviews {
-		items = append(items, loop.PendingReviewItem{
-			OrderID:      review.OrderID,
-			StageIndex:   review.StageIndex,
-			TaskKey:      review.TaskKey,
-			Prompt:       review.Prompt,
-			Provider:     review.Provider,
-			Model:        review.Model,
-			Runtime:      review.Runtime,
-			Skill:        review.Skill,
-			Plan:         append([]string(nil), review.Plan...),
-			WorktreeName: review.WorktreeName,
-			WorktreePath: review.WorktreePath,
-			SessionID:    review.SessionID,
-			Reason:       review.Reason,
-		})
-	}
-	return items
 }
 
 func cloneRawMap(src map[string]json.RawMessage) map[string]json.RawMessage {
@@ -276,11 +251,4 @@ func nonNilFeedEvents(s []FeedEvent) []FeedEvent {
 		return []FeedEvent{}
 	}
 	return s
-}
-
-func nonNilReviews(s []loop.PendingReviewItem) []loop.PendingReviewItem {
-	if s == nil {
-		return []loop.PendingReviewItem{}
-	}
-	return append([]loop.PendingReviewItem(nil), s...)
 }

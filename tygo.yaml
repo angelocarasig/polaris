@@ -5,22 +5,9 @@ packages:
   - path: github.com/angelocarasig/polaris/internal/snapshot
     output_path: ../../ui/src/client/generated-types.ts
     indent: "  "
-    frontmatter: |
-      import type { PendingReviewItem } from "./generated-loop-types";
-      export type { PendingReviewItem } from "./generated-loop-types";
     type_mappings:
       time.Time: string
       json.RawMessage: unknown
-      loop.PendingReviewItem: PendingReviewItem
       loop.EventFailureMetadata: unknown
     include_files:
       - types.go
-
-  - path: github.com/angelocarasig/polaris/loop
-    output_path: ../../ui/src/client/generated-loop-types.ts
-    indent: "  "
-    type_mappings:
-      time.Time: string
-      json.RawMessage: unknown
-    include_files:
-      - pending_review.go

@@ -180,7 +180,7 @@ For each DONE report:
 | 42 | schedule-skill-pipeline | ✅ (+ code-only staleness, real event catalog) |
 | 43 | ui-delivery-types | ✅ (+ proof SHA injection guard) |
 | 44 | proof-media-route | ✅ |
-| 45 | review-header-actions | ☐ |
+| 45 | review-header-actions | ✅ (+ comment-then-transition, failed action releases round) |
 | 46 | review-conversation-and-media | ✅ (+ unknown-kind guard, markdown URL schemes) |
 | 47 | files-changed-diff | ☐ |
 | 48 | workpad | ☐ |

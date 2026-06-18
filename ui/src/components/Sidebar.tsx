@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useActiveChannel, useSuspenseSnapshot, useWSStatus, formatCost } from "~/client";
 import type { ChannelId, StageStatus } from "~/client";
+import { reviewOrders } from "~/lib/reviews";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   LayoutGrid,
@@ -93,6 +94,7 @@ export function Sidebar() {
   const { activeChannel } = useActiveChannel();
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const reviewCount = reviewOrders(snapshot).length;
   const [expandedOrders, setExpandedOrders] = useState<Set<string>>(() => {
     const initial = new Set<string>();
     for (const order of snapshot.orders) {
@@ -180,7 +182,7 @@ export function Sidebar() {
         />
         <NavLink
           to="/reviews"
-          label={`Reviews${snapshot.pending_review_count ? ` (${snapshot.pending_review_count})` : ""}`}
+          label={`Reviews${reviewCount ? ` (${reviewCount})` : ""}`}
           active={pathname === "/reviews"}
           icon={<BadgeCheck className="nav-icon" size={16} strokeWidth={1.5} />}
         />

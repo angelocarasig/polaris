@@ -2,7 +2,6 @@ package loop
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,283 +9,9 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
-	"github.com/angelocarasig/polaris/internal/failure"
 	"github.com/angelocarasig/polaris/internal/paths"
-	"github.com/angelocarasig/polaris/internal/state"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
-
-func newControlTestLoop(t *testing.T, wt *fakeWorktree, rt *mockRuntime) *Loop {
-	t.Helper()
-	projectDir := t.TempDir()
-	runtimeDir := paths.New(projectDir).State
-	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{{
-		ID: "42", Title: "test", Status: OrderStatusActive,
-		Stages: []Stage{{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusActive}},
-	}}}); err != nil {
-		t.Fatalf("write orders: %v", err)
-	}
-	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
-		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
-		Worktree:   wt,
-		Tracker:    &fakeTracker{},
-		Mise:       &fakeMise{},
-		Monitor:    fakeMonitor{},
-		Registry:   testLoopRegistry(),
-		Now:        time.Now,
-		OrdersFile: ordersPath,
-	})
-	l.cooks.pendingReview["42"] = &pendingReviewCook{
-		cookIdentity: cookIdentity{
-			orderID:    "42",
-			stageIndex: 0,
-			stage:      Stage{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5"},
-		},
-		worktreeName: "42-0-execute",
-		worktreePath: filepath.Join(projectDir, ".worktrees", "42-0-execute"),
-		sessionID:    "sess-42",
-	}
-	if err := l.writePendingReview(); err != nil {
-		t.Fatalf("write pending review: %v", err)
-	}
-	return l
-}
-
-func TestControlMergeCommitsStageWithoutMerging(t *testing.T) {
-	wt := &fakeWorktree{dirty: map[string]bool{"42-0-execute": true}}
-	l := newControlTestLoop(t, wt, newMockRuntime())
-
-	if err := l.controlMerge("42"); err != nil {
-		t.Fatalf("controlMerge: %v", err)
-	}
-	if got := wt.commits["42-0-execute"]; len(got) != 1 || got[0] != "polaris(42): execute" {
-		t.Fatalf("commits = %#v, want one stage commit", got)
-	}
-	if got := l.canonical.Orders["42"].Stages[0].Status; got != state.StageCompleted {
-		t.Fatalf("stage status = %q, want completed", got)
-	}
-}
-
-func TestControlMergeFailsOnCommitError(t *testing.T) {
-	l := newControlTestLoop(t, &fakeWorktree{commitErr: errors.New("index.lock exists")}, newMockRuntime())
-
-	err := l.controlMerge("42")
-	if err == nil || !strings.Contains(err.Error(), "commit stage: index.lock exists") {
-		t.Fatalf("controlMerge error = %v, want the commit error", err)
-	}
-	if _, ok := l.cooks.pendingReview["42"]; !ok {
-		t.Fatal("pending review item should stay when the commit fails")
-	}
-}
-
-func TestControlMergeRemovesPendingAfterSuccess(t *testing.T) {
-	l := newControlTestLoop(t, &fakeWorktree{}, newMockRuntime())
-
-	if err := l.controlMerge("42"); err != nil {
-		t.Fatalf("controlMerge: %v", err)
-	}
-	if _, ok := l.cooks.pendingReview["42"]; ok {
-		t.Fatal("pending review item should be removed after successful merge")
-	}
-	items, err := ReadPendingReview(paths.New(l.projectDir).State)
-	if err != nil {
-		t.Fatalf("read pending review: %v", err)
-	}
-	if len(items) != 0 {
-		t.Fatalf("pending review file should be empty, got %d item(s)", len(items))
-	}
-}
-
-func TestControlRejectRemovesPendingAfterSuccess(t *testing.T) {
-	l := newControlTestLoop(t, &fakeWorktree{}, newMockRuntime())
-
-	if err := l.controlReject("42"); err != nil {
-		t.Fatalf("controlReject: %v", err)
-	}
-	if _, ok := l.cooks.pendingReview["42"]; ok {
-		t.Fatal("pending review item should be removed after successful reject")
-	}
-	orders, err := readOrders(l.deps.OrdersFile)
-	if err != nil {
-		t.Fatalf("read orders: %v", err)
-	}
-	for _, o := range orders.Orders {
-		if o.ID == "42" {
-			t.Fatal("order 42 should be removed from orders.json after reject")
-		}
-	}
-
-	envelope := requireLastLoopFailureEnvelope(t, l)
-	if envelope.Class != CycleFailureClassOrderHard {
-		t.Fatalf("class = %q, want %q", envelope.Class, CycleFailureClassOrderHard)
-	}
-	if envelope.OrderClass != OrderFailureClassOrderTerminal {
-		t.Fatalf("order class = %q, want %q", envelope.OrderClass, OrderFailureClassOrderTerminal)
-	}
-	if envelope.AgentMistake == nil {
-		t.Fatal("reject should classify cook agent mistake")
-	}
-	if envelope.AgentMistake.Owner != failure.FailureOwnerCookAgent {
-		t.Fatalf("owner = %q, want %q", envelope.AgentMistake.Owner, failure.FailureOwnerCookAgent)
-	}
-	if envelope.AgentMistake.CookReason != CookMistakeReasonReviewRejected {
-		t.Fatalf("cook reason = %q, want %q", envelope.AgentMistake.CookReason, CookMistakeReasonReviewRejected)
-	}
-	if envelope.AgentMistake.Scope != failure.FailureScopeOrder {
-		t.Fatalf("scope = %q, want %q", envelope.AgentMistake.Scope, failure.FailureScopeOrder)
-	}
-	if envelope.AgentMistake.OrderID != "42" {
-		t.Fatalf("agent mistake order_id = %q, want 42", envelope.AgentMistake.OrderID)
-	}
-	if envelope.AgentMistake.StageIndex == nil || *envelope.AgentMistake.StageIndex != 0 {
-		t.Fatalf("agent mistake stage_index = %v, want 0", envelope.AgentMistake.StageIndex)
-	}
-
-	events := readNDJSON(t, filepath.Join(l.runtimeDir, "loop-events.ndjson"))
-	stageFailed := findEvents(events, LoopEventStageFailed)
-	if len(stageFailed) == 0 {
-		t.Fatal("expected stage.failed event after reject")
-	}
-	var stagePayload StageFailedPayload
-	if err := json.Unmarshal(stageFailed[len(stageFailed)-1].Payload, &stagePayload); err != nil {
-		t.Fatalf("parse stage.failed payload: %v", err)
-	}
-	if stagePayload.AgentMistake == nil || stagePayload.AgentMistake.Owner != failure.FailureOwnerCookAgent {
-		t.Fatal("stage.failed payload missing cook ownership classification")
-	}
-	if stagePayload.Failure == nil {
-		t.Fatal("stage.failed payload missing failure classification")
-	}
-	if stagePayload.Failure.Class != failure.FailureClassAgentMistake {
-		t.Fatalf("failure class = %q, want %q", stagePayload.Failure.Class, failure.FailureClassAgentMistake)
-	}
-}
-
-// controlRequestChanges should terminally fail the order and keep it for explicit requeue.
-func TestControlRequestChangesMarksOrderFailed(t *testing.T) {
-	l := newControlTestLoop(t, &fakeWorktree{}, newMockRuntime())
-
-	if err := l.controlRequestChanges("42", "Add missing tests"); err != nil {
-		t.Fatalf("controlRequestChanges: %v", err)
-	}
-	if _, ok := l.cooks.pendingReview["42"]; ok {
-		t.Fatal("pending review item should be removed after request-changes")
-	}
-	orders, err := readOrders(l.deps.OrdersFile)
-	if err != nil {
-		t.Fatalf("read orders: %v", err)
-	}
-	if len(orders.Orders) != 1 {
-		t.Fatalf("orders count = %d, want 1", len(orders.Orders))
-	}
-	for _, o := range orders.Orders {
-		if o.ID == "42" {
-			if o.Status != OrderStatusFailed {
-				t.Fatalf("order status = %q, want %q", o.Status, OrderStatusFailed)
-			}
-			if got := o.Stages[0].Status; got != StageStatusFailed {
-				t.Fatalf("stage status = %q, want %q", got, StageStatusFailed)
-			}
-		}
-	}
-
-	envelope := requireLastLoopFailureEnvelope(t, l)
-	if envelope.Class != CycleFailureClassOrderHard {
-		t.Fatalf("class = %q, want %q", envelope.Class, CycleFailureClassOrderHard)
-	}
-	if envelope.OrderClass != OrderFailureClassStageTerminal {
-		t.Fatalf("order class = %q, want %q", envelope.OrderClass, OrderFailureClassStageTerminal)
-	}
-	if envelope.AgentMistake == nil {
-		t.Fatal("request-changes should classify cook agent mistake")
-	}
-	if envelope.AgentMistake.Owner != failure.FailureOwnerCookAgent {
-		t.Fatalf("owner = %q, want %q", envelope.AgentMistake.Owner, failure.FailureOwnerCookAgent)
-	}
-	if envelope.AgentMistake.CookReason != CookMistakeReasonRequestChanges {
-		t.Fatalf("cook reason = %q, want %q", envelope.AgentMistake.CookReason, CookMistakeReasonRequestChanges)
-	}
-	if envelope.AgentMistake.Scope != failure.FailureScopeOrder {
-		t.Fatalf("scope = %q, want %q", envelope.AgentMistake.Scope, failure.FailureScopeOrder)
-	}
-	if envelope.AgentMistake.OrderID != "42" {
-		t.Fatalf("agent mistake order_id = %q, want 42", envelope.AgentMistake.OrderID)
-	}
-	if envelope.AgentMistake.StageIndex == nil || *envelope.AgentMistake.StageIndex != 0 {
-		t.Fatalf("agent mistake stage_index = %v, want 0", envelope.AgentMistake.StageIndex)
-	}
-
-	events := readNDJSON(t, filepath.Join(l.runtimeDir, "loop-events.ndjson"))
-	stageFailed := findEvents(events, LoopEventStageFailed)
-	if len(stageFailed) == 0 {
-		t.Fatal("expected stage.failed event after request-changes")
-	}
-	var stagePayload StageFailedPayload
-	if err := json.Unmarshal(stageFailed[len(stageFailed)-1].Payload, &stagePayload); err != nil {
-		t.Fatalf("parse stage.failed payload: %v", err)
-	}
-	if stagePayload.AgentMistake == nil {
-		t.Fatal("stage.failed payload missing agent_mistake classification")
-	}
-	if stagePayload.AgentMistake.CookReason != CookMistakeReasonRequestChanges {
-		t.Fatalf("stage.failed cook reason = %q, want %q", stagePayload.AgentMistake.CookReason, CookMistakeReasonRequestChanges)
-	}
-	if stagePayload.Failure == nil {
-		t.Fatal("stage.failed payload missing failure classification")
-	}
-	if stagePayload.Failure.Class != failure.FailureClassAgentMistake {
-		t.Fatalf("failure class = %q, want %q", stagePayload.Failure.Class, failure.FailureClassAgentMistake)
-	}
-}
-
-func TestControlRequestChangesAllowsEmptyFeedback(t *testing.T) {
-	l := newControlTestLoop(t, &fakeWorktree{}, newMockRuntime())
-
-	if err := l.controlRequestChanges("42", "   "); err != nil {
-		t.Fatalf("controlRequestChanges: %v", err)
-	}
-	orders, err := readOrders(l.deps.OrdersFile)
-	if err != nil {
-		t.Fatalf("read orders: %v", err)
-	}
-	if len(orders.Orders) != 1 {
-		t.Fatalf("orders count = %d, want 1", len(orders.Orders))
-	}
-	if orders.Orders[0].Status != OrderStatusFailed {
-		t.Fatalf("order status = %q, want %q", orders.Orders[0].Status, OrderStatusFailed)
-	}
-}
-
-func TestControlRequestChangesNotInPendingReview(t *testing.T) {
-	l := newControlTestLoop(t, &fakeWorktree{}, newMockRuntime())
-
-	err := l.controlRequestChanges("nonexistent", "feedback")
-	if err == nil {
-		t.Fatal("expected error for non-existent pending review item")
-	}
-	if !strings.Contains(err.Error(), "no pending review") {
-		t.Fatalf("error = %q, want 'no pending review'", err.Error())
-	}
-}
-
-func TestControlRejectKeepsPendingOnWriteFailure(t *testing.T) {
-	l := newControlTestLoop(t, &fakeWorktree{}, newMockRuntime())
-
-	// Make the runtime dir unwritable so writing the projection fails.
-	if err := os.Chmod(l.runtimeDir, 0o444); err != nil {
-		t.Fatalf("chmod runtime dir: %v", err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(l.runtimeDir, 0o755) })
-
-	err := l.controlReject("42")
-	if err == nil {
-		t.Fatal("expected reject to fail when runtime dir is unwritable")
-	}
-	if _, ok := l.cooks.pendingReview["42"]; !ok {
-		t.Fatal("pending review item should remain when reject fails")
-	}
-}
 
 // --- New Phase 6 Tests ---
 
@@ -523,11 +248,12 @@ func TestControlRequeueOrderNotInOrdersFile(t *testing.T) {
 	}
 }
 
-func TestControlMergeFinalStageActiveOrderFiresDone(t *testing.T) {
+func TestControlAdvanceFinalStageActiveOrderFiresDone(t *testing.T) {
 	projectDir := t.TempDir()
 	runtimeDir := paths.New(projectDir).State
 	ordersPath := filepath.Join(runtimeDir, "orders.json")
-	// Single-stage active order — final stage merge should mark the tracker issue done.
+	// Single-stage active order — completing its final stage should mark the
+	// tracker issue done.
 	if err := writeOrdersAtomic(ordersPath, OrdersFile{Orders: []Order{{
 		ID: "42", Title: "test", Status: OrderStatusActive,
 		Stages: []Stage{{TaskKey: "execute", Status: StageStatusActive}},
@@ -545,15 +271,10 @@ func TestControlMergeFinalStageActiveOrderFiresDone(t *testing.T) {
 		Now:        time.Now,
 		OrdersFile: ordersPath,
 	})
-	l.cooks.pendingReview["42"] = &pendingReviewCook{
-		cookIdentity: cookIdentity{orderID: "42", stageIndex: 0, stage: Stage{TaskKey: "execute"}},
-		worktreeName: "42-0-execute",
-		sessionID:    "sess-42",
-	}
 	trackTestOrder(t, l, "42")
 
-	if err := l.controlMerge("42"); err != nil {
-		t.Fatalf("controlMerge: %v", err)
+	if err := l.controlAdvance("42"); err != nil {
+		t.Fatalf("controlAdvance: %v", err)
 	}
 	// The final stage of an active order plans the done transition as an
 	// effect; completion never calls the tracker itself.
@@ -568,7 +289,7 @@ func TestControlMergeFinalStageActiveOrderFiresDone(t *testing.T) {
 
 func TestControlOrderIDFieldDecodedCorrectly(t *testing.T) {
 	// Verify JSON decoding of the renamed field.
-	raw := `{"id":"cmd-1","action":"merge","order_id":"42"}`
+	raw := `{"id":"cmd-1","action":"skip","order_id":"42"}`
 	var cmd ControlCommand
 	if err := json.Unmarshal([]byte(raw), &cmd); err != nil {
 		t.Fatalf("unmarshal: %v", err)

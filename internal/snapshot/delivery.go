@@ -52,13 +52,20 @@ func buildDelivery(
 	}
 	orderID := order.ID
 	view := &DeliveryView{
-		Branch:        d.Branch,
-		BaseSHA:       d.BaseSHA,
-		HeadSHA:       d.HeadSHA,
-		Issue:         issueView(orderID, order.Title, d, backlog),
-		ReviewRound:   d.ReviewRound,
-		LastLandError: d.LastLandError,
-		Proof:         proofViews(runtimeDir, orderID, d.HeadSHA, latestStageStarts(order.Stages), stale),
+		Branch:           d.Branch,
+		BaseSHA:          d.BaseSHA,
+		HeadSHA:          d.HeadSHA,
+		Issue:            issueView(orderID, order.Title, d, backlog),
+		ReviewRound:      d.ReviewRound,
+		LastLandError:    d.LastLandError,
+		LastPublishError: d.LastPublishError,
+		Proof:            proofViews(runtimeDir, orderID, d.HeadSHA, latestStageStarts(order.Stages), stale),
+	}
+	if order.Status == string(state.OrderInReview) {
+		if d.ActionRequestedFor(d.ReviewRound) {
+			view.ReviewAction = string(d.ReviewAction.Action)
+		}
+		view.ReviewActionError = d.LastReviewActionError
 	}
 	if d.PRNumber > 0 {
 		view.PR = &PullRequestView{Number: d.PRNumber, URL: d.PRURL, Draft: d.PRDraft}

@@ -1,12 +1,4 @@
-import type {
-  Snapshot,
-  Session,
-  Order,
-  Stage,
-  PendingReviewItem,
-  DeliveryView,
-  ProofView,
-} from "~/client";
+import type { Snapshot, Session, Order, Stage, DeliveryView, ProofView } from "~/client";
 
 const EXTENSION: Record<ProofView["kind"], string> = {
   video: ".mp4",
@@ -83,17 +75,6 @@ export function buildSession(overrides?: Partial<Session>): Session {
   };
 }
 
-export function buildReview(overrides?: Partial<PendingReviewItem>): PendingReviewItem {
-  const orderId = overrides?.order_id ?? `order-${Math.random().toString(36).slice(2, 8)}`;
-  return {
-    order_id: orderId,
-    stage_index: 0,
-    worktree_name: `wt-${orderId}`,
-    worktree_path: `/tmp/wt-${orderId}`,
-    ...overrides,
-  };
-}
-
 export function buildSnapshot(overrides?: Partial<Snapshot>): Snapshot {
   return {
     updated_at: new Date().toISOString(),
@@ -107,8 +88,6 @@ export function buildSnapshot(overrides?: Partial<Snapshot>): Snapshot {
     events_by_session: {},
     feed_events: [],
     total_cost_usd: 0,
-    pending_reviews: [],
-    pending_review_count: 0,
     mode: "supervised",
     max_concurrency: 4,
     warnings: [],

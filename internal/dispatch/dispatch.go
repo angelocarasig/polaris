@@ -16,7 +16,6 @@ const (
 	blockedReasonCapacity  blockedReason = "capacity"
 	blockedReasonFailed    blockedReason = "failed"
 	blockedReasonTicketed  blockedReason = "ticketed"
-	blockedReasonReview    blockedReason = "pending_review"
 	blockedReasonNoPending blockedReason = "no pending stage"
 	// blockedReasonSyncPending holds an order until its rebase onto a new
 	// main head reports, so no stage runs in a worktree being rebased.
@@ -24,8 +23,8 @@ const (
 )
 
 // PlanDispatches scans canonical state and returns dispatch candidates plus
-// blocked reasons. blockedOrders are external blockers such as ticket ownership
-// or pending review that should prevent dispatch before capacity is applied.
+// blocked reasons. blockedOrders are external blockers such as ticket
+// ownership that should prevent dispatch before capacity is applied.
 func PlanDispatches(s state.State, maxConcurrent int, blockedOrders map[string]string) DispatchPlan {
 	if maxConcurrent < 0 {
 		maxConcurrent = 0

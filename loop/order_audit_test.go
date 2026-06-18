@@ -50,7 +50,6 @@ func TestRegistryErrorResilience(t *testing.T) {
 		cooks: cookTracker{
 			activeCooksByOrder: map[string]*cookHandle{},
 			adoptedTargets:     map[string]string{},
-			pendingReview:      map[string]*pendingReviewCook{},
 		},
 		cmds: cmdProcessor{
 			processedIDs: map[string]struct{}{},
@@ -183,7 +182,6 @@ func TestPrepareOrdersDropsIncomingUnknownTaskTypes(t *testing.T) {
 		cooks: cookTracker{
 			activeCooksByOrder: map[string]*cookHandle{},
 			adoptedTargets:     map[string]string{},
-			pendingReview:      map[string]*pendingReviewCook{},
 		},
 		cmds: cmdProcessor{
 			processedIDs: map[string]struct{}{},
@@ -269,7 +267,6 @@ func TestPrepareOrdersDoesNotRenormalizeExistingOrders(t *testing.T) {
 		cooks: cookTracker{
 			activeCooksByOrder: map[string]*cookHandle{},
 			adoptedTargets:     map[string]string{},
-			pendingReview:      map[string]*pendingReviewCook{},
 		},
 		cmds: cmdProcessor{
 			processedIDs: map[string]struct{}{},

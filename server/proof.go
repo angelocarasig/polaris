@@ -79,6 +79,20 @@ func (s *Server) handleProofFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, file, info.ModTime(), f)
 }
 
+// deliveryOrder reports whether order is in canonical state with a branch
+// of its own to review.
+func (s *Server) deliveryOrder(order string) bool {
+	if s.provider == nil || order == "" {
+		return false
+	}
+	for _, o := range s.provider.State().Projection.Orders {
+		if o.ID == order {
+			return o.Delivery != nil && o.Delivery.Branch != ""
+		}
+	}
+	return false
+}
+
 // knownOrder reports whether order is in canonical state, read the same way
 // handleSnapshot reads it.
 func (s *Server) knownOrder(order string) bool {

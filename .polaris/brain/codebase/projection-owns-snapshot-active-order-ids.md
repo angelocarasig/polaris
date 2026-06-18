@@ -7,8 +7,6 @@ Phase 7 of [[archive/plans/115-canonical-state-convergence/overview]] removed th
 - `orders`
 - `active_order_ids`
 - `action_needed`
-- `pending_reviews`
-- `pending_review_count`
 - `mode`
 
 Important consequence:

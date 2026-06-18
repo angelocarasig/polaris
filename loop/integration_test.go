@@ -60,7 +60,7 @@ type lifecycleParityOrder struct {
 func assertLegacyCanonicalParity(t *testing.T, env *integrationEnv) {
 	t.Helper()
 
-	legacyOrders := legacyParityOrders(t, env.readOrders(t), env.runtimeDir)
+	legacyOrders := legacyParityOrders(t, env.readOrders(t))
 	canonicalOrders := canonicalParityOrders(t, env.loop)
 	if reflect.DeepEqual(legacyOrders, canonicalOrders) {
 		return
@@ -69,35 +69,14 @@ func assertLegacyCanonicalParity(t *testing.T, env *integrationEnv) {
 	t.Fatalf("legacy/canonical parity mismatch\nlegacy: %#v\ncanonical: %#v", legacyOrders, canonicalOrders)
 }
 
-func legacyParityOrders(t *testing.T, orders OrdersFile, runtimeDir string) []lifecycleParityOrder {
+func legacyParityOrders(t *testing.T, orders OrdersFile) []lifecycleParityOrder {
 	t.Helper()
-
-	pendingReview, err := ReadPendingReview(runtimeDir)
-	if err != nil {
-		t.Fatalf("read pending review: %v", err)
-	}
-
-	reviewStages := make(map[string]map[int]struct{}, len(pendingReview))
-	for _, item := range pendingReview {
-		orderID := strings.TrimSpace(item.OrderID)
-		if orderID == "" {
-			continue
-		}
-		if reviewStages[orderID] == nil {
-			reviewStages[orderID] = map[int]struct{}{}
-		}
-		reviewStages[orderID][item.StageIndex] = struct{}{}
-	}
 
 	out := make([]lifecycleParityOrder, 0, len(orders.Orders))
 	for _, order := range orders.Orders {
 		stages := make([]string, 0, len(order.Stages))
-		for i, stage := range order.Stages {
-			status := normalizeLegacyStageStatus(string(stage.Status))
-			if _, ok := reviewStages[order.ID][i]; ok {
-				status = "review"
-			}
-			stages = append(stages, status)
+		for _, stage := range order.Stages {
+			stages = append(stages, normalizeLegacyStageStatus(string(stage.Status)))
 		}
 		out = append(out, lifecycleParityOrder{
 			ID:     strings.TrimSpace(order.ID),
@@ -183,10 +162,10 @@ func normalizeCanonicalStageStatus(status string) string {
 	switch strings.TrimSpace(status) {
 	case "pending":
 		return "pending"
-	case "dispatching", "running", "merging":
+	// orders.json shows a stage parked for review as active, like a
+	// running one.
+	case "dispatching", "running", "merging", "review":
 		return "busy"
-	case "review":
-		return "review"
 	case "completed":
 		return "completed"
 	case "failed":
@@ -428,9 +407,6 @@ func TestIntegrationDeliveryPipelineSharesOneWorktreeAndBranch(t *testing.T) {
 	if len(env.wt.cleaned) != 0 {
 		t.Fatalf("cleaned worktrees = %#v, want the order worktree kept", env.wt.cleaned)
 	}
-	if len(l.cooks.pendingReview) != 0 {
-		t.Fatalf("pending reviews = %d, want none: the only review is the order's", len(l.cooks.pendingReview))
-	}
 
 	order := l.canonical.Orders["pipeline-2"]
 	if order.Status != state.OrderInReview {
@@ -451,7 +427,7 @@ func TestIntegrationDeliveryPipelineSharesOneWorktreeAndBranch(t *testing.T) {
 }
 
 // --- Loop file readability for snapshot consumers ---
-// Verifies orders.json and pending-review.json are readable after loop
+// Verifies orders.json is readable after loop
 // operations. Does NOT exercise snapshot.LoadSnapshot or API serialization
 // (those are tested in their respective packages).
 
@@ -478,12 +454,6 @@ func TestIntegrationLoopFilesReadableForSnapshot(t *testing.T) {
 	}
 
 	env := newIntegrationEnv(t, orders)
-
-	// Write pending-review.json to simulate a parked merge conflict.
-	pendingPayload := `{"items":[{"order_id":"snap-3","stage_index":0,"task_key":"execute","worktree_name":"snap-3-0-execute","worktree_path":"/tmp/wt","reason":"merge conflict on branch polaris/snap-3"}]}`
-	if err := os.WriteFile(filepath.Join(env.runtimeDir, "pending-review.json"), []byte(pendingPayload), 0o644); err != nil {
-		t.Fatalf("write pending-review: %v", err)
-	}
 
 	// Write minimal status.json.
 	if err := os.WriteFile(filepath.Join(env.runtimeDir, "status.json"), []byte(`{"loop_state":"running"}`), 0o644); err != nil {
@@ -512,24 +482,11 @@ func TestIntegrationLoopFilesReadableForSnapshot(t *testing.T) {
 	if orderStatuses["snap-2"] != string(OrderStatusActive) {
 		t.Fatalf("snap-2 status = %q, want active", orderStatuses["snap-2"])
 	}
-
-	// Verify pending reviews are present.
-	if snap.PendingReviewCount != 1 {
-		t.Fatalf("pending review count = %d, want 1", snap.PendingReviewCount)
-	}
-	if len(snap.PendingReviews) != 1 || snap.PendingReviews[0].OrderID != "snap-3" {
-		t.Fatalf("pending reviews = %#v", snap.PendingReviews)
-	}
-	if !strings.Contains(snap.PendingReviews[0].Reason, "merge conflict") {
-		t.Fatalf("pending review reason = %q", snap.PendingReviews[0].Reason)
-	}
 }
 
 // snapshotMinimal is a minimal representation for the integration test.
 type snapshotMinimal struct {
-	Orders             []Order             `json:"orders"`
-	PendingReviews     []PendingReviewItem `json:"pending_reviews"`
-	PendingReviewCount int                 `json:"pending_review_count"`
+	Orders []Order `json:"orders"`
 }
 
 // loadTestSnapshot calls the real snapshot loader and returns the minimal
@@ -544,15 +501,5 @@ func loadTestSnapshot(runtimeDir string) (snapshotMinimal, error) {
 		return snapshotMinimal{}, err
 	}
 
-	// Read pending reviews.
-	reviews, err := ReadPendingReview(runtimeDir)
-	if err != nil {
-		return snapshotMinimal{}, err
-	}
-
-	return snapshotMinimal{
-		Orders:             of.Orders,
-		PendingReviews:     reviews,
-		PendingReviewCount: len(reviews),
-	}, nil
+	return snapshotMinimal{Orders: of.Orders}, nil
 }

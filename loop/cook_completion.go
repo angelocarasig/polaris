@@ -249,7 +249,7 @@ func (l *Loop) processStageMessage(cook *cookHandle) (bool, *string) {
 		l.logger.Info("stage message blocks advance",
 			"order", cook.orderID, "session", cook.session.ID())
 		l.forwardToScheduler(cook, "stage_message_blocked", stageMsg.Message, nil)
-		_ = l.parkPendingReview(cook, "blocked by stage message: "+stageMsg.Message)
+		_ = l.parkStageForReview(cook, "blocked by stage message: "+stageMsg.Message)
 		return true, nil
 	}
 	l.forwardToScheduler(cook, "stage_message", stageMsg.Message, nil)
@@ -315,9 +315,6 @@ func (l *Loop) failStage(_ context.Context, cook *cookHandle, reason string) err
 	if err := l.writeProjectionState(); err != nil {
 		return err
 	}
-	if err := l.syncPendingReviewProjection(); err != nil {
-		return err
-	}
 	// A failed land stage sends the order back to review or to a resolve
 	// stage, so the order has not failed and still needs its worktree.
 	if order, ok := l.canonical.Orders[cook.orderID]; ok && !order.Status.IsTerminal() {
@@ -352,9 +349,6 @@ func (l *Loop) advanceAndPersist(ctx context.Context, cook *cookHandle, message 
 		orderStatus = order.Status
 	}
 	if err := l.writeProjectionState(); err != nil {
-		return err
-	}
-	if err := l.syncPendingReviewProjection(); err != nil {
 		return err
 	}
 	var msg *string

@@ -98,7 +98,6 @@ func TestOrderCreatedReplacesTerminalOrder(t *testing.T) {
 						Stages:   []state.StageNode{stageNode(0, "schedule", "", state.StageFailed)},
 					},
 				},
-				PendingReviews: map[string]state.PendingReviewNode{"schedule": {OrderID: "schedule"}},
 			}
 
 			event := mustStateEvent(71, ingest.EventOrderCreated, map[string]any{
@@ -120,9 +119,6 @@ func TestOrderCreatedReplacesTerminalOrder(t *testing.T) {
 			}
 			if got, want := stageKeys(order.Stages), []string{"schedule:pending"}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("stages = %v, want %v", got, want)
-			}
-			if _, ok := next.PendingReviews["schedule"]; ok {
-				t.Fatal("replacing a terminal order must drop its stale pending review")
 			}
 			if current.Orders["schedule"].Title != "old" {
 				t.Fatal("reducer mutated its input state")

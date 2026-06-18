@@ -14,9 +14,6 @@ import (
 const (
 	// PRBodyMarker tags a PR description Polaris wrote.
 	PRBodyMarker = "<!-- polaris:pr-body -->"
-	// ReviewCommentMarker tags a PR comment Polaris posted for the reviewer,
-	// so the poller does not read it back as feedback.
-	ReviewCommentMarker = "<!-- polaris:review -->"
 	// PRBodyTemplateFile is the optional section template in
 	// .polaris/proof/. It is a Go text/template over PRBodySections.
 	PRBodyTemplateFile = "pr-body.md"

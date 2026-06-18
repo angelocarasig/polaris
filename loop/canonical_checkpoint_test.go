@@ -42,20 +42,6 @@ func TestLoadOrBootstrapCanonicalFromLegacyState(t *testing.T) {
 	if err := writeOrdersAtomic(ordersPath, orders); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(runtimeDir, "pending-review.json"), []byte(`{
-  "items": [
-    {
-      "order_id": "42",
-      "stage_index": 0,
-      "task_key": "execute",
-      "worktree_name": "42-0-execute",
-      "session_id": "sess-42"
-    }
-  ]
-}`), 0o644); err != nil {
-		t.Fatalf("write pending review: %v", err)
-	}
-
 	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},
 		Worktree:   &fakeWorktree{},
@@ -74,11 +60,11 @@ func TestLoadOrBootstrapCanonicalFromLegacyState(t *testing.T) {
 	if order.OrderID != "42" {
 		t.Fatalf("bootstrapped order id = %q, want 42", order.OrderID)
 	}
-	if got := order.Stages[0].Status; got != state.StageReview {
-		t.Fatalf("stage 0 status = %q, want %q", got, state.StageReview)
+	if got := order.Stages[0].Status; got != state.StageRunning {
+		t.Fatalf("stage 0 status = %q, want %q", got, state.StageRunning)
 	}
-	if len(order.Stages[0].Attempts) != 1 || order.Stages[0].Attempts[0].SessionID != "sess-42" {
-		t.Fatalf("review attempt metadata missing: %+v", order.Stages[0].Attempts)
+	if got := order.Stages[1].Status; got != state.StagePending {
+		t.Fatalf("stage 1 status = %q, want %q", got, state.StagePending)
 	}
 
 	snapshot, err := reducer.ReadSnapshot(filepath.Join(runtimeDir, "state.snapshot.json"))

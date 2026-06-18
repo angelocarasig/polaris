@@ -73,18 +73,14 @@ func (l *Loop) loadCanonicalSnapshot() (bool, error) {
 	return true, nil
 }
 
-// bootstrapCanonicalFromLegacy is the one-time import of orders.json and
-// pending-review.json into canonical state, used only when state.snapshot.json
-// is absent. From then on canonical state is the only source of truth and
-// orders.json is only ever written from it.
+// bootstrapCanonicalFromLegacy is the one-time import of orders.json into
+// canonical state, used only when state.snapshot.json is absent. From then on
+// canonical state is the only source of truth and orders.json is only ever
+// written from it.
 func (l *Loop) bootstrapCanonicalFromLegacy() error {
 	orders, err := readOrders(l.deps.OrdersFile)
 	if err != nil {
 		return fmt.Errorf("bootstrap canonical from legacy orders: %w", err)
-	}
-	pendingReview, err := ReadPendingReview(l.runtimeDir)
-	if err != nil {
-		return fmt.Errorf("bootstrap canonical from legacy pending review: %w", err)
 	}
 
 	now := time.Now().UTC()
@@ -92,7 +88,7 @@ func (l *Loop) bootstrapCanonicalFromLegacy() error {
 		now = l.deps.Now().UTC()
 	}
 
-	l.canonical = synthesizeCanonicalState(orders, pendingReview, state.RunMode(l.config.Mode), now, l.registry)
+	l.canonical = synthesizeCanonicalState(orders, state.RunMode(l.config.Mode), now, l.registry)
 	l.effectLedger = reducer.NewEffectLedger()
 	l.eventCounter.Store(0)
 	l.canonicalLoaded = true
@@ -119,36 +115,19 @@ func (l *Loop) persistCanonicalCheckpoint() error {
 // Legacy stages carry no stage kind, so each stage's Kind comes from reg.
 func synthesizeCanonicalState(
 	orders OrdersFile,
-	pendingReview []PendingReviewItem,
 	mode state.RunMode,
 	now time.Time,
 	reg taskreg.Registry,
 ) state.State {
-	reviewByOrder := make(map[string]PendingReviewItem, len(pendingReview))
-	for _, item := range pendingReview {
-		orderID := strings.TrimSpace(item.OrderID)
-		if orderID == "" {
-			continue
-		}
-		reviewByOrder[orderID] = item
-	}
-
 	canonicalOrders := make(map[string]state.OrderNode, len(orders.Orders))
-	canonicalReviews := make(map[string]state.PendingReviewNode, len(pendingReview))
 	for orderIndex, order := range orders.Orders {
 		stageNodes := make([]state.StageNode, 0, len(order.Stages))
-		reviewItem, hasReview := reviewByOrder[order.ID]
 		for i, stage := range order.Stages {
-			stageStatus := legacyStageStatusToCanonical(stage.Status)
-			if hasReview && reviewItem.StageIndex == i {
-				stageStatus = state.StageReview
-			}
-
 			stageNode := state.StageNode{
 				StageIndex:  i,
 				TaskKey:     strings.TrimSpace(stage.TaskKey),
 				Prompt:      strings.TrimSpace(stage.Prompt),
-				Status:      stageStatus,
+				Status:      legacyStageStatusToCanonical(stage.Status),
 				Skill:       strings.TrimSpace(stage.Skill),
 				Provider:    strings.TrimSpace(stage.Provider),
 				Model:       strings.TrimSpace(stage.Model),
@@ -160,38 +139,7 @@ func synthesizeCanonicalState(
 			if stageNode.Runtime == "" {
 				stageNode.Runtime = "process"
 			}
-			if hasReview && reviewItem.StageIndex == i {
-				attempt := state.AttemptNode{
-					AttemptID:    "legacy-review-" + order.ID,
-					SessionID:    strings.TrimSpace(reviewItem.SessionID),
-					Status:       state.AttemptCompleted,
-					CompletedAt:  now,
-					WorktreeName: strings.TrimSpace(reviewItem.WorktreeName),
-				}
-				stageNode.Attempts = []state.AttemptNode{attempt}
-			}
 			stageNodes = append(stageNodes, stageNode)
-		}
-		if hasReview {
-			stage := Stage{}
-			if reviewItem.StageIndex >= 0 && reviewItem.StageIndex < len(order.Stages) {
-				stage = order.Stages[reviewItem.StageIndex]
-			}
-			canonicalReviews[order.ID] = state.PendingReviewNode{
-				OrderID:      strings.TrimSpace(reviewItem.OrderID),
-				StageIndex:   reviewItem.StageIndex,
-				TaskKey:      strings.TrimSpace(stage.TaskKey),
-				Prompt:       strings.TrimSpace(stage.Prompt),
-				Provider:     strings.TrimSpace(stage.Provider),
-				Model:        strings.TrimSpace(stage.Model),
-				Runtime:      strings.TrimSpace(stage.Runtime),
-				Skill:        strings.TrimSpace(stage.Skill),
-				Plan:         slices.Clone(order.Plan),
-				WorktreeName: strings.TrimSpace(reviewItem.WorktreeName),
-				WorktreePath: strings.TrimSpace(reviewItem.WorktreePath),
-				SessionID:    strings.TrimSpace(reviewItem.SessionID),
-				Reason:       strings.TrimSpace(reviewItem.Reason),
-			}
 		}
 		canonicalOrders[order.ID] = state.OrderNode{
 			OrderID:   strings.TrimSpace(order.ID),
@@ -207,12 +155,11 @@ func synthesizeCanonicalState(
 	}
 
 	canonical := state.State{
-		Orders:         canonicalOrders,
-		PendingReviews: canonicalReviews,
-		ActionNeeded:   slices.Clone(orders.ActionNeeded),
-		Mode:           mode,
-		SchemaVersion:  statever.Current,
-		LastEventID:    "0",
+		Orders:        canonicalOrders,
+		ActionNeeded:  slices.Clone(orders.ActionNeeded),
+		Mode:          mode,
+		SchemaVersion: statever.Current,
+		LastEventID:   "0",
 	}
 	failRetiredMergingStages(&canonical, now)
 	return canonical

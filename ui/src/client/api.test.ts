@@ -79,6 +79,36 @@ describe("fetchSnapshot", () => {
     const result = await fetchSnapshot();
     expect(result.orders[0]?.delivery?.proof.map((p) => p.id)).toEqual(["s"]);
   });
+
+  it("keeps known review actions and drops unknown ones", async () => {
+    const delivery = {
+      branch: "b",
+      base_sha: "base",
+      head_sha: "head",
+      review_round: 1,
+      proof: [],
+    };
+    const data = {
+      orders: [
+        {
+          id: "a",
+          status: "in_review",
+          stages: [],
+          delivery: { ...delivery, review_action: "approve" },
+        },
+        {
+          id: "b",
+          status: "in_review",
+          stages: [],
+          delivery: { ...delivery, review_action: "merge" },
+        },
+      ],
+    };
+    mockFetch.mockResolvedValue(jsonResponse(data));
+
+    const result = await fetchSnapshot();
+    expect(result.orders.map((o) => o.delivery?.review_action)).toEqual(["approve", undefined]);
+  });
 });
 
 describe("fetchConfig", () => {

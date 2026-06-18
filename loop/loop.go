@@ -104,7 +104,6 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 			activeCooksByOrder: map[string]*cookHandle{},
 			adoptedTargets:     map[string]string{},
 			adoptedSessions:    []string{},
-			pendingReview:      map[string]*pendingReviewCook{},
 		},
 		cmds: cmdProcessor{
 			processedIDs: map[string]struct{}{},

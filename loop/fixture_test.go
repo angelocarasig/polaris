@@ -35,7 +35,6 @@ type loopFixtureSetup struct {
 	RecoveryMaxRetries       *int                          `json:"recovery_max_retries"`
 	BootstrapAttempts        int                           `json:"bootstrap_attempts"`
 	BootstrapExhausted       bool                          `json:"bootstrap_exhausted"`
-	CapturePendingReview     bool                          `json:"capture_pending_review"`
 	CaptureOrders            bool                          `json:"capture_orders"`
 }
 
@@ -77,7 +76,6 @@ type loopFixtureStateDump struct {
 	CreatedWorktrees    int                   `json:"created_worktrees"`
 	ActiveSummaryTotal  int                   `json:"active_summary_total"`
 	FirstSpawn          *loopFixtureSpawnDump `json:"first_spawn,omitempty"`
-	PendingReview       map[string]string     `json:"pending_review,omitempty"`
 	Orders              []loopFixtureOrder    `json:"orders,omitempty"`
 }
 
@@ -233,9 +231,6 @@ func TestLoopDirectoryFixtures(t *testing.T) {
 				}
 				if len(rt.calls) > 0 {
 					stateDump.FirstSpawn = requestDump(rt.calls[0])
-				}
-				if setup.CapturePendingReview {
-					stateDump.PendingReview = pendingReviewDump(l.cooks.pendingReview)
 				}
 				if setup.CaptureOrders {
 					stateDump.Orders = readOrdersDump(t, l.deps.OrdersFile)
@@ -401,23 +396,6 @@ func requestDump(request loopruntime.DispatchRequest) *loopFixtureSpawnDump {
 		Model:    strings.TrimSpace(request.Model),
 	}
 	return dump
-}
-
-func pendingReviewDump(pending map[string]*pendingReviewCook) map[string]string {
-	if len(pending) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(pending))
-	for orderID, item := range pending {
-		if item == nil {
-			continue
-		}
-		out[strings.TrimSpace(orderID)] = strings.TrimSpace(item.reason)
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
 }
 
 func readOrdersDump(t *testing.T, ordersPath string) []loopFixtureOrder {

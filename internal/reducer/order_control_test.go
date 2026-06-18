@@ -31,9 +31,6 @@ func controlTestState() state.State {
 				stageNode(0, "execute", "", state.StageCompleted),
 			}},
 		},
-		PendingReviews: map[string]state.PendingReviewNode{
-			"c": {OrderID: "c", StageIndex: 0},
-		},
 		LastEventID: "10",
 	}
 }
@@ -119,9 +116,6 @@ func TestOrderControlEvents(t *testing.T) {
 				order := next.Orders["c"]
 				if order.Status != state.OrderCancelled || order.Stages[0].Status != state.StageCancelled {
 					t.Fatalf("order = %+v", order)
-				}
-				if _, ok := next.PendingReviews["c"]; ok {
-					t.Fatal("pending review should be dropped")
 				}
 			},
 		},
@@ -238,15 +232,12 @@ func TestOrderControlEvents(t *testing.T) {
 			noop:      true,
 		},
 		{
-			name:      "order_removed deletes the order and its review",
+			name:      "order_removed deletes the order",
 			eventType: ingest.EventOrderRemoved,
 			payload:   map[string]any{"order_id": "c", "reason": "done"},
 			check: func(t *testing.T, next state.State) {
 				if _, ok := next.Orders["c"]; ok {
 					t.Fatal("order c should be removed")
-				}
-				if _, ok := next.PendingReviews["c"]; ok {
-					t.Fatal("review c should be removed")
 				}
 			},
 		},
@@ -314,27 +305,16 @@ func TestOrderCancelledCleanupNamesLatestWorktree(t *testing.T) {
 	}
 }
 
-func TestStageReviewRejectedDropsOrphanedReview(t *testing.T) {
+// The old per-stage review events are gone: an event log that still holds
+// one replays as unknown and changes nothing.
+func TestRetiredStageReviewEventsAreIgnored(t *testing.T) {
 	current := controlTestState()
-	current.PendingReviews["gone"] = state.PendingReviewNode{OrderID: "gone"}
-	event := mustStateEvent(11, ingest.EventStageReviewRejected, map[string]any{"order_id": "gone", "stage_index": 0}, fixtureTime())
-
-	next, effects, err := Reduce(current, event)
-	if err != nil {
-		t.Fatalf("reduce: %v", err)
-	}
-	if len(effects) != 0 {
-		t.Fatalf("effects = %d, want 0", len(effects))
-	}
-	if _, ok := next.PendingReviews["gone"]; ok {
-		t.Fatal("orphaned review should be dropped")
-	}
-	again, _, err := Reduce(next, event)
-	if err != nil {
-		t.Fatalf("reduce again: %v", err)
-	}
-	if !reflect.DeepEqual(again, next) {
-		t.Fatal("second apply changed state")
+	for i, eventType := range []ingest.EventType{"stage_review_approved", "stage_review_changes_requested", "stage_review_rejected"} {
+		event := mustStateEvent(ingest.EventID(11+i), eventType, map[string]any{"order_id": "c", "stage_index": 0}, fixtureTime())
+		next, effects, err := Reduce(current, event)
+		if err != nil || len(effects) != 0 || !reflect.DeepEqual(next, current) {
+			t.Fatalf("%s: effects %d, err %v, changed %v", eventType, len(effects), err, !reflect.DeepEqual(next, current))
+		}
 	}
 }
 

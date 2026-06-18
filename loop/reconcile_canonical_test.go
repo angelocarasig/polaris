@@ -27,8 +27,8 @@ type restartFixture struct {
 	registry   taskreg.Registry
 }
 
-// newRestartFixture writes s as the canonical snapshot, with orders.json and
-// pending-review.json projected from it the way a running loop writes them.
+// newRestartFixture writes s as the canonical snapshot, with orders.json
+// projected from it the way a running loop writes it.
 func newRestartFixture(t *testing.T, s state.State) restartFixture {
 	t.Helper()
 	projectDir := t.TempDir()
@@ -50,19 +50,12 @@ func newRestartFixture(t *testing.T, s state.State) restartFixture {
 	if err := writeOrdersAtomic(ordersPath, legacyOrdersView(s)); err != nil {
 		t.Fatalf("write orders: %v", err)
 	}
-	f := restartFixture{
+	return restartFixture{
 		projectDir: projectDir,
 		runtimeDir: runtimeDir,
 		ordersPath: ordersPath,
 		registry:   testLoopRegistry(),
 	}
-	seed := f.newLoop()
-	seed.canonical = s
-	seed.canonicalLoaded = true
-	if err := seed.writePendingReview(); err != nil {
-		t.Fatalf("write pending review: %v", err)
-	}
-	return f
 }
 
 // newLoop returns a fresh loop over the fixture, as a restarted process
@@ -128,9 +121,6 @@ func TestReconcileRestartKeepsReviewStage(t *testing.T) {
 				}},
 			}},
 		},
-		PendingReviews: map[string]state.PendingReviewNode{
-			"rev": {OrderID: "rev", StageIndex: 1, TaskKey: "reflect", WorktreeName: "rev-1-reflect", SessionID: "sess-rev", Reason: "supervised"},
-		},
 		LastEventID: "40",
 	})
 
@@ -145,12 +135,8 @@ func TestReconcileRestartKeepsReviewStage(t *testing.T) {
 			if rev.Stages[1].Status != state.StageReview {
 				t.Errorf("review stage status = %q, want review", rev.Stages[1].Status)
 			}
-			review, ok := got.PendingReviews["rev"]
-			if !ok {
-				t.Fatal("pending review for rev was dropped")
-			}
-			if review.StageIndex != 1 || review.WorktreeName != "rev-1-reflect" || review.SessionID != "sess-rev" {
-				t.Errorf("pending review = %+v, want stage 1 on rev-1-reflect/sess-rev", review)
+			if attempt := rev.Stages[1].Attempts[0]; attempt.WorktreeName != "rev-1-reflect" || attempt.SessionID != "sess-rev" {
+				t.Errorf("review attempt = %+v, want rev-1-reflect/sess-rev", attempt)
 			}
 
 			run := got.Orders["run"]
@@ -162,17 +148,6 @@ func TestReconcileRestartKeepsReviewStage(t *testing.T) {
 				t.Errorf("stale attempt = %+v, want failed with %q", attempt, staleDispatchReason)
 			}
 		})
-	}
-
-	items, err := ReadPendingReview(f.runtimeDir)
-	if err != nil {
-		t.Fatalf("read pending review: %v", err)
-	}
-	if len(items) != 1 || items[0].OrderID != "rev" || items[0].StageIndex != 1 {
-		t.Fatalf("pending-review.json items = %+v, want rev stage 1", items)
-	}
-	if _, ok := l.cooks.pendingReview["rev"]; !ok {
-		t.Fatal("in-memory pending review index lost rev")
 	}
 }
 
