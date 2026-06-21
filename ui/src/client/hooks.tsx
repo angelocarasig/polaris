@@ -23,6 +23,7 @@ import type {
   ControlCommand,
   ControlAck,
   DiffResponse,
+  DeliveryView,
   ChannelId,
 } from "./types";
 
@@ -89,10 +90,15 @@ export function useWSStatus(): WSStatus {
   return useSyncExternalStore(subscribeWSStatus, getWSStatus);
 }
 
-export function useReviewDiff(itemId: string) {
+// The diff of an order's branch is fixed by its base and head commits, so it
+// is cached per pair: a revise or rebase moves one and fetches again.
+export function useReviewDiff(
+  orderId: string,
+  delivery: Pick<DeliveryView, "base_sha" | "head_sha">,
+) {
   return useQuery<DiffResponse>({
-    queryKey: ["review-diff", itemId],
-    queryFn: () => fetchReviewDiff(itemId),
+    queryKey: ["review-diff", orderId, delivery.base_sha, delivery.head_sha],
+    queryFn: () => fetchReviewDiff(orderId),
     staleTime: Infinity,
   });
 }

@@ -1,6 +1,7 @@
 package worktree
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -37,7 +38,7 @@ func (a *App) integrationBranch() string {
 	if a.IntegrationBranch != "" {
 		return a.IntegrationBranch
 	}
-	return discoverBaseBranch(a.Root)
+	return discoverBaseBranch(context.Background(), a.Root)
 }
 
 // ExitError represents a process exit with a specific code.

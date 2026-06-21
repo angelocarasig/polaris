@@ -301,7 +301,8 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleReviewDiff(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !s.deliveryOrder(id) {
+	delivery, ok := s.orderDelivery(id)
+	if !ok {
 		http.Error(w, "review not found", http.StatusNotFound)
 		return
 	}
@@ -310,16 +311,21 @@ func (s *Server) handleReviewDiff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The order's stages share one worktree in the layout's worktrees
-	// directory.
+	// directory. The diff starts at the delivery's base, the main commit the
+	// branch started from or was last rebased onto, so it shows what the PR
+	// shows.
 	path := filepath.Join(s.worktreesDir, loop.OrderWorktreeName(id))
-	result, err := worktree.DiffWorktree(path)
+	result, err := worktree.DiffWorktree(r.Context(), path, delivery.BaseSHA)
 	if err != nil {
+		switch {
 		// The worktree is gone once the order is cleaned up.
-		if strings.Contains(err.Error(), "worktree path not found") {
+		case strings.Contains(err.Error(), "worktree path not found"):
 			http.Error(w, "worktree no longer available", http.StatusNotFound)
-			return
+		case errors.Is(err, worktree.ErrInvalidBaseSHA):
+			http.Error(w, "review diff unavailable: delivery base is not a commit sha", http.StatusInternalServerError)
+		default:
+			http.Error(w, "diff failed", http.StatusInternalServerError)
 		}
-		http.Error(w, "diff failed", http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)

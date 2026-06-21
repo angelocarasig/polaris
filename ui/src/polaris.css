@@ -2809,3 +2809,423 @@ a.review-header-key:hover {
     padding: 64px 16px;
   }
 }
+
+/* ============================================================
+   REVIEW TABS — Conversation / Files changed, under the header
+   ============================================================ */
+
+.review-view-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  /* The first label lines up with the header text (36px less tab padding). */
+  padding: 0 22px;
+  background: var(--color-bg-depth);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.review-view-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-text-tertiary);
+  text-decoration: none;
+  transition:
+    color 0.12s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.review-view-tab::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  background: var(--color-accent);
+  transform: scaleX(0);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.review-view-tab:hover {
+  color: var(--color-text-secondary);
+  background: rgba(255, 255, 255, 0.02);
+}
+.review-view-tab.active {
+  color: var(--color-text-primary);
+}
+.review-view-tab.active::after {
+  transform: scaleX(1);
+}
+
+.review-view-tab-count {
+  min-width: 20px;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: center;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-surface-active);
+  font-variant-numeric: tabular-nums;
+}
+.review-view-tab.active .review-view-tab-count {
+  color: var(--color-accent);
+  background: var(--color-accent-dim);
+}
+
+/* ============================================================
+   DIFF VIEWER — GitHub-style Files changed
+   ============================================================ */
+
+.review-files {
+  padding: 20px 36px 36px;
+}
+/* Below the sticky tab bar */
+.review-files .diff-file-header {
+  top: 41px;
+}
+
+.diff-viewer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-viewer-with-list {
+  grid-template-columns: 240px minmax(0, 1fr);
+  column-gap: 20px;
+  align-items: start;
+}
+.diff-viewer-with-list .diff-summary {
+  grid-column: 1 / -1;
+}
+
+.diff-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.diff-count-add {
+  color: var(--color-green);
+}
+
+.diff-truncated {
+  margin: 0;
+  padding: 10px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-yellow);
+  background: var(--color-yellow-glow);
+  box-shadow: inset 2px 0 0 var(--color-yellow);
+  text-wrap: pretty;
+}
+.diff-viewer-with-list .diff-truncated {
+  grid-column: 1 / -1;
+}
+.diff-count-del {
+  color: var(--color-red);
+}
+
+/* File list: sticks beside the diff while it scrolls */
+.diff-file-list {
+  position: sticky;
+  top: 52px;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+}
+.diff-file-list ul {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.diff-file-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  transition:
+    color 0.12s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.diff-file-link:hover {
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface-hover);
+}
+.diff-file-link .diff-counts {
+  margin-left: auto;
+}
+
+.diff-file-link-path {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.diff-file-link-dir {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  color: var(--color-text-tertiary);
+}
+.diff-file-link-dir:empty {
+  display: none;
+}
+
+/* Status letter: A, D, M, R, B */
+.diff-status {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.diff-status-added {
+  color: var(--color-green);
+}
+.diff-status-deleted {
+  color: var(--color-red);
+}
+.diff-status-modified {
+  color: var(--color-yellow);
+}
+.diff-status-renamed {
+  color: var(--color-blue);
+}
+
+.diff-counts {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.diff-counts-muted {
+  color: var(--color-text-tertiary);
+}
+
+.diff-files {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* One collapsible section per file */
+.diff-file {
+  min-width: 0;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-feed);
+  scroll-margin-top: 52px;
+}
+
+.diff-file-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.diff-file-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--color-text-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.diff-file-toggle:hover {
+  background: var(--color-bg-surface-hover);
+}
+.diff-file-toggle .diff-counts {
+  margin-left: auto;
+}
+
+.diff-chevron {
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+.diff-file-toggle[aria-expanded="true"] .diff-chevron {
+  transform: rotate(90deg);
+}
+
+.diff-path {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.diff-path-old {
+  color: var(--color-text-tertiary);
+}
+.diff-path-arrow {
+  margin: 0 6px;
+  color: var(--color-text-tertiary);
+}
+
+.diff-note {
+  margin: 0;
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+}
+
+.diff-scroll {
+  overflow-x: auto;
+}
+
+.diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  /* Show code as written: no "!=" drawn as "≠". JetBrains Mono draws its
+     code ligatures through contextual alternates, so turn "calt" off too. */
+  font-variant-ligatures: none;
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+  tab-size: 4;
+}
+
+/* Line numbers come from data-line-number, so copying skips them. */
+.diff-num {
+  width: 1%;
+  min-width: 48px;
+  padding: 0 10px;
+  text-align: right;
+  vertical-align: top;
+  color: var(--color-text-tertiary);
+  user-select: none;
+  white-space: nowrap;
+}
+.diff-num::before {
+  content: attr(data-line-number);
+}
+
+.diff-code {
+  position: relative;
+  padding: 0 16px 0 24px;
+  white-space: pre;
+  color: var(--color-text-primary);
+}
+.diff-code::before {
+  content: attr(data-marker);
+  position: absolute;
+  left: 8px;
+  color: var(--color-text-tertiary);
+  user-select: none;
+}
+
+.diff-row-add {
+  background: rgba(74, 222, 128, 0.08);
+}
+.diff-row-add .diff-num {
+  background: rgba(74, 222, 128, 0.12);
+}
+.diff-row-add .diff-code::before {
+  color: var(--color-green);
+}
+
+.diff-row-del {
+  background: rgba(248, 113, 113, 0.08);
+}
+.diff-row-del .diff-num {
+  background: rgba(248, 113, 113, 0.12);
+}
+.diff-row-del .diff-code::before {
+  color: var(--color-red);
+}
+
+.diff-row-hunk {
+  background: rgba(96, 165, 250, 0.06);
+}
+.diff-hunk-header {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  color: var(--color-blue);
+}
+
+.diff-eof {
+  margin-left: 6px;
+  color: var(--color-red);
+  user-select: none;
+}
+
+.diff-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  padding: 16px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-text-tertiary);
+}
+.diff-state-error {
+  color: var(--color-red);
+}
+.diff-state-loading {
+  animation: review-waiting-pulse 1.4s ease-in-out infinite;
+}
+
+@media (max-width: 900px) {
+  .diff-viewer-with-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .diff-file-list {
+    position: static;
+    max-height: 240px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diff-chevron,
+  .review-view-tab::after {
+    transition: none;
+  }
+  .diff-state-loading {
+    animation: none;
+  }
+}

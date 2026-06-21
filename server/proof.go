@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/internal/state"
 )
 
 // proofContentTypes lists the proof file extensions the UI may fetch, each
@@ -79,18 +80,21 @@ func (s *Server) handleProofFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, file, info.ModTime(), f)
 }
 
-// deliveryOrder reports whether order is in canonical state with a branch
-// of its own to review.
-func (s *Server) deliveryOrder(order string) bool {
+// orderDelivery returns the canonical delivery state of order, when it has a
+// branch of its own to review.
+func (s *Server) orderDelivery(order string) (state.OrderDeliveryNode, bool) {
 	if s.provider == nil || order == "" {
-		return false
+		return state.OrderDeliveryNode{}, false
 	}
 	for _, o := range s.provider.State().Projection.Orders {
 		if o.ID == order {
-			return o.Delivery != nil && o.Delivery.Branch != ""
+			if o.Delivery == nil || o.Delivery.Branch == "" {
+				return state.OrderDeliveryNode{}, false
+			}
+			return *o.Delivery, true
 		}
 	}
-	return false
+	return state.OrderDeliveryNode{}, false
 }
 
 // knownOrder reports whether order is in canonical state, read the same way

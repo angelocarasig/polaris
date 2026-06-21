@@ -182,7 +182,7 @@ For each DONE report:
 | 44 | proof-media-route | ✅ |
 | 45 | review-header-actions | ✅ (+ comment-then-transition, failed action releases round) |
 | 46 | review-conversation-and-media | ✅ (+ unknown-kind guard, markdown URL schemes) |
-| 47 | files-changed-diff | ☐ |
+| 47 | files-changed-diff | ✅ (+ 5 MB cap, per-side highlighting, XSS test) |
 | 48 | workpad | ☐ |
 | 49 | board-view | ☐ |
 | 50 | issue-first-navigation | ☐ |

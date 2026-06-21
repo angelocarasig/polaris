@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useSuspenseSnapshot, useReviewDiff } from "~/client";
 import { reviewOrders } from "~/lib/reviews";
-import type { ReviewOrder } from "~/lib/reviews";
+import type { ReviewOrder, ReviewTab } from "~/lib/reviews";
+import { parseDiff } from "~/lib/parseDiff";
+import type { DiffFile } from "~/lib/parseDiff";
 import { DiffViewer } from "./DiffViewer";
+import { ReviewConversation } from "./ReviewConversation";
 import { ReviewHeader } from "./ReviewHeader";
 
 function reviewTabLabel(order: ReviewOrder): string {
@@ -10,21 +13,64 @@ function reviewTabLabel(order: ReviewOrder): string {
   return issue?.key || order.title || order.id;
 }
 
-function ReviewReport({ order }: { order: ReviewOrder }) {
-  const { data, isLoading, error } = useReviewDiff(order.id);
+function ReviewTabs({
+  order,
+  tab,
+  files,
+}: {
+  order: ReviewOrder;
+  tab: ReviewTab;
+  files: DiffFile[] | undefined;
+}) {
+  const tabs: { id: ReviewTab; label: string; count?: number }[] = [
+    { id: "conversation", label: "Conversation" },
+    { id: "files", label: "Files changed", count: files?.length },
+  ];
+  return (
+    <div className="review-view-tabs" role="tablist" aria-label="Review">
+      {tabs.map((t) => (
+        <Link
+          key={t.id}
+          to="/reviews"
+          search={{ order: order.id, tab: t.id }}
+          role="tab"
+          id={`review-tab-${t.id}`}
+          aria-selected={t.id === tab}
+          aria-controls="review-tab-panel"
+          className={`review-view-tab ${t.id === tab ? "active" : ""}`}
+        >
+          {t.label}
+          {t.count !== undefined && <span className="review-view-tab-count">{t.count}</span>}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function ReviewReport({ order, tab }: { order: ReviewOrder; tab: ReviewTab }) {
+  // Fetched on either tab, so Files changed can show its count.
+  const { data, isLoading, error } = useReviewDiff(order.id, order.delivery);
+  const files = data ? parseDiff(data.diff) : undefined;
 
   return (
     <main className="review-report">
       <ReviewHeader order={order} />
-      <section className="review-section">
-        <h2 className="review-section-title">Generated Diff</h2>
-        <DiffViewer
-          diff={data?.diff ?? ""}
-          stat={data?.stat ?? ""}
-          isLoading={isLoading}
-          error={error?.message}
-        />
-      </section>
+      <ReviewTabs order={order} tab={tab} files={files} />
+      <div id="review-tab-panel" role="tabpanel" aria-labelledby={`review-tab-${tab}`}>
+        {tab === "conversation" ? (
+          <ReviewConversation order={order} />
+        ) : (
+          <section className="review-section review-files" aria-label="Files changed">
+            <DiffViewer
+              files={files ?? []}
+              isLoading={isLoading}
+              error={error?.message}
+              truncated={data?.truncated}
+              fileList
+            />
+          </section>
+        )}
+      </div>
     </main>
   );
 }
@@ -44,12 +90,13 @@ function EmptyReviews() {
 
 export function ReviewList() {
   const { data: snapshot } = useSuspenseSnapshot();
+  const search = useSearch({ from: "/reviews" });
   const reviews = reviewOrders(snapshot);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const tab = search.tab ?? "conversation";
 
-  // Keep the selection while its order is still in review; otherwise fall
-  // back to the first order waiting.
-  const order = reviews.find((r) => r.id === selectedId) ?? reviews[0];
+  // Open the order the URL names while it is still in review; otherwise
+  // fall back to the first order waiting.
+  const order = reviews.find((r) => r.id === search.order) ?? reviews[0];
   if (!order) {
     return (
       <div className="flex flex-col h-full overflow-hidden">
@@ -61,23 +108,23 @@ export function ReviewList() {
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {reviews.length > 1 && (
-        <div className="review-tab-bar" role="tablist">
+        <div className="review-tab-bar" role="tablist" aria-label="Orders in review">
           {reviews.map((r) => (
-            <button
+            <Link
               key={r.id}
-              type="button"
+              to="/reviews"
+              search={{ order: r.id, tab }}
               role="tab"
               aria-selected={r.id === order.id}
               className={`review-tab ${r.id === order.id ? "active" : ""}`}
-              onClick={() => setSelectedId(r.id)}
             >
               {reviewTabLabel(r)}
-            </button>
+            </Link>
           ))}
         </div>
       )}
       {/* Keyed so a sent action's waiting state stays with its order. */}
-      <ReviewReport key={order.id} order={order} />
+      <ReviewReport key={order.id} order={order} tab={tab} />
     </div>
   );
 }

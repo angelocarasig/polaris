@@ -75,7 +75,8 @@ export interface Order extends Omit<RawOrder, "status" | "stages" | "delivery"> 
 
 export interface DiffResponse {
   diff: string;
-  stat: string;
+  // The server cut the diff at its size cap.
+  truncated: boolean;
 }
 
 // Stage-level fields shared by enqueue, edit-item, and add-stage.

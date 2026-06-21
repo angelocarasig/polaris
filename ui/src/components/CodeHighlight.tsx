@@ -85,6 +85,56 @@ export async function highlightCode(code: string, lang?: string): Promise<string
   }
 }
 
+type HastRoot = ReturnType<StarryNight["highlight"]>;
+type HastElement = Extract<HastRoot["children"][number], { type: "element" }>;
+type HastContent = HastElement["children"][number];
+
+function splitNode(node: HastContent): HastContent[][] {
+  if (node.type === "text") {
+    return node.value.split("\n").map((value) => (value ? [{ type: "text", value }] : []));
+  }
+  if (node.type === "element") {
+    // A token spanning lines (a block comment) is cut into one copy per line.
+    return splitNodes(node.children).map((children) =>
+      children.length > 0 ? [{ ...node, children }] : [],
+    );
+  }
+  return [[node]];
+}
+
+function splitNodes(nodes: readonly HastContent[]): HastContent[][] {
+  const lines: HastContent[][] = [[]];
+  for (const node of nodes) {
+    const [first, ...rest] = splitNode(node);
+    lines.at(-1)?.push(...first);
+    lines.push(...rest);
+  }
+  return lines;
+}
+
+// highlightLines highlights code as one block, so tokens spanning lines keep
+// their scope, then returns the HTML of each line. Null means the language
+// is not highlighted (or highlighting failed): render the plain text.
+export async function highlightLines(code: string, lang?: string): Promise<string[] | null> {
+  const scope = lang ? getScopeFromLang(lang) : undefined;
+  if (!scope) {
+    return null;
+  }
+  try {
+    const [starryNight, { toHtml }] = await Promise.all([
+      getStarryNight(),
+      import("hast-util-to-html"),
+    ]);
+    const tree = starryNight.highlight(code, scope);
+    const content = tree.children.filter(
+      (node): node is HastContent => node.type === "element" || node.type === "text",
+    );
+    return splitNodes(content).map((children) => toHtml({ type: "root", children }));
+  } catch {
+    return null;
+  }
+}
+
 export function HighlightedCode({ code, lang }: { code: string; lang?: string }) {
   const [html, setHtml] = useState<string | null>(null);
 

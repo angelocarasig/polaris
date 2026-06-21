@@ -77,27 +77,48 @@ func gitRun(t *testing.T, dir string, args ...string) {
 	}
 }
 
+func gitOut(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // The diff endpoint reads the order's own worktree, found from canonical
-// delivery state rather than a pending review.
+// delivery state, and diffs from the delivery's BaseSHA rather than local
+// main.
 func TestReviewDiffReadsOrderWorktree(t *testing.T) {
 	layout := paths.New(t.TempDir())
 	wt := filepath.Join(layout.Worktrees, loop.OrderWorktreeName("ENG-1"))
 	if err := os.MkdirAll(wt, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	commit := func(name, content, msg string) {
+		t.Helper()
+		writeTestFile(t, filepath.Join(wt, name), []byte(content))
+		gitRun(t, wt, "add", name)
+		gitRun(t, wt, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", msg)
+	}
 	gitRun(t, wt, "init", "-q", "-b", "main")
 	gitRun(t, wt, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base")
 	gitRun(t, wt, "checkout", "-q", "-b", "polaris/eng-1")
-	writeTestFile(t, filepath.Join(wt, "login.go"), []byte("package login\n"))
-	gitRun(t, wt, "add", "login.go")
-	gitRun(t, wt, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "add login")
+	// The branch was rebased onto a main commit local main never saw: the
+	// diff must start there, not at local main.
+	commit("merged.go", "package merged\n", "merged on GitHub")
+	baseSHA := gitOut(t, wt, "rev-parse", "HEAD")
+	commit("login.go", "package login\n", "add login")
 
+	delivery := &state.OrderDeliveryNode{Branch: "polaris/eng-1", BaseSHA: baseSHA}
 	s, err := New(Options{
 		RuntimeDir:   layout.State,
 		WorktreesDir: layout.Worktrees,
 		LoopStateProvider: &staticProvider{state: loop.LoopState{Projection: projection.SnapshotView{
 			Orders: []projection.OrderProjection{
-				{ID: "ENG-1", Status: "in_review", Delivery: &state.OrderDeliveryNode{Branch: "polaris/eng-1"}},
+				{ID: "ENG-1", Status: "in_review", Delivery: delivery},
 				{ID: "plain", Status: "active"},
 			},
 		}}},
@@ -114,9 +135,21 @@ func TestReviewDiffReadsOrderWorktree(t *testing.T) {
 	if err := json.Unmarshal(body, &diff); err != nil {
 		t.Fatalf("decode diff: %v", err)
 	}
-	if !strings.Contains(diff.Diff, "login.go") || !strings.Contains(diff.Stat, "login.go") {
+	if !strings.Contains(diff.Diff, "login.go") {
 		t.Fatalf("diff = %+v, want the order's change", diff)
 	}
+	if strings.Contains(diff.Diff, "merged.go") {
+		t.Fatalf("diff = %+v, want nothing from before the delivery base", diff)
+	}
+
+	// A base SHA that is not hex never reaches git.
+	delivery.BaseSHA = "--output=/tmp/x"
+	resp, body = serveProof(t, s, "/api/reviews/ENG-1/diff", nil)
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("bad base: status = %d (body %q), want 500", resp.StatusCode, body)
+	}
+	assertFailureStateMessage(t, string(body))
+	delivery.BaseSHA = baseSHA
 
 	for _, id := range []string{"plain", "missing"} {
 		resp, body := serveProof(t, s, "/api/reviews/"+id+"/diff", nil)

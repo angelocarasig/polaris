@@ -129,7 +129,7 @@ describe("fetchConfig", () => {
 
 describe("fetchReviewDiff", () => {
   it("fetches diff for a review", async () => {
-    const data = { diff: "--- a/file\n+++ b/file", stat: "1 file changed" };
+    const data = { diff: "--- a/file\n+++ b/file", truncated: false };
     mockFetch.mockResolvedValue(jsonResponse(data));
 
     const result = await fetchReviewDiff("order-1");
@@ -138,7 +138,7 @@ describe("fetchReviewDiff", () => {
   });
 
   it("encodes the review id", async () => {
-    mockFetch.mockResolvedValue(jsonResponse({ diff: "", stat: "" }));
+    mockFetch.mockResolvedValue(jsonResponse({ diff: "", truncated: false }));
     await fetchReviewDiff("order/1");
     expect(mockFetch).toHaveBeenCalledWith("/api/reviews/order%2F1/diff");
   });
