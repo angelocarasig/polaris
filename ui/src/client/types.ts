@@ -16,6 +16,7 @@ import type {
   Health,
   TraceFilter,
   StageStatus,
+  StageKind,
   OrderStatus,
   ProofKind,
   ReviewAction,
@@ -27,6 +28,7 @@ export type {
   Health,
   TraceFilter,
   StageStatus,
+  StageKind,
   OrderStatus,
   ProofKind,
   ReviewAction,
@@ -54,8 +56,9 @@ export interface Session extends Omit<RawSession, "health" | "loop_state"> {
   loop_state: LoopState;
 }
 
-export interface Stage extends Omit<RawStage, "status"> {
+export interface Stage extends Omit<RawStage, "status" | "kind"> {
   status: StageStatus;
+  kind?: StageKind;
 }
 
 export interface ProofView extends Omit<RawProofView, "kind"> {

@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"time"
 
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/projection"
@@ -13,10 +15,10 @@ import (
 	"github.com/angelocarasig/polaris/tracker"
 )
 
-// backlogIssues indexes the mise.json backlog by issue key. A missing or
-// unreadable mise.json gives an empty index, so issue views fall back to
-// canonical state.
-func backlogIssues(runtimeDir string) map[string]tracker.Issue {
+// readBacklog returns the mise.json backlog, keyless entries dropped. A
+// missing or unreadable mise.json gives no backlog, so issue views fall
+// back to canonical state.
+func readBacklog(runtimeDir string) []tracker.Issue {
 	data, err := os.ReadFile(filepath.Join(runtimeDir, "mise.json"))
 	if err != nil {
 		return nil
@@ -27,13 +29,70 @@ func backlogIssues(runtimeDir string) map[string]tracker.Issue {
 	if json.Unmarshal(data, &brief) != nil {
 		return nil
 	}
-	issues := make(map[string]tracker.Issue, len(brief.Backlog))
+	issues := make([]tracker.Issue, 0, len(brief.Backlog))
 	for _, issue := range brief.Backlog {
 		if issue.Key != "" {
-			issues[issue.Key] = issue
+			issues = append(issues, issue)
 		}
 	}
 	return issues
+}
+
+// indexBacklog maps each backlog issue by its key.
+func indexBacklog(issues []tracker.Issue) map[string]tracker.Issue {
+	index := make(map[string]tracker.Issue, len(issues))
+	for _, issue := range issues {
+		index[issue.Key] = issue
+	}
+	return index
+}
+
+// unorderedBacklog lists the backlog issues no order delivers, in backlog
+// order. An order delivers an issue when its tracker key, or its ID for an
+// order with no tracker ref, is the issue's key.
+func unorderedBacklog(issues []tracker.Issue, orders []projection.OrderProjection) []IssueView {
+	ordered := make(map[string]bool, len(orders))
+	for _, order := range orders {
+		ordered[order.ID] = true
+		if order.Delivery != nil && order.Delivery.Tracker.Key != "" {
+			ordered[order.Delivery.Tracker.Key] = true
+		}
+	}
+	views := make([]IssueView, 0, len(issues))
+	for _, issue := range issues {
+		if !ordered[issue.Key] {
+			views = append(views, trackerIssueView(issue))
+		}
+	}
+	return views
+}
+
+// trackerIssueView is the view of a backlog issue.
+func trackerIssueView(issue tracker.Issue) IssueView {
+	return IssueView{
+		Key:       issue.Key,
+		Title:     issue.Title,
+		State:     string(issue.State),
+		URL:       issue.URL,
+		Labels:    slices.Clone(issue.Labels),
+		BlockedBy: slices.Clone(issue.BlockedBy),
+		Priority:  issue.Priority,
+	}
+}
+
+// orderCompletedAt is when a finished order ended: the latest end among its
+// stages. It is zero for an open order.
+func orderCompletedAt(order projection.OrderProjection) time.Time {
+	if !state.OrderLifecycleStatus(order.Status).IsTerminal() {
+		return time.Time{}
+	}
+	var latest time.Time
+	for _, stage := range order.Stages {
+		if stage.CompletedAt.After(latest) {
+			latest = stage.CompletedAt
+		}
+	}
+	return latest
 }
 
 // buildDelivery returns the review view of an order's delivery state, or nil
@@ -82,11 +141,11 @@ func issueView(orderID, orderTitle string, d *state.OrderDeliveryNode, backlog m
 		key = orderID
 	}
 	if issue, ok := backlog[key]; ok {
-		view := &IssueView{Key: key, Title: issue.Title, State: string(issue.State), URL: d.Tracker.URL}
-		if view.URL == "" {
-			view.URL = issue.URL
+		view := trackerIssueView(issue)
+		if d.Tracker.URL != "" {
+			view.URL = d.Tracker.URL
 		}
-		return view
+		return &view
 	}
 	if d.Tracker.Key == "" {
 		return nil

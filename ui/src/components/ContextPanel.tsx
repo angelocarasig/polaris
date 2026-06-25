@@ -10,7 +10,7 @@ import { reviewOrderForSession } from "~/lib/reviews";
 import type { ReviewOrder } from "~/lib/reviews";
 import { parseDiff } from "~/lib/parseDiff";
 import { MetricCard } from "./MetricCard";
-import { StageRail } from "./StageRail";
+import { Workpad } from "./Workpad";
 import { DiffViewer } from "./DiffViewer";
 
 function keyByOccurrence(values: string[]): { key: string; value: string }[] {
@@ -82,7 +82,7 @@ function SchedulerContext({ snapshot }: { snapshot: Snapshot }) {
       {snapshot.active.length > 0 && (
         <>
           <div className="ctx-section-label">Active Agents</div>
-          <div className="stage-rail">
+          <div className="agent-rail">
             {snapshot.active.map((s) => {
               const isRunning = s.status === "running";
               return (
@@ -142,10 +142,6 @@ function SchedulerContext({ snapshot }: { snapshot: Snapshot }) {
 
 function AgentContext({ session, snapshot }: { session: Session; snapshot: Snapshot }) {
   const order = findOrderForSession(session.id, snapshot);
-
-  const completedStages = order ? order.stages.filter((s) => s.status === "completed").length : 0;
-  const totalStages = order ? order.stages.length : 0;
-  const progressPct = totalStages > 0 ? (completedStages / totalStages) * 100 : 0;
   const cwPct = Math.round(session.context_window_usage_pct);
   const worktreeName = session.worktree_name?.trim() || "Not available";
 
@@ -183,27 +179,10 @@ function AgentContext({ session, snapshot }: { session: Session; snapshot: Snaps
         </div>
       </div>
 
-      {/* Stage pipeline */}
-      {order && (
+      {order && order.stages.length > 0 && (
         <>
-          <div className="ctx-section-label">Pipeline</div>
-          <StageRail stages={order.stages} />
-
-          {totalStages > 0 && (
-            <div className="ctx-progress" style={{ marginTop: 12 }}>
-              <div className="ctx-progress-bar">
-                <div
-                  className="ctx-progress-fill"
-                  style={{ width: `${progressPct}%`, background: "var(--color-green)" }}
-                />
-              </div>
-              <div className="ctx-progress-label">
-                <span>
-                  {completedStages}/{totalStages} stages
-                </span>
-              </div>
-            </div>
-          )}
+          <div className="ctx-section-label">Workpad</div>
+          <Workpad order={order} now={Date.parse(snapshot.updated_at)} />
         </>
       )}
     </>

@@ -197,10 +197,12 @@ func projectStages(stages []state.StageNode) []StageProjection {
 			extra = nil
 		}
 		var startedAt, completedAt time.Time
+		var note string
 		if n := len(stage.Attempts); n > 0 {
 			last := stage.Attempts[n-1]
 			startedAt = normalizeTime(last.StartedAt)
 			completedAt = normalizeTime(last.CompletedAt)
+			note = stageNote(stage.Status, last)
 		}
 		projected = append(projected, StageProjection{
 			TaskKey:     stage.TaskKey,
@@ -216,9 +218,24 @@ func projectStages(stages []state.StageNode) []StageProjection {
 			ReviewRound: stage.ReviewRound,
 			StartedAt:   startedAt,
 			CompletedAt: completedAt,
+			Note:        note,
 		})
 	}
 	return projected
+}
+
+// stageNote is what a stage's last attempt says about where it stopped: its
+// error once the stage failed, or why it was parked while it waits for a
+// human. Other statuses have no note.
+func stageNote(status state.StageLifecycleStatus, last state.AttemptNode) string {
+	switch status {
+	case state.StageFailed:
+		return strings.TrimSpace(last.Error)
+	case state.StageReview:
+		return strings.TrimSpace(last.Reason)
+	default:
+		return ""
+	}
 }
 
 func projectionGeneratedAt(s state.State, modeState mode.ModeState) time.Time {

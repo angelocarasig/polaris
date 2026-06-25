@@ -414,6 +414,41 @@ func TestLandingSurvivesStageActivation(t *testing.T) {
 	}
 }
 
+func TestStageReviewParkedRecordsReason(t *testing.T) {
+	cases := []struct {
+		name      string
+		attemptID string
+		attempts  int
+	}{
+		{"cook's own stage message parks its running attempt", "attempt-a", 1},
+		{"park-review without a running attempt adds one", "", 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := map[string]any{
+				"order_id":    deliveryOrderID,
+				"stage_index": 0,
+				"attempt_id":  tc.attemptID,
+				"reason":      "  blocked by stage message: needs an API key \n",
+			}
+			next, _, err := Reduce(deliveryState(state.OrderActive, 0), mustStateEvent(11, ingest.EventStageReviewParked, payload, fixtureTime()))
+			if err != nil {
+				t.Fatalf("reduce: %v", err)
+			}
+			stage := next.Orders[deliveryOrderID].Stages[0]
+			if stage.Status != state.StageReview {
+				t.Fatalf("stage status = %q, want review", stage.Status)
+			}
+			if len(stage.Attempts) != tc.attempts {
+				t.Fatalf("attempts = %d, want %d", len(stage.Attempts), tc.attempts)
+			}
+			if got := stage.Attempts[len(stage.Attempts)-1].Reason; got != "blocked by stage message: needs an API key" {
+				t.Fatalf("reason = %q, want the trimmed blocking message", got)
+			}
+		})
+	}
+}
+
 func TestOrderBranchCreatedSetsDelivery(t *testing.T) {
 	current := deliveryState(state.OrderActive, 0)
 	order := current.Orders[deliveryOrderID]

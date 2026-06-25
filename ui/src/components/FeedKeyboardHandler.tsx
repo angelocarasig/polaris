@@ -59,7 +59,7 @@ export function FeedKeyboardHandler() {
             : (idx - 1 + channels.length) % channels.length;
         const nextChannel = channels[next];
         if (nextChannel.type === "scheduler") {
-          navigate({ to: "/" });
+          navigate({ to: "/feed" });
         } else {
           navigate({ to: "/actor/$id", params: { id: nextChannel.sessionId } });
         }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { snapshotToHierarchy } from "./tree-utils";
+import { isNodeActive, snapshotToHierarchy } from "./tree-utils";
+import type { StageNodeData, TreeNodeData } from "./tree-utils";
 import { buildSnapshot, buildOrder, buildSession, buildStage } from "~/test-utils";
 
 function must<T>(value: T | undefined, message: string): T {
@@ -7,6 +8,14 @@ function must<T>(value: T | undefined, message: string): T {
     throw new Error(message);
   }
   return value;
+}
+
+function stageNode(value: TreeNodeData | undefined, message: string): StageNodeData {
+  const node = must(value, message);
+  if (node.type !== "stage") {
+    throw new Error(`${message}: got a ${node.type} node`);
+  }
+  return node;
 }
 
 describe("snapshotToHierarchy", () => {
@@ -29,7 +38,7 @@ describe("snapshotToHierarchy", () => {
           title: "Fix auth",
           status: "active",
           stages: [
-            buildStage({ task_key: "execute", status: "active", session_id: "s1" }),
+            buildStage({ task_key: "execute", status: "running", session_id: "s1" }),
             buildStage({ task_key: "quality", status: "pending" }),
           ],
         }),
@@ -37,7 +46,7 @@ describe("snapshotToHierarchy", () => {
           id: "o2",
           title: "Add logging",
           status: "active",
-          stages: [buildStage({ task_key: "execute", status: "active", session_id: "s2" })],
+          stages: [buildStage({ task_key: "execute", status: "running", session_id: "s2" })],
         }),
       ],
       sessions: [session1, session2],
@@ -54,14 +63,14 @@ describe("snapshotToHierarchy", () => {
     expect(order1.status).toBe("active");
     expect(order1.children).toHaveLength(2);
 
-    const stage1 = must(order1.children?.[0], "missing first stage");
+    const stage1 = stageNode(order1.children?.[0], "missing first stage");
     expect(stage1.name).toBe("execute");
     expect(stage1.type).toBe("stage");
-    expect(stage1.status).toBe("active");
+    expect(stage1.status).toBe("running");
     expect(stage1.cost).toBe(1.23);
     expect(stage1.model).toBe("opus");
 
-    const stage2 = must(order1.children?.[1], "missing second stage");
+    const stage2 = stageNode(order1.children?.[1], "missing second stage");
     expect(stage2.name).toBe("quality");
     expect(stage2.status).toBe("pending");
     expect(stage2.cost).toBeUndefined();
@@ -69,7 +78,9 @@ describe("snapshotToHierarchy", () => {
     const order2 = must(tree.children?.[1], "missing second order");
     expect(order2.name).toBe("Add logging");
     expect(order2.children).toHaveLength(1);
-    expect(must(order2.children?.[0], "missing order2 stage").currentAction).toBe("Write tests");
+    expect(stageNode(order2.children?.[0], "missing order2 stage").currentAction).toBe(
+      "Write tests",
+    );
   });
 
   it("uses order id when title is missing", () => {
@@ -107,13 +118,13 @@ describe("snapshotToHierarchy", () => {
     const snapshot = buildSnapshot({
       orders: [
         buildOrder({
-          stages: [buildStage({ session_id: "sess-1", status: "active" })],
+          stages: [buildStage({ session_id: "sess-1", status: "running" })],
         }),
       ],
       sessions: [session],
     });
 
-    const stage = must(
+    const stage = stageNode(
       must(snapshotToHierarchy(snapshot).children?.[0], "missing session order").children?.[0],
       "missing session stage",
     );
@@ -127,16 +138,43 @@ describe("snapshotToHierarchy", () => {
     const snapshot = buildSnapshot({
       orders: [
         buildOrder({
-          stages: [buildStage({ session_id: "actor-42", status: "active" })],
+          stages: [buildStage({ session_id: "actor-42", status: "running" })],
         }),
       ],
       sessions: [],
     });
 
-    const stage = must(
+    const stage = stageNode(
       must(snapshotToHierarchy(snapshot).children?.[0], "missing actor order").children?.[0],
       "missing actor stage",
     );
     expect(stage.sessionId).toBe("actor-42");
+  });
+});
+
+describe("isNodeActive", () => {
+  it("highlights every live stage status, including dispatching and parked", () => {
+    const stages = (
+      [
+        "pending",
+        "dispatching",
+        "running",
+        "review",
+        "completed",
+        "failed",
+        "skipped",
+        "cancelled",
+      ] as const
+    ).map((status) => isNodeActive({ type: "stage", name: "s", status }));
+    expect(stages).toEqual([false, true, true, true, false, false, false, false]);
+  });
+
+  it("highlights orders being worked on or landed, and a running loop", () => {
+    const orders = (
+      ["pending", "active", "in_review", "landing", "completed", "failed", "cancelled"] as const
+    ).map((status) => isNodeActive({ type: "order", name: "o", status }));
+    expect(orders).toEqual([false, true, false, true, false, false, false]);
+    expect(isNodeActive({ type: "scheduler", name: "S", status: "running" })).toBe(true);
+    expect(isNodeActive({ type: "scheduler", name: "S", status: "paused" })).toBe(false);
   });
 });

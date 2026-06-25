@@ -49,6 +49,11 @@ export interface Snapshot {
   active: Session[];
   recent: Session[];
   orders: Order[];
+  /**
+   * Backlog lists the tracker issues in mise.json that no order delivers
+   * yet, in backlog order.
+   */
+  backlog: IssueView[];
   active_order_ids: string[];
   action_needed: string[];
   events_by_session: { [key: string]: EventLine[] };
@@ -93,6 +98,12 @@ export interface Order {
   rationale?: string;
   stages: Stage[];
   status: string;
+  /**
+   * CompletedAt is when a finished (completed, failed or cancelled) order
+   * ended: the latest CompletedAt of its stages. Zero while the order is
+   * open, or when no stage recorded an end.
+   */
+  completed_at?: string;
   /**
    * Delivery is set for orders delivered as a PR.
    */
@@ -146,15 +157,23 @@ export interface PullRequestView {
   draft: boolean;
 }
 /**
- * IssueView is the tracker issue an order delivers. Title and State come
- * from the mise.json backlog entry when there is one, otherwise from the
- * order title and the last tracker state the poller observed.
+ * IssueView is a tracker issue: one an order delivers, or one waiting in
+ * the backlog. Title, State, Labels, BlockedBy and Priority come from the
+ * mise.json backlog entry when there is one; an order's issue without one
+ * falls back to the order title and the last tracker state the poller
+ * observed.
  */
 export interface IssueView {
   key: string;
   title: string;
   state: string;
   url?: string;
+  labels?: string[];
+  blocked_by?: string[];
+  /**
+   * Priority is the tracker's priority; 0 means none.
+   */
+  priority?: number /* int */;
 }
 /**
  * ProofView is one proof manifest item as the review UI shows it.
@@ -206,6 +225,11 @@ export interface Stage {
    */
   started_at?: string;
   completed_at?: string;
+  /**
+   * Note is the last attempt's error for a failed stage, or the blocking
+   * message of a stage parked in review; empty otherwise.
+   */
+  note?: string;
 }
 /**
  * EventLine is a single parsed event in a session trace.

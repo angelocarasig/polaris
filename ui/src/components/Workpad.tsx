@@ -1,0 +1,263 @@
+import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { formatDuration, useSendControl } from "~/client";
+import type { Order, ProofKind, StageKind, StageStatus } from "~/client";
+import { isReviewOrder } from "~/lib/reviews";
+import { workpadRows } from "~/lib/workpad";
+import type { ProofChip, WorkpadStageRow } from "~/lib/workpad";
+import { UNCONFIRMED_AFTER_MS } from "./ReviewHeader";
+
+const STATUS: Record<StageStatus, { label: string; tone: string }> = {
+  pending: { label: "Pending", tone: "pending" },
+  dispatching: { label: "Starting", tone: "live" },
+  running: { label: "Running", tone: "live" },
+  review: { label: "Parked", tone: "parked" },
+  completed: { label: "Done", tone: "done" },
+  failed: { label: "Failed", tone: "failed" },
+  skipped: { label: "Skipped", tone: "muted" },
+  cancelled: { label: "Cancelled", tone: "muted" },
+};
+
+const KIND_LABEL: Record<StageKind, string> = {
+  work: "Work",
+  proof: "Proof",
+  revise: "Revise",
+  land: "Land",
+  resolve: "Resolve",
+};
+
+const PROOF_LABEL: Record<ProofKind, string> = {
+  video: "Video",
+  screenshot: "Screenshots",
+  tests: "Tests",
+  docs: "Docs",
+  quality: "Quality",
+};
+
+// ProofChips link each kind of a stage's proof to the review page's
+// Conversation tab. Until the order is in review there is no review page
+// for it, so a chip opens its newest file instead.
+function ProofChips({ order, chips }: { order: Order; chips: ProofChip[] }) {
+  const inReview = isReviewOrder(order);
+  return (
+    <ul className="workpad-proof" aria-label="Proof">
+      {chips.map((chip) => {
+        const label = (
+          <>
+            {PROOF_LABEL[chip.kind]}
+            {chip.count > 1 && <span className="workpad-proof-count">{chip.count}</span>}
+            {chip.stale && <span className="workpad-proof-stale">stale</span>}
+          </>
+        );
+        const className = `workpad-chip ${chip.stale ? "workpad-chip-stale" : ""}`;
+        const title = chip.stale
+          ? "Made before the order's latest code change"
+          : `${PROOF_LABEL[chip.kind]} proof`;
+        return (
+          <li key={chip.kind}>
+            {inReview ? (
+              <Link
+                to="/reviews"
+                search={{ order: order.id, tab: "conversation" }}
+                className={className}
+                title={title}
+              >
+                {label}
+              </Link>
+            ) : (
+              <a
+                href={chip.url}
+                target="_blank"
+                rel="noreferrer"
+                className={className}
+                title={title}
+              >
+                {label}
+              </a>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// ParkedStage is mounted while a stage waits for a human, so a sent action
+// stays pending until the snapshot moves the stage on and unmounts it.
+function ParkedStage({ orderId, note }: { orderId: string; note?: string }) {
+  const { mutate: send } = useSendControl();
+  const [sent, setSent] = useState<"advance" | "skip" | null>(null);
+  const [confirmSkip, setConfirmSkip] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  // The loop applies a control within a cycle. A stage still parked well
+  // after that means the loop refused it, so the buttons come back.
+  useEffect(() => {
+    if (!sent) {
+      return;
+    }
+    const timer = globalThis.setTimeout(() => {
+      setSent(null);
+      setFailed("no change after sending; check the loop log");
+    }, UNCONFIRMED_AFTER_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [sent]);
+
+  function act(action: "advance" | "skip") {
+    setFailed(null);
+    setSent(action);
+    send(
+      { action, order_id: orderId },
+      {
+        onSuccess: (ack) => {
+          if (ack.status === "error") {
+            setSent(null);
+            setFailed(ack.message || "the control was refused");
+          }
+        },
+        onError: (err) => {
+          setSent(null);
+          setFailed(err.message);
+        },
+      },
+    );
+  }
+
+  return (
+    <div className="workpad-parked" role="group" aria-label="Parked for review">
+      <span className="workpad-parked-label">Waiting for you</span>
+      <p className="workpad-parked-note">{note || "Parked for review with no message."}</p>
+      {failed && (
+        <p className="workpad-parked-error" role="alert">
+          The loop did not act on it: {failed}.
+        </p>
+      )}
+      {confirmSkip ? (
+        <div className="workpad-parked-confirm">
+          <p className="workpad-parked-question">Cancel the whole order and stop its stages?</p>
+          <div className="review-action-row">
+            <button
+              type="button"
+              className="review-action-btn review-action-outline review-action-compact"
+              onClick={() => setConfirmSkip(false)}
+              autoFocus
+            >
+              Keep
+            </button>
+            <button
+              type="button"
+              className="review-action-btn review-action-danger review-action-compact"
+              onClick={() => {
+                setConfirmSkip(false);
+                act("skip");
+              }}
+            >
+              Cancel order
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="review-action-row">
+          <button
+            type="button"
+            className="review-action-btn review-action-primary review-action-compact"
+            onClick={() => act("advance")}
+            disabled={sent !== null}
+            title="Mark this stage done and run the next one"
+          >
+            {sent === "advance" ? "Advancing…" : "Advance"}
+          </button>
+          <button
+            type="button"
+            className="review-action-btn review-action-danger review-action-compact"
+            onClick={() => setConfirmSkip(true)}
+            disabled={sent !== null}
+            title="Cancel the order"
+          >
+            {sent === "skip" ? "Cancelling…" : "Cancel order"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StageRow({ order, row }: { order: Order; row: WorkpadStageRow }) {
+  const { stage } = row;
+  const status = STATUS[stage.status];
+  return (
+    <li className={`workpad-item workpad-item-${status.tone}`}>
+      <div className="workpad-item-head">
+        <span className={`workpad-dot workpad-dot-${status.tone}`} aria-hidden="true" />
+        <span className="workpad-name" title={row.name}>
+          {row.name}
+        </span>
+        {row.kind !== "work" && <span className="workpad-kind">{KIND_LABEL[row.kind]}</span>}
+        <span className="workpad-status">{status.label}</span>
+        <span className="workpad-duration">
+          {row.durationSeconds === null ? "" : formatDuration(row.durationSeconds)}
+        </span>
+      </div>
+      {stage.status === "failed" && stage.note && (
+        <p className="workpad-note workpad-note-failed">{stage.note}</p>
+      )}
+      {stage.status === "review" && <ParkedStage orderId={order.id} note={stage.note} />}
+      {row.proof.length > 0 && <ProofChips order={order} chips={row.proof} />}
+    </li>
+  );
+}
+
+// Workpad is an order's progress checklist: each stage with its kind,
+// status, time and proof, and a round marker before each revise stage. It
+// matches the workpad comment Polaris keeps on the tracker issue. `now`
+// times the running stage; pass the snapshot's time so it moves with it.
+export function Workpad({ order, now }: { order: Order; now: number }) {
+  if (order.stages.length === 0) {
+    return null;
+  }
+  const rows = workpadRows(order, now);
+  const { delivery } = order;
+  const issue = delivery?.issue;
+  const pr = delivery?.pr;
+  const done = order.stages.filter(
+    (s) => s.status === "completed" || s.status === "skipped",
+  ).length;
+
+  return (
+    <section className="workpad" aria-label="Workpad">
+      <div className="workpad-header">
+        {issue &&
+          (issue.url ? (
+            <a className="workpad-link" href={issue.url} target="_blank" rel="noreferrer">
+              {issue.key}
+            </a>
+          ) : (
+            <span className="workpad-link">{issue.key}</span>
+          ))}
+        {pr && (
+          <a className="workpad-link" href={pr.url} target="_blank" rel="noreferrer">
+            PR #{pr.number}
+            {pr.draft && <span className="workpad-link-detail">draft</span>}
+          </a>
+        )}
+        {delivery && delivery.review_round > 0 && (
+          <span className="workpad-meta">Round {delivery.review_round}</span>
+        )}
+        <span className="workpad-meta workpad-progress">
+          {done}/{order.stages.length}
+        </span>
+      </div>
+      <ol className="workpad-list">
+        {rows.map((row) =>
+          row.type === "round" ? (
+            <li key={row.key} className="workpad-round" aria-label={`Review round ${row.round}`}>
+              <span>Round {row.round}</span>
+            </li>
+          ) : (
+            <StageRow key={row.key} order={order} row={row} />
+          ),
+        )}
+      </ol>
+    </section>
+  );
+}

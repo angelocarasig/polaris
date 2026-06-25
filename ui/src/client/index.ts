@@ -4,6 +4,7 @@ export type {
   Order,
   Stage,
   StageStatus,
+  StageKind,
   OrderStatus,
   DeliveryView,
   ProofView,
@@ -51,3 +52,4 @@ export {
 } from "./hooks";
 export { useConfig } from "./config";
 export { middleTruncate, formatCost, formatDuration } from "./format";
+export { isLiveStageStatus } from "./enums";

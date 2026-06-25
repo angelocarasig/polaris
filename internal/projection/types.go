@@ -63,6 +63,9 @@ type StageProjection struct {
 	// StartedAt and CompletedAt come from the stage's last attempt.
 	StartedAt   time.Time `json:"started_at,omitzero"`
 	CompletedAt time.Time `json:"completed_at,omitzero"`
+	// Note is the last attempt's error for a failed stage, or why a stage
+	// in review was parked; empty otherwise.
+	Note string `json:"note,omitempty"`
 }
 
 // SnapshotView is the projected payload used by the snapshot API.

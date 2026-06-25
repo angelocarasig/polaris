@@ -111,7 +111,20 @@ function availability(order: ReviewOrder) {
   } satisfies Record<ReviewAction, string | null>;
 }
 
-export function ReviewActions({ order }: { order: ReviewOrder }) {
+const ALL_ACTIONS: readonly ReviewAction[] = ["approve", "rework", "close"];
+
+// ReviewActions is the reviewer's buttons for one order in review. The
+// review header shows every action; a board card offers a subset in a
+// compact layout.
+export function ReviewActions({
+  order,
+  actions = ALL_ACTIONS,
+  compact = false,
+}: {
+  order: ReviewOrder;
+  actions?: readonly ReviewAction[];
+  compact?: boolean;
+}) {
   const { act, waitingFor, unconfirmed, isPending } = useReviewActions(order);
   const [mode, setMode] = useState<"idle" | "rework" | "close">("idle");
   const [comment, setComment] = useState("");
@@ -119,9 +132,13 @@ export function ReviewActions({ order }: { order: ReviewOrder }) {
   const blocked = availability(order);
   const { pr } = order.delivery;
 
+  const wrapperClass = compact
+    ? "review-header-actions review-actions-compact"
+    : "review-header-actions";
+
   if (waitingFor) {
     return (
-      <div className="review-header-actions">
+      <div className={wrapperClass}>
         <div className="review-waiting" role="status">
           <span className="review-waiting-dot" aria-hidden="true" />
           <span className="review-waiting-text">
@@ -148,7 +165,7 @@ export function ReviewActions({ order }: { order: ReviewOrder }) {
   }
 
   return (
-    <div className="review-header-actions">
+    <div className={wrapperClass}>
       {order.delivery.review_action_error && (
         <p className="review-header-alert" role="alert">
           <strong>The last review action failed.</strong> {order.delivery.review_action_error}. You
@@ -236,33 +253,39 @@ export function ReviewActions({ order }: { order: ReviewOrder }) {
 
       {mode === "idle" && (
         <div className="review-action-row">
-          <button
-            type="button"
-            className="review-action-btn review-action-primary"
-            onClick={() => act("approve")}
-            disabled={disabled || blocked.approve !== null}
-            title={blocked.approve ?? "Move the issue to Merging; Polaris lands the PR"}
-          >
-            Approve
-          </button>
-          <button
-            type="button"
-            className="review-action-btn review-action-outline"
-            onClick={() => setMode("rework")}
-            disabled={disabled || blocked.rework !== null}
-            title={blocked.rework ?? "Comment on the PR and move the issue to Rework"}
-          >
-            Request changes
-          </button>
-          <button
-            type="button"
-            className="review-action-btn review-action-danger"
-            onClick={() => setMode("close")}
-            disabled={disabled || blocked.close !== null}
-            title={blocked.close ?? "Cancel the issue and close the PR"}
-          >
-            Close
-          </button>
+          {actions.includes("approve") && (
+            <button
+              type="button"
+              className="review-action-btn review-action-primary"
+              onClick={() => act("approve")}
+              disabled={disabled || blocked.approve !== null}
+              title={blocked.approve ?? "Move the issue to Merging; Polaris lands the PR"}
+            >
+              Approve
+            </button>
+          )}
+          {actions.includes("rework") && (
+            <button
+              type="button"
+              className="review-action-btn review-action-outline"
+              onClick={() => setMode("rework")}
+              disabled={disabled || blocked.rework !== null}
+              title={blocked.rework ?? "Comment on the PR and move the issue to Rework"}
+            >
+              Request changes
+            </button>
+          )}
+          {actions.includes("close") && (
+            <button
+              type="button"
+              className="review-action-btn review-action-danger"
+              onClick={() => setMode("close")}
+              disabled={disabled || blocked.close !== null}
+              title={blocked.close ?? "Cancel the issue and close the PR"}
+            >
+              Close
+            </button>
+          )}
         </div>
       )}
     </div>

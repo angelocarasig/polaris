@@ -76,7 +76,7 @@ function OnboardingPage() {
               Go to dashboard
             </Link>
             <Link
-              to="/"
+              to="/feed"
               className="inline-block px-5 py-2.5 border border-border-subtle text-text-primary font-mono text-sm font-bold tracking-wide hover:border-border-active hover:bg-bg-surface transition-[border-color,background] duration-150"
             >
               View the live feed

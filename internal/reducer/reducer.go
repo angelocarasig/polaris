@@ -652,6 +652,7 @@ func recordReviewAttempt(stage *state.StageNode, payload reviewPayload, event in
 		stage.Attempts[idx].SessionID = strings.TrimSpace(payload.SessionID)
 		stage.Attempts[idx].Status = state.AttemptCompleted
 		stage.Attempts[idx].CompletedAt = event.Timestamp
+		stage.Attempts[idx].Reason = strings.TrimSpace(payload.Reason)
 		if stage.Attempts[idx].WorktreeName == "" {
 			stage.Attempts[idx].WorktreeName = strings.TrimSpace(payload.WorktreeName)
 		}
@@ -664,6 +665,7 @@ func recordReviewAttempt(stage *state.StageNode, payload reviewPayload, event in
 		StartedAt:    event.Timestamp,
 		CompletedAt:  event.Timestamp,
 		WorktreeName: strings.TrimSpace(payload.WorktreeName),
+		Reason:       strings.TrimSpace(payload.Reason),
 	})
 }
 

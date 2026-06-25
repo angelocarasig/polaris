@@ -744,6 +744,44 @@ func TestProjectStageTimesFromLastAttempt(t *testing.T) {
 	}
 }
 
+func TestProjectStageNoteFromLastAttempt(t *testing.T) {
+	t.Parallel()
+
+	stageWith := func(status state.StageLifecycleStatus, last state.AttemptNode) state.StageNode {
+		return state.StageNode{Skill: "execute", Status: status, Attempts: []state.AttemptNode{
+			{AttemptID: "a0", Error: "older failure", Reason: "older park"},
+			last,
+		}}
+	}
+	cases := []struct {
+		name  string
+		stage state.StageNode
+		want  string
+	}{
+		{"failed stage shows its error", stageWith(state.StageFailed, state.AttemptNode{AttemptID: "a1", Error: " exit status 1 \n"}), "exit status 1"},
+		{"parked stage shows why", stageWith(state.StageReview, state.AttemptNode{AttemptID: "a1", Reason: "blocked by stage message: needs a key"}), "blocked by stage message: needs a key"},
+		{"completed stage has no note", stageWith(state.StageCompleted, state.AttemptNode{AttemptID: "a1", Error: "stale", Reason: "stale"}), ""},
+		{"running stage after a park has no note", stageWith(state.StageRunning, state.AttemptNode{AttemptID: "a1", Reason: "stale"}), ""},
+		{"stage without attempts has no note", state.StageNode{Skill: "execute", Status: state.StageFailed}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			st := state.State{
+				Orders: map[string]state.OrderNode{
+					"order-n": {OrderID: "order-n", Status: state.OrderActive, Stages: []state.StageNode{tc.stage}},
+				},
+				SchemaVersion: statever.Current,
+				LastEventID:   "1",
+			}
+			got := mustProject(t, st, mode.ModeState{}).SnapshotView.Orders[0].Stages[0].Note
+			if got != tc.want {
+				t.Errorf("note = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestProjectionTypesJSONRoundTrip(t *testing.T) {
 	t.Parallel()
 

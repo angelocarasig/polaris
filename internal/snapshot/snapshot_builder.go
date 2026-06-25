@@ -10,7 +10,6 @@ import (
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/loop"
-	"github.com/angelocarasig/polaris/tracker"
 )
 
 const defaultContextWindowTokens = 200_000
@@ -92,13 +91,8 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 		}
 	}
 
-	var backlog map[string]tracker.Issue
-	for _, order := range projected.Orders {
-		if order.Delivery != nil {
-			backlog = backlogIssues(runtimeDir)
-			break
-		}
-	}
+	backlogIssues := readBacklog(runtimeDir)
+	backlog := indexBacklog(backlogIssues)
 
 	orders := make([]Order, 0, len(projected.Orders))
 	for _, order := range projected.Orders {
@@ -119,6 +113,7 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 				ReviewRound: stage.ReviewRound,
 				StartedAt:   stage.StartedAt,
 				CompletedAt: stage.CompletedAt,
+				Note:        stage.Note,
 			}
 			if stageHoldsActiveSession(stage.Status) && activeSessionID != "" {
 				s.SessionID = activeSessionID
@@ -128,13 +123,14 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 			stages = append(stages, s)
 		}
 		orders = append(orders, Order{
-			ID:        order.ID,
-			Title:     order.Title,
-			Plan:      append([]string(nil), order.Plan...),
-			Rationale: order.Rationale,
-			Stages:    stages,
-			Status:    order.Status,
-			Delivery:  buildDelivery(runtimeDir, order, backlog, proofStale),
+			ID:          order.ID,
+			Title:       order.Title,
+			Plan:        append([]string(nil), order.Plan...),
+			Rationale:   order.Rationale,
+			Stages:      stages,
+			Status:      order.Status,
+			CompletedAt: orderCompletedAt(order),
+			Delivery:    buildDelivery(runtimeDir, order, backlog, proofStale),
 		})
 	}
 
@@ -152,6 +148,7 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 		Active:          active,
 		Recent:          recent,
 		Orders:          orders,
+		Backlog:         unorderedBacklog(backlogIssues, projected.Orders),
 		ActiveOrderIDs:  nonNilStrings(projected.ActiveOrderIDs),
 		ActionNeeded:    nonNilStrings(projected.ActionNeeded),
 		EventsBySession: map[string][]EventLine{},

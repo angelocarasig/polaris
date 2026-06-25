@@ -11,8 +11,8 @@ import type {
 } from "d3";
 import { useSuspenseSnapshot, formatCost } from "~/client";
 import { useNavigate } from "@tanstack/react-router";
-import type { Snapshot } from "~/client";
-import { snapshotToHierarchy } from "./tree-utils";
+import type { LoopState, OrderStatus, Snapshot, StageStatus } from "~/client";
+import { isNodeActive, snapshotToHierarchy } from "./tree-utils";
 import type { TreeNodeData } from "./tree-utils";
 
 const NODE_WIDTH = 100;
@@ -22,14 +22,45 @@ const NODE_VERTICAL_GAP = 100;
 
 type PointNode = HierarchyPointNode<TreeNodeData>;
 
-const statusDotColors: Record<string, string> = {
-  active: "var(--color-accent)",
+const MUTED_DOT = "#555";
+
+const loopDotColors: Record<LoopState, string> = {
   running: "var(--color-green)",
+  draining: "var(--color-accent)",
+  paused: "var(--color-accent)",
+  idle: MUTED_DOT,
+};
+
+const orderDotColors: Record<OrderStatus, string> = {
+  pending: MUTED_DOT,
+  active: "var(--color-accent)",
+  in_review: "var(--color-blue)",
+  landing: "var(--color-accent)",
   completed: "var(--color-green)",
   failed: "var(--color-red)",
-  pending: "#555",
-  paused: "var(--color-accent)",
+  cancelled: MUTED_DOT,
 };
+
+const stageDotColors: Record<StageStatus, string> = {
+  pending: MUTED_DOT,
+  dispatching: "var(--color-accent)",
+  running: "var(--color-green)",
+  review: "var(--color-blue)",
+  completed: "var(--color-green)",
+  failed: "var(--color-red)",
+  skipped: MUTED_DOT,
+  cancelled: MUTED_DOT,
+};
+
+function statusDotColor(data: TreeNodeData): string {
+  if (data.type === "scheduler") {
+    return loopDotColors[data.status];
+  }
+  if (data.type === "order") {
+    return orderDotColors[data.status];
+  }
+  return stageDotColors[data.status];
+}
 
 // Persist zoom transform across route navigations.
 let savedTransform: ZoomTransform | null = null;
@@ -49,23 +80,24 @@ function esc(s: string): string {
 }
 
 function nodeHTML(data: TreeNodeData): string {
-  const isActive = data.status === "active" || data.status === "running";
+  const isActive = isNodeActive(data);
   const borderColor = isActive ? "var(--color-accent)" : "#444";
-  const dotColor = statusDotColors[data.status] ?? "var(--color-border-subtle)";
+  const dotColor = statusDotColor(data);
 
-  const statusLine = `<div class="tree-node-status">${esc(data.status)}</div>`;
+  const statusLine = `<div class="tree-node-status">${esc(data.status.replaceAll("_", " "))}</div>`;
 
   let detail = "";
-  if (data.currentAction) {
-    detail = `<div class="tree-node-detail">${esc(data.currentAction)}</div>`;
-  } else if (data.model) {
-    detail = `<div class="tree-node-detail">${esc(data.model)}</div>`;
+  let costLine = "";
+  if (data.type === "stage") {
+    if (data.currentAction) {
+      detail = `<div class="tree-node-detail">${esc(data.currentAction)}</div>`;
+    } else if (data.model) {
+      detail = `<div class="tree-node-detail">${esc(data.model)}</div>`;
+    }
+    if (typeof data.cost === "number") {
+      costLine = `<div class="tree-node-cost">${formatCost(data.cost)}</div>`;
+    }
   }
-
-  const costLine =
-    typeof data.cost === "number"
-      ? `<div class="tree-node-cost">${formatCost(data.cost)}</div>`
-      : "";
 
   const cardClass = isActive ? "tree-node-card node-active" : "tree-node-card";
   const dotClass = isActive ? "tree-node-dot tree-node-dot-active" : "tree-node-dot";
@@ -95,8 +127,7 @@ function edgePath(d: HierarchyPointLink<TreeNodeData>): string {
 }
 
 function isEdgeActive(d: HierarchyPointLink<TreeNodeData>): boolean {
-  const st = d.target.data.status;
-  return st === "active" || st === "running";
+  return isNodeActive(d.target.data);
 }
 
 function renderTree(

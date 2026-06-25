@@ -72,7 +72,7 @@ describe("Sidebar", () => {
           status: "active",
           stages: [
             buildStage({ status: "completed", task_key: "test", session_id: "s1" }),
-            buildStage({ status: "active", task_key: "execute", session_id: "s2" }),
+            buildStage({ status: "running", task_key: "execute", session_id: "s2" }),
           ],
         }),
       ],
@@ -147,12 +147,12 @@ describe("Sidebar", () => {
     expect(screen.getByText("Bootstrapping schedule skill")).toBeInTheDocument();
   });
 
-  it("navigates to / when Scheduler clicked", async () => {
+  it("navigates to the scheduler feed when Scheduler clicked", async () => {
     mockActiveChannel = { type: "agent", sessionId: "s1" };
     render(<Sidebar />);
     const user = userEvent.setup();
     await user.click(screen.getByText("Scheduler"));
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
   });
 
   it("navigates to actor route when stage with session_id clicked", async () => {
@@ -162,7 +162,7 @@ describe("Sidebar", () => {
           id: "order-1",
           title: "Test order",
           status: "active",
-          stages: [buildStage({ status: "active", task_key: "execute", session_id: "s1" })],
+          stages: [buildStage({ status: "running", task_key: "execute", session_id: "s1" })],
         }),
       ],
     });
@@ -210,10 +210,21 @@ describe("Sidebar", () => {
   });
 
   it("highlights active nav link", () => {
+    mockPathname = "/feed";
     render(<Sidebar />);
     const liveFeed = screen.getByText("Live Feed");
     const link = liveFeed.closest("a");
     expect(link?.className).toContain("active");
+  });
+
+  it("links the board first and highlights it on /board", () => {
+    mockPathname = "/board";
+    render(<Sidebar />);
+    const links = screen.getAllByRole("link");
+    expect(links[0]).toHaveTextContent("Board");
+    expect(links[0]).toHaveAttribute("href", "/board");
+    expect(links[0]?.className).toContain("active");
+    expect(screen.getByText("Live Feed").closest("a")?.className).not.toContain("active");
   });
 
   it("navigates to actor route from non-feed page", async () => {
@@ -224,7 +235,7 @@ describe("Sidebar", () => {
           id: "order-1",
           title: "Test order",
           status: "active",
-          stages: [buildStage({ status: "active", task_key: "execute", session_id: "s1" })],
+          stages: [buildStage({ status: "running", task_key: "execute", session_id: "s1" })],
         }),
       ],
     });
@@ -236,12 +247,12 @@ describe("Sidebar", () => {
     expect(mockNavigate).toHaveBeenCalledWith({ to: "/actor/$id", params: { id: "s1" } });
   });
 
-  it("navigates to / when Scheduler clicked from feed page", async () => {
-    mockPathname = "/";
+  it("navigates to the scheduler feed when Scheduler clicked from the board", async () => {
+    mockPathname = "/board";
     render(<Sidebar />);
     const user = userEvent.setup();
     await user.click(screen.getByText("Scheduler"));
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
   });
 
   it("renders logo mark", () => {

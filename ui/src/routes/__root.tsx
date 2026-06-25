@@ -30,7 +30,7 @@ function RootComponent() {
   const setActiveChannel = useCallback(
     (channel: ChannelId) => {
       if (channel.type === "scheduler") {
-        navigate({ to: "/" });
+        navigate({ to: "/feed" });
       } else {
         navigate({ to: "/actor/$id", params: { id: channel.sessionId } });
       }

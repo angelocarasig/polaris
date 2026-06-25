@@ -53,6 +53,57 @@ describe("fetchSnapshot", () => {
     expect(result.orders[1]).not.toHaveProperty("delivery");
   });
 
+  it("keeps canonical stage statuses and kinds, defaulting unknown ones", async () => {
+    const stage = { provider: "claude", model: "opus" };
+    const data = {
+      orders: [
+        {
+          id: "o",
+          status: "active",
+          stages: [
+            { ...stage, task_key: "execute", status: "review", kind: "work", note: "blocked" },
+            { ...stage, task_key: "revise", status: "dispatching", kind: "revise" },
+            { ...stage, task_key: "later", status: "paused", kind: "audit" },
+          ],
+        },
+      ],
+    };
+    mockFetch.mockResolvedValue(jsonResponse(data));
+
+    const result = await fetchSnapshot();
+    const stages = result.orders[0]?.stages ?? [];
+    expect(stages.map((s) => [s.status, s.kind])).toEqual([
+      ["review", "work"],
+      ["dispatching", "revise"],
+      ["pending", undefined],
+    ]);
+    expect(stages[0]?.note).toBe("blocked");
+    expect(stages[2]).not.toHaveProperty("kind");
+  });
+
+  it("warns in development about a status it does not know", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => null);
+    const stage = { provider: "claude", model: "opus" };
+    const data = {
+      orders: [
+        { id: "o-1", status: "pending", stages: [{ ...stage, status: "running" }] },
+        { id: "o-2", status: "cancelled", stages: [{ ...stage, status: "paused" }] },
+        { id: "o-3", status: "failing", stages: [] },
+      ],
+      backlog: null,
+    };
+    mockFetch.mockResolvedValue(jsonResponse(data));
+
+    const result = await fetchSnapshot();
+    expect(result.orders.map((o) => o.status)).toEqual(["pending", "cancelled", "pending"]);
+    expect(result.backlog).toEqual([]);
+    expect(warn.mock.calls.map(([message]) => message)).toEqual([
+      'polaris: unknown stage status "paused" on order o-2; showing pending',
+      'polaris: unknown order status "failing" on order o-3; showing pending',
+    ]);
+    warn.mockRestore();
+  });
+
   it("drops proof items of kinds the UI does not know", async () => {
     const item = { url: "/api/proof/o/x", sha: "abc", title: "t", stale: false, superseded: false };
     const data = {

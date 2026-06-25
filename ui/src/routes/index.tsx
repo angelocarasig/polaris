@@ -1,8 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AppLayout } from "~/components/AppLayout";
-import { AppError } from "~/components/AppError";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+// The board is the default view.
 export const Route = createFileRoute("/")({
-  component: AppLayout,
-  errorComponent: AppError,
+  beforeLoad: () => {
+    throw redirect({ to: "/board", replace: true });
+  },
 });

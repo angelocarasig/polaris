@@ -330,6 +330,19 @@ func TestIssueView(t *testing.T) {
 			want:    &IssueView{Key: "12", Title: "Fix bug", State: "todo"},
 		},
 		{
+			name:    "backlog entry carries labels, blockers and priority; the tracker ref URL wins",
+			orderID: "o-3",
+			d:       state.OrderDeliveryNode{Tracker: state.TrackerRef{Key: "ENG-4", URL: "ref-url"}},
+			backlog: map[string]tracker.Issue{"ENG-4": {
+				Key: "ENG-4", Title: "Ship it", State: tracker.IssueInProgress, URL: "issue-url",
+				Labels: []string{"polaris"}, BlockedBy: []string{"ENG-1"}, Priority: 1,
+			}},
+			want: &IssueView{
+				Key: "ENG-4", Title: "Ship it", State: "in_progress", URL: "ref-url",
+				Labels: []string{"polaris"}, BlockedBy: []string{"ENG-1"}, Priority: 1,
+			},
+		},
+		{
 			name:    "tracker ref without backlog entry",
 			orderID: "o-2",
 			d:       state.OrderDeliveryNode{Tracker: state.TrackerRef{Key: "ENG-3", URL: "u"}, LastExternalState: "merging"},

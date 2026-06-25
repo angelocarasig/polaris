@@ -23,6 +23,53 @@ export function isReviewAction(value: string): value is ReviewAction {
   return REVIEW_ACTIONS.some((action) => action === value);
 }
 
-// UI-only enums (no Go constants exist).
-export type StageStatus = "pending" | "active" | "completed" | "failed" | "cancelled";
-export type OrderStatus = "active" | "completed" | "failed" | "failing" | "in_review" | "landing";
+// state.StageLifecycleStatus in internal/state/state.go; the snapshot sends
+// canonical stage statuses unchanged. `review` is a stage parked for a human.
+export const STAGE_STATUSES = [
+  "pending",
+  "dispatching",
+  "running",
+  "review",
+  "completed",
+  "failed",
+  "skipped",
+  "cancelled",
+] as const;
+export type StageStatus = (typeof STAGE_STATUSES)[number];
+
+export function isStageStatus(value: string): value is StageStatus {
+  return STAGE_STATUSES.some((status) => status === value);
+}
+
+// A stage a session is working on: dispatched, running, or parked with its
+// session kept for the human. Mirrors stageHoldsActiveSession in
+// internal/snapshot/snapshot_builder.go.
+export function isLiveStageStatus(status: StageStatus): boolean {
+  return status === "dispatching" || status === "running" || status === "review";
+}
+
+// state.StageKind in internal/state/delivery.go. The snapshot omits the
+// kind for work stages.
+export const STAGE_KINDS = ["work", "proof", "revise", "land", "resolve"] as const;
+export type StageKind = (typeof STAGE_KINDS)[number];
+
+export function isStageKind(value: string): value is StageKind {
+  return STAGE_KINDS.some((kind) => kind === value);
+}
+
+// state.OrderLifecycleStatus in internal/state/state.go; the snapshot sends
+// canonical order statuses unchanged.
+export const ORDER_STATUSES = [
+  "pending",
+  "active",
+  "in_review",
+  "landing",
+  "completed",
+  "failed",
+  "cancelled",
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export function isOrderStatus(value: string): value is OrderStatus {
+  return ORDER_STATUSES.some((status) => status === value);
+}

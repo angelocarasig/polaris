@@ -5,8 +5,11 @@ import type {
   ControlAck,
   ConfigDefaults,
   DiffResponse,
+  OrderStatus,
+  Stage,
+  StageStatus,
 } from "./types";
-import { isProofKind, isReviewAction } from "./enums";
+import { isOrderStatus, isProofKind, isReviewAction, isStageKind, isStageStatus } from "./enums";
 
 // Typed wrapper around res.json(). The Go API server is same-origin and
 // its JSON shapes are defined alongside the Go structs, so the cast is
@@ -24,6 +27,7 @@ export function normalizeSnapshot(raw: Snapshot): Snapshot {
     active: raw.active ?? [],
     recent: raw.recent ?? [],
     orders: (raw.orders ?? []).map((order) => normalizeOrder(order)),
+    backlog: raw.backlog ?? [],
     active_order_ids: raw.active_order_ids ?? [],
     action_needed: raw.action_needed ?? [],
     events_by_session: raw.events_by_session ?? {},
@@ -32,11 +36,43 @@ export function normalizeSnapshot(raw: Snapshot): Snapshot {
   };
 }
 
+// warnUnknownStatus flags, in development, a status this UI does not know.
+// It reads as pending, which hides the mismatch, so say so in the console.
+function warnUnknownStatus(what: "order" | "stage", status: string, orderId: string): void {
+  if (import.meta.env.DEV) {
+    console.warn(
+      `polaris: unknown ${what} status "${status}" on order ${orderId}; showing pending`,
+    );
+  }
+}
+
+// A status or kind added by a newer Polaris reads as pending, or as a work
+// stage, so a Record keyed by the union never misses a key.
+function normalizeStage(stage: Stage, orderId: string): Stage {
+  const { kind, status: raw, ...rest } = stage;
+  const known = isStageStatus(raw);
+  if (!known) {
+    warnUnknownStatus("stage", raw, orderId);
+  }
+  const status: StageStatus = known ? raw : "pending";
+  return {
+    ...rest,
+    status,
+    ...(kind && isStageKind(kind) && { kind }),
+  };
+}
+
 function normalizeOrder(order: Snapshot["orders"][number]): Snapshot["orders"][number] {
-  const { delivery } = order;
+  const { delivery, status: raw } = order;
+  const known = isOrderStatus(raw);
+  if (!known) {
+    warnUnknownStatus("order", raw, order.id);
+  }
+  const status: OrderStatus = known ? raw : "pending";
   return {
     ...order,
-    stages: order.stages ?? [],
+    status,
+    stages: (order.stages ?? []).map((stage) => normalizeStage(stage, order.id)),
     plan: order.plan ?? [],
     ...(delivery && {
       delivery: {

@@ -867,6 +867,7 @@ source_hash: 06f21fb95fb82c860540488ef2900f8522411bc98468e7da275ebad8452ea1ff
     }
   ],
   "orders": [],
+  "backlog": [],
   "active_order_ids": [],
   "action_needed": [],
   "events_by_session": {},

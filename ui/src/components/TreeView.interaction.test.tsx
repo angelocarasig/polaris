@@ -37,7 +37,7 @@ describe("TreeView actor navigation", () => {
           title: "Fix auth",
           status: "active",
           stages: [
-            buildStage({ task_key: "execute", status: "active", session_id: "actor-1" }),
+            buildStage({ task_key: "execute", status: "running", session_id: "actor-1" }),
             buildStage({ task_key: "quality", status: "pending" }),
           ],
         }),
@@ -73,7 +73,7 @@ describe("TreeView actor navigation", () => {
           id: "o1",
           title: "Fix auth",
           status: "active",
-          stages: [buildStage({ task_key: "execute", status: "active", session_id: "actor-1" })],
+          stages: [buildStage({ task_key: "execute", status: "running", session_id: "actor-1" })],
         }),
       ],
     });

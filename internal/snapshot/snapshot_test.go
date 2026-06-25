@@ -547,6 +547,9 @@ func TestLoadSnapshotPassesDeliveryStateThrough(t *testing.T) {
 					},
 				},
 				{ID: "order-plain", Status: "active", Stages: []projection.StageProjection{{TaskKey: "execute", Status: "pending"}}},
+				{ID: "order-parked", Status: "active", Stages: []projection.StageProjection{
+					{TaskKey: "execute", Status: "review", Note: "blocked by stage message: needs a key"},
+				}},
 			},
 		},
 	}
@@ -555,8 +558,11 @@ func TestLoadSnapshotPassesDeliveryStateThrough(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadSnapshot: %v", err)
 	}
-	if len(snap.Orders) != 2 {
-		t.Fatalf("order count = %d, want 2", len(snap.Orders))
+	if len(snap.Orders) != 3 {
+		t.Fatalf("order count = %d, want 3", len(snap.Orders))
+	}
+	if note := snap.Orders[2].Stages[0].Note; note != "blocked by stage message: needs a key" {
+		t.Errorf("parked stage note = %q, want the blocking message", note)
 	}
 
 	got := snap.Orders[0]
@@ -588,7 +594,7 @@ func TestLoadSnapshotPassesDeliveryStateThrough(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal plain order: %v", err)
 	}
-	for _, field := range []string{`"delivery"`, `"kind"`, `"review_round"`} {
+	for _, field := range []string{`"delivery"`, `"kind"`, `"review_round"`, `"note"`} {
 		if strings.Contains(string(data), field) {
 			t.Errorf("plain order JSON must omit %s: %s", field, data)
 		}

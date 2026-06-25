@@ -1,14 +1,24 @@
 import { useState } from "react";
-import { useActiveChannel, useSuspenseSnapshot, useWSStatus, formatCost } from "~/client";
+import {
+  useActiveChannel,
+  useSuspenseSnapshot,
+  useWSStatus,
+  formatCost,
+  isLiveStageStatus,
+} from "~/client";
 import type { ChannelId, StageStatus } from "~/client";
 import { reviewOrders } from "~/lib/reviews";
+import { keyedStages } from "~/lib/stages";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   LayoutGrid,
+  SquareKanban,
   User,
   Network,
   BadgeCheck,
   Play,
+  Pause,
+  SkipForward,
   Check,
   X,
   Square,
@@ -17,10 +27,13 @@ import {
 import { OverflowTooltip } from "./OverflowTooltip";
 
 const stageStatusIcon: Record<StageStatus, { icon: React.ReactNode; cls: string }> = {
-  active: { icon: <Play size={12} strokeWidth={2.25} />, cls: "stage-active" },
   pending: { icon: <Square size={11} />, cls: "stage-pending" },
+  dispatching: { icon: <Play size={12} strokeWidth={2.25} />, cls: "stage-active" },
+  running: { icon: <Play size={12} strokeWidth={2.25} />, cls: "stage-active" },
+  review: { icon: <Pause size={12} strokeWidth={2.25} />, cls: "stage-active" },
   completed: { icon: <Check size={11} />, cls: "stage-done" },
   failed: { icon: <X size={11} />, cls: "stage-done" },
+  skipped: { icon: <SkipForward size={11} />, cls: "stage-pending" },
   cancelled: { icon: <Square size={11} />, cls: "stage-pending" },
 };
 
@@ -78,10 +91,6 @@ function statusLabel(status: ReturnType<typeof useWSStatus>): string {
   return "offline";
 }
 
-function stageNodeKey(orderID: string, stageIndex: number): string {
-  return `${orderID}:${stageIndex}`;
-}
-
 function isScheduleOnlyOrder(order: { stages: { task_key?: string }[] }): boolean {
   return (
     order.stages.length > 0 &&
@@ -98,7 +107,7 @@ export function Sidebar() {
   const [expandedOrders, setExpandedOrders] = useState<Set<string>>(() => {
     const initial = new Set<string>();
     for (const order of snapshot.orders) {
-      if (order.stages.some((s) => s.status === "active")) {
+      if (order.stages.some((s) => isLiveStageStatus(s.status))) {
         initial.add(order.id);
       }
     }
@@ -107,7 +116,7 @@ export function Sidebar() {
 
   function selectChannel(channel: ChannelId) {
     if (channel.type === "scheduler") {
-      navigate({ to: "/" });
+      navigate({ to: "/feed" });
     } else {
       navigate({ to: "/actor/$id", params: { id: channel.sessionId } });
     }
@@ -127,7 +136,7 @@ export function Sidebar() {
 
   const schedulerChannel: ChannelId = { type: "scheduler" };
   const isSchedulerActive = channelEq(activeChannel, schedulerChannel);
-  const isFeedRoute = pathname === "/" || pathname.startsWith("/actor/");
+  const isFeedRoute = pathname === "/feed" || pathname.startsWith("/actor/");
   const wsStatus = useWSStatus();
   const currentStatusLabel = statusLabel(wsStatus);
   const schedulerRunning = snapshot.sessions.some(
@@ -163,13 +172,19 @@ export function Sidebar() {
 
       <nav className="sidebar-nav" aria-label="Main navigation">
         <NavLink
+          to="/board"
+          label="Board"
+          active={pathname === "/board"}
+          icon={<SquareKanban className="nav-icon" size={16} strokeWidth={1.5} />}
+        />
+        <NavLink
           to="/dashboard"
           label="Dashboard"
           active={pathname === "/dashboard"}
           icon={<LayoutGrid className="nav-icon" size={16} strokeWidth={1.5} />}
         />
         <NavLink
-          to="/"
+          to="/feed"
           label="Live Feed"
           active={isFeedRoute}
           icon={<User className="nav-icon" size={16} strokeWidth={1.5} />}
@@ -220,7 +235,7 @@ export function Sidebar() {
         )}
         {visibleOrders.map((order) => {
           const isExpanded = expandedOrders.has(order.id);
-          const hasActiveStage = order.stages.some((s) => s.status === "active");
+          const hasActiveStage = order.stages.some((s) => isLiveStageStatus(s.status));
           const isBootstrapScheduleOrder =
             (bootstrapScheduleRunning || bootstrapSchedulePending) &&
             order.id.toLowerCase().trim() === "schedule" &&
@@ -258,7 +273,7 @@ export function Sidebar() {
                 {hasActiveStage && <div className="status-dot active" />}
               </button>
               <div className={`tree-stages ${isExpanded ? "open" : ""}`}>
-                {order.stages.map((stage, i) => {
+                {keyedStages(order.stages).map(({ key, stage, index }) => {
                   let stageSessionID = stage.session_id;
                   if (
                     !stageSessionID &&
@@ -273,12 +288,12 @@ export function Sidebar() {
                     : null;
                   const info = stageStatusIcon[stage.status] || stageStatusIcon.pending;
                   const stageBaseLabel = stage.task_key || stage.skill || "Stage";
-                  const stageLabel = `${stageBaseLabel} ${i + 1}`;
+                  const stageLabel = `${stageBaseLabel} ${index + 1}`;
 
                   return (
                     <button
                       type="button"
-                      key={stageNodeKey(order.id, i)}
+                      key={key}
                       className={`tree-stage ${info.cls} ${agentChannel ? "stage-clickable" : ""}`}
                       onClick={(event) => {
                         event.stopPropagation();

@@ -15,6 +15,7 @@ source_hash: 2c8b9760f89817558f8bcdf419703d8101f54c3764a45943afad127c064b7310
   "active": [],
   "recent": [],
   "orders": [],
+  "backlog": [],
   "active_order_ids": [],
   "action_needed": [],
   "events_by_session": {},

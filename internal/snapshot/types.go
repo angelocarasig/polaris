@@ -43,6 +43,9 @@ type Snapshot struct {
 	Active   []Session `json:"active"`
 	Recent   []Session `json:"recent"`
 	Orders   []Order   `json:"orders"`
+	// Backlog lists the tracker issues in mise.json that no order delivers
+	// yet, in backlog order.
+	Backlog []IssueView `json:"backlog"`
 
 	ActiveOrderIDs  []string               `json:"active_order_ids"`
 	ActionNeeded    []string               `json:"action_needed"`
@@ -87,6 +90,10 @@ type Order struct {
 	Rationale string   `json:"rationale,omitempty"`
 	Stages    []Stage  `json:"stages"`
 	Status    string   `json:"status"`
+	// CompletedAt is when a finished (completed, failed or cancelled) order
+	// ended: the latest CompletedAt of its stages. Zero while the order is
+	// open, or when no stage recorded an end.
+	CompletedAt time.Time `json:"completed_at,omitzero"`
 	// Delivery is set for orders delivered as a PR.
 	Delivery *DeliveryView `json:"delivery,omitempty"`
 }
@@ -124,14 +131,20 @@ type PullRequestView struct {
 	Draft  bool   `json:"draft"`
 }
 
-// IssueView is the tracker issue an order delivers. Title and State come
-// from the mise.json backlog entry when there is one, otherwise from the
-// order title and the last tracker state the poller observed.
+// IssueView is a tracker issue: one an order delivers, or one waiting in
+// the backlog. Title, State, Labels, BlockedBy and Priority come from the
+// mise.json backlog entry when there is one; an order's issue without one
+// falls back to the order title and the last tracker state the poller
+// observed.
 type IssueView struct {
-	Key   string `json:"key"`
-	Title string `json:"title"`
-	State string `json:"state"`
-	URL   string `json:"url,omitempty"`
+	Key       string   `json:"key"`
+	Title     string   `json:"title"`
+	State     string   `json:"state"`
+	URL       string   `json:"url,omitempty"`
+	Labels    []string `json:"labels,omitempty"`
+	BlockedBy []string `json:"blocked_by,omitempty"`
+	// Priority is the tracker's priority; 0 means none.
+	Priority int `json:"priority,omitempty"`
 }
 
 // ProofView is one proof manifest item as the review UI shows it.
@@ -171,6 +184,9 @@ type Stage struct {
 	// until it starts or finishes.
 	StartedAt   time.Time `json:"started_at,omitzero"`
 	CompletedAt time.Time `json:"completed_at,omitzero"`
+	// Note is the last attempt's error for a failed stage, or the blocking
+	// message of a stage parked in review; empty otherwise.
+	Note string `json:"note,omitempty"`
 }
 
 // EventLine is a single parsed event in a session trace.

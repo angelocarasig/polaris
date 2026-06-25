@@ -83,6 +83,7 @@ export function buildSnapshot(overrides?: Partial<Snapshot>): Snapshot {
     active: [],
     recent: [],
     orders: [],
+    backlog: [],
     active_order_ids: [],
     action_needed: [],
     events_by_session: {},

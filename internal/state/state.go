@@ -141,6 +141,9 @@ type AttemptNode struct {
 	ExitCode     *int          `json:"exit_code"`
 	WorktreeName string        `json:"worktree_name"`
 	Error        string        `json:"error"`
+	// Reason is why a review attempt parked its stage for a human: the
+	// park-review prompt, or the stage message that blocked advancing.
+	Reason string `json:"reason,omitempty"`
 }
 
 // IsTerminal reports whether the order status is terminal

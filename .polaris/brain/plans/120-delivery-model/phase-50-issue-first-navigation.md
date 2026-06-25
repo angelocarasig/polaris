@@ -8,6 +8,9 @@ Back to [[plans/120-delivery-model/overview]]
 The sidebar is organised around issues rather than agents and sessions. Each issue groups its order, stages, agent sessions, PR and review.
 
 ## Changes
+- **Board leftovers (from the phase 49 review):**
+  - `internal/snapshot` `unorderedBacklog` treats every order as delivering its issue. An issue whose order was cancelled, or completed more than 7 days ago, is then on neither Todo nor the board, even when the tracker still lists it as eligible. Stop counting **cancelled** orders as delivering, and add a test.
+  - The blocked badge's `title` tooltip sits under the card's stretched-link overlay. Raise it with `board-card-raised`.
 - **`ui/src/components/Sidebar.tsx`:**
   - top level: issues grouped by board column, in board order
   - expanding an issue shows its stages, each linking to that stage's agent feed, plus "Review" when it's `in_review`
