@@ -49,10 +49,15 @@ func indexBacklog(issues []tracker.Issue) map[string]tracker.Issue {
 
 // unorderedBacklog lists the backlog issues no order delivers, in backlog
 // order. An order delivers an issue when its tracker key, or its ID for an
-// order with no tracker ref, is the issue's key.
+// order with no tracker ref, is the issue's key. A cancelled order delivers
+// nothing, so an issue the tracker still lists after its order was
+// cancelled is back in the backlog.
 func unorderedBacklog(issues []tracker.Issue, orders []projection.OrderProjection) []IssueView {
 	ordered := make(map[string]bool, len(orders))
 	for _, order := range orders {
+		if state.OrderLifecycleStatus(order.Status) == state.OrderCancelled {
+			continue
+		}
 		ordered[order.ID] = true
 		if order.Delivery != nil && order.Delivery.Tracker.Key != "" {
 			ordered[order.Delivery.Tracker.Key] = true

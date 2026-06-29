@@ -6,8 +6,11 @@ import {
   formatCost,
   isLiveStageStatus,
 } from "~/client";
-import type { ChannelId, StageStatus } from "~/client";
-import { reviewOrders } from "~/lib/reviews";
+import type { Order, Session, Stage, StageStatus } from "~/client";
+import { BOARD_COLUMN_LABEL, cardTitle } from "~/lib/board";
+import type { BoardCard } from "~/lib/board";
+import { issueGroups, issueKey, systemOrders } from "~/lib/issues";
+import { isReviewOrder, reviewOrders } from "~/lib/reviews";
 import { keyedStages } from "~/lib/stages";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
@@ -71,16 +74,6 @@ function NavLink({
   );
 }
 
-function channelEq(a: ChannelId, b: ChannelId): boolean {
-  if (a.type !== b.type) {
-    return false;
-  }
-  if (a.type === "agent" && b.type === "agent") {
-    return a.sessionId === b.sessionId;
-  }
-  return true;
-}
-
 function statusLabel(status: ReturnType<typeof useWSStatus>): string {
   if (status === "connected") {
     return "running";
@@ -98,6 +91,164 @@ function isScheduleOnlyOrder(order: { stages: { task_key?: string }[] }): boolea
   );
 }
 
+function isScheduleStage(stage: { task_key?: string }): boolean {
+  return stage.task_key?.toLowerCase().trim() === "schedule";
+}
+
+// issueKeyFromPath is the key of the issue page at `pathname`, if it is one.
+function issueKeyFromPath(pathname: string): string | undefined {
+  if (!pathname.startsWith("/issues/")) {
+    return undefined;
+  }
+  const raw = pathname.slice("/issues/".length);
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+// stageSessionId is the session whose feed a stage opens: its own, else,
+// for a schedule stage while the schedule skill bootstraps, the bootstrap
+// session.
+function stageSessionId(stage: Stage, bootstrapSession?: Session): string | undefined {
+  if (stage.session_id) {
+    return stage.session_id;
+  }
+  return isScheduleStage(stage) ? bootstrapSession?.id : undefined;
+}
+
+// stageIcon looks a stage's status up, falling back to pending: the
+// snapshot is outside data, and a status newer than this UI must not crash
+// the sidebar.
+function stageIcon(status: StageStatus): { icon: React.ReactNode; cls: string } {
+  return Object.hasOwn(stageStatusIcon, status) ? stageStatusIcon[status] : stageStatusIcon.pending;
+}
+
+function hasLiveStage(order: Order): boolean {
+  return order.stages.some((s) => isLiveStageStatus(s.status));
+}
+
+// StageList is an expanded order's stages, each linking to its agent's
+// feed, then "Review" while the order is in review. `bootstrapSession`
+// stands in for a schedule stage's session while the schedule skill
+// bootstraps.
+function StageList({
+  order,
+  open,
+  activeSessionId,
+  bootstrapSession,
+}: {
+  order: Order;
+  open: boolean;
+  activeSessionId: string | undefined;
+  bootstrapSession?: Session;
+}) {
+  return (
+    // Collapsed stages stay mounted so opening fades them in; inert keeps
+    // them out of the tab order and the accessibility tree meanwhile.
+    <div className={`tree-stages ${open ? "open" : ""}`} inert={!open}>
+      {keyedStages(order.stages).map(({ key, stage, index }) => {
+        const sessionId = stageSessionId(stage, bootstrapSession);
+        const info = stageIcon(stage.status);
+        const label = `${stage.task_key || stage.skill || "Stage"} ${index + 1}`;
+        const content = (
+          <>
+            <span className="tree-icon">{info.icon}</span>
+            <OverflowTooltip className="tree-stage-label" text={label} />
+          </>
+        );
+        if (!sessionId) {
+          return (
+            <span key={key} className={`tree-stage ${info.cls}`}>
+              {content}
+            </span>
+          );
+        }
+        const current = sessionId === activeSessionId;
+        return (
+          <Link
+            key={key}
+            to="/actor/$id"
+            params={{ id: sessionId }}
+            className={`tree-stage ${info.cls} stage-clickable ${current ? "stage-current" : ""}`}
+            aria-current={current ? "page" : undefined}
+          >
+            {content}
+          </Link>
+        );
+      })}
+      {isReviewOrder(order) && (
+        <Link
+          to="/reviews"
+          search={{ order: order.id }}
+          className="tree-stage stage-review stage-clickable"
+        >
+          <span className="tree-icon">
+            <BadgeCheck size={12} strokeWidth={2} />
+          </span>
+          <span className="tree-stage-label">Review</span>
+        </Link>
+      )}
+    </div>
+  );
+}
+
+// IssueRow is one board card in the sidebar: the issue's key and title,
+// linking to its page, with a toggle for its order's stages.
+function IssueRow({
+  card,
+  open,
+  active,
+  activeSessionId,
+  onToggle,
+}: {
+  card: BoardCard;
+  open: boolean;
+  active: boolean;
+  activeSessionId: string | undefined;
+  onToggle: () => void;
+}) {
+  const key = issueKey(card);
+  const order = card.type === "order" ? card.order : undefined;
+  const title = card.type === "order" ? cardTitle(card.order) : card.issue.title;
+  const live = order !== undefined && hasLiveStage(order);
+  return (
+    <li className="tree-issue">
+      <div
+        className={`tree-order tree-issue-row ${active ? "active" : ""} ${live ? "has-active-stage" : ""}`}
+      >
+        {order ? (
+          <button
+            type="button"
+            className="tree-toggle"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-label={`${open ? "Hide" : "Show"} stages of ${key}`}
+          >
+            <ChevronRight className={`tree-chevron ${open ? "open" : ""}`} size={14} />
+          </button>
+        ) : (
+          <span className="tree-toggle" aria-hidden="true" />
+        )}
+        <Link
+          to="/issues/$key"
+          params={{ key }}
+          className="tree-issue-link"
+          aria-current={active ? "page" : undefined}
+        >
+          <span className="tree-issue-key">{key}</span>
+          <OverflowTooltip className="tree-issue-title" text={title} />
+        </Link>
+        {live && <div className="status-dot active" />}
+      </div>
+      {order && <StageList order={order} open={open} activeSessionId={activeSessionId} />}
+    </li>
+  );
+}
+
+// Sidebar is the app's navigation: the views, then every issue on the
+// board grouped by column, then the system work no issue tracks.
 export function Sidebar() {
   const { data: snapshot } = useSuspenseSnapshot();
   const { activeChannel } = useActiveChannel();
@@ -107,20 +258,12 @@ export function Sidebar() {
   const [expandedOrders, setExpandedOrders] = useState<Set<string>>(() => {
     const initial = new Set<string>();
     for (const order of snapshot.orders) {
-      if (order.stages.some((s) => isLiveStageStatus(s.status))) {
+      if (hasLiveStage(order)) {
         initial.add(order.id);
       }
     }
     return initial;
   });
-
-  function selectChannel(channel: ChannelId) {
-    if (channel.type === "scheduler") {
-      navigate({ to: "/feed" });
-    } else {
-      navigate({ to: "/actor/$id", params: { id: channel.sessionId } });
-    }
-  }
 
   function toggleOrder(orderId: string) {
     setExpandedOrders((prev) => {
@@ -134,31 +277,38 @@ export function Sidebar() {
     });
   }
 
-  const schedulerChannel: ChannelId = { type: "scheduler" };
-  const isSchedulerActive = channelEq(activeChannel, schedulerChannel);
+  const now = Date.parse(snapshot.updated_at);
+  const groups = issueGroups(snapshot, now);
+  const issueCount = groups.reduce((sum, group) => sum + group.cards.length, 0);
+  const activeIssueKey = issueKeyFromPath(pathname);
+  const activeSessionId = activeChannel.type === "agent" ? activeChannel.sessionId : undefined;
+
+  const isSchedulerActive = activeChannel.type === "scheduler" && pathname === "/feed";
   const isFeedRoute = pathname === "/feed" || pathname.startsWith("/actor/");
   const wsStatus = useWSStatus();
   const currentStatusLabel = statusLabel(wsStatus);
   const schedulerRunning = snapshot.sessions.some(
-    (s) => s.task_key?.toLowerCase().trim() === "schedule" && s.status === "running",
+    (s) => isScheduleStage(s) && s.status === "running",
   );
-  const hasSchedulerSession = snapshot.sessions.some(
-    (s) => s.task_key?.toLowerCase().trim() === "schedule",
-  );
+  const hasSchedulerSession = snapshot.sessions.some(isScheduleStage);
   const bootstrapScheduleSession = snapshot.sessions.find(
     (s) => s.id.toLowerCase().startsWith("bootstrap-schedule") && s.status === "running",
   );
-  const bootstrapScheduleRunning = Boolean(bootstrapScheduleSession);
-  const bootstrapSchedulePending =
-    snapshot.loop_state === "running" &&
-    !hasSchedulerSession &&
-    snapshot.orders.some(isScheduleOnlyOrder);
-  const visibleOrders = snapshot.orders.filter((o) => {
-    if (!isScheduleOnlyOrder(o)) {
-      return true;
-    }
-    return bootstrapScheduleRunning || bootstrapSchedulePending;
-  });
+  const bootstrapping =
+    bootstrapScheduleSession !== undefined ||
+    (snapshot.loop_state === "running" &&
+      !hasSchedulerSession &&
+      snapshot.orders.some(isScheduleOnlyOrder));
+  const system = systemOrders(snapshot).filter((o) => bootstrapping || !isScheduleOnlyOrder(o));
+
+  // isOrderActive reports an order one of whose stages' feeds is open,
+  // counting the bootstrap session a bootstrapping schedule stage stands on.
+  function isOrderActive(order: Order, bootstrapSession?: Session): boolean {
+    return (
+      activeSessionId !== undefined &&
+      order.stages.some((s) => stageSessionId(s, bootstrapSession) === activeSessionId)
+    );
+  }
 
   return (
     <aside className="sidebar">
@@ -203,13 +353,57 @@ export function Sidebar() {
         />
       </nav>
 
-      <div className="section-label">Agents</div>
-      <ul className="agent-list">
-        <li>
+      <div className="agent-tree">
+        <section aria-labelledby="sidebar-issues">
+          <h2 id="sidebar-issues" className="section-label tree-section-label">
+            Issues <span className="section-count">{issueCount}</span>
+          </h2>
+          {groups.length === 0 && (
+            <div className="orders-empty">
+              No issues yet. Issues appear here once the scheduler reads your backlog.
+            </div>
+          )}
+          {groups.map(({ column, cards }) => (
+            <section
+              key={column}
+              className={`tree-group tree-group-${column}`}
+              aria-label={BOARD_COLUMN_LABEL[column]}
+            >
+              <h3 className="tree-group-head">
+                <span className="tree-group-dot" aria-hidden="true" />
+                {BOARD_COLUMN_LABEL[column]}
+                <span className="tree-group-count">{cards.length}</span>
+              </h3>
+              <ul className="tree-group-list">
+                {cards.map((card) => {
+                  const order = card.type === "order" ? card.order : undefined;
+                  return (
+                    <IssueRow
+                      key={card.key}
+                      card={card}
+                      open={order !== undefined && expandedOrders.has(order.id)}
+                      active={
+                        activeIssueKey === issueKey(card) ||
+                        (order !== undefined && isOrderActive(order))
+                      }
+                      activeSessionId={activeSessionId}
+                      onToggle={() => order && toggleOrder(order.id)}
+                    />
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </section>
+
+        <section aria-labelledby="sidebar-system">
+          <h2 id="sidebar-system" className="section-label tree-section-label">
+            System <span className="section-count">{system.length}</span>
+          </h2>
           <button
             type="button"
             className={`agent-item manager ${isSchedulerActive ? "active" : ""}`}
-            onClick={() => selectChannel(schedulerChannel)}
+            onClick={() => navigate({ to: "/feed" })}
           >
             <div className="agent-avatar">S</div>
             <div className="agent-info">
@@ -220,99 +414,44 @@ export function Sidebar() {
             </div>
             <div className={`status-dot ${wsStatus === "connected" ? "active" : "idle"}`} />
           </button>
-        </li>
-      </ul>
-
-      <div className="section-label">
-        Orders <span className="section-count">{visibleOrders.length}</span>
-      </div>
-
-      <div className="agent-tree">
-        {visibleOrders.length === 0 && (
-          <div className="orders-empty">
-            No orders yet. The scheduler will create orders once it reads your backlog.
-          </div>
-        )}
-        {visibleOrders.map((order) => {
-          const isExpanded = expandedOrders.has(order.id);
-          const hasActiveStage = order.stages.some((s) => isLiveStageStatus(s.status));
-          const isBootstrapScheduleOrder =
-            (bootstrapScheduleRunning || bootstrapSchedulePending) &&
-            order.id.toLowerCase().trim() === "schedule" &&
-            isScheduleOnlyOrder(order);
-          const orderLabel = isBootstrapScheduleOrder
-            ? "Bootstrapping schedule skill"
-            : order.title || order.id;
-          const orderActive = order.stages.some((s) => {
-            let sessionID = s.session_id;
-            if (
-              !sessionID &&
-              isBootstrapScheduleOrder &&
-              s.task_key?.toLowerCase().trim() === "schedule" &&
-              bootstrapScheduleSession
-            ) {
-              sessionID = bootstrapScheduleSession.id;
-            }
-            if (!sessionID) {
-              return false;
-            }
-            const ch: ChannelId = { type: "agent", sessionId: sessionID };
-            return channelEq(activeChannel, ch);
-          });
-
-          return (
-            <div key={order.id}>
-              <button
-                type="button"
-                className={`tree-order ${orderActive ? "active" : ""} ${hasActiveStage ? "has-active-stage" : ""}`}
-                onClick={() => toggleOrder(order.id)}
-                aria-expanded={isExpanded}
-              >
-                <ChevronRight className={`tree-chevron ${isExpanded ? "open" : ""}`} size={14} />
-                <OverflowTooltip className="tree-label" text={orderLabel} />
-                {hasActiveStage && <div className="status-dot active" />}
-              </button>
-              <div className={`tree-stages ${isExpanded ? "open" : ""}`}>
-                {keyedStages(order.stages).map(({ key, stage, index }) => {
-                  let stageSessionID = stage.session_id;
-                  if (
-                    !stageSessionID &&
-                    isBootstrapScheduleOrder &&
-                    stage.task_key?.toLowerCase().trim() === "schedule" &&
-                    bootstrapScheduleSession
-                  ) {
-                    stageSessionID = bootstrapScheduleSession.id;
-                  }
-                  const agentChannel: ChannelId | null = stageSessionID
-                    ? { type: "agent", sessionId: stageSessionID }
-                    : null;
-                  const info = stageStatusIcon[stage.status] || stageStatusIcon.pending;
-                  const stageBaseLabel = stage.task_key || stage.skill || "Stage";
-                  const stageLabel = `${stageBaseLabel} ${index + 1}`;
-
-                  return (
-                    <button
-                      type="button"
-                      key={key}
-                      className={`tree-stage ${info.cls} ${agentChannel ? "stage-clickable" : ""}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (agentChannel) {
-                          selectChannel(agentChannel);
-                        }
-                      }}
-                      disabled={!agentChannel}
-                      style={{ cursor: agentChannel ? "pointer" : "default" }}
-                    >
-                      <span className="tree-icon">{info.icon}</span>
-                      <OverflowTooltip className="tree-stage-label" text={stageLabel} />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
+          <ul className="tree-group-list">
+            {system.map((order) => {
+              const isExpanded = expandedOrders.has(order.id);
+              const live = hasLiveStage(order);
+              const isBootstrapOrder =
+                bootstrapping &&
+                order.id.toLowerCase().trim() === "schedule" &&
+                isScheduleOnlyOrder(order);
+              const label = isBootstrapOrder
+                ? "Bootstrapping schedule skill"
+                : order.title || order.id;
+              const bootstrapSession = isBootstrapOrder ? bootstrapScheduleSession : undefined;
+              return (
+                <li key={order.id}>
+                  <button
+                    type="button"
+                    className={`tree-order ${isOrderActive(order, bootstrapSession) ? "active" : ""} ${live ? "has-active-stage" : ""}`}
+                    onClick={() => toggleOrder(order.id)}
+                    aria-expanded={isExpanded}
+                  >
+                    <ChevronRight
+                      className={`tree-chevron ${isExpanded ? "open" : ""}`}
+                      size={14}
+                    />
+                    <OverflowTooltip className="tree-label" text={label} />
+                    {live && <div className="status-dot active" />}
+                  </button>
+                  <StageList
+                    order={order}
+                    open={isExpanded}
+                    activeSessionId={activeSessionId}
+                    bootstrapSession={bootstrapSession}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       </div>
 
       <div className="sidebar-footer">

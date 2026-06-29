@@ -1,6 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useSuspenseSnapshot, useSessionEvents, useSendControl, formatCost } from "~/client";
 import type { Session } from "~/client";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import { cardKey } from "~/lib/board";
 import { reviewOrderForSession } from "~/lib/reviews";
 import { ReviewBanner } from "./ReviewBanner";
 import { Tooltip } from "./Tooltip";
@@ -20,10 +23,13 @@ function statusColor(status: string): string {
 
 function AgentHeader({
   session,
+  issueKey,
   onStopAll,
   isPending,
 }: {
   session: Session;
+  // The issue the session works on, linked back to its page.
+  issueKey: string | undefined;
   onStopAll: () => void;
   isPending: boolean;
 }) {
@@ -31,6 +37,17 @@ function AgentHeader({
   return (
     <header className="feed-header">
       <div className="feed-title">
+        {issueKey !== undefined && (
+          <Link
+            to="/issues/$key"
+            params={{ key: issueKey }}
+            className="feed-issue-link"
+            title={`Back to ${issueKey}`}
+          >
+            <ArrowLeft size={12} strokeWidth={2} aria-hidden="true" />
+            {issueKey}
+          </Link>
+        )}
         {session.display_name}
         {session.task_key && <span className="feed-badge badge-task">{session.task_key}</span>}
         <span className="feed-badge">{session.model}</span>
@@ -61,7 +78,16 @@ function AgentHeader({
   );
 }
 
-export function AgentFeed({ sessionId }: { sessionId: string }) {
+// AgentFeed is one agent session's live feed with its steering input. On
+// its own it links back to the session's issue and shows the review banner;
+// the issue page embeds it (`embedded`) and already has both.
+export function AgentFeed({
+  sessionId,
+  embedded = false,
+}: {
+  sessionId: string;
+  embedded?: boolean;
+}) {
   const { data: snapshot } = useSuspenseSnapshot();
   const initialEvents = snapshot.events_by_session[sessionId];
   const { data: events = [] } = useSessionEvents(sessionId, initialEvents);
@@ -142,7 +168,12 @@ export function AgentFeed({ sessionId }: { sessionId: string }) {
 
   return (
     <>
-      <AgentHeader session={session} onStopAll={handleStopAll} isPending={isControlPending} />
+      <AgentHeader
+        session={session}
+        issueKey={!embedded && orderForSession?.delivery ? cardKey(orderForSession) : undefined}
+        onStopAll={handleStopAll}
+        isPending={isControlPending}
+      />
 
       <div className="feed-watermark">POLARIS</div>
 
@@ -151,7 +182,7 @@ export function AgentFeed({ sessionId }: { sessionId: string }) {
         tail={isSessionThinking ? <StreamingDelta sessionId={sessionId} /> : undefined}
       />
 
-      {reviewOrder && <ReviewBanner key={reviewOrder.id} order={reviewOrder} />}
+      {!embedded && reviewOrder && <ReviewBanner key={reviewOrder.id} order={reviewOrder} />}
 
       <div className="input-area">
         <div className="input-label">

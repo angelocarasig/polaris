@@ -16,6 +16,7 @@ import { Route as FeedRouteImport } from './routes/feed'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as BoardRouteImport } from './routes/board'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as IssuesKeyRouteImport } from './routes/issues.$key'
 import { Route as ActorIdRouteImport } from './routes/actor.$id'
 
 const TopologyRoute = TopologyRouteImport.update({
@@ -53,6 +54,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IssuesKeyRoute = IssuesKeyRouteImport.update({
+  id: '/issues/$key',
+  path: '/issues/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ActorIdRoute = ActorIdRouteImport.update({
   id: '/actor/$id',
   path: '/actor/$id',
@@ -68,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/reviews': typeof ReviewsRoute
   '/topology': typeof TopologyRoute
   '/actor/$id': typeof ActorIdRoute
+  '/issues/$key': typeof IssuesKeyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +85,7 @@ export interface FileRoutesByTo {
   '/reviews': typeof ReviewsRoute
   '/topology': typeof TopologyRoute
   '/actor/$id': typeof ActorIdRoute
+  '/issues/$key': typeof IssuesKeyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +97,7 @@ export interface FileRoutesById {
   '/reviews': typeof ReviewsRoute
   '/topology': typeof TopologyRoute
   '/actor/$id': typeof ActorIdRoute
+  '/issues/$key': typeof IssuesKeyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +110,7 @@ export interface FileRouteTypes {
     | '/reviews'
     | '/topology'
     | '/actor/$id'
+    | '/issues/$key'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
     | '/reviews'
     | '/topology'
     | '/actor/$id'
+    | '/issues/$key'
   id:
     | '__root__'
     | '/'
@@ -121,6 +132,7 @@ export interface FileRouteTypes {
     | '/reviews'
     | '/topology'
     | '/actor/$id'
+    | '/issues/$key'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +144,7 @@ export interface RootRouteChildren {
   ReviewsRoute: typeof ReviewsRoute
   TopologyRoute: typeof TopologyRoute
   ActorIdRoute: typeof ActorIdRoute
+  IssuesKeyRoute: typeof IssuesKeyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -185,6 +198,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/issues/$key': {
+      id: '/issues/$key'
+      path: '/issues/$key'
+      fullPath: '/issues/$key'
+      preLoaderRoute: typeof IssuesKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/actor/$id': {
       id: '/actor/$id'
       path: '/actor/$id'
@@ -204,6 +224,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReviewsRoute: ReviewsRoute,
   TopologyRoute: TopologyRoute,
   ActorIdRoute: ActorIdRoute,
+  IssuesKeyRoute: IssuesKeyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

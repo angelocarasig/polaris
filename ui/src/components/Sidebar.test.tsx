@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Sidebar } from "./Sidebar";
-import { buildSnapshot, buildOrder, buildStage, buildSession } from "../test-utils";
-import type { Snapshot, ChannelId } from "~/client";
+import { buildSnapshot, buildOrder, buildStage, buildSession, buildDelivery } from "../test-utils";
+import type { Snapshot, ChannelId, StageStatus } from "~/client";
 
 const mockSetActiveChannel = vi.fn();
 const mockNavigate = vi.fn();
@@ -24,22 +24,38 @@ vi.mock("~/client", async () => {
   };
 });
 
+// The router's Link, reduced to the href it would build.
 vi.mock("@tanstack/react-router", () => ({
   useLocation: () => ({ pathname: mockPathname }),
   useNavigate: () => mockNavigate,
   Link: ({
     to,
+    params,
+    search,
     children,
     className,
+    "aria-current": ariaCurrent,
   }: {
     to: string;
+    params?: Record<string, string>;
+    search?: Record<string, string>;
     children: React.ReactNode;
     className?: string;
-  }) => (
-    <a href={to} className={className}>
-      {children}
-    </a>
-  ),
+    "aria-current"?: "page";
+  }) => {
+    let href = to;
+    for (const [name, value] of Object.entries(params ?? {})) {
+      href = href.replace(`$${name}`, value);
+    }
+    if (search) {
+      href += `?${new URLSearchParams(search).toString()}`;
+    }
+    return (
+      <a href={href} className={className} aria-current={ariaCurrent}>
+        {children}
+      </a>
+    );
+  },
 }));
 
 beforeEach(() => {
@@ -49,6 +65,60 @@ beforeEach(() => {
   mockSetActiveChannel.mockClear();
   mockNavigate.mockClear();
 });
+
+const NOW = "2026-11-29T09:00:00Z";
+
+function issueSnapshot(): Snapshot {
+  return buildSnapshot({
+    updated_at: NOW,
+    backlog: [{ key: "ENG-10", title: "Add dark mode", state: "todo" }],
+    orders: [
+      buildOrder({
+        id: "ENG-8",
+        status: "in_review",
+        stages: [buildStage({ task_key: "execute", status: "completed", session_id: "s-8" })],
+        delivery: buildDelivery({
+          issue: { key: "ENG-8", title: "Fix logout", state: "in_review" },
+        }),
+      }),
+      buildOrder({
+        id: "ENG-7",
+        status: "active",
+        stages: [
+          buildStage({ task_key: "execute", status: "completed", session_id: "s-exec" }),
+          buildStage({ task_key: "verify-ios", status: "running", session_id: "s-verify" }),
+          buildStage({ task_key: "docs", status: "pending" }),
+        ],
+        delivery: buildDelivery({
+          issue: { key: "ENG-7", title: "Add login", state: "in_progress" },
+        }),
+      }),
+      buildOrder({
+        id: "ENG-5",
+        status: "completed",
+        completed_at: "2026-11-29T04:00:00Z",
+        stages: [buildStage({ task_key: "land", status: "completed" })],
+        delivery: buildDelivery({ issue: { key: "ENG-5", title: "Ship it", state: "done" } }),
+      }),
+      buildOrder({
+        id: "ENG-4",
+        status: "cancelled",
+        stages: [buildStage({ task_key: "execute", status: "cancelled" })],
+        delivery: buildDelivery({ issue: { key: "ENG-4", title: "Dropped", state: "cancelled" } }),
+      }),
+      buildOrder({
+        id: "meditate-1",
+        title: "Meditate on the brain",
+        status: "active",
+        stages: [buildStage({ task_key: "meditate", status: "running", session_id: "s-med" })],
+      }),
+    ],
+  });
+}
+
+function group(name: string) {
+  return within(screen.getByRole("region", { name }));
+}
 
 describe("Sidebar", () => {
   it("renders nav links", () => {
@@ -63,22 +133,125 @@ describe("Sidebar", () => {
     expect(screen.getByText("Scheduler")).toBeInTheDocument();
   });
 
-  it("renders orders from snapshot", () => {
-    mockSnapshot = buildSnapshot({
-      orders: [
-        buildOrder({
-          id: "order-1",
-          title: "Fix auth bug",
-          status: "active",
-          stages: [
-            buildStage({ status: "completed", task_key: "test", session_id: "s1" }),
-            buildStage({ status: "running", task_key: "execute", session_id: "s2" }),
-          ],
-        }),
-      ],
-    });
+  it("groups issues by board column, in board order", () => {
+    mockSnapshot = issueSnapshot();
     render(<Sidebar />);
-    expect(screen.getByText("Fix auth bug")).toBeInTheDocument();
+
+    const issues = within(screen.getByRole("region", { name: /^Issues/ }));
+    const headings = issues.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Todo1", "In Progress1", "In Review1", "Done1"]);
+    expect(group("Todo").getByText("Add dark mode")).toBeInTheDocument();
+    expect(group("In Progress").getByText("Add login")).toBeInTheDocument();
+    expect(group("In Review").getByText("Fix logout")).toBeInTheDocument();
+    expect(group("Done").getByText("Ship it")).toBeInTheDocument();
+    // A cancelled order is off the board, so off the sidebar too.
+    expect(screen.queryByText("Dropped")).not.toBeInTheDocument();
+  });
+
+  it("links each issue to its page", () => {
+    mockSnapshot = issueSnapshot();
+    render(<Sidebar />);
+
+    expect(screen.getByRole("link", { name: /ENG-7\s*Add login/ })).toHaveAttribute(
+      "href",
+      "/issues/ENG-7",
+    );
+    expect(screen.getByRole("link", { name: /ENG-10\s*Add dark mode/ })).toHaveAttribute(
+      "href",
+      "/issues/ENG-10",
+    );
+    // A backlog issue has no order, so no stages to show.
+    expect(group("Todo").queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("expands an issue to its stages, linking each to its agent's feed", async () => {
+    mockSnapshot = issueSnapshot();
+    render(<Sidebar />);
+    const user = userEvent.setup();
+
+    const inProgress = group("In Progress");
+    // An issue with a live stage starts expanded; one without starts shut.
+    const toggle = inProgress.getByRole("button", { name: "Hide stages of ENG-7" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(
+      group("In Review").getByRole("button", { name: "Show stages of ENG-8" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(inProgress.getByRole("link", { name: "execute 1" })).toHaveAttribute(
+      "href",
+      "/actor/s-exec",
+    );
+    expect(inProgress.getByRole("link", { name: "verify-ios 2" })).toHaveAttribute(
+      "href",
+      "/actor/s-verify",
+    );
+    // A stage that has not run has no feed to open.
+    expect(inProgress.queryByRole("link", { name: "docs 3" })).not.toBeInTheDocument();
+    expect(inProgress.getByText("docs 3")).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(inProgress.getByRole("button", { name: "Show stages of ENG-7" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(inProgress.getByText("execute 1").closest(".tree-stages")).toHaveAttribute("inert");
+  });
+
+  it("offers Review under an issue in review", async () => {
+    mockSnapshot = issueSnapshot();
+    render(<Sidebar />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Show stages of ENG-8" }));
+    expect(group("In Review").getByRole("link", { name: "Review" })).toHaveAttribute(
+      "href",
+      "/reviews?order=ENG-8",
+    );
+    expect(group("In Progress").queryByRole("link", { name: "Review" })).not.toBeInTheDocument();
+  });
+
+  it("puts orders with no issue under System", () => {
+    mockSnapshot = issueSnapshot();
+    render(<Sidebar />);
+
+    const system = within(screen.getByRole("region", { name: /^System/ }));
+    expect(system.getByText("Scheduler")).toBeInTheDocument();
+    expect(system.getByText("Meditate on the brain")).toBeInTheDocument();
+    expect(system.getByRole("link", { name: "meditate 1" })).toHaveAttribute(
+      "href",
+      "/actor/s-med",
+    );
+    const issues = within(screen.getByRole("region", { name: /^Issues/ }));
+    expect(issues.queryByText("Meditate on the brain")).not.toBeInTheDocument();
+  });
+
+  it("highlights the issue whose page is open", () => {
+    mockSnapshot = issueSnapshot();
+    mockPathname = "/issues/ENG-5";
+    render(<Sidebar />);
+
+    const link = screen.getByRole("link", { name: /ENG-5\s*Ship it/ });
+    expect(link).toHaveAttribute("aria-current", "page");
+    expect(link.parentElement?.className).toContain("active");
+  });
+
+  it("highlights the issue whose agent's feed is open", () => {
+    mockSnapshot = issueSnapshot();
+    mockPathname = "/actor/s-exec";
+    mockActiveChannel = { type: "agent", sessionId: "s-exec" };
+    render(<Sidebar />);
+
+    expect(
+      screen.getByRole("link", { name: /ENG-7\s*Add login/ }).parentElement?.className,
+    ).toContain("active");
+    expect(group("In Progress").getByRole("link", { name: "execute 1" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("shows an empty state with no issues", () => {
+    render(<Sidebar />);
+    expect(screen.getByText(/No issues yet/)).toBeInTheDocument();
   });
 
   it("renders repeated stage signatures as distinct indexed labels", async () => {
@@ -147,6 +320,23 @@ describe("Sidebar", () => {
     expect(screen.getByText("Bootstrapping schedule skill")).toBeInTheDocument();
   });
 
+  it("hides schedule-only orders once the schedule skill has run", () => {
+    mockSnapshot = buildSnapshot({
+      sessions: [buildSession({ id: "sched-1", task_key: "schedule", status: "completed" })],
+      orders: [
+        buildOrder({
+          id: "schedule",
+          title: "scheduling tasks based on your backlog",
+          status: "active",
+          stages: [buildStage({ status: "pending", task_key: "schedule" })],
+        }),
+      ],
+    });
+
+    render(<Sidebar />);
+    expect(screen.queryByText("scheduling tasks based on your backlog")).not.toBeInTheDocument();
+  });
+
   it("navigates to the scheduler feed when Scheduler clicked", async () => {
     mockActiveChannel = { type: "agent", sessionId: "s1" };
     render(<Sidebar />);
@@ -155,26 +345,24 @@ describe("Sidebar", () => {
     expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
   });
 
-  it("navigates to actor route when stage with session_id clicked", async () => {
+  it("links a system stage to its agent's feed", async () => {
     mockSnapshot = buildSnapshot({
       orders: [
         buildOrder({
           id: "order-1",
           title: "Test order",
           status: "active",
-          stages: [buildStage({ status: "running", task_key: "execute", session_id: "s1" })],
+          stages: [buildStage({ status: "completed", task_key: "execute", session_id: "s1" })],
         }),
       ],
     });
     render(<Sidebar />);
     const user = userEvent.setup();
-    // Click to expand the order first
     await user.click(screen.getByText("Test order"));
-    await user.click(screen.getByText("execute 1"));
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/actor/$id", params: { id: "s1" } });
+    expect(screen.getByRole("link", { name: "execute 1" })).toHaveAttribute("href", "/actor/s1");
   });
 
-  it("navigates to bootstrap actor when clicking schedule stage during bootstrap", async () => {
+  it("links the bootstrap schedule stage to the bootstrap session", async () => {
     mockSnapshot = buildSnapshot({
       sessions: [
         buildSession({
@@ -196,11 +384,57 @@ describe("Sidebar", () => {
     render(<Sidebar />);
     const user = userEvent.setup();
     await user.click(screen.getByText("Bootstrapping schedule skill"));
-    await user.click(screen.getByText("schedule 1"));
-    expect(mockNavigate).toHaveBeenCalledWith({
-      to: "/actor/$id",
-      params: { id: "bootstrap-schedule-123" },
+    expect(screen.getByRole("link", { name: "schedule 1" })).toHaveAttribute(
+      "href",
+      "/actor/bootstrap-schedule-123",
+    );
+  });
+
+  it("highlights the bootstrap order while its session's feed is open", () => {
+    mockActiveChannel = { type: "agent", sessionId: "bootstrap-schedule-123" };
+    mockPathname = "/actor/bootstrap-schedule-123";
+    mockSnapshot = buildSnapshot({
+      sessions: [
+        buildSession({
+          id: "bootstrap-schedule-123",
+          task_key: "schedule",
+          status: "running",
+        }),
+      ],
+      orders: [
+        buildOrder({
+          id: "schedule",
+          title: "scheduling tasks based on your backlog",
+          status: "active",
+          stages: [buildStage({ status: "pending", task_key: "schedule" })],
+        }),
+      ],
     });
+
+    render(<Sidebar />);
+    expect(screen.getByText("Bootstrapping schedule skill").closest("button")?.className).toContain(
+      "active",
+    );
+  });
+
+  it("shows a stage with a status it does not know as pending", async () => {
+    // The snapshot is outside data; a status newer than the UI must not crash it.
+    const unknown: StageStatus = JSON.parse('"paused"');
+    mockSnapshot = buildSnapshot({
+      orders: [
+        buildOrder({
+          id: "order-new",
+          title: "Order from a newer loop",
+          stages: [buildStage({ status: unknown, task_key: "execute" })],
+        }),
+      ],
+    });
+    render(<Sidebar />);
+    const user = userEvent.setup();
+    await user.click(screen.getByText("Order from a newer loop"));
+    expect(screen.getByText("execute 1").closest(".tree-stage")?.className).toContain(
+      "stage-pending",
+    );
   });
 
   it("displays total cost in footer", () => {
@@ -227,24 +461,14 @@ describe("Sidebar", () => {
     expect(screen.getByText("Live Feed").closest("a")?.className).not.toContain("active");
   });
 
-  it("navigates to actor route from non-feed page", async () => {
-    mockPathname = "/dashboard";
-    mockSnapshot = buildSnapshot({
-      orders: [
-        buildOrder({
-          id: "order-1",
-          title: "Test order",
-          status: "active",
-          stages: [buildStage({ status: "running", task_key: "execute", session_id: "s1" })],
-        }),
-      ],
-    });
-    render(<Sidebar />);
-    const user = userEvent.setup();
-    // Click to expand the order first
-    await user.click(screen.getByText("Test order"));
-    await user.click(screen.getByText("execute 1"));
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/actor/$id", params: { id: "s1" } });
+  it("highlights the scheduler only on its feed", () => {
+    mockPathname = "/board";
+    const view = render(<Sidebar />);
+    expect(screen.getByText("Scheduler").closest("button")?.className).not.toContain("active");
+
+    mockPathname = "/feed";
+    view.rerender(<Sidebar />);
+    expect(screen.getByText("Scheduler").closest("button")?.className).toContain("active");
   });
 
   it("navigates to the scheduler feed when Scheduler clicked from the board", async () => {

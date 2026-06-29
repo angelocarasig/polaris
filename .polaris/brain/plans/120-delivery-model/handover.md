@@ -185,7 +185,7 @@ For each DONE report:
 | 47 | files-changed-diff | ✅ (+ 5 MB cap, per-side highlighting, XSS test) |
 | 48 | workpad | ✅ |
 | 49 | board-view | ✅ |
-| 50 | issue-first-navigation | ☐ |
+| 50 | issue-first-navigation | ✅ (+ cards open issue page) |
 | 51 | new-issue-dialog | ☐ |
 | 52 | docs-sweep | ☐ |
 | 53 | e2e-local | ☐ |

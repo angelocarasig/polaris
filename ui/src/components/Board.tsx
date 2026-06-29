@@ -68,7 +68,7 @@ function BlockedBadge({ issue }: { issue: IssueView }) {
   const by = issue.blocked_by ?? [];
   return (
     <span
-      className="board-badge board-badge-blocked"
+      className="board-badge board-badge-blocked board-card-raised"
       title={by.length > 0 ? `Blocked by ${by.join(", ")}` : "Blocked in the tracker"}
     >
       Blocked
@@ -76,9 +76,22 @@ function BlockedBadge({ issue }: { issue: IssueView }) {
   );
 }
 
+// CardTitle is the card's main link, stretched over the whole card: the
+// issue's page.
+function CardTitle({ issueKey, title }: { issueKey: string; title: string }) {
+  return (
+    <Link to="/issues/$key" params={{ key: issueKey }} className="board-card-link">
+      {title}
+    </Link>
+  );
+}
+
 function IssueCard({ issue }: { issue: IssueView }) {
   return (
-    <article className="board-card board-card-issue" aria-label={`${issue.key} ${issue.title}`}>
+    <article
+      className="board-card board-card-issue board-card-linked"
+      aria-label={`${issue.key} ${issue.title}`}
+    >
       <div className="board-card-top">
         {issue.url ? (
           <a
@@ -94,32 +107,36 @@ function IssueCard({ issue }: { issue: IssueView }) {
         )}
         {isBlocked(issue) && <BlockedBadge issue={issue} />}
       </div>
-      <h3 className="board-card-title">{issue.title}</h3>
+      <h3 className="board-card-title">
+        <CardTitle issueKey={issue.key} title={issue.title} />
+      </h3>
       <Labels issue={issue} />
     </article>
   );
 }
 
-// CardTitle is the card's main link, stretched over the whole card: the
-// review page for an order in review, else the current agent's feed.
-function CardTitle({ order }: { order: BoardOrder }) {
-  const title = cardTitle(order);
-  if (isReviewOrder(order)) {
-    return (
-      <Link to="/reviews" search={{ order: order.id }} className="board-card-link">
-        {title}
-      </Link>
-    );
-  }
+// CardLinks are an order card's shortcuts past its issue page: the review
+// while the order is in review, and the current agent's feed.
+function CardLinks({ order }: { order: BoardOrder }) {
   const sessionId = agentSessionId(order);
-  if (sessionId) {
-    return (
-      <Link to="/actor/$id" params={{ id: sessionId }} className="board-card-link">
-        {title}
-      </Link>
-    );
+  const review = isReviewOrder(order);
+  if (!review && !sessionId) {
+    return null;
   }
-  return title;
+  return (
+    <span className="board-card-links board-card-raised">
+      {review && (
+        <Link to="/reviews" search={{ order: order.id }} className="board-card-shortcut">
+          Review
+        </Link>
+      )}
+      {sessionId && (
+        <Link to="/actor/$id" params={{ id: sessionId }} className="board-card-shortcut">
+          Feed
+        </Link>
+      )}
+    </span>
+  );
 }
 
 function StageLine({ order }: { order: BoardOrder }) {
@@ -146,11 +163,10 @@ function OrderCard({ order, now }: { order: BoardOrder; now: number }) {
   const { issue, pr } = delivery;
   const shot = latestScreenshot(order);
   const reviewOrder = isReviewOrder(order) ? order : null;
-  const hasLink = reviewOrder !== null || agentSessionId(order) !== undefined;
 
   return (
     <article
-      className={`board-card ${hasLink ? "board-card-linked" : ""} ${order.status === "failed" ? "board-card-failed" : ""}`}
+      className={`board-card board-card-linked ${order.status === "failed" ? "board-card-failed" : ""}`}
       aria-label={`${cardKey(order)} ${cardTitle(order)}`}
     >
       <div className="board-card-top">
@@ -185,7 +201,7 @@ function OrderCard({ order, now }: { order: BoardOrder; now: number }) {
       </div>
 
       <h3 className="board-card-title">
-        <CardTitle order={order} />
+        <CardTitle issueKey={cardKey(order)} title={cardTitle(order)} />
       </h3>
 
       {shot && (
@@ -206,6 +222,7 @@ function OrderCard({ order, now }: { order: BoardOrder; now: number }) {
           <span>{timeAgo(order.completed_at, now)}</span>
         )}
         {delivery.last_land_error && <span className="board-card-meta-error">Land failed</span>}
+        <CardLinks order={order} />
       </div>
 
       {reviewOrder && (

@@ -10,6 +10,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/loop"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 func TestLoadSnapshotBacklogListsIssuesWithoutOrders(t *testing.T) {
@@ -51,6 +52,35 @@ func TestLoadSnapshotBacklogListsIssuesWithoutOrders(t *testing.T) {
 	}
 	if !reflect.DeepEqual(snap.Backlog, want) {
 		t.Errorf("backlog = %+v, want %+v", snap.Backlog, want)
+	}
+}
+
+func TestUnorderedBacklogIgnoresCancelledOrders(t *testing.T) {
+	t.Parallel()
+	issues := []tracker.Issue{
+		{Key: "1", Title: "Cancelled by ID", State: tracker.IssueTodo},
+		{Key: "ENG-2", Title: "Cancelled by tracker key", State: tracker.IssueTodo},
+		{Key: "3", Title: "Failed", State: tracker.IssueInProgress},
+		{Key: "4", Title: "Completed", State: tracker.IssueTodo},
+	}
+	orders := []projection.OrderProjection{
+		{ID: "1", Status: string(state.OrderCancelled)},
+		{
+			ID:       "order-2",
+			Status:   string(state.OrderCancelled),
+			Delivery: &state.OrderDeliveryNode{Tracker: state.TrackerRef{Key: "ENG-2"}},
+		},
+		{ID: "3", Status: string(state.OrderFailed)},
+		{ID: "4", Status: string(state.OrderCompleted)},
+	}
+
+	got := unorderedBacklog(issues, orders)
+	want := []IssueView{
+		{Key: "1", Title: "Cancelled by ID", State: "todo"},
+		{Key: "ENG-2", Title: "Cancelled by tracker key", State: "todo"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("backlog = %+v, want %+v", got, want)
 	}
 }
 

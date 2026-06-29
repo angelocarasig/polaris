@@ -111,10 +111,16 @@ describe("DiffViewer", () => {
   it("highlights a file by its language", async () => {
     const { container } = render(<DiffViewer files={parseDiff(PATCH)} />);
 
-    // Starry-night tokens arrive asynchronously, once per file.
-    await vi.waitFor(() => {
-      expect(container.querySelector(".diff-row-add .diff-text span[class^='pl-']")).not.toBeNull();
-    });
+    // Starry-night tokens arrive asynchronously, once per file. Loading the
+    // grammars can take over a second while the rest of the suite runs.
+    await vi.waitFor(
+      () => {
+        expect(
+          container.querySelector(".diff-row-add .diff-text span[class^='pl-']"),
+        ).not.toBeNull();
+      },
+      { timeout: 5000 },
+    );
   });
 });
 

@@ -141,8 +141,10 @@ Per [[principles/outcome-oriented-execution]]:
 | ID | What | Needed by |
 |---|---|---|
 | P1 | A Linear test team with workflow states **Todo, In Progress, In Review, Merging, Rework, Done, Canceled**, a `polaris` label, and a personal API key exported as `LINEAR_API_KEY` | runtime checks in 30, 31, 51; gate 54 |
+|  | **Status (2026-11-29):** `LINEAR_API_KEY` is set in `~/.zprofile` and verified (viewer Angelo Carasig). User decision: use the existing **Aletheia** team (`ALE`) and delete every test issue and PR after gate 54 passes. Still missing on `ALE`: the **Merging** and **Rework** states and the `polaris` label. | |
 | P2 | A sandbox GitHub repo under `angelocarasig` (a small Go module with tests), with push access; `gh` logged in as angelocarasig (already active). **Exists (2026-11-29):** private `angelocarasig/polaris-sandbox`, cloned at `~/Repositories/polaris-sandbox` (`textutil` package with tests). | runtime checks in 32–35, 40, 41, 45; gate 53 |
 | P3 | A fork of Aletheia under `angelocarasig` (it already has accessibility identifiers, shared schemes and tests), cloned locally | runtime checks in 38, 39; gate 54 |
+|  | **Status (2026-11-29):** forking is disabled on the `aletheia-ios` org, so P3 is a private **copy**: `angelocarasig/aletheia-polaris-test` (`main` from upstream `5385c6b`), cloned at `~/Repositories/aletheia-polaris-test`. Push to `upstream` is disabled. Project `Aletheia.xcodeproj`, shared scheme `Aletheia`, bundle ID `moe.aletheia`. The P1 states and label were created on Linear team `ALE`: Merging `55e2814f…`, Rework `4c8e4f04…`, label polaris `c6f9b012…`. **Cleanup after gate 54:** delete the test issues and PRs, the repo copy, and (if the user wants) the two states and the label. | |
 | P4 | A GUI login session on this Mac during iOS proof runs, unless phase 36 shows it isn't needed | 36, 38, 54 |
 
 A phase whose runtime check needs a missing prerequisite can still land on its static checks. Its runtime check is then re-run at the gate.

@@ -1,6 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import { useSendControl } from "~/client";
 import type { ControlCommand, ReviewAction } from "~/client";
+import type { BoardOrder } from "~/lib/board";
+import { isReviewOrder } from "~/lib/reviews";
 import type { ReviewOrder } from "~/lib/reviews";
 
 // How long a sent action may go unconfirmed by the snapshot before the
@@ -85,11 +87,7 @@ function useReviewActions(order: ReviewOrder) {
     });
   }
 
-  function retryPublish() {
-    send({ action: "retry-publish", order_id: order.id });
-  }
-
-  return { act, retryPublish, waitingFor, unconfirmed, isPending };
+  return { act, waitingFor, unconfirmed, isPending };
 }
 
 // availability mirrors the loop's checks, so a button is only live when the
@@ -294,33 +292,37 @@ export function ReviewActions({
 
 // PublishError is mounted only while the order has a publish error. The
 // loop clears the error when it accepts the retry, so a later failure
-// mounts it afresh with the button live again.
-function PublishError({ order, error }: { order: ReviewOrder; error: string }) {
-  const { retryPublish, isPending } = useReviewActions(order);
+// mounts it afresh with the button live again. The loop retries a publish
+// only for an order in review, so only that offers the button.
+function PublishError({ order, error }: { order: BoardOrder; error: string }) {
+  const { mutate: send, isPending } = useSendControl();
   const [retried, setRetried] = useState(false);
   return (
     <div className="review-header-alert review-header-alert-row" role="alert">
       <span>
         <strong>Publishing the PR failed.</strong> {error}
       </span>
-      <button
-        type="button"
-        className="review-action-btn review-action-outline review-action-compact"
-        onClick={() => {
-          setRetried(true);
-          retryPublish();
-        }}
-        disabled={isPending || retried}
-      >
-        {retried ? "Retrying…" : "Retry publish"}
-      </button>
+      {isReviewOrder(order) && (
+        <button
+          type="button"
+          className="review-action-btn review-action-outline review-action-compact"
+          onClick={() => {
+            setRetried(true);
+            send({ action: "retry-publish", order_id: order.id });
+          }}
+          disabled={isPending || retried}
+        >
+          {retried ? "Retrying…" : "Retry publish"}
+        </button>
+      )}
     </div>
   );
 }
 
-// ReviewHeader heads the review page: the tracker issue, the PR, where the
-// order stands, and the reviewer's actions.
-export function ReviewHeader({ order }: { order: ReviewOrder }) {
+// ReviewHeader heads the review page and the issue page: the tracker
+// issue, the PR and where the order stands, plus the reviewer's actions
+// while the order is in review.
+export function ReviewHeader({ order }: { order: BoardOrder }) {
   const { delivery } = order;
   const { issue, pr } = delivery;
   const title = issue?.title || order.title || order.id;
@@ -345,6 +347,12 @@ export function ReviewHeader({ order }: { order: ReviewOrder }) {
             </>
           ) : (
             <span className="review-header-key review-header-key-muted">No tracker issue</span>
+          )}
+          {order.status === "failed" && (
+            <span className="review-pill review-pill-red">Order failed</span>
+          )}
+          {order.status === "cancelled" && (
+            <span className="review-pill review-pill-neutral">Order cancelled</span>
           )}
         </div>
 
@@ -398,7 +406,7 @@ export function ReviewHeader({ order }: { order: ReviewOrder }) {
         )}
       </div>
 
-      <ReviewActions order={order} />
+      {isReviewOrder(order) && <ReviewActions order={order} />}
     </header>
   );
 }

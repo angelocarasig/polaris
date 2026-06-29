@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   Outlet,
   RouterProvider,
@@ -119,8 +119,13 @@ async function renderBoard(snapshot: Snapshot) {
     path: "/actor/$id",
     component: () => null,
   });
+  const issue = createRoute({
+    getParentRoute: () => root,
+    path: "/issues/$key",
+    component: () => null,
+  });
   const router = createRouter({
-    routeTree: root.addChildren([board, reviews, actor]),
+    routeTree: root.addChildren([board, reviews, actor, issue]),
     history: createMemoryHistory({ initialEntries: ["/board"] }),
   });
   render(<RouterProvider router={router} />);
@@ -173,8 +178,15 @@ describe("Board", () => {
     );
     expect(active.getByRole("link", { name: "Add login" })).toHaveAttribute(
       "href",
-      "/actor/s-verify",
+      "/issues/ENG-7",
     );
+    expect(active.getByRole("link", { name: "Feed" })).toHaveAttribute("href", "/actor/s-verify");
+    expect(active.getByRole("link", { name: "Feed" }).parentElement).toHaveClass(
+      "board-card-raised",
+    );
+    expect(active.queryByRole("link", { name: "Review" })).not.toBeInTheDocument();
+    // No session has run on the failed order's stage, so no feed to open.
+    expect(card(/ENG-6/).queryByRole("link", { name: "Feed" })).not.toBeInTheDocument();
 
     expect(card(/ENG-8/).getByText("Round 2")).toBeInTheDocument();
     expect(card(/ENG-6/).getByText("Failed", { selector: ".board-badge" })).toBeInTheDocument();
@@ -182,6 +194,8 @@ describe("Board", () => {
 
     const todo = card(/ENG-10/);
     expect(todo.getByText("Blocked")).toHaveAttribute("title", "Blocked by ENG-7");
+    // Raised above the card's stretched link, so its tooltip can show.
+    expect(todo.getByText("Blocked")).toHaveClass("board-card-raised");
     expect(todo.getByText("High")).toBeInTheDocument();
     expect(todo.getByText("ui")).toBeInTheDocument();
   });
@@ -192,6 +206,10 @@ describe("Board", () => {
     expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(1);
     const review = card(/ENG-8/);
     expect(review.getByRole("link", { name: "Fix logout" })).toHaveAttribute(
+      "href",
+      "/issues/ENG-8",
+    );
+    expect(review.getByRole("link", { name: "Review" })).toHaveAttribute(
       "href",
       "/reviews?order=ENG-8",
     );
@@ -222,6 +240,19 @@ describe("Board", () => {
       },
       expect.anything(),
     );
+  });
+
+  it("links a Todo card to its issue page", async () => {
+    const router = await renderBoard(boardSnapshot());
+
+    const todo = card(/ENG-10/);
+    const link = todo.getByRole("link", { name: "Add dark mode" });
+    expect(link).toHaveAttribute("href", "/issues/ENG-10");
+    // A backlog issue has no order, so no review or feed shortcuts.
+    expect(todo.queryByRole("link", { name: "Feed" })).not.toBeInTheDocument();
+
+    fireEvent.click(link);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/issues/ENG-10"));
   });
 
   it("says so when a column is empty", async () => {
