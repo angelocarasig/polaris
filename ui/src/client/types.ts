@@ -21,7 +21,13 @@ import type {
   ProofKind,
   ReviewAction,
 } from "./enums";
-export type { FeedEvent, IssueView, PullRequestView } from "./generated-types";
+export type {
+  FeedEvent,
+  IssueView,
+  PullRequestView,
+  IssueCreateView,
+  TrackerView,
+} from "./generated-types";
 
 export type {
   LoopState,
@@ -110,6 +116,15 @@ export type ControlCommand = { id?: string } & (
   | { action: "review-rework"; order_id: string; value: string; prompt: string }
   | { action: "review-close"; order_id: string; value: string }
   | { action: "retry-publish"; order_id: string }
+  // A new tracker issue. The command id is the request id the snapshot's
+  // issue_creates report the outcome under.
+  | {
+      action: "issue-create";
+      title: string;
+      description?: string;
+      labels?: string[];
+      priority?: number;
+    }
   | { action: "park-review"; order_id: string; prompt?: string }
   | { action: "mode"; value: string }
   | { action: "set-max-concurrency"; value: string }

@@ -92,6 +92,8 @@ export function buildSnapshot(overrides?: Partial<Snapshot>): Snapshot {
     mode: "supervised",
     max_concurrency: 4,
     warnings: [],
+    tracker: { provider: "local", label: "" },
+    issue_creates: [],
     ...overrides,
   };
 }

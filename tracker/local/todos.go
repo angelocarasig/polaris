@@ -17,20 +17,30 @@ var (
 	reTag            = regexp.MustCompile(`#[A-Za-z0-9_-]+`)
 	reEstimate       = regexp.MustCompile(`~(small|medium|large)`)
 	rePlanRef        = regexp.MustCompile(`\[\[plans/([0-9]+-[^/]+)/overview\]\]`)
-	reNextID         = regexp.MustCompile(`next-id:\s*([0-9]+)`)
-	reSpaces         = regexp.MustCompile(`\s+`)
+	// reNextID matches only a whole comment line, so an item's text can
+	// never move the counter.
+	reNextID = regexp.MustCompile(`^<!--\s*next-id:\s*([0-9]+)\s*-->\s*$`)
+	reSpaces = regexp.MustCompile(`\s+`)
+	// reRequestMarker is the indented line Create puts right under an item
+	// it files, naming the create request.
+	reRequestMarker = regexp.MustCompile(`^\s+<!--\s*polaris:request\s+([A-Za-z0-9._:-]+)\s*-->\s*$`)
 )
 
-// todo is one numbered checkbox line of todos.md.
+// todo is one numbered checkbox line of todos.md, with the indented lines
+// under it as its description.
 type todo struct {
-	key      string
-	title    string
-	done     bool
-	tags     []string
-	section  string
-	estimate string
+	key         string
+	title       string
+	description string
+	done        bool
+	tags        []string
+	section     string
+	estimate    string
 	// plan is the plan overview path relative to the project root.
 	plan string
+	// requestID is the create request that filed the item, from its
+	// marker line; "" for items written by hand.
+	requestID string
 }
 
 // todos is a parsed todos.md.
@@ -39,6 +49,8 @@ type todos struct {
 	// nextID is the key the next added item takes: the next-id comment's
 	// value, or one past the highest key when the comment is absent.
 	nextID int
+	// maxID is the highest numeric key in the file, or 0.
+	maxID int
 }
 
 // readTodos parses the file at path. A missing file is an empty backlog.
@@ -59,8 +71,35 @@ func parseTodos(lines []string) todos {
 		section     string
 		maxID       int
 		commentNext int
+		// open is the index of the item whose description lines may
+		// follow, or -1.
+		open = -1
+		desc []string
 	)
-	for _, line := range lines {
+	closeItem := func() {
+		if open >= 0 {
+			parsed.items[open].description = dedent(desc)
+		}
+		open, desc = -1, nil
+	}
+	for i, line := range lines {
+		if open >= 0 && isDescriptionLine(line) {
+			// Only the line right under the item can be its request
+			// marker, so description text can never claim one.
+			if m := reRequestMarker.FindStringSubmatch(line); len(m) == 2 && i > 0 && reTodoLine.MatchString(lines[i-1]) {
+				parsed.items[open].requestID = m[1]
+				continue
+			}
+			desc = append(desc, line)
+			continue
+		}
+		if open >= 0 && strings.TrimSpace(line) == "" {
+			// A blank line belongs to the description only if more
+			// indented lines follow; dedent drops trailing blanks.
+			desc = append(desc, "")
+			continue
+		}
+		closeItem()
 		if m := reNextID.FindStringSubmatch(line); len(m) == 2 && commentNext == 0 {
 			if n, err := strconv.Atoi(m[1]); err == nil {
 				commentNext = n
@@ -79,12 +118,56 @@ func parseTodos(lines []string) todos {
 			maxID = n
 		}
 		parsed.items = append(parsed.items, item)
+		open = len(parsed.items) - 1
 	}
+	closeItem()
+	parsed.maxID = maxID
 	parsed.nextID = maxID + 1
 	if commentNext > 0 {
 		parsed.nextID = commentNext
 	}
 	return parsed
+}
+
+// descriptionIndent is how far Create indents an item's description lines.
+const descriptionIndent = "   "
+
+// isDescriptionLine reports whether line continues the item above it: it is
+// indented and not blank. An indented line can never be an item, a heading
+// or the next-id comment, whose patterns all start at the first column.
+func isDescriptionLine(line string) bool {
+	if strings.TrimSpace(line) == "" {
+		return false
+	}
+	return strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t")
+}
+
+// dedent joins description lines, removing the indent they share and any
+// blank lines at the end.
+func dedent(lines []string) string {
+	for len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	common := -1
+	for _, line := range lines {
+		if line == "" {
+			continue
+		}
+		n := len(line) - len(strings.TrimLeft(line, " \t"))
+		if common < 0 || n < common {
+			common = n
+		}
+	}
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		if len(line) >= common {
+			out[i] = strings.TrimRight(line[common:], " \t")
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 func parseTodoLine(line string) (todo, bool) {

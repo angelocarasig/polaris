@@ -186,7 +186,7 @@ For each DONE report:
 | 48 | workpad | ✅ |
 | 49 | board-view | ✅ |
 | 50 | issue-first-navigation | ✅ (+ cards open issue page) |
-| 51 | new-issue-dialog | ☐ |
+| 51 | new-issue-dialog | ✅ (+ crash-safe local create, WS read limit) |
 | 52 | docs-sweep | ☐ |
 | 53 | e2e-local | ☐ |
 | 54 | e2e-ios-linear | ☐ |

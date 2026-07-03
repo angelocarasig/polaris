@@ -1,0 +1,7 @@
+{
+  "data": {
+    "teams": {
+      "nodes": [ { "id": "team-eng", "key": "ENG" } ]
+    }
+  }
+}

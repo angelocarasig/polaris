@@ -53,6 +53,7 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventMainAdvanced:           reduceMainAdvanced,
 	ingest.EventRebaseCompleted:        reduceRebaseCompleted,
 	ingest.EventRebaseConflicted:       reduceRebaseConflicted,
+	ingest.EventIssueCreateRequested:   reduceIssueCreateRequested,
 }
 
 // Reduce is the default reducer implementation.

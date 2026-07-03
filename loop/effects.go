@@ -340,14 +340,15 @@ const (
 	trackerOutcomeOtherProvider = "other_provider"
 )
 
-// registerTrackerEffects registers the tracker_transition, tracker_workpad
-// and tracker_link handlers against the loop's tracker. A tracker error only
+// registerTrackerEffects registers the tracker_transition, tracker_workpad,
+// tracker_link and tracker_create handlers against the loop's tracker. A tracker error only
 // fails the effect, which the executor retries; it never stops the loop.
 func (l *Loop) registerTrackerEffects() {
 	handlers := map[reducer.EffectType]EffectHandler{
 		reducer.EffectTrackerTransition: trackerTransitionHandler(l.deps.Tracker, trackerProvider(l.config)),
 		reducer.EffectTrackerWorkpad:    trackerWorkpadHandler(l.deps.Tracker, trackerProvider(l.config)),
 		reducer.EffectTrackerLink:       trackerLinkHandler(l.deps.Tracker, trackerProvider(l.config)),
+		reducer.EffectTrackerCreate:     trackerCreateHandler(l.deps.Tracker),
 	}
 	for kind, handler := range handlers {
 		if err := l.registerEffectHandler(kind, handler); err != nil {
@@ -409,6 +410,51 @@ func trackerLinkHandler(tr tracker.Tracker, provider string) EffectHandler {
 			return trackerEffectDone(skip)
 		}
 		return trackerEffectResult(tr.AttachLink(ctx, ref, payload.URL, payload.Title))
+	}
+}
+
+// Outcomes a tracker_create effect completes with.
+const (
+	trackerOutcomeCreated = "created"
+	// trackerOutcomeRejected means the tracker refused the input; retrying
+	// the same input cannot help.
+	trackerOutcomeRejected = "rejected"
+)
+
+// TrackerCreateResult is a tracker_create effect's result payload.
+type TrackerCreateResult struct {
+	Outcome string `json:"outcome"`
+	Key     string `json:"key,omitempty"`
+	URL     string `json:"url,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+// trackerCreateHandler files the requested issue in the loop's tracker,
+// whichever it is now. Trackers make a repeat of the same request ID return
+// the first issue, so a retry after a crash files nothing new. A refused
+// input completes the effect as rejected instead of retrying.
+func trackerCreateHandler(tr tracker.Tracker) EffectHandler {
+	return func(ctx context.Context, effect reducer.Effect) EffectResult {
+		var payload reducer.TrackerCreatePayload
+		if err := json.Unmarshal(effect.Payload, &payload); err != nil {
+			return trackerEffectFailed(fmt.Errorf("decode tracker_create payload: %w", err))
+		}
+		issue, err := tr.Create(ctx, payload)
+		var result TrackerCreateResult
+		switch {
+		case err == nil:
+			result = TrackerCreateResult{Outcome: trackerOutcomeCreated, Key: issue.Key, URL: issue.URL, Title: issue.Title}
+		case errors.Is(err, tracker.ErrInvalidCreate):
+			result = TrackerCreateResult{Outcome: trackerOutcomeRejected, Error: err.Error()}
+		default:
+			return trackerEffectFailed(err)
+		}
+		data, err := json.Marshal(result)
+		if err != nil {
+			return trackerEffectFailed(fmt.Errorf("encode tracker_create result: %w", err))
+		}
+		return EffectResult{Status: reducer.EffectResultCompleted, Payload: data}
 	}
 }
 

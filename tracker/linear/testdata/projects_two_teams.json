@@ -1,0 +1,12 @@
+{
+  "data": {
+    "projects": {
+      "nodes": [
+        {
+          "id": "project-web",
+          "teams": { "nodes": [ { "id": "team-eng", "key": "ENG" }, { "id": "team-des", "key": "DES" } ] }
+        }
+      ]
+    }
+  }
+}

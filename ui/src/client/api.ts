@@ -33,6 +33,8 @@ export function normalizeSnapshot(raw: Snapshot): Snapshot {
     events_by_session: raw.events_by_session ?? {},
     feed_events: raw.feed_events ?? [],
     warnings: raw.warnings ?? [],
+    tracker: raw.tracker ?? { provider: "local", label: "" },
+    issue_creates: raw.issue_creates ?? [],
   };
 }
 

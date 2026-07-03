@@ -65,6 +65,9 @@ const (
 	// EffectTrackerLink attaches an order's PR link to its tracker issue.
 	EffectTrackerLink EffectType = "tracker_link"
 
+	// EffectTrackerCreate files a new tracker issue. It belongs to no order.
+	EffectTrackerCreate EffectType = "tracker_create"
+
 	// EffectNoopTest is a test-only effect kind. No production handler is
 	// registered for it; tests register one to exercise the executor.
 	EffectNoopTest EffectType = "noop_test"

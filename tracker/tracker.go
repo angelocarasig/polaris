@@ -8,7 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Tracker reads and writes issues in one tracker. Every write converges: it
@@ -28,6 +31,11 @@ type Tracker interface {
 	UpsertWorkpad(ctx context.Context, ref Ref, markdown string) error
 	// AttachLink attaches url to the issue, once per url.
 	AttachLink(ctx context.Context, ref Ref, url, title string) error
+	// Create files a new issue, opted in to Polaris so the loop schedules
+	// it. A repeat with the same CreateInput.RequestID returns the issue the
+	// first call filed instead of filing another. Input that fails
+	// NormalizeCreate returns an error wrapping ErrInvalidCreate.
+	Create(ctx context.Context, in CreateInput) (Issue, error)
 }
 
 // WorkpadMarker marks the one comment per issue that Polaris owns. Workpad
@@ -102,6 +110,136 @@ type Issue struct {
 // Ref returns the reference that addresses this issue in its tracker.
 func (i Issue) Ref() Ref {
 	return Ref{ID: i.ID, Key: i.Key}
+}
+
+// Limits on a new issue, checked by NormalizeCreate.
+const (
+	// MaxTitleLength is the longest title, in characters.
+	MaxTitleLength = 256
+	// MaxDescriptionLength is the longest description, in characters.
+	MaxDescriptionLength = 10000
+	// MaxLabels is the most labels a new issue may ask for, besides the
+	// tracker's opt-in label.
+	MaxLabels = 10
+	// MaxLabelLength is the longest label name, in characters.
+	MaxLabelLength = 64
+	// MaxPriority is the lowest priority: priorities run 1 (urgent) to 4
+	// (low), and 0 is none, as in Linear.
+	MaxPriority = 4
+	// MaxRequestIDLength is the longest CreateInput.RequestID.
+	MaxRequestIDLength = 128
+)
+
+// CreateInput is a new issue to file.
+type CreateInput struct {
+	// RequestID makes Create idempotent: a retry with the same RequestID
+	// returns the issue the first call filed. Empty means no retry safety.
+	RequestID   string   `json:"request_id,omitempty"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Labels      []string `json:"labels,omitempty"`
+	// Priority is 0 (none) or 1 (urgent) to 4 (low).
+	Priority int `json:"priority,omitempty"`
+}
+
+// ErrInvalidCreate reports a new issue the tracker refuses to file as given.
+// Retrying the same input cannot succeed.
+var ErrInvalidCreate = errors.New("new issue invalid")
+
+// NormalizeCreate returns in cleaned up for filing, or an error wrapping
+// ErrInvalidCreate. The title is collapsed to one line, so it can never
+// spill into a second backlog line; the description keeps its line breaks
+// but no other control characters; labels are trimmed and deduplicated
+// case-insensitively.
+func NormalizeCreate(in CreateInput) (CreateInput, error) {
+	out := CreateInput{Priority: in.Priority}
+
+	out.RequestID = strings.TrimSpace(in.RequestID)
+	if n := len(out.RequestID); n > MaxRequestIDLength {
+		return CreateInput{}, invalidCreate("request ID is %d characters, over the %d limit", n, MaxRequestIDLength)
+	}
+	for _, r := range out.RequestID {
+		if !isRequestIDRune(r) {
+			return CreateInput{}, invalidCreate("request ID has character %q outside letters, digits and ._:-", r)
+		}
+	}
+
+	if !utf8.ValidString(in.Title) || !utf8.ValidString(in.Description) {
+		return CreateInput{}, invalidCreate("title or description is not valid UTF-8")
+	}
+	out.Title = strings.Join(strings.Fields(in.Title), " ")
+	switch n := utf8.RuneCountInString(out.Title); {
+	case n == 0:
+		return CreateInput{}, invalidCreate("title empty")
+	case n > MaxTitleLength:
+		return CreateInput{}, invalidCreate("title is %d characters, over the %d limit", n, MaxTitleLength)
+	}
+	if hasControl(out.Title, "") {
+		return CreateInput{}, invalidCreate("title has a control character")
+	}
+
+	out.Description = strings.TrimSpace(strings.ReplaceAll(in.Description, "\r\n", "\n"))
+	if n := utf8.RuneCountInString(out.Description); n > MaxDescriptionLength {
+		return CreateInput{}, invalidCreate("description is %d characters, over the %d limit", n, MaxDescriptionLength)
+	}
+	if hasControl(out.Description, "\n\t") {
+		return CreateInput{}, invalidCreate("description has a control character")
+	}
+
+	seen := make(map[string]bool, len(in.Labels))
+	for _, raw := range in.Labels {
+		if !utf8.ValidString(raw) {
+			return CreateInput{}, invalidCreate("label is not valid UTF-8")
+		}
+		label := strings.TrimSpace(raw)
+		switch n := utf8.RuneCountInString(label); {
+		case n == 0:
+			return CreateInput{}, invalidCreate("label empty")
+		case n > MaxLabelLength:
+			return CreateInput{}, invalidCreate("label %q is %d characters, over the %d limit", label, n, MaxLabelLength)
+		}
+		if hasControl(label, "") {
+			return CreateInput{}, invalidCreate("label %q has a control character", label)
+		}
+		if folded := strings.ToLower(label); !seen[folded] {
+			seen[folded] = true
+			out.Labels = append(out.Labels, label)
+		}
+	}
+	if n := len(out.Labels); n > MaxLabels {
+		return CreateInput{}, invalidCreate("%d labels, over the %d limit", n, MaxLabels)
+	}
+
+	if out.Priority < 0 || out.Priority > MaxPriority {
+		return CreateInput{}, invalidCreate("priority %d outside 0 (none) to %d (low)", out.Priority, MaxPriority)
+	}
+	return out, nil
+}
+
+func invalidCreate(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalidCreate, fmt.Sprintf(format, args...))
+}
+
+// hasControl reports whether s has a control or line-breaking character
+// other than those in allowed.
+func hasControl(s, allowed string) bool {
+	for _, r := range s {
+		if strings.ContainsRune(allowed, r) {
+			continue
+		}
+		if unicode.IsControl(r) || r == ' ' || r == ' ' {
+			return true
+		}
+	}
+	return false
+}
+
+func isRequestIDRune(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return true
+	}
+	return strings.ContainsRune("._:-", r)
 }
 
 // ErrNotFound reports an issue the tracker does not have.

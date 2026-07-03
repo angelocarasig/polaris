@@ -15,6 +15,7 @@ import (
 
 	"github.com/angelocarasig/polaris/internal/snapshot"
 	"github.com/angelocarasig/polaris/loop"
+	"github.com/angelocarasig/polaris/tracker"
 	"github.com/fsnotify/fsnotify"
 	"github.com/gorilla/websocket"
 )
@@ -70,8 +71,13 @@ func (c *wsClient) writePump() {
 }
 
 // readPump reads client messages and dispatches by type.
+// wsReadLimit caps one client message, matching POST /api/control's body
+// cap. A larger message closes the connection.
+const wsReadLimit = 64 << 10
+
 func (c *wsClient) readPump(s *Server) {
 	defer c.Close()
+	c.conn.SetReadLimit(wsReadLimit)
 	for {
 		_, raw, err := c.conn.ReadMessage()
 		if err != nil {
@@ -350,6 +356,30 @@ var wsUpgrader = websocket.Upgrader{
 	},
 }
 
+// parseIssueCreate checks an issue-create against the tracker's limits, so
+// an oversized or multi-line title is refused here, before it reaches the
+// loop. The command ID doubles as the request ID the UI watches for.
+func parseIssueCreate(req controlRequest) (loop.ControlCommand, error) {
+	input, err := tracker.NormalizeCreate(tracker.CreateInput{
+		RequestID:   req.ID,
+		Title:       req.Title,
+		Description: req.Description,
+		Labels:      req.Labels,
+		Priority:    req.Priority,
+	})
+	if err != nil {
+		return loop.ControlCommand{}, err
+	}
+	return loop.ControlCommand{
+		ID:          input.RequestID,
+		Action:      "issue-create",
+		Title:       input.Title,
+		Description: input.Description,
+		Labels:      input.Labels,
+		Priority:    input.Priority,
+	}, nil
+}
+
 func parseControlRequest(action string, req controlRequest) (loop.ControlCommand, error) {
 	validActions := map[string]bool{
 		"pause": true, "resume": true, "drain": true, "skip": true,
@@ -358,10 +388,13 @@ func parseControlRequest(action string, req controlRequest) (loop.ControlCommand
 		"reorder": true, "stop": true, "set-max-concurrency": true,
 		"advance": true, "add-stage": true, "park-review": true,
 		"review-approve": true, "review-rework": true, "review-close": true,
-		"retry-publish": true,
+		"retry-publish": true, "issue-create": true,
 	}
 	if !validActions[action] {
 		return loop.ControlCommand{}, fmt.Errorf("unknown action: %s", action)
+	}
+	if action == "issue-create" {
+		return parseIssueCreate(req)
 	}
 	return loop.ControlCommand{
 		ID:       strings.TrimSpace(req.ID),

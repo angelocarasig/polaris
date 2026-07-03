@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { ActiveChannelProvider } from "~/client";
 import { connectWS } from "~/client/ws";
 import type { ChannelId } from "~/client";
+import { NewIssueProvider } from "~/components/NewIssueDialog";
 import { Sidebar } from "~/components/Sidebar";
 import "~/app.css";
 
@@ -46,10 +47,12 @@ function RootComponent() {
     <ActiveChannelProvider channel={activeChannel} onChannelChange={setActiveChannel}>
       <WSConnectionBridge />
       <Suspense fallback={<div className="h-screen bg-bg-depth" />}>
-        <div className="app-layout h-screen">
-          <Sidebar />
-          <Outlet />
-        </div>
+        <NewIssueProvider>
+          <div className="app-layout h-screen">
+            <Sidebar />
+            <Outlet />
+          </div>
+        </NewIssueProvider>
       </Suspense>
     </ActiveChannelProvider>
   );

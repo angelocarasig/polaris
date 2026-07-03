@@ -1,0 +1,25 @@
+{
+  "data": {
+    "issues": {
+      "nodes": [
+        {
+          "id": "9a1f0c2e-5b7d-4e8a-9c3b-0d6e1f2a3b4c",
+          "identifier": "ENG-124",
+          "title": "Add dark mode",
+          "description": "Follow the system setting.\n\n* keep contrast",
+          "url": "https://linear.app/acme/issue/ENG-124/add-dark-mode",
+          "priority": 3,
+          "state": { "id": "state-todo", "name": "Todo", "type": "unstarted" },
+          "stateHistory": {
+            "nodes": [
+              { "startedAt": "2026-11-29T10:00:00.000Z", "endedAt": null, "stateId": "state-todo" }
+            ]
+          },
+          "labels": { "nodes": [ { "name": "polaris" }, { "name": "Improvement" } ] },
+          "inverseRelations": { "nodes": [] }
+        }
+      ],
+      "pageInfo": { "hasNextPage": false, "endCursor": null }
+    }
+  }
+}

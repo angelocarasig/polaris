@@ -61,6 +61,13 @@ func (s *scriptedTracker) AttachLink(_ context.Context, ref tracker.Ref, url, ti
 	return s.record("link " + ref.Key + " " + url + " " + title)
 }
 
+func (s *scriptedTracker) Create(_ context.Context, in tracker.CreateInput) (tracker.Issue, error) {
+	if err := s.record("create " + in.Title); err != nil {
+		return tracker.Issue{}, err
+	}
+	return tracker.Issue{Key: "NEW-1", ID: "uuid-new-1", Title: in.Title, State: tracker.IssueTodo}, nil
+}
+
 // trackTestOrder gives order id a tracker issue with the same key, as if it
 // had been created from a backlog item.
 func trackTestOrder(t *testing.T, l *Loop, id string) {

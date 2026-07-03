@@ -42,6 +42,9 @@ type Tracker struct {
 	// per team for transitions.
 	statesMu   sync.Mutex
 	teamStates map[string][]workflowState
+
+	// create is where Create files issues, resolved once.
+	create createTargetCache
 }
 
 var _ tracker.Tracker = (*Tracker)(nil)

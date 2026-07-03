@@ -7,6 +7,7 @@ import (
 
 	"github.com/angelocarasig/polaris/internal/mode"
 	"github.com/angelocarasig/polaris/internal/projection"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	canonstate "github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/mise"
@@ -38,6 +39,88 @@ type LoopState struct {
 	TotalCostUSD   float64                 `json:"total_cost_usd"`
 	MaxConcurrency int                     `json:"max_concurrency"`
 	Warnings       []string                `json:"warnings"`
+	// Tracker is the tracker new issues are filed in.
+	Tracker TrackerInfo `json:"tracker"`
+	// IssueCreates are the New issue requests still in the effect ledger,
+	// oldest first.
+	IssueCreates []IssueCreateStatus `json:"issue_creates"`
+}
+
+// TrackerInfo names the loop's tracker and the label that opts an issue in
+// to Polaris ("" for the local tracker, where every item is in).
+type TrackerInfo struct {
+	Provider string `json:"provider"`
+	Label    string `json:"label"`
+}
+
+// Issue create statuses.
+const (
+	IssueCreatePending = "pending"
+	IssueCreateCreated = "created"
+	IssueCreateFailed  = "failed"
+)
+
+// IssueCreateStatus is how one New issue request stands. Error is why it
+// failed, or, while pending, why the last attempt did.
+type IssueCreateStatus struct {
+	RequestID string `json:"request_id"`
+	Status    string `json:"status"`
+	Key       string `json:"key,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// trackerInfo describes the configured tracker for the New issue dialog.
+func (l *Loop) trackerInfo() TrackerInfo {
+	info := TrackerInfo{Provider: trackerProvider(l.config)}
+	if info.Provider == trackerProviderLinear {
+		info.Label = l.config.Tracker.Linear.Label
+	}
+	return info
+}
+
+// issueCreateStatuses reads each tracker_create effect's progress from the
+// ledger.
+func (l *Loop) issueCreateStatuses() []IssueCreateStatus {
+	if l.effectLedger == nil {
+		return nil
+	}
+	var out []IssueCreateStatus
+	for _, record := range l.effectLedger.All() {
+		if record.Effect.Type != reducer.EffectTrackerCreate {
+			continue
+		}
+		var input reducer.TrackerCreatePayload
+		_ = json.Unmarshal(record.Effect.Payload, &input)
+		status := IssueCreateStatus{RequestID: input.RequestID, Status: IssueCreatePending, Title: input.Title}
+		switch record.Status {
+		case reducer.EffectLedgerDone:
+			var result TrackerCreateResult
+			if record.Result != nil {
+				_ = json.Unmarshal(record.Result.Payload, &result)
+			}
+			if result.Outcome == trackerOutcomeCreated {
+				status.Status = IssueCreateCreated
+				status.Key, status.URL = result.Key, result.URL
+				status.Title = stringx.FirstNonEmpty(result.Title, status.Title)
+			} else {
+				status.Status = IssueCreateFailed
+				status.Error = stringx.FirstNonEmpty(result.Error, "tracker refused the issue")
+			}
+		case reducer.EffectLedgerFailed:
+			status.Status = IssueCreateFailed
+			if record.Result != nil {
+				status.Error = record.Result.Error
+			}
+		default:
+			if record.Result != nil {
+				status.Error = record.Result.Error
+			}
+		}
+		out = append(out, status)
+	}
+	return out
 }
 
 func (l *Loop) publishState() {
@@ -83,6 +166,8 @@ func (l *Loop) buildLoopStateSnapshot() *LoopState {
 		TotalCostUSD:   totalCost,
 		MaxConcurrency: l.config.Concurrency.MaxConcurrency,
 		Warnings:       append([]string(nil), l.lastMiseWarnings...),
+		Tracker:        l.trackerInfo(),
+		IssueCreates:   l.issueCreateStatuses(),
 	}
 }
 
@@ -160,6 +245,7 @@ func cloneLoopState(state LoopState) LoopState {
 	cloned.ActiveCooks = append([]CookSummary(nil), state.ActiveCooks...)
 	cloned.RecentHistory = append([]mise.HistoryItem(nil), state.RecentHistory...)
 	cloned.Warnings = append([]string(nil), state.Warnings...)
+	cloned.IssueCreates = append([]IssueCreateStatus(nil), state.IssueCreates...)
 	cloned.ActiveSummary = mise.ActiveSummary{
 		Total:     state.ActiveSummary.Total,
 		ByTaskKey: make(map[string]int, len(state.ActiveSummary.ByTaskKey)),

@@ -170,6 +170,38 @@ type fakeTracker struct {
 	transitions []string // "key:state"
 	workpads    []string
 	links       []string
+	// creates records each Create; createErr fails them.
+	creates   []tracker.CreateInput
+	createErr error
+}
+
+// Create files a fake issue keyed "NEW-<n>", returning the first issue
+// again for a repeated request ID.
+func (f *fakeTracker) Create(_ context.Context, in tracker.CreateInput) (tracker.Issue, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.createErr != nil {
+		return tracker.Issue{}, f.createErr
+	}
+	for i, prior := range f.creates {
+		if in.RequestID != "" && prior.RequestID == in.RequestID {
+			return fakeCreatedIssue(i, prior), nil
+		}
+	}
+	f.creates = append(f.creates, in)
+	return fakeCreatedIssue(len(f.creates)-1, in), nil
+}
+
+func fakeCreatedIssue(i int, in tracker.CreateInput) tracker.Issue {
+	key := fmt.Sprintf("NEW-%d", i+1)
+	return tracker.Issue{Key: key, ID: key, Title: in.Title, State: tracker.IssueTodo, URL: "https://tracker.test/" + key}
+}
+
+// createsSnapshot returns every distinct Create input.
+func (f *fakeTracker) createsSnapshot() []tracker.CreateInput {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.creates)
 }
 
 func (f *fakeTracker) ListEligible(context.Context) ([]tracker.Issue, error) { return nil, nil }

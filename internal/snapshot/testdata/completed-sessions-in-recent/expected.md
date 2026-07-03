@@ -59,6 +59,11 @@ source_hash: 1cb77c7d977fa7ad6d286af69ee2c182b1064fb984df3d4c841ae5726389bbdd
   "total_cost_usd": 0,
   "mode": "",
   "max_concurrency": 0,
-  "warnings": null
+  "warnings": null,
+  "tracker": {
+    "provider": "",
+    "label": ""
+  },
+  "issue_creates": []
 }
 ```

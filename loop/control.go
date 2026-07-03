@@ -14,8 +14,11 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/internal/filex"
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 func (l *Loop) controlPaths() (controlPath string, ackPath string, lockPath string) {
@@ -281,6 +284,8 @@ func (l *Loop) dispatchControlCommand(cmd ControlCommand) error {
 		return l.controlReviewAction(cmd, state.ReviewActionClose)
 	case "retry-publish":
 		return l.controlRetryPublish(cmd.OrderID)
+	case "issue-create":
+		return l.controlIssueCreate(cmd)
 	default:
 		return fmt.Errorf("unsupported action")
 	}
@@ -359,6 +364,29 @@ func (l *Loop) controlStopKill(cook *cookHandle) error {
 	delete(l.cooks.activeCooksByOrder, cook.orderID)
 	l.cleanupCookWorktree(cook)
 	return nil
+}
+
+// controlIssueCreate asks for a new tracker issue. The command ID is the
+// request ID, so the UI can find the outcome in the snapshot's issue
+// creates, and a replayed command files nothing new.
+func (l *Loop) controlIssueCreate(cmd ControlCommand) error {
+	input, err := tracker.NormalizeCreate(tracker.CreateInput{
+		RequestID:   cmd.ID,
+		Title:       cmd.Title,
+		Description: cmd.Description,
+		Labels:      cmd.Labels,
+		Priority:    cmd.Priority,
+	})
+	if err != nil {
+		return fmt.Errorf("issue-create: %w", err)
+	}
+	if input.RequestID == "" {
+		return fmt.Errorf("issue-create: request ID empty")
+	}
+	if err := l.emitOrderEvent(ingest.EventIssueCreateRequested, reducer.IssueCreateRequestedPayload(input)); err != nil {
+		return err
+	}
+	return l.writeProjectionState()
 }
 
 func (l *Loop) writeLastAppliedSeq() error {

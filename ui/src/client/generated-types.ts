@@ -62,6 +62,36 @@ export interface Snapshot {
   mode: string;
   max_concurrency: number /* int */;
   warnings: string[];
+  /**
+   * Tracker is the tracker the New issue dialog files into.
+   */
+  tracker: TrackerView;
+  /**
+   * IssueCreates are recent New issue requests, oldest first.
+   */
+  issue_creates: IssueCreateView[];
+}
+/**
+ * TrackerView names the loop's tracker ("local" or "linear") and its opt-in
+ * label, which every new issue carries ("" for the local tracker, where
+ * every item is in).
+ */
+export interface TrackerView {
+  provider: string;
+  label: string;
+}
+/**
+ * IssueCreateView is one New issue request: "pending" while the tracker is
+ * filing it (Error is the last attempt's failure, if any), "created" with
+ * the new issue's key, or "failed" with why.
+ */
+export interface IssueCreateView {
+  request_id: string;
+  status: string;
+  key?: string;
+  url?: string;
+  title?: string;
+  error?: string;
 }
 /**
  * Session represents a single agent session.

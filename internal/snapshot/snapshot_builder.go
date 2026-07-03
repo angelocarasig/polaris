@@ -156,7 +156,25 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 		TotalCostUSD:    state.TotalCostUSD,
 		Mode:            projected.Mode,
 		MaxConcurrency:  state.MaxConcurrency,
+		Tracker:         TrackerView{Provider: state.Tracker.Provider, Label: state.Tracker.Label},
+		IssueCreates:    issueCreateViews(state.IssueCreates),
 	}, nil
+}
+
+// issueCreateViews converts the loop's New issue requests; never nil.
+func issueCreateViews(creates []loop.IssueCreateStatus) []IssueCreateView {
+	out := make([]IssueCreateView, 0, len(creates))
+	for _, c := range creates {
+		out = append(out, IssueCreateView{
+			RequestID: c.RequestID,
+			Status:    c.Status,
+			Key:       c.Key,
+			URL:       c.URL,
+			Title:     c.Title,
+			Error:     c.Error,
+		})
+	}
+	return out
 }
 
 // stageHoldsActiveSession reports whether a stage with the given projected

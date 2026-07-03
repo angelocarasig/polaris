@@ -1,0 +1,10 @@
+{
+  "data": {
+    "issueLabels": {
+      "nodes": [
+        { "id": "label-polaris-workspace", "name": "Polaris", "team": null },
+        { "id": "label-polaris", "name": "polaris", "team": { "id": "team-eng" } }
+      ]
+    }
+  }
+}

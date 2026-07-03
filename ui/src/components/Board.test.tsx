@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Board } from "./Board";
+import { NewIssueProvider } from "./NewIssueDialog";
 import { validateReviewSearch } from "~/lib/reviews";
 import { buildDelivery, buildOrder, buildProofItem, buildSnapshot, buildStage } from "~/test-utils";
 import type { Snapshot } from "~/client";
@@ -106,7 +107,13 @@ function boardSnapshot(): Snapshot {
 
 async function renderBoard(snapshot: Snapshot) {
   mockSnapshot = snapshot;
-  const root = createRootRoute({ component: Outlet });
+  const root = createRootRoute({
+    component: () => (
+      <NewIssueProvider>
+        <Outlet />
+      </NewIssueProvider>
+    ),
+  });
   const board = createRoute({ getParentRoute: () => root, path: "/board", component: Board });
   const reviews = createRoute({
     getParentRoute: () => root,
@@ -144,6 +151,14 @@ function card(name: RegExp) {
 describe("Board", () => {
   beforeEach(() => {
     mockMutate.mockReset();
+  });
+
+  it("opens the New issue dialog from the header", async () => {
+    await renderBoard(boardSnapshot());
+
+    const header = within(screen.getByRole("banner"));
+    fireEvent.click(header.getByRole("button", { name: /New issue/ }));
+    expect(screen.getByRole("dialog", { name: "New issue" })).toBeInTheDocument();
   });
 
   it("shows each issue in its tracker column", async () => {

@@ -1,0 +1,9 @@
+{
+  "data": {
+    "issueLabels": {
+      "nodes": [
+        { "id": "label-improvement", "name": "Improvement", "team": null }
+      ]
+    }
+  }
+}

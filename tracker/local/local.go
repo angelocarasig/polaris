@@ -3,8 +3,9 @@
 // {key: {state, changed_at}}, and an unchecked item with no entry is todo.
 // You approve or rework a local issue by editing that file.
 //
-// The tracker never adds or edits items: the todo and refine skills edit
-// todos.md directly.
+// Create files new items under "## Inbox" (the Polaris UI's New issue
+// dialog). The tracker never edits an item's text: the todo and refine
+// skills edit todos.md directly.
 package local
 
 import (
@@ -30,6 +31,7 @@ const StateFileName = "tracker-local.json"
 type Tracker struct {
 	todosPath string
 	statePath string
+	lockPath  string
 	now       func() time.Time
 	mu        sync.Mutex
 }
@@ -41,6 +43,7 @@ func New(layout paths.Layout) *Tracker {
 	return &Tracker{
 		todosPath: layout.Todos,
 		statePath: filepath.Join(layout.State, StateFileName),
+		lockPath:  filepath.Join(layout.State, LockFileName),
 		now:       time.Now,
 	}
 }
@@ -102,6 +105,13 @@ func (t *Tracker) Transition(_ context.Context, ref tracker.Ref, state tracker.I
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	// Every todos.md writer holds the file lock, so a transition never
+	// replaces the file under a concurrent Create.
+	lock, err := acquireLock(t.lockPath)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 
 	found, err := setChecked(t.todosPath, key, state == tracker.IssueDone)
 	if err != nil {
@@ -150,13 +160,14 @@ func (t *Tracker) issues() ([]tracker.Issue, error) {
 	issues := make([]tracker.Issue, 0, len(parsed.items))
 	for _, item := range parsed.items {
 		issue := tracker.Issue{
-			Key:    item.key,
-			ID:     item.key,
-			Title:  item.title,
-			State:  tracker.IssueTodo,
-			Labels: item.tags,
-			Plan:   item.plan,
-			Meta:   itemMeta(item),
+			Key:         item.key,
+			ID:          item.key,
+			Title:       item.title,
+			Description: item.description,
+			State:       tracker.IssueTodo,
+			Labels:      item.tags,
+			Plan:        item.plan,
+			Meta:        itemMeta(item),
 		}
 		if entry, ok := entries[item.key]; ok {
 			issue.State = entry.State

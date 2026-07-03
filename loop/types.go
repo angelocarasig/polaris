@@ -61,18 +61,24 @@ const (
 )
 
 type ControlCommand struct {
-	ID       string    `json:"id"`
-	Action   string    `json:"action"`
-	OrderID  string    `json:"order_id,omitempty"`
-	Name     string    `json:"name,omitempty"`
-	Target   string    `json:"target,omitempty"`
-	Prompt   string    `json:"prompt,omitempty"`
-	Value    string    `json:"value,omitempty"`
-	TaskKey  string    `json:"task_key,omitempty"`
-	Provider string    `json:"provider,omitempty"`
-	Model    string    `json:"model,omitempty"`
-	Skill    string    `json:"skill,omitempty"`
-	At       time.Time `json:"at,omitempty"`
+	ID       string `json:"id"`
+	Action   string `json:"action"`
+	OrderID  string `json:"order_id,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Target   string `json:"target,omitempty"`
+	Prompt   string `json:"prompt,omitempty"`
+	Value    string `json:"value,omitempty"`
+	TaskKey  string `json:"task_key,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Skill    string `json:"skill,omitempty"`
+	// Title, Description, Labels and Priority are the new issue of an
+	// issue-create command.
+	Title       string    `json:"title,omitempty"`
+	Description string    `json:"description,omitempty"`
+	Labels      []string  `json:"labels,omitempty"`
+	Priority    int       `json:"priority,omitempty"`
+	At          time.Time `json:"at,omitempty"`
 }
 
 type ControlAck struct {

@@ -17,6 +17,7 @@ import {
 import type { BoardCard, BoardColumn, BoardOrder } from "~/lib/board";
 import { isReviewOrder } from "~/lib/reviews";
 import { stageName } from "~/lib/stages";
+import { NewIssueButton } from "./NewIssueDialog";
 import { ReviewActions } from "./ReviewHeader";
 
 const STAGE_STATUS: Record<StageStatus, { label: string; tone: string }> = {
@@ -260,6 +261,9 @@ export function Board() {
         <span className="board-summary">
           {total} {total === 1 ? "issue" : "issues"}
         </span>
+        <div className="board-header-actions">
+          <NewIssueButton />
+        </div>
       </header>
       <div className="board-columns">
         {BOARD_COLUMNS.map((column) => {

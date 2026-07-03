@@ -243,6 +243,10 @@ func (f *fakeTracker) UpsertWorkpad(context.Context, tracker.Ref, string) error 
 
 func (f *fakeTracker) AttachLink(context.Context, tracker.Ref, string, string) error { return f.err }
 
+func (f *fakeTracker) Create(context.Context, tracker.CreateInput) (tracker.Issue, error) {
+	return tracker.Issue{}, f.err
+}
+
 func TestReadRecentEventsWatermark(t *testing.T) {
 	dir := t.TempDir()
 	eventsPath := filepath.Join(dir, "loop-events.ndjson")

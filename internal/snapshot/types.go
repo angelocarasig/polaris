@@ -56,6 +56,31 @@ type Snapshot struct {
 	Mode           string   `json:"mode"`
 	MaxConcurrency int      `json:"max_concurrency"`
 	Warnings       []string `json:"warnings"`
+
+	// Tracker is the tracker the New issue dialog files into.
+	Tracker TrackerView `json:"tracker"`
+	// IssueCreates are recent New issue requests, oldest first.
+	IssueCreates []IssueCreateView `json:"issue_creates"`
+}
+
+// TrackerView names the loop's tracker ("local" or "linear") and its opt-in
+// label, which every new issue carries ("" for the local tracker, where
+// every item is in).
+type TrackerView struct {
+	Provider string `json:"provider"`
+	Label    string `json:"label"`
+}
+
+// IssueCreateView is one New issue request: "pending" while the tracker is
+// filing it (Error is the last attempt's failure, if any), "created" with
+// the new issue's key, or "failed" with why.
+type IssueCreateView struct {
+	RequestID string `json:"request_id"`
+	Status    string `json:"status"`
+	Key       string `json:"key,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // Session represents a single agent session.

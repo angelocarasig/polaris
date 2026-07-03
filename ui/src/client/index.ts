@@ -11,6 +11,8 @@ export type {
   ProofKind,
   ReviewAction,
   IssueView,
+  IssueCreateView,
+  TrackerView,
   PullRequestView,
   EventLine,
   FeedEvent,

@@ -231,6 +231,12 @@ type controlRequest struct {
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`
 	Skill    string `json:"skill,omitempty"`
+	// Title, Description, Labels and Priority are an issue-create's new
+	// issue.
+	Title       string   `json:"title,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Labels      []string `json:"labels,omitempty"`
+	Priority    int      `json:"priority,omitempty"`
 }
 
 func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {

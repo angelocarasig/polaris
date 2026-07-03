@@ -92,6 +92,11 @@ func StartTracker(ctx context.Context, projectDir string, cfg config.Config, log
 	case len(missing) > 0:
 		logger.Warn("approval needs custom Linear states Merging and Rework", "missing", missing)
 	}
+	// New issues need the team, opt-in label and Todo state. Without them
+	// only the New issue dialog fails, and Create resolves them again.
+	if err := linear.PrepareCreate(ctx); err != nil {
+		logger.Warn("new Linear issues unavailable until resolved", "error", err)
+	}
 	return tr, nil
 }
 
@@ -147,6 +152,9 @@ func (f failedTracker) Transition(context.Context, tracker.Ref, tracker.IssueSta
 func (f failedTracker) UpsertWorkpad(context.Context, tracker.Ref, string) error { return f.err }
 func (f failedTracker) AttachLink(context.Context, tracker.Ref, string, string) error {
 	return f.err
+}
+func (f failedTracker) Create(context.Context, tracker.CreateInput) (tracker.Issue, error) {
+	return tracker.Issue{}, f.err
 }
 
 func defaultDependencies(projectDir, runtimeDir, polarisBin string, cfg config.Config, logger *slog.Logger, sink dispatcher.SessionEventSink, tr tracker.Tracker) Dependencies {

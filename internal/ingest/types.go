@@ -96,6 +96,11 @@ const (
 	// stopped on a conflict and was aborted.
 	EventRebaseCompleted  EventType = "rebase_completed"
 	EventRebaseConflicted EventType = "rebase_conflicted"
+
+	// EventIssueCreateRequested asks for a new tracker issue (the UI's New
+	// issue dialog). It plans a tracker_create effect keyed by its request
+	// ID; no order exists until the next sync schedules the issue.
+	EventIssueCreateRequested EventType = "issue_create_requested"
 )
 
 var allEventTypes = []EventType{
@@ -137,6 +142,7 @@ var allEventTypes = []EventType{
 	EventMainAdvanced,
 	EventRebaseCompleted,
 	EventRebaseConflicted,
+	EventIssueCreateRequested,
 }
 
 var knownEventTypeSet = func() map[EventType]struct{} {
