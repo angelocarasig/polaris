@@ -10,7 +10,7 @@ import (
 
 var statPath = os.Stat
 
-// Validate classifies repairable and fatal runtime diagnostics.
+// Validate classifies fatal and warning runtime diagnostics.
 func Validate(config Config) ValidationResult {
 	result := ValidationResult{
 		Diagnostics: make([]ConfigDiagnostic, 0),
@@ -19,7 +19,7 @@ func Validate(config Config) ValidationResult {
 	if config.Routing.Defaults.Provider == "" || config.Routing.Defaults.Model == "" {
 		result.Diagnostics = append(result.Diagnostics, ConfigDiagnostic{
 			FieldPath: "routing.defaults",
-			Message:   "provider and model must both be configured",
+			Message:   "routing defaults missing provider or model",
 			Severity:  DiagnosticSeverityFatal,
 			Fix:       "Set routing.defaults.provider and routing.defaults.model in .polaris/config.toml.",
 			Code:      DiagnosticCodeRoutingDefaultsMissing,
@@ -36,8 +36,18 @@ func Validate(config Config) ValidationResult {
 
 	if rd := stringx.Normalize(config.Runtime.Default); rd != "" {
 		switch rd {
-		case "process", "sprites", "cursor":
+		case "process", "cursor":
 			// Known runtimes — ok.
+		case "sprites":
+			// The loop only rejects a sprites delivery order when its stage
+			// completes, after the session has already run.
+			result.Diagnostics = append(result.Diagnostics, ConfigDiagnostic{
+				FieldPath: "runtime.default",
+				Message:   "the sprites runtime does not support delivery orders: their stages fail when the session completes",
+				Severity:  DiagnosticSeverityWarning,
+				Fix:       "Set runtime.default to \"process\" in .polaris/config.toml; delivery orders need the process runtime.",
+				Code:      DiagnosticCodeRuntimeDeliveryUnsupported,
+			})
 		default:
 			result.Diagnostics = append(result.Diagnostics, ConfigDiagnostic{
 				FieldPath: "runtime.default",

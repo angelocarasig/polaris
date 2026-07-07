@@ -275,6 +275,57 @@ func TestValidationClassification(t *testing.T) {
 	}
 }
 
+func TestValidateWarnsSpritesDefaultRuntime(t *testing.T) {
+	for _, tc := range []struct {
+		runtime string
+		want    bool
+	}{
+		{runtime: "sprites", want: true},
+		{runtime: "Sprites", want: true},
+		{runtime: "process", want: false},
+		{runtime: "", want: false},
+	} {
+		t.Run(tc.runtime, func(t *testing.T) {
+			config := DefaultConfig()
+			config.Runtime.Default = tc.runtime
+			result := Validate(config)
+			var got *ConfigDiagnostic
+			for i, d := range result.Diagnostics {
+				if d.Code == DiagnosticCodeRuntimeDeliveryUnsupported {
+					got = &result.Diagnostics[i]
+				}
+			}
+			if (got != nil) != tc.want {
+				t.Fatalf("runtime %q: delivery diagnostic present = %v, want %v", tc.runtime, got != nil, tc.want)
+			}
+			if got == nil {
+				return
+			}
+			if got.Severity != DiagnosticSeverityWarning || got.FieldPath != "runtime.default" {
+				t.Fatalf("diagnostic = %+v, want a runtime.default warning", *got)
+			}
+			if !strings.Contains(got.Fix, `"process"`) {
+				t.Fatalf("fix = %q, want it to name the process runtime", got.Fix)
+			}
+			if !result.CanSpawn() {
+				t.Fatal("a sprites default must not block spawning")
+			}
+		})
+	}
+}
+
+func TestValidateFatalWhenRoutingDefaultsMissing(t *testing.T) {
+	config := DefaultConfig()
+	config.Routing.Defaults.Model = ""
+	fatals := Validate(config).Fatals()
+	if len(fatals) != 1 || fatals[0].Code != DiagnosticCodeRoutingDefaultsMissing {
+		t.Fatalf("fatals = %+v, want one %s", fatals, DiagnosticCodeRoutingDefaultsMissing)
+	}
+	if got, want := fatals[0].Message, "routing defaults missing provider or model"; got != want {
+		t.Fatalf("message = %q, want %q", got, want)
+	}
+}
+
 func TestValidateExpandsHomeInAgentPath(t *testing.T) {
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)

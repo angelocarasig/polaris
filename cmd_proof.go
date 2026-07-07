@@ -174,6 +174,10 @@ type proofConfig struct {
 	StateDir    string                 `json:"state_dir"`
 	ProofDir    *string                `json:"proof_dir"`
 	BaselineDir string                 `json:"baseline_dir"`
+	// Remote is [github].remote, the git remote order branches push to.
+	Remote string `json:"remote"`
+	// Base is [github].base, the branch PRs target.
+	Base string `json:"base"`
 }
 
 func newProofConfigCmd(app *App) *cobra.Command {
@@ -193,6 +197,8 @@ func newProofConfigCmd(app *App) *cobra.Command {
 				FlowsDir:    layout.ProofFlows,
 				StateDir:    layout.State,
 				BaselineDir: filepath.Join(layout.State, proofBaselineRel),
+				Remote:      app.Config.GitHub.Remote,
+				Base:        app.Config.GitHub.Base,
 			}
 			if order := strings.TrimSpace(os.Getenv("POLARIS_ORDER_ID")); order != "" {
 				dir, err := layout.ProofState(order)
@@ -213,6 +219,8 @@ func newProofConfigCmd(app *App) *cobra.Command {
 			fmt.Fprintf(w, "state_dir:    %s\n", cfg.StateDir)
 			fmt.Fprintf(w, "proof_dir:    %s\n", proofDir)
 			fmt.Fprintf(w, "baseline_dir: %s\n", cfg.BaselineDir)
+			fmt.Fprintf(w, "remote:       %s\n", cfg.Remote)
+			fmt.Fprintf(w, "base:         %s\n", cfg.Base)
 			if ios := cfg.IOS; ios != nil {
 				fmt.Fprintln(w, "ios:")
 				fmt.Fprintf(w, "  workspace:        %s\n", ios.Workspace)

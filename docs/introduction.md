@@ -35,7 +35,9 @@ But there's something missing here.
 
 You need something to actually _schedule_ the skills. With what we have so far, we still have to manually run the `schedule` skill. That's a little better but not entirely different from where we started.
 
-What we need is a loop: something that reads the schedule, spawns an agent, lets it work, merges the result, and repeats. You also need to keep agents from stepping on each other: if two are working at the same time, they need separate copies of the repo.
+What we need is a loop: something that reads the schedule, spawns an agent, lets it work, hands you the result to review, and repeats. You also need to keep agents from stepping on each other: if two are working at the same time, they need separate copies of the repo.
+
+And the result should be something you can actually judge. A diff alone makes you re-run everything yourself. A PR with a demo video, test results and a note on what changed in the docs is something you can approve in a minute.
 
 It would be even better if the scheduler itself was an agent. Then we wouldn't need complicated workflow syntax or APIs.
 
@@ -47,7 +49,7 @@ Polaris is the framework that makes it possible for skills to run themselves. Gi
 polaris start
 ```
 
-Polaris figures out which of your skills can be scheduled, runs the scheduler agent, spawns agents in isolated git worktrees, merges their work back, and loops.
+Polaris figures out which of your skills can be scheduled and runs the scheduler agent. Each backlog issue gets its own branch and worktree, where agents implement it and prove it works. The result is one PR per issue. When you approve it, an agent rebases, re-checks and merges it, and Polaris loops.
 
 You write the skills. Polaris makes them run themselves.
 

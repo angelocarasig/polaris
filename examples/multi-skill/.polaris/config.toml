@@ -1,11 +1,11 @@
-mode = "auto"
+mode = "supervised"
 
 [routing.defaults]
 provider = "claude"
 model = "claude-sonnet-5-5"
 
 [skills]
-paths = [".agents/skills"]
+paths = [".polaris/skills", "~/.polaris/skills"]
 
 [concurrency]
 max_concurrency = 2

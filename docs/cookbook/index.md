@@ -5,6 +5,6 @@ Patterns for common Polaris setups. Each recipe is a project structure you can c
 | Pattern                                      | What it shows                                                        |
 | -------------------------------------------- | -------------------------------------------------------------------- |
 | [Minimal Loop](minimal-polaris-loop)          | The 2-skill hello world: schedule and execute, nothing else          |
-| [Multi-Stage Pipeline](multi-stage-pipeline) | Chained stages: execute, test, deploy                                |
+| [Multi-Stage Pipeline](multi-stage-pipeline) | Chained stages on one PR: execute, test, changelog                   |
 | [Self-Learning](self-learning)               | Reflect, meditate, and ruminate. Agents that improve their own brain |
 | [Model Routing](model-routing)               | Defaults + stage-level model/provider overrides                       |

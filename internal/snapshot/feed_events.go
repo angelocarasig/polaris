@@ -193,20 +193,6 @@ func readLoopEvents(runtimeDir string) []FeedEvent {
 			} else {
 				body = "Bootstrap exhausted"
 			}
-		case "sync.degraded":
-			label = "Sync"
-			category = "sync_degraded"
-			var p struct {
-				Reason  string                     `json:"reason"`
-				Failure *loop.EventFailureMetadata `json:"failure"`
-			}
-			_ = json.Unmarshal(raw.Payload, &p)
-			failureMetadata = p.Failure
-			if p.Reason != "" {
-				body = p.Reason
-			} else {
-				body = "Sync degraded"
-			}
 		case "promotion.failed":
 			label = "Rejected"
 			category = "promotion_failed"

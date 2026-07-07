@@ -2,48 +2,51 @@
 
 The polaris loop decides what work to do, when to do it, and which agent handles it. The scheduler is itself a [skill](/concepts/skills). It reads project state, evaluates skills with `schedule` fields, and writes work orders.
 
-## The Polaris Loop
+One tracker issue is one order, one branch and one PR. Every stage of an order commits to that branch, and nothing merges into `main` until you approve the PR.
+
+## The Polaris loop
 
 Each cycle follows this sequence:
 
-1. **Brief.** Polaris gathers current project state into a mise (short for _mise en place_, a French culinary term which means "putting in place"). This snapshot includes the backlog, active agents, recent history, available capacity, and registered schedulable skills.
-2. **Schedule.** The scheduling agent reads the mise and decides what to work on next. It writes decisions as orders to `.polaris/orders-next.json`.
-3. **Validate.** Polaris reads the new orders and validates them against the skill registry, then promotes the file to `.polaris/orders.json`.
-4. **Dispatch.** For each pending stage, Polaris spawns an agent session to do the work.
-5. **Execute.** The agent executes in an isolated worktree, reads the skill prompt, and does the work.
-6. **Merge.** When an agent finishes making changes, its changes merge back to the main branch. Merges are serialized to avoid conflicts.
+1. **Brief.** Polaris gathers current project state into a mise (short for _mise en place_, a French culinary term which means "putting in place"). This snapshot includes the backlog from the [tracker](/concepts/tracker), active agents, recent history, available capacity, and registered schedulable skills.
+2. **Schedule.** The scheduling agent reads the mise and decides what to work on next. It writes decisions as orders to `.polaris/state/orders-next.json`.
+3. **Validate.** Polaris validates the new orders against the skill registry and promotes them into its state.
+4. **Dispatch.** For each order's next pending stage, Polaris spawns an agent session in the order's worktree.
+5. **Execute.** The agent reads the skill prompt, does the work and commits to the order branch.
+6. **Deliver.** Polaris pushes the branch and keeps the order's PR up to date. When the last stage finishes, the order goes to review.
 
-The polaris loop runs continuously and reacts to file changes: when `orders-next.json` or `control.ndjson` changes on disk, Polaris runs a cycle immediately.
+The polaris loop runs continuously and reacts to file changes: when `orders-next.json` or `control.ndjson` changes on disk, Polaris runs a cycle immediately. Between cycles it polls the tracker and GitHub for review decisions.
 
-## Mise en Place
+## Mise en place
 
-Before each scheduling decision, Polaris builds a mise (a snapshot of everything the scheduler needs). Written to `.polaris/mise.json`, it contains:
+Before each scheduling decision, Polaris builds a mise (a snapshot of everything the scheduler needs). Written to `.polaris/state/mise.json`, it contains:
 
 | Section          | Contents                                                                    |
 | ---------------- | --------------------------------------------------------------------------- |
-| `backlog`        | Items from your backlog adapter (GitHub issues, Linear tickets, local file) |
+| `backlog`        | Tracker issues that are neither done nor cancelled, with their state        |
 | `active_summary` | Running agents grouped by skill, status, and runtime                        |
 | `resources`      | Total agent capacity and available slots                                    |
 | `recent_history` | Outcomes of recently completed sessions                                     |
+| `recent_events`  | Loop and external [events](/concepts/events) since the last schedule run    |
 | `task_types`     | All skills with `schedule` fields and their triggers                        |
 | `routing`        | Default provider/model configuration and available runtimes                  |
 | `warnings`       | Issues the scheduler should know about (stale config, failed registries)    |
 
-Because the mise is plain JSON, you can inspect it directly to see exactly what the scheduler sees.
+Because the mise is plain JSON, you can inspect it directly to see exactly what the scheduler sees. `polaris schema mise` prints its full schema.
 
 ## Orders
 
-An order is a unit of work with one or more stages. The scheduling agent writes orders to `.polaris/orders-next.json`.
+An order is a unit of work with one or more stages. The scheduling agent writes orders to `.polaris/state/orders-next.json`. The order `id` is the tracker issue's ID, exactly: that's how Polaris links the order to its issue, branch and PR.
 
 ```json
 {
-  "id": "order-abc",
+  "id": "42",
   "title": "Fix login timeout bug",
   "rationale": "High-priority backlog item, affects production",
   "stages": [
     {
       "do": "execute",
-      "prompt": "Fix the login timeout bug described in issue #42",
+      "prompt": "Fix the login timeout bug described in issue 42",
       "with": "claude",
       "model": "claude-opus-5-5"
     }
@@ -53,11 +56,13 @@ An order is a unit of work with one or more stages. The scheduling agent writes 
 
 | Field       | Description                            |
 | ----------- | -------------------------------------- |
-| `id`        | Unique identifier                      |
+| `id`        | The tracker issue ID                   |
 | `title`     | Human-readable summary                 |
 | `rationale` | Why the scheduler chose this work      |
 | `plan`      | Optional list of linked plan paths     |
 | `stages`    | Pipeline of stages to execute          |
+
+`polaris schema orders` prints the full schema.
 
 ## Stages
 
@@ -69,81 +74,43 @@ A stage is a single step within an order.
 | `prompt`       | Instructions for the agent                      |
 | `with`         | Agent provider for this stage                   |
 | `model`        | Model to use                                    |
-| `runtime`      | Where to run: `process` or `sprites`             |
-| `group`        | Parallel execution group number                 |
+| `runtime`      | Where to run. Delivery orders need `process`    |
 | `extra_prompt` | Supplemental instructions for the cook          |
 
-The loop manages stage lifecycle transitions automatically (pending, active, merging, completed, failed, cancelled). The scheduler does not write status fields.
+The loop manages stage status itself (pending, dispatching, running, review, completed, failed, skipped, cancelled). The scheduler does not write status fields.
 
-### Composition and Concurrency
+### Composition
 
-Stages run sequentially by default. The first stage finishes before the second starts. This is how you build pipelines: one stage's output feeds the next.
-
-```json
-{
-  "stages": [
-    {
-      "do": "execute",
-      "with": "codex",
-      "model": "gpt-5.4",
-      "runtime": "sprites"
-    },
-    {
-      "do": "quality",
-      "with": "claude",
-      "model": "claude-opus-5-5",
-      "runtime": "process"
-    },
-    {
-      "do": "reflect",
-      "with": "claude",
-      "model": "claude-opus-5-5",
-      "runtime": "process"
-    }
-  ]
-}
-```
-
-Each stage can use a different provider, model, and runtime. In this example, a fast coding model does the implementation on a cloud VM, then a reasoning model reviews the output locally. The scheduler decides these assignments when writing orders.
-
-Groups are how the scheduling agent expresses a dependency graph. Stages with the same `group` number run in parallel. All stages in a group must complete before the next group starts.
+Stages run one at a time, in order, all in the order's worktree. Each stage starts from the commits the previous one left on the branch, so one stage's output feeds the next. Polaris commits anything a stage leaves uncommitted when it ends.
 
 ```json
 {
   "stages": [
-    {
-      "do": "execute",
-      "with": "codex",
-      "model": "gpt-5.4",
-      "group": 0
-    },
-    {
-      "do": "execute",
-      "with": "codex",
-      "model": "gpt-5.4",
-      "group": 0
-    },
-    {
-      "do": "quality",
-      "with": "claude",
-      "model": "claude-opus-5-5",
-      "group": 1
-    }
+    { "do": "execute", "with": "codex", "model": "gpt-5.4" },
+    { "do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5" },
+    { "do": "docs", "with": "claude", "model": "claude-sonnet-5-5" },
+    { "do": "quality", "with": "claude", "model": "claude-opus-5-5" },
+    { "do": "reflect", "with": "claude", "model": "claude-opus-5-5" }
   ]
 }
 ```
 
-For example, here 2 execute stages run concurrently (group 0), then quality runs after both finish (group 1). Useful when a plan has independent phases that can be split across agents.
+Each stage can use a different provider and model. In this example a coding model does the implementation, then cheaper and stronger models prove and review it. The scheduler decides these assignments when writing orders.
+
+The shared skills library's `schedule` skill composes every order from the same delivery pipeline: `plan` (for issues labelled `needs-plan`), `execute`, `verify-ios` (when the project has `[proof.ios]`), `test-proof`, `docs`, `quality` and `reflect`.
+
+### Proof
+
+Proof stages register what they produce with `polaris proof add`: a demo video and screenshots, test results, a docs summary, a quality note. Polaris builds the PR description from that proof and attaches the media to the PR, so the reviewer sees evidence, not only a diff. Media stays under `.polaris/state/proof/` and is never committed.
 
 ### Routing
 
 Each stage specifies a provider, model, and runtime. The scheduler can route different stages to different configurations:
 
 - Run analysis on a powerful model, then run tests on a cheaper one
-- Execute locally for fast iteration, or on cloud VMs for parallel throughput
-- Match the model to the task: a coding model for implementation, a reasoning model for architecture
+- Match the model to the task: a coding model for implementation, a reasoning model for review
 
-Default routing comes from `.polaris.toml`:
+Default routing comes from `.polaris/config.toml`:
 
 ```toml
 [routing.defaults]
@@ -153,13 +120,27 @@ model = "claude-opus-5-5"
 
 The scheduling agent can override defaults per stage when writing orders. See [Runtimes](/concepts/runtimes) for where stages execute.
 
-## Agent Concurrency
+## From review to merge
 
-Multiple agents run in parallel, each in its own git worktree. The `max_concurrency` setting controls how many run at once:
+When an order's last stage finishes, Polaris publishes the PR body, attaches the proof, marks the PR ready and moves the issue to In Review. The order is now `in_review`: neither running nor finished. What happens next depends on the tracker state you set (see [Modes](/concepts/modes) and [Tracker](/concepts/tracker#review-decisions)):
+
+- **Approve** (`merging`): Polaris adds a `land` stage. It rebases the branch onto its base, re-runs the checks, waits for CI, refuses while a review thread is unresolved, and squash-merges. Polaris marks the order done only when GitHub reports the PR merged.
+- **Request changes** (`rework`): Polaris adds a `revise` stage that reads the PR comments, fixes or answers each one, and commits on the same branch. The proof stages run again, then the PR returns to review.
+- **Close**: Polaris closes the PR and cancels the order.
+
+The `revise`, `land` and `resolve` skills have a `stage_kind` instead of a `schedule:` field. Polaris adds them itself; the scheduler never does.
+
+### When `main` moves
+
+When the base branch advances, Polaris rebases every open order onto it. An order that already has proof re-runs its proof stages, so you never review proof of code that no longer matches the base. If the rebase conflicts, Polaris adds a `resolve` stage that rebases by hand, keeps both sides' intent and records how it resolved each conflict.
+
+## Agent concurrency
+
+Multiple orders run in parallel, each in its own worktree under `.polaris/worktrees/`. The `max_concurrency` setting controls how many agent sessions run at once:
 
 ```toml
 [concurrency]
 max_concurrency = 4
 ```
 
-Each agent works on an isolated branch. When it finishes, its changes enter a merge queue. Merges are serialized, one at a time, to keep the main branch clean. If a merge fails, the stage is marked failed and can be retried.
+Stages within one order never run in parallel, so concurrency is across orders. A failed order keeps its branch, PR and tracker link; `requeue` resumes it on the same branch.

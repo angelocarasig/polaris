@@ -285,6 +285,8 @@ func TestProofConfigJSON(t *testing.T) {
 		"state_dir":    state,
 		"proof_dir":    s.proofDir(),
 		"baseline_dir": filepath.Join(state, "proof-baseline"),
+		"remote":       "origin",
+		"base":         "main",
 	}
 	for k, v := range want {
 		if gv, ok := got[k]; !ok || gv != v {
@@ -302,6 +304,34 @@ func TestProofConfigJSON(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil || got["proof_dir"] != nil {
 		t.Fatalf("proof_dir outside a session = %v, %v; want null", got["proof_dir"], err)
+	}
+}
+
+func TestProofConfigGitHubRemoteAndBase(t *testing.T) {
+	s := newProofSession(t)
+	writeTestFile(t, filepath.Join(s.project, ".polaris", "config.toml"),
+		"[github]\nremote = \"upstream\"\nbase = \"develop\"\n")
+	out, err := runProofCmd(t, "", "config", "--json")
+	if err != nil {
+		t.Fatalf("proof config: %v", err)
+	}
+	var got struct {
+		Remote string `json:"remote"`
+		Base   string `json:"base"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	if got.Remote != "upstream" || got.Base != "develop" {
+		t.Fatalf("remote, base = %q, %q; want upstream, develop", got.Remote, got.Base)
+	}
+
+	out, err = runProofCmd(t, "", "config")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "remote:       upstream\n") || !strings.Contains(out, "base:         develop\n") {
+		t.Fatalf("text output lacks remote and base:\n%s", out)
 	}
 }
 

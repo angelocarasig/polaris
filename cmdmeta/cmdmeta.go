@@ -55,6 +55,7 @@ func Commands() []Command {
 		{Name: "event", Short: "Manage loop events", Subcommands: []Command{
 			{Name: "emit", Short: "Emit an external event", Flags: []Flag{
 				{Name: "payload", Type: "string", Desc: "Event payload as JSON"},
+				{Name: "session", Type: "string", Desc: "Session ID (writes to session event log instead of loop event log)"},
 			}},
 		}},
 		{Name: "proof", Short: "Register and inspect an order's proof", Subcommands: []Command{

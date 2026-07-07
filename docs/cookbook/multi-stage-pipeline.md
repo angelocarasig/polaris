@@ -1,80 +1,78 @@
 # Multi-Stage Pipeline
 
-The minimal loop runs a single skill per order. Real projects need more: implement, then test, then deploy. Multi-stage orders chain skills together so each stage runs only after the previous one passes.
+The minimal loop runs a single skill per order. Real projects need more: implement, then test, then record the change. Multi-stage orders chain skills together on one branch, so the PR carries every stage's commits and proof. The same files are in the repository's [`examples/multi-skill`](https://github.com/angelocarasig/polaris/tree/main/examples/multi-skill).
 
 ## What changes from the minimal setup
 
-You add more skills and tell the scheduler to create orders with multiple stages. The config also sets routing defaults and concurrency.
+You add more skills and tell the scheduler to create orders with multiple stages. The config also raises concurrency.
 
 ## Configuration
 
-`.polaris.toml`:
+`.polaris/config.toml`:
 
 ```toml
-mode = "auto"
+mode = "supervised"
 
 [routing.defaults]
 provider = "claude"
 model = "claude-sonnet-5-5"
 
 [skills]
-paths = [".agents/skills"]
+paths = [".polaris/skills", "~/.polaris/skills"]
 
 [concurrency]
 max_concurrency = 2
 ```
 
-Two things are new here. Routing defaults define the baseline provider/model for generated stages, and `max_concurrency = 2` lets two agents work simultaneously in separate worktrees.
-This cookbook pins `mode = "auto"` so the pipeline can run end-to-end unattended. Omit `mode` to use the default `supervised` behavior.
+`max_concurrency = 2` lets two orders be mid-pipeline at once, each in its own worktree on its own branch.
 
 ## Additional skills
 
-The schedule and execute skills are the same as the [minimal loop](minimal-polaris-loop). You add two more.
+The execute skill is the same as the [minimal loop](minimal-polaris-loop). You add two more.
 
 ### Test
 
-`.agents/skills/test/SKILL.md`:
+`.polaris/skills/test/SKILL.md`:
 
 ```yaml
 ---
 name: test
-description: Runs the project test suite and reports results.
-schedule: "After execute stages complete, to verify changes"
+description: Runs the project test suite and registers the results as proof.
+schedule: "After execute in every order, to prove the change passes the tests"
+stage_kind: proof
 ---
 
 # Test
 
-Run the project test suite against the changes made in the previous stage.
+Run the project's test suite on the order branch and register the results,
+so the reviewer sees them in the PR.
 
-## Steps
-
-1. Read the test configuration for the project.
-2. Run the full test suite.
-3. Report results: pass or fail with details.
-4. If tests fail, describe what broke and why.
+1. Run the test commands for the project.
+2. Outside the worktree, write a markdown summary (tests.md) and its
+   metadata (tests.json): {passed, failed, skipped, duration_s,
+   coverage_pct, failures: [{name, message, file, line}]}.
+3. Register them: `polaris proof add tests.md --kind tests --title "Tests: <passed>/<total> passed" --meta-json tests.json`.
+4. If tests fail because of this order's change, fix the cause and commit.
 ```
 
-### Deploy
+`polaris proof add` is how a stage attaches evidence to the PR. Polaris renders `tests` proof as a results table in the PR description. `stage_kind: proof` makes the stage run again after every rework round and rebase, so the results always match the code under review. The library's `test-proof` skill does the same with scripts for `go test`, vitest, jest and `xcodebuild test`, including coverage change against the base.
 
-`.agents/skills/deploy/SKILL.md`:
+### Changelog
+
+`.polaris/skills/changelog/SKILL.md`:
 
 ```yaml
 ---
-name: deploy
-description: Deploys the project to the target environment.
-schedule: "After test stages pass, to ship verified changes"
+name: changelog
+description: Adds the order's change to CHANGELOG.md.
+schedule: "Last stage of every order, after test"
 ---
 
-# Deploy
+# Changelog
 
-Deploy the verified changes to the target environment.
-
-## Steps
-
-1. Confirm all test stages passed.
-2. Run the deployment process.
-3. Verify the deployment succeeded.
-4. Report the deployment status.
+Add one line for this order's change under `## Unreleased` in `CHANGELOG.md`.
+Read `git log --oneline main..HEAD` to see what the order changed. Commit with
+`docs(changelog): <summary>`.
 ```
 
 Both skills have `schedule` fields, which registers them as schedulable skills the scheduler can include in orders.
@@ -87,33 +85,32 @@ The scheduler now creates orders with three stages instead of one:
 {
   "orders": [
     {
-      "id": "todo-1",
+      "id": "1",
       "title": "Add /healthz endpoint",
       "rationale": "Standard health check for the API",
-      "status": "active",
       "stages": [
-        { "skill": "execute", "status": "pending" },
-        { "skill": "test", "status": "pending" },
-        { "skill": "deploy", "status": "pending" }
+        { "do": "execute", "prompt": "Add a /healthz endpoint that returns 200" },
+        { "do": "test" },
+        { "do": "changelog" }
       ]
     }
   ]
 }
 ```
 
-Stages run in sequence within an order. The test skill runs only after execute finishes. Deploy runs only after tests pass. If any stage fails, the remaining stages don't run.
+Stages run in sequence within an order. The test stage starts from execute's commits, and changelog from test's. If any stage fails, the order stops, keeping its branch and PR, until you requeue it.
 
 ## Project principles
 
-`brain/principles.md`:
+`.polaris/brain/principles.md`:
 
 ```markdown
-- Test before deploy. Never ship code that has not passed the test suite.
+- Test before review. Never send a PR to review with a failing test suite.
 - Small changes. Each commit should be one logical change.
 - Conventional commits.
 ```
 
-The brain isn't just for backlog items. Principles give the agent context about how your project works. The execute skill reads them to understand coding standards. The test skill reads them to know what "passing" means for your project.
+Principles give the agent context about how your project works. The execute skill reads them to understand coding standards.
 
 ## How the pipeline runs
 
@@ -122,9 +119,9 @@ polaris start
 ```
 
 1. The scheduler reads the backlog and creates multi-stage orders.
-2. An agent picks up an order and runs the execute stage, implements the change, and commits.
-3. The same worktree passes to the test stage. An agent runs the test suite against the changes.
-4. If tests pass, the deploy stage runs. If they fail, the order stops.
+2. Polaris creates the order's branch and worktree. An agent runs execute there, implements the change, and commits. Polaris opens a draft PR.
+3. In the same worktree, an agent runs the test suite and registers the results.
+4. Changelog records the change. Polaris publishes the proof in the PR description and marks it ready for review.
 5. With `max_concurrency = 2`, a second order can start while the first is mid-pipeline.
 
-The pipeline is sequential within an order but concurrent across orders. Two different backlog items can progress through their pipelines at the same time.
+Request changes on the PR, and a `revise` stage from the shared library addresses your comments on the same branch.

@@ -164,7 +164,7 @@ func normalizeCanonicalStageStatus(status string) string {
 		return "pending"
 	// orders.json shows a stage parked for review as active, like a
 	// running one.
-	case "dispatching", "running", "merging", "review":
+	case "dispatching", "running", "review":
 		return "busy"
 	case "completed":
 		return "completed"
@@ -228,7 +228,7 @@ func newIntegrationEnv(t *testing.T, orders OrdersFile, opts ...integrationOpt) 
 }
 
 // --- Success pipeline end-to-end ---
-// consumeOrdersNext → prepareOrdersForCycle → dispatchableStages → spawnCook →
+// consumeOrdersNext → prepareOrdersForCycle → planCycleSpawns → spawnCook →
 // handleCompletion → advanceOrder → persist → next cycle dispatches next stage.
 
 func TestIntegrationSuccessPipeline(t *testing.T) {

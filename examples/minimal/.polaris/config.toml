@@ -1,0 +1,10 @@
+mode = "supervised"
+
+[routing.defaults]
+provider = "claude"
+model = "claude-sonnet-5-5"
+
+[skills]
+# Project skills first, then the shared library (land, revise, resolve)
+# that `polaris skills install` links into ~/.polaris/skills.
+paths = [".polaris/skills", "~/.polaris/skills"]

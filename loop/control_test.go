@@ -626,9 +626,8 @@ func TestFailedOrderRequiresRequeueBeforeDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read orders: %v", err)
 	}
-	candidates := dispatchableStages(orders, nil, nil, nil)
-	if len(candidates) != 0 {
-		t.Fatal("failed order should not dispatch before requeue")
+	if idx, _ := activeStageForOrder(orders.Orders[0]); orders.Orders[0].Status != OrderStatusFailed || idx != -1 {
+		t.Fatalf("before requeue: order status = %q, dispatchable stage = %d, want failed with none", orders.Orders[0].Status, idx)
 	}
 
 	if err := l.controlRequeue("42"); err != nil {
@@ -638,8 +637,7 @@ func TestFailedOrderRequiresRequeueBeforeDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read orders after requeue: %v", err)
 	}
-	candidates = dispatchableStages(orders, nil, nil, nil)
-	if len(candidates) != 1 {
-		t.Fatalf("candidates = %d, want 1 after requeue", len(candidates))
+	if idx, stage := activeStageForOrder(orders.Orders[0]); orders.Orders[0].Status != OrderStatusActive || idx != 0 || stage.Status != StageStatusPending {
+		t.Fatalf("after requeue: order status = %q, dispatchable stage = %d, want active with stage 0 pending", orders.Orders[0].Status, idx)
 	}
 }

@@ -22,7 +22,6 @@ const (
 	LoopEventOrderRequeued      LoopEventType = "order.requeued"
 	LoopEventScheduleCompleted  LoopEventType = "schedule.completed"
 	LoopEventRegistryRebuilt    LoopEventType = "registry.rebuilt"
-	LoopEventSyncDegraded       LoopEventType = "sync.degraded"
 	LoopEventBootstrapCompleted LoopEventType = "bootstrap.completed"
 	LoopEventBootstrapExhausted LoopEventType = "bootstrap.exhausted"
 	LoopEventPromotionFailed    LoopEventType = "promotion.failed"

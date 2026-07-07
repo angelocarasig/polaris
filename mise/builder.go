@@ -334,11 +334,6 @@ func eventSummary(eventType string, payload json.RawMessage) string {
 		return "order " + orderID + " requeued"
 	case "registry.rebuilt":
 		return "skill registry rebuilt"
-	case "sync.degraded":
-		if reason != "" {
-			return "sync degraded: " + reason
-		}
-		return "sync degraded"
 	case "bootstrap.completed":
 		return "bootstrap completed"
 	case "bootstrap.exhausted":

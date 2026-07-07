@@ -264,13 +264,16 @@ func TestVerifyIOSSplitFlowRejects(t *testing.T) {
 
 var updateGolden = flag.Bool("update", false, "rewrite the test-proof golden files")
 
-// fakePolaris is a polaris stand-in for the test-proof scripts: `proof
-// config --json` prints a config rooted at state, and every other call is
-// appended to calls, one line of arguments each.
+// fakePolaris is a polaris stand-in for the skill scripts: `proof config
+// --json` prints a config rooted at state, and every other call is appended
+// to calls, one line of arguments each.
 type fakePolaris struct {
 	bin, state, calls string
+	ios               bool
 }
 
+// newFakePolaris returns a fake whose config has the default [github]
+// remote and base, origin and main.
 func newFakePolaris(t *testing.T, ios bool) fakePolaris {
 	t.Helper()
 	dir := t.TempDir()
@@ -278,13 +281,23 @@ func newFakePolaris(t *testing.T, ios bool) fakePolaris {
 		bin:   filepath.Join(dir, "polaris"),
 		state: filepath.Join(dir, "state"),
 		calls: filepath.Join(dir, "calls.txt"),
+		ios:   ios,
 	}
+	f.setGitHub(t, "origin", "main")
+	return f
+}
+
+// setGitHub rewrites the fake so `proof config --json` reports remote and
+// base as the [github] remote and base.
+func (f fakePolaris) setGitHub(t *testing.T, remote, base string) {
+	t.Helper()
 	iosJSON := "null"
-	if ios {
+	if f.ios {
 		iosJSON = `{"workspace":"","project":"App.xcodeproj","scheme":"App","bundle_id":"","golden_simulator":"iPhone"}`
 	}
 	config := `{"ios":` + iosJSON + `,"flows_dir":"` + f.state + `/../flows","state_dir":"` + f.state +
-		`","proof_dir":null,"baseline_dir":"` + f.state + `/proof-baseline"}`
+		`","proof_dir":null,"baseline_dir":"` + f.state + `/proof-baseline","remote":"` + remote +
+		`","base":"` + base + `"}`
 	script := "#!/bin/sh\n" +
 		"if [ \"$1 $2 $3\" = \"proof config --json\" ]; then\n" +
 		"  echo '" + config + "'\n" +
@@ -294,7 +307,6 @@ func newFakePolaris(t *testing.T, ios bool) fakePolaris {
 	if err := os.WriteFile(f.bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return f
 }
 
 // runTestProof runs a test-proof script as order ord-1 in worktree.
@@ -509,6 +521,70 @@ func TestLandAndResolveRegistration(t *testing.T) {
 // through merge.sh, with the head guard and without --delete-branch; it
 // reports through report.sh and never yields; resolve pushes with a lease
 // and registers a quality note.
+// remoteCaseBlock returns the `case "$REMOTE" in ... esac` lines of a file.
+func remoteCaseBlock(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var block []string
+	for _, line := range strings.Split(string(data), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if len(block) == 0 && trimmed != `case "$REMOTE" in` {
+			continue
+		}
+		block = append(block, trimmed)
+		if trimmed == "esac" {
+			return strings.Join(block, "\n")
+		}
+	}
+	t.Fatalf("%s: no complete case \"$REMOTE\" in ... esac block", path)
+	return ""
+}
+
+// TestResolveRejectsUnsafeRemote checks resolve's step 1 refuses an empty or
+// option-like [github].remote with the same pattern land's lib.sh uses, and
+// runs the snippet to prove it.
+func TestResolveRejectsUnsafeRemote(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not installed")
+	}
+	block := remoteCaseBlock(t, filepath.Join("resolve", "SKILL.md"))
+	pattern := func(b string) string {
+		for _, line := range strings.Split(b, "\n") {
+			if strings.HasPrefix(line, "'' |") {
+				return line[:strings.Index(line, ")")+1]
+			}
+		}
+		return ""
+	}
+	land := remoteCaseBlock(t, filepath.Join("land", "scripts", "lib.sh"))
+	if got, want := pattern(block), pattern(land); got == "" || got != want {
+		t.Fatalf("resolve's unsafe-remote pattern %q, want land's %q", got, want)
+	}
+	for _, tc := range []struct {
+		remote string
+		ok     bool
+	}{
+		{"origin", true},
+		{"fork/upstream", true},
+		{"", false},
+		{"--upload-pack=x", false},
+		{"-o", false},
+		{"bad remote", false},
+	} {
+		cmd := exec.Command("bash", "-c", "REMOTE=$1\n"+block+"\necho ok", "_", tc.remote)
+		out, err := cmd.CombinedOutput()
+		if tc.ok && (err != nil || strings.TrimSpace(string(out)) != "ok") {
+			t.Errorf("remote %q: rejected (%v, %q), want accepted", tc.remote, err, out)
+		}
+		if !tc.ok && (err == nil || !strings.Contains(string(out), "is not a safe remote name")) {
+			t.Errorf("remote %q: accepted (%q), want rejected", tc.remote, out)
+		}
+	}
+}
+
 func TestLandAndResolveContracts(t *testing.T) {
 	want := map[string][]string{
 		"land/SKILL.md": {
@@ -533,8 +609,9 @@ func TestLandAndResolveContracts(t *testing.T) {
 		"land/scripts/threads.sh": {"reviewThreads(", "isResolved"},
 		"land/scripts/ci.sh":      {"statusCheckRollup", "LAND_CI_TIMEOUT:-1800", "no checks reported"},
 		"resolve/SKILL.md": {
-			`git rebase "origin/$BASE"`,
-			`git push --force-with-lease origin "$BRANCH"`,
+			`REMOTE=$(printf '%s' "$CONFIG" | jq -r '.remote // ""')`,
+			`git rebase "$REMOTE/$BASE"`,
+			`git push --force-with-lease "$REMOTE" "$BRANCH"`,
 			"--kind quality",
 			"stage_yield",
 		},
@@ -817,6 +894,31 @@ func TestLandRebase(t *testing.T) {
 		}
 		main := runGit(t, e.repo.remote, "rev-parse", "main")
 		runGit(t, e.repo.worktree, "merge-base", "--is-ancestor", main, head)
+	})
+	t.Run("configured remote", func(t *testing.T) {
+		e := newLandEnv(t)
+		runGit(t, e.repo.worktree, "remote", "rename", "origin", "fork")
+		e.polaris.setGitHub(t, "fork", "main")
+		e.repo.advanceMain(t, "c.txt", "main\n")
+		stdout, stderr, err := e.run(t, "rebase.sh")
+		if err != nil {
+			t.Fatalf("rebase.sh with remote fork: %v\n%s", err, stderr)
+		}
+		head := runGit(t, e.repo.worktree, "rev-parse", "HEAD")
+		if got := strings.TrimSpace(stdout); got != "rebased "+head {
+			t.Fatalf("rebase.sh = %q, want rebased %s", got, head)
+		}
+		if remote := runGit(t, e.repo.remote, "rev-parse", "order-1"); remote != head {
+			t.Fatalf("remote order-1 = %s, want the rebased head %s", remote, head)
+		}
+	})
+	t.Run("unsafe remote", func(t *testing.T) {
+		e := newLandEnv(t)
+		e.polaris.setGitHub(t, "--upload-pack=x", "main")
+		_, stderr, err := e.run(t, "rebase.sh")
+		if exitCode(err) != 1 || !strings.Contains(stderr, "is not a safe remote name") {
+			t.Fatalf("rebase.sh with an option-like remote: exit %d, stderr %q; want exit 1 naming the unsafe remote", exitCode(err), stderr)
+		}
 	})
 	t.Run("conflict", func(t *testing.T) {
 		e := newLandEnv(t)

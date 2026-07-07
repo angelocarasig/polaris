@@ -23,8 +23,11 @@ archives:
 brews:
   - skip_upload: auto
     directory: Formula
+    # Releases push the formula to angelocarasig/homebrew-tap, which backs
+    # `brew install angelocarasig/tap/polaris`. That repo must exist, and
+    # HOMEBREW_TAP_GITHUB_TOKEN must be able to push to it.
     repository:
-      owner: poteto
+      owner: angelocarasig
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
     name: polaris

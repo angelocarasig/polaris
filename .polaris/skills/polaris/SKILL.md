@@ -17,8 +17,8 @@ Skills that run themselves. Write skills with a `schedule:` field describing whe
 1. **Brief** — Polaris gathers project state into `.polaris/state/mise.json` (backlog, active agents, history, capacity, registered skills)
 2. **Schedule** — the scheduler agent reads mise, writes `.polaris/state/orders-next.json`
 3. **Dispatch** — Polaris promotes orders and spawns agent sessions
-4. **Execute** — each agent runs in its own worktree with the assigned skill
-5. **Merge** — completed work merges back to main
+4. **Execute** — each order's stages run one at a time in the order's own worktree and commit to its branch
+5. **Review** — Polaris opens the order's PR with its proof; approval (tracker state Merging) adds a `land` stage that squash-merges it, rework (Rework) adds a `revise` stage
 
 ## Skills
 
@@ -118,7 +118,7 @@ Run inside an agent session: these read `POLARIS_ORDER_ID` and write to the main
 | `polaris proof add <file> ... --stage <task_key>` | Override the stage (default: `POLARIS_TASK_KEY`) |
 | `polaris proof list` | Print the current order's proof manifest |
 | `polaris proof list --order <id>` | Print another order's manifest |
-| `polaris proof config --json` | Print `ios`, `flows_dir`, `state_dir`, `proof_dir` and `baseline_dir` for skill scripts |
+| `polaris proof config --json` | Print `ios`, `flows_dir`, `state_dir`, `proof_dir`, `baseline_dir`, `remote` and `base` for skill scripts |
 
 Relative paths resolve from the directory you run the command in. Each item is stamped with the worktree's `HEAD` and gets `meta.dirty = true` when the worktree has uncommitted changes, so commit before registering proof. Videos and screenshots must be 10 MB or less; `docs` and `quality` take a markdown file.
 

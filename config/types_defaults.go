@@ -195,9 +195,8 @@ type ServerConfig struct {
 type DiagnosticSeverity string
 
 const (
-	DiagnosticSeverityRepairable DiagnosticSeverity = "repairable"
-	DiagnosticSeverityFatal      DiagnosticSeverity = "fatal"
-	DiagnosticSeverityWarning    DiagnosticSeverity = "warning"
+	DiagnosticSeverityFatal   DiagnosticSeverity = "fatal"
+	DiagnosticSeverityWarning DiagnosticSeverity = "warning"
 )
 
 type ConfigDiagnostic struct {
@@ -214,12 +213,15 @@ const (
 	DiagnosticCodeAgentDirMissing        = "agent_dir_missing"
 	DiagnosticCodeProviderUnknown        = "provider_unknown"
 	DiagnosticCodeRuntimeDefaultUnknown  = "runtime_default_unknown"
-	DiagnosticCodeConfigFieldRemoved     = "config_field_removed"
-	DiagnosticCodeConfigFieldUnknown     = "config_field_unknown"
-	DiagnosticCodeConfigValueNormalized  = "config_value_normalized"
-	DiagnosticCodeProofIOSInvalid        = "proof_ios_invalid"
-	DiagnosticCodeLinearTargetConflict   = "tracker_linear_target_conflict"
-	DiagnosticCodeLinearStateUnknown     = "tracker_linear_state_unknown"
+	// DiagnosticCodeRuntimeDeliveryUnsupported warns that runtime.default
+	// names a runtime delivery orders cannot run on.
+	DiagnosticCodeRuntimeDeliveryUnsupported = "runtime_delivery_unsupported"
+	DiagnosticCodeConfigFieldRemoved         = "config_field_removed"
+	DiagnosticCodeConfigFieldUnknown         = "config_field_unknown"
+	DiagnosticCodeConfigValueNormalized      = "config_value_normalized"
+	DiagnosticCodeProofIOSInvalid            = "proof_ios_invalid"
+	DiagnosticCodeLinearTargetConflict       = "tracker_linear_target_conflict"
+	DiagnosticCodeLinearStateUnknown         = "tracker_linear_state_unknown"
 )
 
 type ValidationResult struct {
@@ -228,10 +230,6 @@ type ValidationResult struct {
 
 func (r ValidationResult) CanSpawn() bool {
 	return len(r.Fatals()) == 0
-}
-
-func (r ValidationResult) Repairables() []ConfigDiagnostic {
-	return filterDiagnostics(r.Diagnostics, DiagnosticSeverityRepairable)
 }
 
 func (r ValidationResult) Fatals() []ConfigDiagnostic {

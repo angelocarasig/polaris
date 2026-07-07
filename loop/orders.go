@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/angelocarasig/polaris/config"
@@ -47,97 +46,6 @@ func activeStageForOrder(order Order) (int, *Stage) {
 		}
 	}
 	return -1, nil
-}
-
-// cancelOrder marks all non-completed stages as cancelled and removes the order.
-func cancelOrder(orders OrdersFile, orderID string) (OrdersFile, error) {
-	idx := -1
-	for i := range orders.Orders {
-		if orders.Orders[i].ID == orderID {
-			idx = i
-			break
-		}
-	}
-	if idx == -1 {
-		return orders, fmt.Errorf("order %q not found", orderID)
-	}
-
-	orders = cloneOrdersFile(orders)
-	order := &orders.Orders[idx]
-
-	for i := range order.Stages {
-		if order.Stages[i].Status != StageStatusCompleted {
-			order.Stages[i].Status = StageStatusCancelled
-		}
-	}
-
-	orders.Orders = slices.Delete(orders.Orders, idx, idx+1)
-	return orders, nil
-}
-
-// dispatchableStages finds the first pending stage per order that is ready for dispatch.
-// Orders in busy/adopted/ticketed sets are skipped.
-func dispatchableStages(orders OrdersFile, busy, adopted, ticketed map[string]struct{}) []dispatchCandidate {
-	var candidates []dispatchCandidate
-
-	for _, order := range orders.Orders {
-		if order.Status != OrderStatusActive {
-			continue
-		}
-
-		// Skip orders in busy/adopted/ticketed sets.
-		if _, ok := busy[order.ID]; ok {
-			continue
-		}
-		if _, ok := adopted[order.ID]; ok {
-			continue
-		}
-		if _, ok := ticketed[order.ID]; ok {
-			continue
-		}
-
-		// Skip degenerate orders with empty stages.
-		if len(order.Stages) == 0 {
-			continue
-		}
-
-		// Find first pending stage; skip if current stage is active (already dispatched).
-		for i, s := range order.Stages {
-			if s.Status == StageStatusActive {
-				// Already dispatched — order is busy at stage level.
-				break
-			}
-			if s.Status == StageStatusPending {
-				candidates = append(candidates, dispatchCandidate{
-					OrderID:    order.ID,
-					StageIndex: i,
-					Stage:      s,
-				})
-				break
-			}
-		}
-	}
-
-	return candidates
-}
-
-// cloneOrdersFile returns a shallow copy of the OrdersFile with a new Orders slice.
-func cloneOrdersFile(of OrdersFile) OrdersFile {
-	newOrders := make([]Order, len(of.Orders))
-	for i, o := range of.Orders {
-		newOrders[i] = cloneOrder(o)
-	}
-	of.Orders = newOrders
-	return of
-}
-
-// cloneOrder returns a copy of an Order with new stage slices.
-func cloneOrder(o Order) Order {
-	o.Stages = slices.Clone(o.Stages)
-	if o.Plan != nil {
-		o.Plan = slices.Clone(o.Plan)
-	}
-	return o
 }
 
 func readOrders(path string) (OrdersFile, error) {

@@ -1,0 +1,1 @@
+{{.Summary}}{{.Demo}}{{.Screenshots}}{{.Tests}}{{.Quality}}{{.Docs}}{{.Footer}}

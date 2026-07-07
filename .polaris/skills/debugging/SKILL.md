@@ -39,9 +39,9 @@ When debugging Polaris infrastructure failures:
 | Symptom | Check first |
 |---------|-------------|
 | Cook won't start | `tmux ls`, `.polaris/state/orders.json` validity, skill resolver paths |
-| Orders stuck | `.polaris/state/orders.json` for stale items, `.polaris/config.toml` adapter config |
+| Orders stuck | `.polaris/state/orders.json` for stale items, `.polaris/config.toml` `[tracker.linear]` config (or `.polaris/todos.md` for the local tracker) |
 | Missing skill | `.polaris/config.toml` `[skills]` paths, `.polaris/skills/<name>/SKILL.md` exists |
-| Stale mise | `.polaris/state/mise.json` `generated_at` timestamp, backlog sync script |
+| Stale mise | `.polaris/state/mise.json` `generated_at` timestamp, tracker read warnings in mise `warnings` |
 | Session orphaned | `.polaris/state/sessions/<id>/meta.json` status, `tmux ls` for zombie sessions |
 
 ## When Stuck

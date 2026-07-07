@@ -1,25 +1,24 @@
 # Configuration
 
-Polaris is configured through a `.polaris.toml` file at the root of your project. When no config file exists, Polaris uses sensible defaults for all values.
+Polaris is configured through `.polaris/config.toml`. The first `polaris start` writes a minimal one. Every value has a default, so a missing key never stops Polaris. Unknown and removed keys produce a `config warning` on startup and are ignored.
 
 ## Minimal config
 
-Most projects only need routing defaults and a skills path:
+The scaffolded config sets the mode and routing defaults:
 
 ```toml
+mode = "supervised"
+
 [routing.defaults]
 provider = "claude"
 model = "claude-opus-5-5"
-
-[skills]
-paths = [".agents/skills"]
 ```
 
 ## Full reference
 
 ### `mode`
 
-Controls human oversight level.
+Controls human oversight level. See [Modes](/concepts/modes).
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -33,13 +32,13 @@ mode = "supervised"
 
 ### `[routing]`
 
-Controls which Agent provider and model are used for skill execution.
+Controls which agent provider and model are used for skill execution.
 
 #### `[routing.defaults]`
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `provider` | string | `"claude"` | Agent provider name (e.g. `"claude"`, `"codex"`) |
+| `provider` | string | `"claude"` | Agent provider: `"claude"` or `"codex"` |
 | `model` | string | `"claude-opus-5-5"` | Model identifier passed to the provider |
 
 ```toml
@@ -50,15 +49,15 @@ model = "claude-opus-5-5"
 
 ### `[skills]`
 
-Configures where Polaris discovers skill definitions.
+Configures where Polaris discovers skill definitions. Earlier paths win. See [Skills](/concepts/skills#skill-discovery).
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `paths` | string[] | `[".agents/skills"]` | Directories to scan for SKILL.md files |
+| `paths` | string[] | `[".polaris/skills", "~/.polaris/skills"]` | Directories to scan for SKILL.md files |
 
 ```toml
 [skills]
-paths = [".agents/skills"]
+paths = [".polaris/skills", "~/.polaris/skills"]
 ```
 
 ---
@@ -114,18 +113,118 @@ args = ["--full-auto"]
 
 ---
 
-### `[runtime]`
+### `[tracker.linear]`
 
-Controls which runtime executes agent sessions and per-runtime settings.
+Makes a Linear team or project the backlog. Without `team` or `project`, Polaris uses the local tracker, `.polaris/todos.md`. See [Tracker](/concepts/tracker).
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `default` | string | `"process"` | Default runtime kind: `"process"` or `"sprites"` |
+| `team` | string | — | Team key, e.g. `"ENG"`. Set this or `project`, not both |
+| `project` | string | — | Project slug ID. Set this or `team`, not both |
+| `label` | string | `"polaris"` | Only issues with this label are scheduled |
+| `eligible_states` | string[] | `["Todo"]` | Linear state names Polaris schedules from |
+| `api_key_env` | string | `"LINEAR_API_KEY"` | Environment variable holding a personal API key. Only `polaris start` reads it |
+
+Setting both `team` and `project` is a fatal diagnostic: `polaris start` refuses to run.
+
+#### `[tracker.linear.states]`
+
+Maps a normalized state to your workspace's Linear state name, when it isn't the conventional one. Keys: `todo`, `in_progress`, `in_review`, `merging`, `rework`, `done`, `cancelled`. Other keys, empty names and names claimed by two keys produce a warning and are ignored.
+
+```toml
+[tracker.linear]
+team = "ENG"
+
+[tracker.linear.states]
+merging = "Ready to Merge"
+```
+
+---
+
+### `[github]`
+
+Controls how delivery orders reach GitHub, through `git` and `gh`. Delivery to GitHub is on when the project has the git remote `remote` names and it points at github.com. Then `gh` must be 2.99 or newer, logged in to github.com, with push access to the repository, or `polaris start` stops with the fix. Without such a remote, orders still run on their branches and wait in review, but there is no PR to land.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `remote` | string | `"origin"` | Git remote order branches are pushed to |
+| `base` | string | `"main"` | Branch PRs target and orders rebase onto |
+| `draft_pr_on_start` | bool | `true` | Open a draft PR after an order's first stage commit. When `false`, the PR opens when the order reaches review |
+
+```toml
+[github]
+remote = "origin"
+base = "main"
+draft_pr_on_start = true
+```
+
+`polaris proof config --json` reports `remote` and `base` for skill scripts such as `land` and `resolve`.
+
+---
+
+### `[polling]`
+
+How often Polaris reads tracker and GitHub state for its delivery orders: review decisions, PR merges, and the base branch moving.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `interval` | duration string | `"30s"` | A Go duration such as `"30s"` or `"2m"`. Values under `"5s"` are raised to 5 seconds |
+
+```toml
+[polling]
+interval = "30s"
+```
+
+---
+
+### `[proof.ios]`
+
+Turns on the `verify-ios` proof stage, which builds the app, runs a demo flow from `.polaris/proof/flows/` on a cloned simulator, and attaches the video and screenshots to the PR. Omit it in projects without an iOS app. The section needs exactly one of `workspace` and `project`, and `scheme`. Otherwise Polaris prints a `proof.ios` config warning and ignores the section, so the project still starts without iOS proof.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `workspace` | string | — | `.xcworkspace` path, relative to the project root. Set this or `project` |
+| `project` | string | — | `.xcodeproj` path, relative to the project root. Set this or `workspace` |
+| `scheme` | string | — | Shared Xcode scheme to build (required) |
+| `bundle_id` | string | from build settings | App bundle ID. When empty, read from `PRODUCT_BUNDLE_IDENTIFIER` in `xcodebuild -showBuildSettings` |
+| `golden_simulator` | string | `"Golden"` | Simulator each order clones as `polaris-<order>`. Polaris never boots, changes or deletes it |
+
+```toml
+[proof.ios]
+workspace = "App.xcworkspace"
+scheme = "App"
+```
+
+`verify-ios` also needs [AXe](https://github.com/cameroncooke/AXe) 2.2 or newer and `ffmpeg` on `PATH`.
+
+::: warning Simulator capacity
+Each iOS proof stage boots its own simulator. Run at most 2 at once on one Mac: on a 32 GB machine, 4 pushed swap up by 6 GB and 6 failed. Polaris has no per-skill limit yet, so keep `max_concurrency` low on iOS projects.
+:::
+
+An optional `.polaris/proof/pr-body.md` replaces the PR description's section layout. It's a Go template over the sections `Summary`, `Demo`, `Screenshots`, `Tests`, `Docs`, `Quality` and `Footer`. Polaris appends the footer if you leave it out. The default layout is:
+
+```
+{{.Summary}}{{.Demo}}{{.Screenshots}}{{.Tests}}{{.Docs}}{{.Quality}}{{.Footer}}
+```
+
+---
+
+### `[runtime]`
+
+Controls which runtime executes agent sessions and per-runtime settings. See [Runtimes](/concepts/runtimes).
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `default` | string | `"process"` | Default runtime kind: `"process"`, `"sprites"` or `"cursor"` |
 
 ```toml
 [runtime]
 default = "process"
 ```
+
+::: warning Delivery needs `process`
+Delivery orders run on the `process` runtime only. With `default = "sprites"`, Polaris prints a `runtime.default` warning at startup, because sprites stages of a delivery order fail when the session completes.
+:::
 
 #### `[runtime.process]`
 
@@ -152,14 +251,16 @@ Cloud runtime using [Sprites](https://sprites.dev) sandboxed environments.
 | `git_token_env` | string | `"GITHUB_TOKEN"` | Environment variable name for the Git token used by sprites |
 | `max_concurrent` | int | `50` | Maximum concurrent sprite sessions |
 
-```toml
-[runtime.sprites]
-token_env = "SPRITES_TOKEN"
-base_url = ""
-sprite_name = "polaris-dev"
-git_token_env = "GITHUB_TOKEN"
-max_concurrent = 50
-```
+#### `[runtime.cursor]`
+
+Accepted by the config parser for Cursor background agents, but not wired to dispatch yet.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `api_key_env` | string | `"CURSOR_API_KEY"` | Environment variable name for the Cursor API key |
+| `base_url` | string | `""` | Custom API base URL |
+| `repository` | string | `""` | Repository identifier |
+| `max_concurrent` | int | `10` | Maximum concurrent Cursor sessions |
 
 ---
 
@@ -170,7 +271,7 @@ Controls the web UI server.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `port` | int | `3000` | Port for the web UI server |
-| `enabled` | bool | `true` | Whether to start the server. When omitted, the server starts automatically |
+| `enabled` | bool | auto | Whether to start the server. When omitted, it starts in interactive terminals |
 
 ```toml
 [server]
@@ -178,59 +279,23 @@ port = 3000
 enabled = true
 ```
 
----
+## Removed keys
 
-### `[proof.ios]`
+These keys are no longer read. Polaris warns and ignores them:
 
-Turns on the `verify-ios` proof stage, which builds the app, runs a demo flow from `.polaris/proof/flows/` on a cloned simulator, and attaches the video and screenshots to the PR. Omit it in projects without an iOS app. The section needs exactly one of `workspace` and `project`, and `scheme`. Otherwise Polaris prints a `proof.ios` config warning and ignores the section, so the project still starts without iOS proof.
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `workspace` | string | — | `.xcworkspace` path, relative to the project root. Set this or `project` |
-| `project` | string | — | `.xcodeproj` path, relative to the project root. Set this or `workspace` |
-| `scheme` | string | — | Shared Xcode scheme to build (required) |
-| `bundle_id` | string | from build settings | App bundle ID. When empty, read from `PRODUCT_BUNDLE_IDENTIFIER` in `xcodebuild -showBuildSettings` |
-| `golden_simulator` | string | `"Golden"` | Simulator each order clones as `polaris-<order>`. Polaris never boots, changes or deletes it |
-
-```toml
-[proof.ios]
-workspace = "App.xcworkspace"
-scheme = "App"
-```
-
-::: warning Simulator capacity
-Each iOS proof stage boots its own simulator. Run at most 2 at once on one Mac: on a 32 GB machine, 4 pushed swap up by 6 GB and 6 failed. Polaris has no per-skill limit yet, so keep `max_concurrency` low on iOS projects.
-:::
-
----
-
-### `[adapters.<name>]`
-
-Adapters bridge external systems (issue trackers, project boards) into Polaris's backlog. Each adapter is a named table mapping a skill to a set of shell scripts.
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `skill` | string | — | Skill name this adapter extends |
-| `scripts` | map | — | Named shell scripts the adapter invokes |
-
-The default config includes a `backlog` adapter:
-
-```toml
-[adapters.backlog]
-skill = "backlog"
-
-[adapters.backlog.scripts]
-sync = "my-adapters/backlog-sync"
-done = "my-adapters/backlog-done"
-```
-
-Scripts are executed relative to the project root. Each script receives structured input on stdin and must produce structured output on stdout. See the [backlog skill docs](/concepts/skills) for the expected interface.
+| Key | Replacement |
+|-----|-------------|
+| `[adapters]` | The local tracker (`.polaris/todos.md`) or `[tracker.linear]` |
+| `[routing.tags]` | The scheduler sets routing per stage |
+| `[recovery]`, `[monitor]` | Fixed defaults |
+| `concurrency.max_cooks` | `concurrency.max_concurrency` |
+| `concurrency.max_completion_overflow`, `concurrency.merge_backpressure_threshold`, `concurrency.shutdown_timeout` | Fixed internal defaults |
 
 ## Common configurations
 
 ### Local development with Claude
 
-Minimal setup for a single developer using Claude as the Agent provider:
+Minimal setup for a single developer using Claude and the local tracker:
 
 ```toml
 mode = "supervised"
@@ -239,9 +304,6 @@ mode = "supervised"
 provider = "claude"
 model = "claude-opus-5-5"
 
-[skills]
-paths = [".agents/skills"]
-
 [agents.claude]
 path = "~/.claude"
 
@@ -249,32 +311,22 @@ path = "~/.claude"
 max_concurrency = 2
 ```
 
-### Cloud execution with Sprites
+### Linear and iOS proof
 
-Scale out with cloud sandboxes while keeping a local fallback:
-
-```toml
-[routing.defaults]
-provider = "claude"
-model = "claude-opus-5-5"
-
-[runtime]
-default = "sprites"
-
-[runtime.sprites]
-sprite_name = "my-project"
-max_concurrent = 20
-
-[runtime.process]
-max_concurrent = 2
-```
-
-### Defaults-only routing
-
-Set a single project-wide default provider and model:
+An iOS app whose backlog lives in Linear. The repository's [`examples/ios-linear`](https://github.com/angelocarasig/polaris/tree/main/examples/ios-linear) has the full `.polaris/` folder.
 
 ```toml
 [routing.defaults]
 provider = "claude"
 model = "claude-opus-5-5"
+
+[concurrency]
+max_concurrency = 2
+
+[tracker.linear]
+team = "ENG"
+
+[proof.ios]
+project = "App.xcodeproj"
+scheme = "App"
 ```

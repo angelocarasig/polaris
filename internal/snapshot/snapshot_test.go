@@ -126,15 +126,14 @@ func TestReadLoopEvents(t *testing.T) {
 {"seq":2,"type":"registry.rebuilt","at":"2026-02-24T10:01:00Z","payload":{"added":["execute","verify"],"removed":["old-skill"]}}
 {"seq":3,"type":"bootstrap.completed","at":"2026-02-24T10:02:00Z"}
 {"seq":4,"type":"bootstrap.exhausted","at":"2026-02-24T10:03:00Z","payload":{"reason":"bootstrap exhausted after 3 attempts"}}
-{"seq":5,"type":"sync.degraded","at":"2026-02-24T10:04:00Z","payload":{"reason":"sync script failed"}}
 `
 	if err := os.WriteFile(filepath.Join(dir, "loop-events.ndjson"), []byte(ndjson), 0o644); err != nil {
 		t.Fatalf("write loop-events: %v", err)
 	}
 
 	events := readLoopEvents(dir)
-	if len(events) != 5 {
-		t.Fatalf("event count = %d, want 5", len(events))
+	if len(events) != 4 {
+		t.Fatalf("event count = %d, want 4", len(events))
 	}
 
 	// order.dropped
@@ -180,17 +179,6 @@ func TestReadLoopEvents(t *testing.T) {
 	}
 	if events[3].Body != "bootstrap exhausted after 3 attempts" {
 		t.Errorf("event[3] body = %q", events[3].Body)
-	}
-
-	// sync.degraded
-	if events[4].Category != "sync_degraded" {
-		t.Errorf("event[4] category = %q, want sync_degraded", events[4].Category)
-	}
-	if events[4].Label != "Sync" {
-		t.Errorf("event[4] label = %q, want Sync", events[4].Label)
-	}
-	if events[4].Body != "sync script failed" {
-		t.Errorf("event[4] body = %q", events[4].Body)
 	}
 
 	// All should have SessionID "loop"

@@ -4,19 +4,27 @@
 
 You can. A single agent session with a good prompt gets work done. But you decide what to work on, you review the output, you context-switch between tasks, you run one thing at a time.
 
-Polaris automates that loop. A scheduling agent reads your backlog and picks work. Multiple agents run in parallel, each in an isolated worktree. Completed work merges back and the scheduler re-evaluates.
+Polaris automates that loop. A scheduling agent reads your backlog and picks work. Multiple agents run in parallel, each on its own branch. Every issue ends as one PR with a demo, test results and a docs summary attached, and you review it like a colleague's.
 
 ## Where does the backlog come from?
 
-Anywhere. A `brain/todos.md` file works out of the box. [Adapters](/concepts/adapters) let Polaris pull from GitHub Issues, Linear, Jira, or whatever you already use.
+A `.polaris/todos.md` file works out of the box. Point `[tracker.linear]` at a Linear team or project to use Linear instead. See [Tracker](/concepts/tracker).
+
+## Does Polaris merge to `main` on its own?
+
+Only in `auto` mode. In `supervised` (the default) and `manual` mode, every PR waits until you approve it from the review page or move its issue to Merging. Either way the `land` stage does the merge, through GitHub, after a rebase and a fresh run of the checks.
+
+## Do I need GitHub?
+
+For PRs, yes: a github.com remote and `gh` 2.99 or newer. Without one, orders still run on their own branches and wait in review, but there's no PR to land. GitHub Enterprise Server isn't supported yet.
 
 ## Can agents run in the cloud?
 
-Yes. Polaris can run agents as local child processes or on cloud VMs. The scheduler picks the runtime for each task. See [Runtimes](/concepts/runtimes).
+Sprites cloud sandboxes are a built-in runtime, but delivery orders need the local `process` runtime today. See [Runtimes](/concepts/runtimes).
 
 ## Do agents need persistent memory?
 
-No. Polaris works without it. But if you want agents that learn across sessions, [brainmaxxing](https://github.com/poteto/brainmaxxing) adds `reflect`, `meditate`, and `ruminate` skills that capture learnings and feed them back into future sessions. It's a separate install.
+No. Polaris works without it. The library `reflect` stage writes learnings to `.polaris/brain/` in each order's PR, and [brainmaxxing](https://github.com/poteto/brainmaxxing) adds `meditate` and `ruminate` on top. See [Brain](/concepts/brain).
 
 ## Who is this for?
 

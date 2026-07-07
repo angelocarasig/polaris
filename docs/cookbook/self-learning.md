@@ -1,14 +1,14 @@
 # Self-Learning
 
-This page describes the [brainmaxxing](https://github.com/poteto/brainmaxxing) skill pack, an optional addon that gives Polaris agents persistent memory across sessions. Brainmaxxing is not part of Polaris's core. The polaris loop works without it.
+This page describes three skills that form a self-learning loop on top of the [brain](/concepts/brain), the Obsidian-compatible vault at `.polaris/brain/`. Together they make the brain get better over time: reflect, meditate, and ruminate.
 
-Brainmaxxing adds three skills that form a self-learning loop on top of the [brain](/concepts/brain) (an Obsidian-compatible directory of markdown files). Together they make the brain get better over time: reflect, meditate, and ruminate.
+`reflect` ships in Polaris's shared skills library and runs as the last stage of every delivery order. `meditate` and `ruminate` come from the [brainmaxxing](https://github.com/poteto/brainmaxxing) skill pack, an optional addon. The polaris loop works without them.
 
 ## The loop
 
 Each skill operates at a different timescale:
 
-- **reflect** runs after every agent session. It captures what just happened.
+- **reflect** runs at the end of every order. It captures what just happened.
 - **meditate** runs periodically, after several reflect cycles have accumulated. It distills and prunes.
 - **ruminate** is run ad-hoc to mine past conversations for knowledge that was never captured.
 
@@ -16,24 +16,25 @@ Reflect captures. Meditate distills. Ruminate fills gaps.
 
 ## Reflect
 
-*Part of [brainmaxxing](https://github.com/poteto/brainmaxxing).*
+*Part of Polaris's shared skills library (`library/skills/reflect`).*
 
 ```yaml
 ---
 name: reflect
 description: Reflect on the conversation and update the brain.
-schedule: "After an agent session completes"
+schedule: "Follow-up stage after quality — capture learnings from the completed execute→quality cycle."
+stage_kind: work
 ---
 ```
 
-After an agent finishes work (implementing a feature, fixing a bug, running a deploy) the reflect skill looks at what happened and writes it down. It creates or updates brain files with:
+After an order's other stages finish (implementing a feature, fixing a bug) the reflect stage reads what the order did: the diff, the proof, the earlier stages' messages. It creates or updates brain files with:
 
 - What worked and what didn't
 - Patterns the agent discovered while coding
 - Corrections to existing brain content that turned out to be wrong
 - New project-specific knowledge (API quirks, testing gotchas, deployment steps)
 
-Reflect is fast and frequent. It runs after every session, so it captures information while the context is fresh. The notes it writes might be rough or redundant. That's fine. Meditate cleans them up later.
+Reflect is fast and frequent. It runs in every order, so it captures information while the context is fresh. It commits its notes on the order branch, so you review them in the same PR as the change. The notes might be rough or redundant. That's fine. Meditate cleans them up later.
 
 ## Meditate
 
@@ -53,7 +54,7 @@ It does three things:
 
 1. **Prune**: delete notes that are stale or wrong. A reflection from two weeks ago about a bug that's since been fixed is clutter.
 2. **Consolidate**: merge related notes into single, well-structured files. Five different reflections about the same API pattern should become one reference document.
-3. **Extract principles**: when the same lesson appears in multiple reflections, promote it to `brain/principles.md` so future agents follow it from the start.
+3. **Extract principles**: when the same lesson appears in multiple reflections, promote it to `.polaris/brain/principles.md` so future agents follow it from the start.
 
 Meditate runs less often than reflect. It needs enough raw material to work with. A single reflection isn't worth auditing, but ten of them probably contain patterns worth distilling.
 
@@ -71,14 +72,16 @@ Session 1: An agent implements a new API endpoint. Reflect runs and notes that t
 
 Session 2: Another agent implements a different endpoint. Reflect notes the same database seed requirement.
 
-Session 3: Meditate runs. It sees both reflections mention the seed file, consolidates them into a single `brain/testing/database-setup.md` file, and adds "Always run the seed file before integration tests" to `brain/principles.md`.
+Session 3: Meditate runs. It sees both reflections mention the seed file, consolidates them into a single `.polaris/brain/testing/database-setup.md` file, and adds "Always run the seed file before integration tests" to `.polaris/brain/principles.md`.
 
-Session 4: The next agent reads `brain/principles.md` before starting work. It knows about the seed file requirement without having to discover it the hard way.
+Session 4: The next agent reads `.polaris/brain/principles.md` before starting work. It knows about the seed file requirement without having to discover it the hard way.
 
-Session 5: Ruminate reviews older session logs and finds a conversation where the user explained why the seed file exists and what happens if you skip it. It adds this context to `brain/testing/database-setup.md`.
+Session 5: Ruminate reviews older session logs and finds a conversation where the user explained why the seed file exists and what happens if you skip it. It adds this context to `.polaris/brain/testing/database-setup.md`.
 
 Each session leaves the brain a little better than it found it. The agent gets smarter not by having a larger model, but by having better notes.
 
 ## Setup
 
-Install the brainmaxxing skill pack from [github.com/poteto/brainmaxxing](https://github.com/poteto/brainmaxxing). The repo includes installation instructions and the three skill definitions (reflect, meditate, ruminate) ready to drop into your `.agents/skills/` directory.
+`reflect` comes with the shared library: `polaris skills install --from <polaris checkout>/library/skills`.
+
+For meditate and ruminate, install the brainmaxxing skill pack from [github.com/poteto/brainmaxxing](https://github.com/poteto/brainmaxxing) and put its skills in `.polaris/skills/`. Skip its `reflect`, or delete it: a copy in `.polaris/skills/` would replace the library's delivery-aware one.

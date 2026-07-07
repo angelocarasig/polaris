@@ -6,6 +6,8 @@ import { buildEndGenerateOpenGraphImages } from "./plugins/og-image.mjs";
 
 const vitepressDir = dirname(fileURLToPath(import.meta.url));
 const POLARIS_VERSION = readFileSync(resolve(vitepressDir, "..", "..", "VERSION"), "utf8").trim();
+// SITE_URL is where docs.yml deploys the site: this repo's GitHub Pages.
+const SITE_URL = "https://angelocarasig.github.io/polaris";
 
 export default defineConfig({
   vite: {
@@ -38,14 +40,14 @@ export default defineConfig({
       return [
         ["meta", { property: "og:title", content: siteData.title }],
         ["meta", { property: "og:description", content: siteData.description }],
-        ["meta", { property: "og:url", content: "https://poteto.github.io/polaris/" }],
+        ["meta", { property: "og:url", content: `${SITE_URL}/` }],
         ["meta", { property: "og:site_name", content: siteData.title }],
         ["meta", { property: "og:type", content: "website" }],
-        ["meta", { property: "og:image", content: "https://poteto.github.io/polaris/og-introduction.png" }],
+        ["meta", { property: "og:image", content: `${SITE_URL}/og-introduction.png` }],
         ["meta", { property: "og:image:width", content: "1200" }],
         ["meta", { property: "og:image:height", content: "630" }],
         ["meta", { name: "twitter:card", content: "summary_large_image" }],
-        ["meta", { name: "twitter:image", content: "https://poteto.github.io/polaris/og-introduction.png" }],
+        ["meta", { name: "twitter:image", content: `${SITE_URL}/og-introduction.png` }],
       ];
     }
   },
@@ -53,7 +55,7 @@ export default defineConfig({
   appearance: false,
 
   buildEnd: buildEndGenerateOpenGraphImages({
-    baseUrl: "https://poteto.github.io/polaris",
+    baseUrl: SITE_URL,
     category: {
       byCustomGetter: (page) => {
         const dir = page.sourceFilePath.split("/")[1];
@@ -92,10 +94,10 @@ export default defineConfig({
           { text: "Skills", link: "/concepts/skills" },
           { text: "Scheduling", link: "/concepts/scheduling" },
           { text: "Events", link: "/concepts/events" },
-          { text: "Adapters", link: "/concepts/adapters" },
+          { text: "Tracker", link: "/concepts/tracker" },
           { text: "Modes", link: "/concepts/modes" },
           { text: "Runtimes", link: "/concepts/runtimes" },
-          { text: "Self-Learning (Optional)", link: "/concepts/brain" },
+          { text: "Brain", link: "/concepts/brain" },
         ],
       },
       {

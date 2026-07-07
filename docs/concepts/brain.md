@@ -1,32 +1,8 @@
-# Self-Learning
+# Brain
 
-Install [brainmaxxing](https://github.com/poteto/brainmaxxing) to add this optional upgrade to Polaris.
+The brain is a directory of markdown files committed to your repo at `.polaris/brain/`. It stores project knowledge: principles, patterns, past mistakes, codebase quirks, architectural decisions, and plans. Agents read the brain before they start working and write to it when they learn something.
 
-This skill pack adds a brain, a directory of markdown files committed to your repo at `brain/`. It stores project knowledge: principles, patterns, past mistakes, codebase quirks, architectural decisions. With this skill pack installed, agents read the brain before they start working and write to it when they learn something.
-
-**Polaris works without this**. The polaris loop does not depend on it. This is entirely additive, and you can skip this if you prefer.
-
-The brain becomes useful when you want agents to share context across sessions: avoiding repeated mistakes, following project-specific conventions, building on past decisions.
-
-## Installation
-
-Tell your agent:
-
-```md
-Install brainmaxxing from https://github.com/poteto/brainmaxxing into this project.
-```
-
-This copies a `brain/` starter vault, the `reflect`/`meditate`/`ruminate` skills, and hooks into your project.
-
-After installing, add `schedule:` fields to reflect and meditate so the polaris loop runs them automatically. For example, tell your agent:
-
-```md
-Add `schedule:` fields to the reflect and meditate skills.
-Reflect should run after every agent session. Meditate should run
-periodically after several reflects accumulate.
-```
-
-Ruminate is not scheduled. Run it ad-hoc when you want to mine past conversations for uncaptured knowledge.
+**Polaris works without a brain.** The polaris loop does not depend on it. The brain becomes useful when you want agents to share context across sessions: avoiding repeated mistakes, following project-specific conventions, building on past decisions.
 
 ## Structure
 
@@ -35,31 +11,35 @@ The brain is an [Obsidian](https://obsidian.md)-compatible vault. One topic per 
 A typical brain looks like:
 
 ```
-brain/
+.polaris/brain/
   index.md           # top-level index with links to sections
   principles.md      # project principles
-  todos.md           # tracked work items
   codebase/
     index.md
     api-patterns.md
     test-conventions.md
   plans/
-    index.md
-    migration-v2.md
+    12-config-loader/
+      overview.md
+      phase-01-parser.md
 ```
 
-Installing [brainmaxxing](https://github.com/poteto/brainmaxxing) creates a starter vault with `index.md`, `principles.md`, and `todos.md`.
+Plans live in `.polaris/brain/plans/`. The local tracker links a backlog item to a plan with `[[plans/<id>-<name>/overview]]`, and the scheduler gives the order one `execute` stage per unfinished phase.
 
-## How Agents Use It
+## Brain edits are reviewed
+
+The shared library's `reflect` skill is the last stage of every delivery order. It reads what the order did (the diff, the proof, the earlier stages' messages) and writes brain notes in the order's worktree. They're committed on the order branch, so you review them in the same PR as the change they describe. Nothing writes to the brain behind your back.
+
+## How agents use it
 
 Agents treat the brain as shared memory:
 
 - Before starting work, an agent reads relevant brain files for context
-- During work, if an agent encounters something notable, it writes a brain note immediately
-- After work, the reflect skill reviews the session and encodes learnings
+- During work, if an agent encounters something notable, it writes a brain note
+- At the end of an order, `reflect` reviews what happened and encodes learnings
 
 The brain accumulates your project's actual working knowledge. It replaces the knowledge that usually lives in someone's head and gets lost when they leave.
 
-## The Self-Learning Loop
+## Going further
 
-Brainmaxxing adds three skills that form a learning loop. Reflect runs after every session and captures what happened. Meditate runs periodically and distills accumulated reflections into principles. Ruminate mines past conversations for knowledge that was never written down. See the [Self-Learning cookbook](/cookbook/self-learning) for details.
+[brainmaxxing](https://github.com/poteto/brainmaxxing) is a separate skill pack with `meditate` and `ruminate` skills on top of reflect: one prunes and distills the vault, the other mines past conversations for knowledge that was never written down. See the [Self-Learning cookbook](/cookbook/self-learning). It installs its vault at `brain/`; move it to `.polaris/brain/` for Polaris.

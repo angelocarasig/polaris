@@ -1,18 +1,23 @@
 # CLI Reference
 
-All commands accept the global `--project-dir` flag. When omitted, Polaris uses the current directory (or the `POLARIS_PROJECT_DIR` environment variable).
+All commands accept the global `--project-dir` flag. When omitted, Polaris uses the `POLARIS_PROJECT_DIR` environment variable, then the current directory. Agent sessions run with `POLARIS_PROJECT_DIR` set to the main project, so `polaris` calls from an order's worktree reach the main project's `.polaris/`.
 
 ## Global flags
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--project-dir` | string | current directory | Project directory. Also settable via `POLARIS_PROJECT_DIR` |
+| `--version` | bool | `false` | Print the Polaris version |
+
+On a project that still has the legacy root config file and no `.polaris/config.toml`, `start`, `status`, `reset`, `event`, `skills` and `proof` refuse to run and point you at `polaris migrate`.
 
 ---
 
 ## `polaris start`
 
 Start the polaris loop. Spawns agent sessions and manages the full lifecycle.
+
+On first run it creates `.polaris/` with `config.toml`, `.gitignore`, `skills/` and `proof/flows/`. When the project has a github.com remote, it checks `gh` (2.99 or newer, logged in, push access) before starting; with `[tracker.linear]`, it checks the Linear API key.
 
 Auto-starts a web server on port 3000 (configurable via `[server]`). Opens a browser unless `POLARIS_NO_BROWSER=1` is set.
 
@@ -38,11 +43,7 @@ polaris status
 
 ## `polaris skills`
 
-List resolved skills.
-
-```
-polaris skills
-```
+Inspect and install skills.
 
 ### `polaris skills list`
 
@@ -52,14 +53,76 @@ List all resolved skills.
 polaris skills list
 ```
 
+### `polaris skills install`
+
+Link each skill folder in a skills library into `~/.polaris/skills` as an absolute symlink. Re-running it changes nothing. It refuses, listing the conflicts, when a real folder or a different link already has a skill's name.
+
+```
+polaris skills install [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--from` | string | `<project>/library/skills` | Skills library to link from |
+
+Outside the Polaris repository, pass `--from <polaris checkout>/library/skills`.
+
+---
+
+## `polaris proof`
+
+Register and inspect an order's proof. Agents call these inside a session: they read `POLARIS_ORDER_ID` and write only proof files under `.polaris/state/proof/<order>/`, never Polaris's state.
+
+### `polaris proof add`
+
+Copy a proof file into the order's proof directory and record it in its `manifest.json`. Each item is stamped with the worktree's `HEAD`, and marked dirty when the worktree has uncommitted changes, so commit before registering proof.
+
+```
+polaris proof add <file> [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--kind` | string | — | Proof kind: `video`, `screenshot`, `tests`, `docs` or `quality` |
+| `--title` | string | — | Short title shown in the PR and review UI (required) |
+| `--caption` | string | — | Optional caption |
+| `--meta-json` | string | — | JSON object file with kind-specific metadata, or `-` for stdin |
+| `--stage` | string | `$POLARIS_TASK_KEY` | Stage task key |
+
+Videos and screenshots must be 10 MB or less. `docs` and `quality` take a markdown file.
+
+### `polaris proof list`
+
+Print the order's proof manifest as JSON.
+
+```
+polaris proof list [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--order` | string | `$POLARIS_ORDER_ID` | Order ID |
+
+### `polaris proof config`
+
+Print proof directories and settings for skill scripts: `ios` (the `[proof.ios]` section, or null), `flows_dir`, `state_dir`, `proof_dir` (null outside a session), `baseline_dir`, and the `[github]` `remote` and `base`.
+
+```
+polaris proof config [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--json` | bool | `false` | Print as JSON |
+
 ---
 
 ## `polaris schema`
 
-Print generated schema docs for Polaris runtime contracts. Takes an optional target argument.
+Print generated schema docs for Polaris runtime contracts. Takes a target argument: `mise`, `orders` or `status`.
 
 ```
-polaris schema [target]
+polaris schema <target>
 ```
 
 ### `polaris schema list`
@@ -74,7 +137,7 @@ polaris schema list
 
 ## `polaris worktree`
 
-Manage linked git worktrees. Polaris uses worktrees to isolate concurrent agent sessions so they don't conflict on the working tree.
+Manage linked git worktrees. Polaris gives each order its own worktree under `.polaris/worktrees/`. These commands are for agents and people working outside the loop.
 
 ### `polaris worktree create`
 
@@ -98,7 +161,7 @@ polaris worktree exec <name> <command...>
 
 ### `polaris worktree merge`
 
-Merge a worktree branch into a target branch.
+Merge a worktree branch into a target branch. The loop never uses this: delivery orders merge through their PR.
 
 ```
 polaris worktree merge <name> [flags]
@@ -165,12 +228,36 @@ polaris event emit <type> [flags]
 
 ---
 
+## `polaris migrate`
+
+Convert a project from the legacy layout (a root config file, `.agents/`, `brain/` and a root worktrees folder) to the `.polaris/` layout. Without `--apply` it only prints the plan. With `--apply` it holds the instance lock, so no loop can start midway, runs each step, then checks nothing remains.
+
+```
+polaris migrate [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--apply` | bool | `false` | Execute the migration plan instead of only printing it |
+
+---
+
 ## `polaris reset`
 
-Clear all runtime state. Removes and recreates the runtime directory.
+Clear all runtime state. Removes and recreates `.polaris/state/`, which includes every order's proof and the local tracker's saved states (`tracker-local.json`). Branches, worktrees and PRs are left alone.
 
 Refuses to run if Polaris is currently running (checks the lock file).
 
 ```
 polaris reset
+```
+
+---
+
+## `polaris version`
+
+Print the Polaris version.
+
+```
+polaris version
 ```

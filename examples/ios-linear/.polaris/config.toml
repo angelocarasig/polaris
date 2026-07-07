@@ -1,0 +1,39 @@
+mode = "supervised"
+
+[routing.defaults]
+provider = "claude"
+model = "claude-opus-5-5"
+
+[skills]
+# Every stage comes from the shared library: schedule, plan, execute,
+# verify-ios, test-proof, docs, quality, reflect, revise, land and resolve.
+paths = [".polaris/skills", "~/.polaris/skills"]
+
+[concurrency]
+# Each iOS proof stage boots its own simulator; keep this low.
+max_concurrency = 2
+
+[tracker.linear]
+team = "ENG"
+# label = "polaris"              # issues need this label to be scheduled
+# eligible_states = ["Todo"]
+# api_key_env = "LINEAR_API_KEY"
+
+# Map a normalized state to your workspace's name when it differs.
+# [tracker.linear.states]
+# merging = "Ready to Merge"
+
+[github]
+# These are the defaults.
+remote = "origin"
+base = "main"
+draft_pr_on_start = true
+
+[proof.ios]
+project = "App.xcodeproj"
+scheme = "App"
+# bundle_id = "com.example.app"  # read from build settings when empty
+golden_simulator = "Golden"
+
+[polling]
+interval = "30s"

@@ -1,104 +1,104 @@
 # Minimal Polaris Loop
 
-The smallest working Polaris project. Two skills, a backlog, and a config file. This is the "hello world." If you can run this, everything else builds on top of it.
+The smallest working Polaris project. Two skills, a backlog, and a config file. This is the "hello world." If you can run this, everything else builds on top of it. The same files are in the repository's [`examples/minimal`](https://github.com/angelocarasig/polaris/tree/main/examples/minimal).
 
 ## Project structure
 
 ```
-.polaris.toml
-.agents/skills/schedule/SKILL.md
-.agents/skills/execute/SKILL.md
-brain/todos.md
+.polaris/config.toml
+.polaris/.gitignore
+.polaris/skills/schedule/SKILL.md
+.polaris/skills/execute/SKILL.md
+.polaris/todos.md
 ```
-
-Four files. That's it.
 
 ## Configuration
 
-`.polaris.toml` sets the default model and tells Polaris where skills live:
+`.polaris/config.toml` sets the mode, the default model and where skills live:
 
 ```toml
-mode = "auto"
+mode = "supervised"
 
 [routing.defaults]
 provider = "claude"
 model = "claude-sonnet-5-5"
 
 [skills]
-paths = [".agents/skills"]
+paths = [".polaris/skills", "~/.polaris/skills"]
 ```
 
-`mode = "auto"` means Polaris runs the full polaris loop unattended. The scheduler reads the backlog, creates orders, spawns agents, merges results, and repeats until there's nothing left to do.
-This cookbook sets `mode = "auto"` on purpose for an unattended demo. If you omit `mode`, Polaris defaults to `supervised`.
+`~/.polaris/skills` is where `polaris skills install` links the shared library. This loop needs three of its skills: `land`, which merges a PR you approve, `revise`, which addresses the comments when you request changes, and `resolve`, which fixes rebase conflicts. Everything else comes from `.polaris/skills/`.
+
+`.polaris/.gitignore` keeps runtime state out of git:
+
+```
+state/
+worktrees/
+```
 
 ## The schedule skill
 
-`.agents/skills/schedule/SKILL.md`:
+`.polaris/skills/schedule/SKILL.md`:
 
 ````yaml
 ---
 name: schedule
-description: Reads backlog and produces work orders for the loop.
+description: Reads the backlog from mise and writes one order per new issue.
 schedule: "When orders are empty or after backlog changes"
 ---
 
 # Schedule
 
-Read `brain/todos.md` for backlog items. Write `.polaris/orders-next.json`
-with orders for each unchecked item.
+Read the `backlog` array in `.polaris/state/mise.json`. Each item is one
+tracker issue from `.polaris/todos.md`. Write `.polaris/state/orders-next.json`
+with one order for each item in state `todo` that has no order yet.
 
-Each order has a single execute stage:
+The order `id` is the issue `id`, exactly. Each order has a single execute stage:
 
 ​```json
 {
   "orders": [
     {
-      "id": "todo-1",
-      "title": "Add a hello-world CLI command",
-      "rationale": "First backlog item, straightforward addition",
-      "status": "active",
+      "id": "1",
+      "title": "the backlog item title",
+      "rationale": "unchecked backlog item ready for work",
       "stages": [
-        { "skill": "execute", "status": "pending" }
+        { "do": "execute", "prompt": "the backlog item title and description" }
       ]
     }
   ]
 }
 ​```
 
-When no unchecked items remain, write `{"orders": []}`.
+Leave out items in any other state. When there is nothing new, write `{"orders": []}`.
 ````
 
-The scheduler's job is reading. It looks at the backlog, decides what needs doing, and writes structured orders that other skills pick up. It doesn't implement anything itself.
+The scheduler's job is reading. It looks at the backlog, decides what needs doing, and writes structured orders that other skills pick up. It doesn't implement anything itself. Items already in progress or in review belong to Polaris and the reviewer, so it leaves them alone.
 
 ## The execute skill
 
-`.agents/skills/execute/SKILL.md`:
+`.polaris/skills/execute/SKILL.md`:
 
 ```yaml
 ---
 name: execute
 description: Implements a backlog item. Reads the task prompt, makes changes, commits.
-schedule: "When backlog items with linked plans are ready for implementation"
+schedule: "First stage of every order, to implement the issue"
 ---
 
 # Execute
 
-Implement the task described in the prompt. Make the code changes, verify
-they work, and commit with a conventional commit message.
-
-## Steps
-
-1. Read the task description from the prompt.
-2. Make the required changes.
-3. Verify: run tests or checks relevant to the change.
-4. Commit with a message in the format: `<type>(<scope>): <description>`.
+Implement the task described in the prompt. You run in the order's own
+worktree, on the order's branch. Make the code changes, verify they work,
+and commit with a conventional commit message. Don't merge or push:
+Polaris pushes the branch and opens the PR.
 ```
 
-The execute skill is the workhorse. It gets a task, makes changes, verifies them, and commits. Each execution runs in its own git worktree, so multiple agents can work in parallel without stepping on each other.
+The execute skill is the workhorse. It gets a task, makes changes, verifies them, and commits. Each order runs in its own worktree on its own branch, so multiple agents can work in parallel without stepping on each other.
 
 ## The backlog
 
-`brain/todos.md`:
+`.polaris/todos.md`:
 
 ```markdown
 # Todos
@@ -111,7 +111,7 @@ The execute skill is the workhorse. It gets a task, makes changes, verifies them
 2. [ ] Write a README explaining what this project does
 ```
 
-Numbered checkboxes. The scheduler reads these, creates one order per unchecked item, and the polaris loop works through them. As items complete, they get checked off.
+Numbered checkboxes. This is the local tracker: each number is an issue ID. When an order's PR merges, Polaris checks the box.
 
 ## Running it
 
@@ -121,12 +121,12 @@ polaris start
 
 Here's what happens:
 
-1. Polaris reads `.polaris.toml` and discovers the two skills.
-2. The scheduler runs first. It reads `brain/todos.md`, finds two unchecked items, and writes orders to `.polaris/orders-next.json`.
-3. Polaris picks up the first order and spawns an agent as a child process with its own worktree.
+1. Polaris reads `.polaris/config.toml` and discovers the skills.
+2. The scheduler runs first. It reads the backlog from the mise, finds two `todo` items, and writes two orders.
+3. Polaris creates a branch and worktree for each order and spawns an agent there.
 4. The agent runs the execute skill: reads the task, implements it, runs any checks, and commits.
-5. The completed worktree merges back to the main branch.
-6. The polaris loop re-schedules. The scheduler sees one item is done, creates orders for remaining work.
-7. This continues until all backlog items are checked off.
+5. Polaris pushes the branch and opens a PR. The order waits in review.
+6. You open the review page in the web UI and approve. A `land` stage rebases the branch, re-runs the checks and squash-merges the PR.
+7. Polaris checks the item off, and the scheduler moves on to what's left.
 
-Open `localhost:3000` to watch it in the web UI, or run `polaris status` from the terminal.
+Open `localhost:3000` to watch it in the web UI, or run `polaris status` from the terminal. To skip step 6, set `mode = "auto"` and Polaris approves each PR itself.

@@ -27,10 +27,11 @@ Work fully autonomously. Never ask the user.
 
 Polaris confirms a merge only from GitHub's PR state, never from your report, so never report `merged` for a merge that didn't happen (`report.sh` refuses unless `merge.sh` succeeded). Don't emit `stage_yield` or any other stage event: the report is the only one.
 
-Scripts live in `$POLARIS_SKILL_DIR/scripts/` (`S` below). They keep their files in `<state_dir>/land/$POLARIS_ORDER_ID/`. Each prints its result on the first line of stdout; act on that line.
+Scripts live in `$POLARIS_SKILL_DIR/scripts/` (`S` below). They keep their files in `<state_dir>/land/$POLARIS_ORDER_ID/`. Each prints its result on the first line of stdout; act on that line. They push to the project's `[github].remote`, which `polaris proof config --json` reports as `remote` (`REMOTE` below). The base is the PR's own base branch.
 
 ```sh
 S=$POLARIS_SKILL_DIR/scripts
+REMOTE=$(polaris proof config --json | jq -r .remote)
 ```
 
 ## 1. Find the PR and rebase
@@ -45,11 +46,11 @@ It prints `OPEN <number> <base> <branch>`. If it prints `MERGED <number> <sha>`,
 "$S/rebase.sh"
 ```
 
-- `rebased <sha>`: the branch is on `origin/<base>` and pushed with `--force-with-lease`.
+- `rebased <sha>`: the branch is on `$REMOTE/<base>` and pushed with `--force-with-lease`.
 - `conflict`: the rebase conflicted and was aborted. Don't resolve it here; the `resolve` stage does that:
 
   ```sh
-  "$S/report.sh" conflict "Rebase onto origin/<base> conflicted in <files from the rebase log>"
+  "$S/report.sh" conflict "Rebase onto $REMOTE/<base> conflicted in <files from the rebase log>"
   ```
 
 - a refused push means someone else pushed to the branch. Don't overwrite it: report `ci_failed` with the error.
@@ -83,7 +84,7 @@ It waits up to 30 seconds for checks to appear on the PR's head, then polls them
 
 1. Read why it failed: for GitHub Actions, `gh run view <run id> --log-failed` (the run id is in the link). For other CI, open the link with `gh` or report what you can see.
 2. Fix the cause in the code. Don't skip, disable or loosen tests or checks, and don't change CI config to get green.
-3. Commit (`fix(<scope>): <What changed>`, body `Fixes CI on PR #<number> before landing.`) and push: `git push --force-with-lease origin <branch>`.
+3. Commit (`fix(<scope>): <What changed>`, body `Fixes CI on PR #<number> before landing.`) and push: `git push --force-with-lease "$REMOTE" <branch>`.
 4. Run `checks.sh`, then `ci.sh` again.
 
 A failure that isn't caused by this branch (an outage, a flaky check that passes on retry with `gh run rerun <run id> --failed`) may be retried once without counting as a fix. After 2 fixes that still fail:

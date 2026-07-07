@@ -2,33 +2,41 @@
 
 Quick reference for terms used throughout the Polaris docs.
 
-## Adapter
-
-A bridge between an external system (GitHub Issues, Linear, Jira) and Polaris's backlog. Adapters are commands configured in `.polaris.toml` that sync, add, complete, and edit items. Can be any executable: shell scripts, Python, Node, Go binaries. See [Adapters](/concepts/adapters).
-
 ## Brain
 
-A directory of markdown files (`brain/`) committed to your repo. Agents read brain files for context before starting work. Compatible with [Obsidian](https://obsidian.md) vaults. Optional, installed via [brainmaxxing](https://github.com/poteto/brainmaxxing). See [Self-Learning](/concepts/brain).
+A directory of markdown files (`.polaris/brain/`) committed to your repo. Agents read brain files for context before starting work, and the `reflect` stage adds notes in each order's PR. Compatible with [Obsidian](https://obsidian.md) vaults. Optional. See [Brain](/concepts/brain).
+
+## Delivery order
+
+An order whose stages change files. It runs on its own branch and worktree, opens a PR, and waits in review when its stages finish. Every order the library `schedule` skill writes is a delivery order.
 
 ## General skill
 
 A skill without a `schedule` field. General skills are invoked directly by agents during execution rather than triggered automatically by the scheduler. Examples: `commit`, `review`, `debugging`.
 
-## Merge queue
+## Land
 
-The queue of completed work waiting to be merged back into the main branch. In auto mode, completed work merges immediately. In supervised or manual mode, work waits for human approval.
+The stage Polaris adds when you approve a PR. The `land` skill rebases the branch onto its base, re-runs the checks, waits for CI and squash-merges. Polaris marks the order done only when GitHub reports the merge.
 
 ## Mise
 
-Short for _mise en place_. The project snapshot the scheduler reads before scheduling: current state of the backlog, active orders, recent session history, and project context. Stored at `.polaris/mise.json`.
+Short for _mise en place_. The project snapshot the scheduler reads before scheduling: the backlog, active orders, recent session history, and project context. Stored at `.polaris/state/mise.json`.
 
 ## Orders
 
-Work assignments written by the scheduler. Each order has one or more stages that execute sequentially. Stored at `.polaris/orders-next.json`. See [Scheduling](/concepts/scheduling#orders).
+Work assignments written by the scheduler, one per tracker issue. Each order has one or more stages that execute sequentially on the order's branch. The scheduler writes them to `.polaris/state/orders-next.json`. See [Scheduling](/concepts/scheduling#orders).
+
+## Proof
+
+Evidence a stage registers with `polaris proof add`: a demo video, screenshots, test results, a docs summary or a quality note. Polaris builds the PR description from it. Proof stages re-run after each rework round and rebase, so proof always matches the code under review.
+
+## Review round
+
+One pass of review on an order's PR. Requesting changes starts a new round: a `revise` stage, then the proof stages again.
 
 ## Routing
 
-The system that decides which agent provider and model handle each task. The scheduler assigns routing per stage when writing orders. Default provider and model are configured in `.polaris.toml`. See [Configuration](/reference/configuration#routing).
+The system that decides which agent provider and model handle each task. The scheduler assigns routing per stage when writing orders. Default provider and model are configured in `.polaris/config.toml`. See [Configuration](/reference/configuration#routing).
 
 ## Schedule field
 
@@ -42,14 +50,18 @@ The agent that reads the [mise](#mise), evaluates the backlog, and writes [order
 
 A markdown file (`SKILL.md`) that teaches an agent how to do something. The body is a prompt. The frontmatter is metadata. Skills are all you need to extend Polaris. See [Skills](/concepts/skills).
 
+## Stage kind
+
+The `stage_kind:` frontmatter field: `work`, `proof`, `revise`, `land` or `resolve`. It tells Polaris a skill's role in delivery. See [Skills](/concepts/skills#the-stage-kind-field).
+
 ## Stages
 
-Steps within an order that execute sequentially. A typical pipeline: execute, then quality, then reflect. See [Scheduling > Stages](/concepts/scheduling#stages).
+Steps within an order that execute sequentially. The library pipeline is execute, then proof stages (verify-ios, test-proof, docs, quality), then reflect. See [Scheduling > Stages](/concepts/scheduling#stages).
 
-## Tags
+## Tracker
 
-Labels attached to skills or backlog items. The scheduler can use tags to inform routing decisions when writing orders.
+Where the backlog lives: `.polaris/todos.md` (the local tracker) or Linear. Tracker states also carry review decisions: Merging approves a PR, Rework sends it back. See [Tracker](/concepts/tracker).
 
 ## Worktree
 
-A git worktree. Each agent works in its own worktree so concurrent agents never conflict. Worktrees are created automatically and cleaned up after merge.
+A git worktree. Each order gets its own worktree under `.polaris/worktrees/`, on its own branch, so concurrent orders never conflict. Polaris removes it when the order ends.

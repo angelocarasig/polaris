@@ -7,15 +7,15 @@ How to create and update Polaris skills — task-type skills that plug into the 
 Understand this before writing any skill:
 
 ```
-backlog (.polaris/todos.md or adapter)
-  ↓ sync
-mise.json       ← backlog + task_types[] + recent_events + resources
+tracker (.polaris/todos.md or [tracker.linear])
+  ↓ read each cycle
+state/mise.json        ← backlog + task_types[] + recent_events + resources
   ↓ schedule skill reads mise, writes orders
-orders-next.json ← orders with staged pipelines
-  ↓ loop promotes atomically
-orders.json     ← live orders dispatched to cook sessions
-  ↓ skill loaded into session
-agent runs      ← SKILL.md body is the agent's instructions
+state/orders-next.json ← one order per tracker issue, with staged pipelines
+  ↓ loop validates and promotes
+order branch + worktree ← stages run one at a time, each commits to the branch
+  ↓ last stage finishes
+PR in review           ← Merging adds land (merge), Rework adds revise
 ```
 
 The `schedule` skill is the only writer of `orders-next.json`. Skills influence scheduling through their `schedule` frontmatter field — the scheduler reads these from `task_types` in mise.
@@ -52,11 +52,13 @@ description: >-
   What the skill does and when to trigger it. Put ALL trigger info here —
   the body only loads after triggering.
 schedule: "When and where to place this task type in order pipelines"
+stage_kind: proof
 ---
 ```
 
 - `name` + `description`: Required. Description is the primary trigger mechanism.
 - `schedule`: Optional. Presence makes this a **task type** discoverable by the scheduling loop.
+- `stage_kind`: Optional delivery role: `work` (the default), `proof` (re-runs after each rework round and rebase), or `revise`, `land`, `resolve` (stages only Polaris adds; give them no `schedule`). Any other value fails skill discovery.
 
 ### Two Kinds of Skills
 
@@ -100,23 +102,20 @@ Write instructions for what the agent should do when dispatched. The body should
 
 ## Orders Schema
 
-Run `polaris schema orders` for the canonical schema. Key structure:
+Run `polaris schema orders` for the canonical schema. Polaris parses `orders-next.json` strictly: an unknown field (`task_key`, `skill`, `status`, `provider`, `group`) rejects the whole file with a `promotion.failed` event. Key structure:
 
 ```json
 {
   "orders": [{
-    "id": "string — backlog item ID or slug",
+    "id": "the tracker issue ID, exactly",
     "title": "brief description",
     "plan": ["linked plan paths"],
     "rationale": "why scheduled, citing a principle",
-    "status": "active",
     "stages": [{
-      "task_key": "execute",
-      "skill": "execute",
-      "provider": "claude",
+      "do": "execute",
+      "with": "claude",
       "model": "claude-opus-5-5",
-      "runtime": "sprites",
-      "status": "pending",
+      "runtime": "process",
       "prompt": "full task prompt",
       "extra_prompt": "supplemental approach instructions (~1000 chars max)"
     }]
@@ -124,42 +123,41 @@ Run `polaris schema orders` for the canonical schema. Key structure:
 }
 ```
 
+The order `id` links the order to its tracker issue, branch and PR. Delivery orders run on the `process` runtime only.
+
 ### Stage Composition
 
-**Sequential pipeline** — most common, stages run one at a time:
+Stages always run one at a time, in order, in the order's worktree, and all commit to the order's branch.
+
+**Delivery pipeline**: the shared library's `schedule` skill uses plan (for `needs-plan` issues), execute, verify-ios (with `[proof.ios]`), test-proof, docs, quality, reflect:
 ```json
 [
-  {"task_key": "execute", "provider": "claude", "runtime": "sprites", ...},
-  {"task_key": "quality", "provider": "claude", "runtime": "process", ...},
-  {"task_key": "reflect", "provider": "claude", "runtime": "process", ...}
+  {"do": "execute", "with": "claude", "model": "claude-opus-5-5"},
+  {"do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5"},
+  {"do": "docs", "with": "claude", "model": "claude-sonnet-5-5"},
+  {"do": "quality", "with": "claude", "model": "claude-opus-5-5"},
+  {"do": "reflect", "with": "claude", "model": "claude-opus-5-5"}
 ]
 ```
 
-**Prepended stage** — add before execute when preconditions apply:
+**Prepended stage**: add before execute when preconditions apply:
 ```json
 [
-  {"task_key": "debate", "provider": "claude", ...},
-  {"task_key": "execute", "provider": "claude", ...}
+  {"do": "plan", "with": "claude"},
+  {"do": "execute", "with": "claude", "extra_prompt": "Implement the plan the previous stage wrote."}
 ]
 ```
 
-**Single-stage standalone** — for periodic/event-driven tasks:
+**Single-stage standalone**: for periodic/event-driven tasks:
 ```json
-[{"task_key": "meditate", "provider": "claude", "runtime": "process", ...}]
+[{"do": "meditate", "with": "claude", "runtime": "process"}]
 ```
 
-**Parallel groups** — stages in the same `group` run concurrently:
-```json
-[
-  {"task_key": "lint", "group": 1, ...},
-  {"task_key": "test", "group": 1, ...},
-  {"task_key": "deploy", "group": 2, ...}
-]
-```
+Never schedule `revise`, `land` or `resolve`: Polaris adds them after review and rebases.
 
 ## Full orders-next.json Examples
 
-### Backlog item with a plan — execute → quality → reflect
+### Backlog item with a plan: one execute per remaining phase, then proof
 
 ```json
 {
@@ -167,35 +165,19 @@ Run `polaris schema orders` for the canonical schema. Key structure:
     {
       "id": "49",
       "title": "implement work orders redesign",
-      "plan": ["plans/49-work-orders-redesign/overview"],
+      "plan": [".polaris/brain/plans/49-work-orders-redesign/overview.md"],
       "rationale": "foundation-before-feature: core infra needed by all other work",
-      "status": "active",
       "stages": [
         {
-          "task_key": "execute",
-          "skill": "execute",
-          "provider": "claude",
+          "do": "execute",
+          "with": "claude",
           "model": "claude-opus-5-5",
-          "runtime": "sprites",
-          "status": "pending",
           "extra_prompt": "Phase 2 of the work orders redesign. Read .polaris/brain/plans/49-work-orders-redesign/phase-2.md for the full brief. Phase 1 (schema types) is complete."
         },
-        {
-          "task_key": "quality",
-          "skill": "quality",
-          "provider": "claude",
-          "model": "claude-opus-5-5",
-          "runtime": "process",
-          "status": "pending"
-        },
-        {
-          "task_key": "reflect",
-          "skill": "reflect",
-          "provider": "claude",
-          "model": "claude-opus-5-5",
-          "runtime": "process",
-          "status": "pending"
-        }
+        { "do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5" },
+        { "do": "docs", "with": "claude", "model": "claude-sonnet-5-5" },
+        { "do": "quality", "with": "claude", "model": "claude-opus-5-5" },
+        { "do": "reflect", "with": "claude", "model": "claude-opus-5-5" }
       ]
     }
   ]
@@ -211,32 +193,26 @@ Run `polaris schema orders` for the canonical schema. Key structure:
       "id": "73",
       "title": "fix login timeout on slow connections",
       "rationale": "high-priority bug, straightforward fix",
-      "status": "active",
       "stages": [
         {
-          "task_key": "execute",
-          "skill": "execute",
-          "provider": "claude",
-          "model": "claude-opus-5-5",
-          "runtime": "process",
-          "prompt": "Fix the login timeout bug. The HTTP client in auth/client.go uses a 5s timeout which is too short for users on slow connections. Increase to 30s and add a configurable timeout option.",
-          "status": "pending"
+          "do": "execute",
+          "with": "claude",
+          "model": "claude-sonnet-5-5",
+          "prompt": "Fix the login timeout bug. The HTTP client in auth/client.go uses a 5s timeout which is too short for users on slow connections. Increase to 30s and add a configurable timeout option."
         },
-        {
-          "task_key": "quality",
-          "skill": "quality",
-          "provider": "claude",
-          "model": "claude-opus-5-5",
-          "runtime": "process",
-          "status": "pending"
-        }
+        { "do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5" },
+        { "do": "docs", "with": "claude", "model": "claude-sonnet-5-5" },
+        { "do": "quality", "with": "claude", "model": "claude-opus-5-5" },
+        { "do": "reflect", "with": "claude", "model": "claude-opus-5-5" }
       ]
     }
   ]
 }
 ```
 
-### Complex item that needs planning first
+### Item labelled `needs-plan`
+
+The plan stage writes the plan on the order branch, so it lands in the same PR as its implementation.
 
 ```json
 {
@@ -245,51 +221,18 @@ Run `polaris schema orders` for the canonical schema. Key structure:
       "id": "81",
       "title": "add real-time collaboration",
       "rationale": "complex feature, needs plan before implementation",
-      "status": "active",
       "stages": [
+        { "do": "plan", "with": "claude", "model": "claude-opus-5-5" },
         {
-          "task_key": "execute",
-          "skill": "execute",
-          "provider": "claude",
+          "do": "execute",
+          "with": "claude",
           "model": "claude-opus-5-5",
-          "runtime": "process",
-          "status": "pending",
-          "extra_prompt": "This item needs a plan before implementation. Use /plan to break it down into phases, then execute the first phase."
-        }
-      ]
-    }
-  ]
-}
-```
-
-### Shared infrastructure order (not tied to a backlog item)
-
-```json
-{
-  "orders": [
-    {
-      "id": "infra-event-system",
-      "title": "shared event types used by subagent-tracking and diffs-integration",
-      "rationale": "foundation-before-feature: both plan 84 and plan 86 depend on shared event types",
-      "status": "active",
-      "stages": [
-        {
-          "task_key": "execute",
-          "skill": "execute",
-          "provider": "claude",
-          "model": "claude-opus-5-5",
-          "runtime": "sprites",
-          "status": "pending",
-          "extra_prompt": "Create shared event types in internal/event/ that both subagent-tracking and diffs-integration will consume. Keep scope narrow — only the shared interfaces, not plan-specific logic."
+          "extra_prompt": "Implement the plan the previous stage wrote under .polaris/brain/plans/."
         },
-        {
-          "task_key": "quality",
-          "skill": "quality",
-          "provider": "claude",
-          "model": "claude-opus-5-5",
-          "runtime": "process",
-          "status": "pending"
-        }
+        { "do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5" },
+        { "do": "docs", "with": "claude", "model": "claude-sonnet-5-5" },
+        { "do": "quality", "with": "claude", "model": "claude-opus-5-5" },
+        { "do": "reflect", "with": "claude", "model": "claude-opus-5-5" }
       ]
     }
   ]
@@ -298,6 +241,8 @@ Run `polaris schema orders` for the canonical schema. Key structure:
 
 ### Standalone meditate order
 
+Not tied to a tracker issue. It still gets its own branch and PR when it changes files.
+
 ```json
 {
   "orders": [
@@ -305,63 +250,8 @@ Run `polaris schema orders` for the canonical schema. Key structure:
       "id": "meditate-1",
       "title": "audit brain vault after recent reflects",
       "rationale": "3 reflects accumulated, time to consolidate",
-      "status": "active",
       "stages": [
-        {
-          "task_key": "meditate",
-          "skill": "meditate",
-          "provider": "claude",
-          "model": "claude-opus-5-5",
-          "runtime": "process",
-          "status": "pending"
-        }
-      ]
-    }
-  ]
-}
-```
-
-### Parallel execution groups
-
-```json
-{
-  "orders": [
-    {
-      "id": "92",
-      "title": "implement independent API endpoints",
-      "plan": ["plans/92-api-endpoints/overview"],
-      "rationale": "phases 2a and 2b are independent and can run concurrently",
-      "status": "active",
-      "stages": [
-        {
-          "task_key": "execute",
-          "skill": "execute",
-          "provider": "claude",
-          "model": "claude-opus-5-5",
-          "runtime": "sprites",
-          "status": "pending",
-          "group": 0,
-          "extra_prompt": "Phase 2a: implement /users endpoint. See plans/92-api-endpoints/phase-2a.md."
-        },
-        {
-          "task_key": "execute",
-          "skill": "execute",
-          "provider": "claude",
-          "model": "claude-opus-5-5",
-          "runtime": "sprites",
-          "status": "pending",
-          "group": 0,
-          "extra_prompt": "Phase 2b: implement /projects endpoint. See plans/92-api-endpoints/phase-2b.md."
-        },
-        {
-          "task_key": "quality",
-          "skill": "quality",
-          "provider": "claude",
-          "model": "claude-opus-5-5",
-          "runtime": "process",
-          "status": "pending",
-          "group": 1
-        }
+        { "do": "meditate", "with": "claude", "model": "claude-opus-5-5", "runtime": "process" }
       ]
     }
   ]

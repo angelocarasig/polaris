@@ -3,7 +3,7 @@ name: resolve
 description: >-
   Delivery conflict stage. Polaris adds it when the order branch no longer rebases
   cleanly onto its base (main moved, or land hit a conflict). Rebases the branch onto
-  origin/<base>, resolves each conflict keeping both sides' intent, runs the tests,
+  <remote>/<base> from [github], resolves each conflict keeping both sides' intent, runs the tests,
   pushes with --force-with-lease and registers a quality note describing the conflict
   and its resolution. Not scheduled directly. Triggers: "resolve", "resolve the rebase
   conflicts", "rebase the order branch onto main".
@@ -18,29 +18,35 @@ Work fully autonomously. Never ask the user. You run in the order's worktree, on
 
 ## 1. Find the base
 
+`polaris proof config --json` reports the project's `[github]` settings: `remote` is where order branches are pushed, `base` the branch PRs target. The PR's own base wins when there is a PR. If the remote check below fails, don't fetch or push anything: report it as blocking (step 6).
+
 ```sh
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
+CONFIG=$(polaris proof config --json)
+REMOTE=$(printf '%s' "$CONFIG" | jq -r '.remote // ""')
+case "$REMOTE" in
+'' | *[!A-Za-z0-9._/-]* | -*) echo "resolve: \"$REMOTE\" is not a safe remote name" >&2; exit 1 ;;
+esac
 BASE=$(gh pr view --json baseRefName --jq .baseRefName 2>/dev/null) ||
-  BASE=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')
-BASE=${BASE:-main}
+  BASE=$(printf '%s' "$CONFIG" | jq -r .base)
 git status --short   # must be empty; commit stray work first
-git fetch --no-tags origin "$BASE"
-OLD=$(git merge-base HEAD "origin/$BASE")
-git log --oneline "$OLD..origin/$BASE"   # what landed on the base since the branch forked
-git log --oneline "origin/$BASE..HEAD"   # this order's commits
+git fetch --no-tags "$REMOTE" "$BASE"
+OLD=$(git merge-base HEAD "$REMOTE/$BASE")
+git log --oneline "$OLD..$REMOTE/$BASE"   # what landed on the base since the branch forked
+git log --oneline "$REMOTE/$BASE..HEAD"   # this order's commits
 ```
 
 ## 2. Rebase and resolve
 
 ```sh
-git rebase "origin/$BASE"
+git rebase "$REMOTE/$BASE"
 ```
 
 If it finishes without a conflict, the base moved again since the conflict was seen: skip to step 3.
 
 For each commit that stops with conflicts:
 
-1. Understand both sides before editing. `git show REBASE_HEAD` is this order's commit being replayed. `git log -p "$OLD..origin/$BASE" -- <file>` shows what the base changed in the same file, and the commit messages say why.
+1. Understand both sides before editing. `git show REBASE_HEAD` is this order's commit being replayed. `git log -p "$OLD..$REMOTE/$BASE" -- <file>` shows what the base changed in the same file, and the commit messages say why.
 2. Resolve each conflict so **both intents survive**: the base's change and the order's change. When the base renamed, moved or reworked code that the order changed, apply the order's change to the new code; don't restore the old shape. Take one side wholesale (`git checkout --ours/--theirs`) only when you've confirmed the other side's change is already contained in it.
 3. Remove every conflict marker, `git add` the files, and continue with `GIT_EDITOR=true git rebase --continue`.
 
@@ -57,15 +63,15 @@ Run the project's build and tests (`go build ./... && go test ./...` for Go modu
 Fix what the combination broke, in its own commit:
 
 ```sh
-git commit -m "fix(<scope>): <Adapt X to the base's change>" -m "Resolves the rebase of <branch> onto origin/<base>."
+git commit -m "fix(<scope>): <Adapt X to the base's change>" -m "Resolves the rebase of <branch> onto <remote>/<base>."
 ```
 
-Don't change behaviour beyond what's needed to combine the two sides. Failing tests that also fail on `origin/$BASE` aren't yours to fix: mention them in the note.
+Don't change behaviour beyond what's needed to combine the two sides. Failing tests that also fail on `$REMOTE/$BASE` aren't yours to fix: mention them in the note.
 
 ## 4. Push
 
 ```sh
-git push --force-with-lease origin "$BRANCH"
+git push --force-with-lease "$REMOTE" "$BRANCH"
 ```
 
 The lease refuses the push if someone else pushed to the branch since Polaris last did. Don't overwrite their work: stop and report it (step 6, blocking).
@@ -81,7 +87,7 @@ mkdir -p "$OUT"
 
 `$OUT/resolve.md` starts with `## Rebase onto <base>`, then:
 
-- one line: the base commit (`git rev-parse --short "origin/$BASE"`) and how many commits were replayed
+- one line: the base commit (`git rev-parse --short "$REMOTE/$BASE"`) and how many commits were replayed
 - one bullet per conflict: `path`: what the base changed, what the order changed, how they were combined
 - any commit skipped, any follow-up fix commit, and any pre-existing test failure
 
@@ -94,7 +100,7 @@ polaris proof add "$OUT/resolve.md" --kind quality --title "Resolve: rebased ont
 ## 6. Finish
 
 ```sh
-polaris event emit --session $POLARIS_SESSION_ID stage_yield --payload '{"message": "Rebased onto origin/<base> (<short sha>): <N> conflicts resolved in <files>; tests <passed|failing: names>"}'
+polaris event emit --session $POLARIS_SESSION_ID stage_yield --payload '{"message": "Rebased onto <remote>/<base> (<short sha>): <N> conflicts resolved in <files>; tests <passed|failing: names>"}'
 ```
 
 If you couldn't finish (the push was refused, or the tests fail because of the combination and you couldn't fix it), don't emit `stage_yield`. Abort any rebase still in progress (`git rebase --abort`), then report it before exiting:

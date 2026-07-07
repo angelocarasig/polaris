@@ -1,32 +1,31 @@
 # Multi-Skill Example
 
-Extends the minimal example with custom task types. Demonstrates multi-stage order pipelines with routing defaults.
+Extends the minimal example with custom task types. Every order runs a three-stage pipeline on its own branch, and the PR carries all three stages' commits and proof.
 
 ## What's Here
 
 ```
-.polaris.toml                      # Config with routing defaults and concurrency
-.agents/skills/schedule/SKILL.md  # Builds multi-stage orders (execute -> test -> deploy)
-.agents/skills/execute/SKILL.md   # Implements a task and commits
-.agents/skills/test/SKILL.md      # Runs the test suite (custom task type)
-.agents/skills/deploy/SKILL.md    # Deploys changes (custom task type)
-brain/todos.md                    # Backlog with three items
-brain/principles.md               # Project principles the agent follows
+.polaris/config.toml                 # Routing defaults, skill paths, concurrency
+.polaris/.gitignore                  # Keeps state/ and worktrees/ out of git
+.polaris/skills/schedule/SKILL.md    # Builds execute -> test -> changelog orders
+.polaris/skills/execute/SKILL.md     # Implements an issue and commits
+.polaris/skills/test/SKILL.md        # Runs the tests and registers them as proof
+.polaris/skills/changelog/SKILL.md   # Adds the change to CHANGELOG.md
+.polaris/todos.md                    # Local tracker backlog with three items
+.polaris/brain/principles.md         # Project principles the agents follow
 ```
 
 ## How It Works
 
-The `test` and `deploy` skills have `schedule` frontmatter, which registers them as task types. The scheduler can then include them as stages in order pipelines.
+The `test` and `changelog` skills have `schedule` frontmatter, which registers them as task types. The scheduler includes them as stages in every order:
 
-A typical order pipeline:
+1. **execute**: implement the backlog item
+2. **test**: run the suite and attach the results to the PR with `polaris proof add`
+3. **changelog**: record the change for users
 
-1. **execute** — implement the backlog item
-2. **test** — run the test suite against the changes
-3. **deploy** — ship the verified changes
+Stages run one at a time in the order's worktree. When the last one finishes, the order goes to review. With `max_concurrency = 2`, two orders can be mid-pipeline at once, each on its own branch.
 
-Each stage runs sequentially within an order. The loop advances to the next stage only after the current one completes.
-
-The config sets project-wide routing defaults and concurrency for multi-stage execution.
+As in the [minimal example](../minimal/), approval and rework need the shared library's `land`, `revise` and `resolve` skills in `~/.polaris/skills`.
 
 ## Running
 
@@ -34,4 +33,4 @@ The config sets project-wide routing defaults and concurrency for multi-stage ex
 polaris start
 ```
 
-Watch the web UI at `localhost:3000` to see multi-stage orders progress through their pipelines.
+Watch the web UI at `localhost:3000` to see orders move through their pipelines and into review.

@@ -6,8 +6,6 @@ set -euo pipefail
 
 POLARIS_BIN=${POLARIS_BIN:-polaris}
 SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# REMOTE is the remote order branches are pushed to and PRs merge on.
-REMOTE=origin
 
 die() {
 	echo "land: $*" >&2
@@ -26,7 +24,9 @@ need() {
 }
 
 # load_config reads `polaris proof config --json` and sets ORDER, SESSION,
-# STATE_DIR, BASELINE_DIR, WORKTREE and WORK (this order's land files).
+# STATE_DIR, BASELINE_DIR, REMOTE ([github].remote, where order branches are
+# pushed), WORKTREE and WORK (this order's land files). The base branch comes
+# from the PR itself (load_pr), not from [github].base.
 load_config() {
 	local json dir
 	need jq git "$POLARIS_BIN"
@@ -43,6 +43,10 @@ load_config() {
 	json=$("$POLARIS_BIN" proof config --json) || die "polaris proof config --json failed"
 	STATE_DIR=$(jq -r '.state_dir' <<<"$json")
 	BASELINE_DIR=$(jq -r '.baseline_dir' <<<"$json")
+	REMOTE=$(jq -r '.remote // ""' <<<"$json")
+	case "$REMOTE" in
+	'' | *[!A-Za-z0-9._/-]* | -*) die "polaris proof config: \"$REMOTE\" is not a safe remote name" ;;
+	esac
 	for dir in "$STATE_DIR" "$BASELINE_DIR"; do
 		case "$dir" in
 		/*) ;;

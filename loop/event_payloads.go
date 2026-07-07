@@ -12,7 +12,6 @@ const (
 	LoopEventOrderRequeued      = event.LoopEventOrderRequeued
 	LoopEventScheduleCompleted  = event.LoopEventScheduleCompleted
 	LoopEventRegistryRebuilt    = event.LoopEventRegistryRebuilt
-	LoopEventSyncDegraded       = event.LoopEventSyncDegraded
 	LoopEventBootstrapCompleted = event.LoopEventBootstrapCompleted
 	LoopEventBootstrapExhausted = event.LoopEventBootstrapExhausted
 	LoopEventPromotionFailed    = event.LoopEventPromotionFailed
@@ -33,11 +32,6 @@ type BootstrapExhaustedPayload struct {
 type OrderDroppedPayload struct {
 	OrderID string `json:"order_id"`
 	Reason  string `json:"reason"`
-}
-
-type SyncDegradedPayload struct {
-	Reason  string                `json:"reason"`
-	Failure *EventFailureMetadata `json:"failure,omitempty"`
 }
 
 type StageCompletedPayload struct {

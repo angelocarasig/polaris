@@ -1,21 +1,20 @@
 # Configuration Reference
 
-Polaris reads `.polaris/config.toml` in the project. When no config file exists, `polaris start` uses sensible defaults.
+Polaris reads `.polaris/config.toml` in the project. The first `polaris start` writes a minimal one; every key has a default. Unknown and removed keys print a `config warning` and are ignored.
 
 ## Minimal config
 
 ```toml
+mode = "supervised"
+
 [routing.defaults]
 provider = "claude"
 model = "claude-opus-5-5"
-
-[skills]
-paths = [".polaris/skills"]
 ```
 
 ## `mode`
 
-Controls human oversight level: `auto` (full automation), `supervised` (human approves merges), `manual` (human triggers everything).
+Controls human oversight: `auto` (Polaris approves each PR as it reaches review), `supervised` (default; every PR waits for your approval), `manual` (scheduling and dispatch also wait for you).
 
 ```toml
 mode = "supervised"
@@ -32,7 +31,7 @@ mode = "supervised"
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `paths` | string[] | `[".polaris/skills", "~/.polaris/skills"]` | Directories to scan for SKILL.md files |
+| `paths` | string[] | `[".polaris/skills", "~/.polaris/skills"]` | Directories to scan for SKILL.md files; first match wins |
 
 ## `[concurrency]`
 
@@ -54,11 +53,51 @@ mode = "supervised"
 | `path` | string | `""` | Path to Codex CLI binary |
 | `args` | string[] | `[]` | Extra CLI arguments for every invocation |
 
+## `[tracker.linear]`
+
+Makes Linear the backlog. Without `team` or `project`, the backlog is the local tracker, `.polaris/todos.md`.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `team` | string | — | Team key, e.g. `"ENG"`. Set this or `project`; both is fatal |
+| `project` | string | — | Project slug ID |
+| `label` | string | `"polaris"` | Opt-in label: only labelled issues are scheduled |
+| `eligible_states` | string[] | `["Todo"]` | Linear state names Polaris schedules from |
+| `api_key_env` | string | `"LINEAR_API_KEY"` | Env var with a personal API key; only `polaris start` reads it |
+
+`[tracker.linear.states]` maps a normalized state (`todo`, `in_progress`, `in_review`, `merging`, `rework`, `done`, `cancelled`) to the workspace's Linear state name when it differs. The team needs the custom states **Merging** (approve) and **Rework** (request changes).
+
+```toml
+[tracker.linear]
+team = "ENG"
+
+[tracker.linear.states]
+merging = "Ready to Merge"
+```
+
+## `[github]`
+
+Delivery to GitHub is on when the git remote `remote` names is on github.com; then `gh` 2.99+ must be logged in with push access.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `remote` | string | `"origin"` | Remote order branches are pushed to |
+| `base` | string | `"main"` | Branch PRs target and orders rebase onto |
+| `draft_pr_on_start` | bool | `true` | Open a draft PR after the first stage commit |
+
+`polaris proof config --json` reports `remote` and `base` for skill scripts.
+
+## `[polling]`
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `interval` | duration | `"30s"` | How often to read tracker and GitHub state; at least `"5s"` |
+
 ## `[runtime]`
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `default` | string | `"process"` | Default runtime: `"process"`, `"sprites"`, or `"cursor"` |
+| `default` | string | `"process"` | Default runtime: `"process"`, `"sprites"`, or `"cursor"`. Delivery orders need `process`; `"sprites"` prints a warning |
 
 ### `[runtime.process]`
 
@@ -70,7 +109,7 @@ Local process runtime. Runs agent CLIs as child processes.
 
 ### `[runtime.sprites]`
 
-Cloud sandboxes via sprites.dev.
+Cloud sandboxes via sprites.dev. Not supported for delivery orders.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -82,7 +121,7 @@ Cloud sandboxes via sprites.dev.
 
 ### `[runtime.cursor]`
 
-Cloud runtime using Cursor background agents.
+Parsed, but not wired to dispatch.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -118,22 +157,6 @@ scheme = "App"
 
 Run at most 2 iOS proof stages at once per Mac (each boots its own simulator; 4 swaps heavily, 6 fails). There is no per-skill limit yet, so keep `concurrency.max_concurrency` low on iOS projects. `polaris proof config --json` prints this section for skill scripts.
 
-## `[adapters.<name>]`
+## Removed keys
 
-Adapters bridge external systems into the backlog. See `docs/concepts/adapters.md` for the full guide.
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `skill` | string | Skill name this adapter extends |
-| `scripts` | map | Named shell commands (`sync`, `add`, `done`, `edit`) |
-
-```toml
-[adapters.backlog]
-skill = "backlog"
-
-[adapters.backlog.scripts]
-sync = "adapters/backlog-sync"
-add = "adapters/backlog-add"
-done = "adapters/backlog-done"
-edit = "adapters/backlog-edit"
-```
+`[adapters]` (use the local tracker or `[tracker.linear]`), `[routing.tags]`, `[recovery]`, `[monitor]`, `concurrency.max_cooks` (use `max_concurrency`), `concurrency.max_completion_overflow`, `concurrency.merge_backpressure_threshold`, `concurrency.shutdown_timeout`. Each prints a warning and is ignored.

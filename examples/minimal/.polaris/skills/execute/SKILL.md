@@ -1,12 +1,12 @@
 ---
 name: execute
 description: Implements a backlog item. Reads the task prompt, makes changes, commits.
-schedule: "When backlog items with linked plans are ready for implementation"
+schedule: "First stage of every order, to implement the issue"
 ---
 
 # Execute
 
-Implement the task described in the prompt. Make the code changes, verify they work, and commit with a conventional commit message.
+Implement the task described in the prompt. You run in the order's own worktree, on the order's branch. Make the code changes, verify they work, and commit with a conventional commit message. Don't merge or push: Polaris pushes the branch and opens the PR.
 
 ## Steps
 

@@ -1,6 +1,6 @@
 # Skills
 
-Skills are all you need to extend Polaris. Every behavior an agent can perform is a skill: scheduling work, implementing tasks, reviewing code, reflecting on mistakes.
+Skills are all you need to extend Polaris. Every behavior an agent can perform is a skill: scheduling work, implementing tasks, proving and reviewing changes, merging approved PRs, reflecting on mistakes.
 
 For why this matters, see the [Introduction](/introduction).
 
@@ -12,7 +12,7 @@ The `schedule:` field in the frontmatter is what makes a skill run autonomously.
 ---
 name: schedule
 description: >
-  Reads .polaris/mise.json, writes .polaris/orders-next.json.
+  Reads .polaris/state/mise.json, writes .polaris/state/orders-next.json.
   Schedules work orders based on backlog state and session history.
 schedule: >
   When orders are empty, after backlog changes,
@@ -36,7 +36,7 @@ description: >
 ---
 ```
 
-A skill **with** `schedule:` runs autonomously in the polaris loop. The scheduling agent reads the `schedule:` value, matches it against current conditions, and creates orders when the trigger fits. Some examples:
+A skill **with** `schedule:` runs autonomously in the polaris loop. The scheduling agent reads the `schedule:` value, matches it against current conditions, and adds the skill as a stage when the trigger fits. Some examples:
 
 ```yaml
 # execute: runs when there's work to do
@@ -44,29 +44,51 @@ schedule: >
   When backlog items with linked plans
   are ready for implementation
 
-# reflect: captures learnings after a session
+# reflect: captures learnings at the end of an order
 schedule: >
-  After an agent session completes
+  Last stage of every delivery order
 
-# quality: reviews output before merge
+# quality: reviews the order's diff and proof
 schedule: >
-  After each agent session completes
+  After the proof stages, before review
 ```
 
 The scheduler does not parse these strings mechanically. It reads them as prose and uses judgment. You can write conditions like "When the backlog has high-priority items", "After a failed session", or "On Mondays" and the scheduling agent figures out the rest.
 
-## Skill Discovery
+## The `stage_kind:` field
 
-Polaris discovers skills by scanning configured search paths. The default is `.agents/skills/`. Configure additional paths in `.polaris.toml`:
+`stage_kind:` tells Polaris what role a skill plays in delivery. It takes one of five values:
+
+| `stage_kind` | Meaning |
+| --- | --- |
+| `work` | Changes the code (`plan`, `execute`, `reflect`). The default when it's omitted |
+| `proof` | Produces proof for the PR (`verify-ios`, `test-proof`, `docs`, `quality`). Proof stages run again after each rework round and after a rebase, so the reviewer never sees out-of-date proof |
+| `revise` | Addresses review comments. Polaris adds it when you request changes |
+| `land` | Rebases, re-checks and merges an approved PR. Polaris adds it when you approve |
+| `resolve` | Resolves rebase conflicts. Polaris adds it when the branch stops rebasing cleanly |
+
+A skill with a `stage_kind` but no `schedule:` is registered as a stage that only Polaris adds. The scheduler never sees it. That's how `revise`, `land` and `resolve` work.
+
+```yaml
+---
+name: land
+description: Delivery land stage. Merges the order's approved PR.
+stage_kind: land
+---
+```
+
+## Skill discovery
+
+Polaris discovers skills by scanning configured search paths. The default is `.polaris/skills`, then `~/.polaris/skills`. Configure the list in `.polaris/config.toml`:
 
 ```toml
 [skills]
-paths = [".agents/skills", ".claude/skills", "~/shared-skills"]
+paths = [".polaris/skills", "~/.polaris/skills", "~/shared-skills"]
 ```
 
 A directory counts as a skill only if it contains a `SKILL.md` file.
 
-### Resolution Order
+### Resolution order
 
 When resolving a skill by name, Polaris walks the `paths` list top to bottom:
 
@@ -74,12 +96,24 @@ When resolving a skill by name, Polaris walks the `paths` list top to bottom:
 2. If yes, use this skill. Stop.
 3. Otherwise, try the next path.
 
-First match wins. If `.agents/skills/deploy/` and `.claude/skills/deploy/` both exist, the one in `.agents/skills/` takes precedence because it appears first in the default paths.
+First match wins. If `.polaris/skills/execute/` and `~/.polaris/skills/execute/` both exist, the project's copy takes precedence because it appears first.
 
-This means you can override any built-in skill. Put your replacement in a higher-priority path, and the resolver picks it up instead.
+This means you can override any shared skill. Put your replacement in `.polaris/skills/`, and the resolver picks it up instead.
+
+## The shared skills library
+
+The Polaris repository keeps its delivery skills in `library/skills/`: `schedule`, `plan`, `execute`, `verify-ios`, `test-proof`, `docs`, `quality`, `reflect`, `revise`, `land` and `resolve`. Link them into `~/.polaris/skills` from a checkout of the repo:
+
+```sh
+polaris skills install --from <polaris checkout>/library/skills
+```
+
+Each skill becomes a symlink, so pulling the checkout updates them. Re-running the command changes nothing, and it refuses to replace a real folder or a different link with the same name. Run `polaris skills list` to see which copy of each skill resolves.
+
+Skills with scripts get their own folder in the session environment as `POLARIS_SKILL_DIR`, so a skill can run `"$POLARIS_SKILL_DIR/scripts/…"` from any worktree.
 
 ## Composition
 
 Skills compose naturally. You can call skills from other skills. For example, if you want your `review` skill to use the `debugging` skill, you can ask your agent to include it. `Skill(name)` seems to work best as a way to reliably get skills invoked.
 
-If you want skills to be scheduled in a certain order, you specify that in the `schedule:` field. For example, you can say that `review` skill should always follow `execute`. See [Scheduling > Stages](/concepts/scheduling#composition-and-concurrency) for more details on how the `schedule` skill can compose skills and control concurrency.
+If you want skills to be scheduled in a certain order, you specify that in the `schedule:` field. For example, you can say that a `review` skill should always follow `execute`. See [Scheduling > Composition](/concepts/scheduling#composition) for how the `schedule` skill composes stages.

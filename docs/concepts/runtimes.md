@@ -1,12 +1,14 @@
 # Runtimes
 
-A runtime is where an agent session executes. Polaris ships with two: local processes and [Sprites](https://sprites.dev) cloud sandboxes. The scheduling agent can pick a runtime per stage, or you can set a project-wide default. Custom runtime plugins are on the roadmap, so you'll be able to define your own.
+A runtime is where an agent session executes. Polaris ships with two: local processes and [Sprites](https://sprites.dev) cloud sandboxes. The scheduling agent can pick a runtime per stage, or you can set a project-wide default.
+
+Delivery orders (every order that changes files) run on the `process` runtime only. Their stages share one local worktree and commit to a local order branch, which a remote sandbox can't do. See [Delivery orders need `process`](#delivery-orders-need-process).
 
 ## Process
 
-The default runtime. Runs agent CLIs as child processes on the host machine.
+The default runtime. Runs agent CLIs as child processes on the host machine, each in its order's worktree under `.polaris/worktrees/`.
 
-No setup required. It works out of the box. Best for local development, quick iteration, and small teams where a single machine has enough capacity.
+No setup required. It works out of the box.
 
 ```toml
 [runtime]
@@ -20,9 +22,7 @@ max_concurrent = 4
 
 ## Sprites
 
-Sprites ships as a built-in runtime today but will be split into its own runtime plugin in the future. Cloud sandboxes via [sprites.dev](https://sprites.dev). Each agent runs in an isolated cloud VM with its own filesystem and git worktree.
-
-Use sprites when you want more parallelism than your local machine can handle, or when you want to free up your machine for something else while agents work in the cloud.
+Cloud sandboxes via [sprites.dev](https://sprites.dev). Each agent runs in an isolated cloud VM with its own filesystem and git checkout, and pushes its work to a remote branch.
 
 ```toml
 [runtime.sprites]
@@ -39,12 +39,17 @@ max_concurrent = 20
 | `git_token_env` | Environment variable for git auth (defaults to `GITHUB_TOKEN`) |
 | `max_concurrent`| Per-runtime concurrency cap (default 50)                   |
 
-## Choosing a Runtime
+## Delivery orders need `process`
 
-| Runtime   | Best for                                | Default `max_concurrent` |
-| --------- | --------------------------------------- | -----------------------: |
-| process   | Local dev, quick iteration, small teams |                        4 |
-| sprites   | Parallel throughput, CI/CD, scaling out |                       50 |
+A stage that runs on sprites pushes to a remote branch instead of committing to the order branch, so Polaris fails it when the session completes: `sprites runtime is not supported for delivery orders`. By then the session has already run and spent its tokens.
+
+To catch this before anything runs, Polaris warns at startup when `runtime.default = "sprites"`:
+
+```
+config warning: runtime.default: the sprites runtime does not support delivery orders: their stages fail when the session completes Fix: Set runtime.default to "process" in .polaris/config.toml; delivery orders need the process runtime.
+```
+
+Keep `runtime.default = "process"`, and don't route delivery stages to sprites in your schedule skill.
 
 ## Configuration
 
@@ -55,43 +60,31 @@ Set the project-wide default runtime:
 default = "process"
 ```
 
-The scheduling agent can override this per stage by setting the `runtime` field in an order's stage. A common pattern: run fast tasks locally, fan out heavy implementation to sprites.
+The scheduling agent can override this per stage by setting the `runtime` field in an order's stage:
 
 ```json
 {
   "stages": [
     {
-      "task_key": "execute",
+      "do": "execute",
       "prompt": "Implement the new auth flow",
-      "runtime": "sprites",
-      "status": "pending"
+      "runtime": "process"
     }
   ]
 }
 ```
 
-Process is always available. Sprites requires a valid token in the configured environment variable. Polaris checks for this at startup and only advertises runtimes that have working credentials.
+Process is always available. Sprites requires a valid token in the configured environment variable. Polaris checks for this at startup and only advertises runtimes that have working credentials, in `routing.available_runtimes` in the mise.
 
 ### Teaching your scheduler to use runtimes
 
-The scheduler reads `routing.available_runtimes` from the mise to know what's available. You teach it how to pick runtimes by writing instructions in your `schedule` skill. Here's an excerpt from a real schedule skill:
+You teach the scheduler how to pick runtimes by writing instructions in your `schedule` skill. For example:
 
 ```markdown
 ## Runtime Routing
 
-Read `routing.available_runtimes` from mise before writing orders.
-
-- If only `process` is available, set stage `"runtime": "process"`.
-- If `sprites` is available, prefer `"runtime": "sprites"` for
-  long-running `execute` work.
-- Keep `review`, `reflect`, and `meditate` on `"runtime": "process"`
-  unless explicitly justified.
-- Always include `"runtime"` on scheduled stages so dispatch routing
-  is explicit.
+Set `"runtime": "process"` on every stage of an issue order. Delivery
+orders commit to a local branch, which only the process runtime supports.
 ```
 
-Because the scheduler is just a skill, you have full control over how it assigns runtimes. You can tell it to always use sprites for implementation, keep reviews local, or split work across runtimes based on whatever criteria make sense for your project.
-
-## Custom Runtimes
-
-Custom runtime plugins are coming. You'll be able to add your own VM or execution environment by implementing Polaris's runtime interface. If you run your own infrastructure and the built-in runtimes don't fit, this will let you plug it in directly.
+Because the scheduler is just a skill, you have full control over how it assigns runtimes.

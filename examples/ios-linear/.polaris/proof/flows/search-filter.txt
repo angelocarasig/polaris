@@ -1,0 +1,11 @@
+# Open search, filter the list, and show the result.
+# One AXe step per line, without a simulator ID; verify-ios adds it.
+sleep 1
+tap --id SearchButton --wait-timeout 5
+# screenshot: search-open
+tap --id SearchField --wait-timeout 5
+type 'coffee'
+sleep 0.5
+# screenshot: filtered
+tap --id ResultCell_0 --wait-timeout 5
+# screenshot: detail
