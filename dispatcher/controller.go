@@ -23,6 +23,11 @@ type AgentController interface {
 
 	// Steerable returns whether this controller supports live steering.
 	Steerable() bool
+
+	// Idle reports whether the agent has finished its last turn and has no
+	// message queued, so a new message would start a turn rather than wait
+	// for one. A controller that can't steer is never idle.
+	Idle() bool
 }
 
 // NoopController returns an AgentController that rejects all steering attempts.
@@ -35,3 +40,4 @@ type noopController struct{}
 func (noopController) SendMessage(context.Context, string) error { return ErrNotSteerable }
 func (noopController) Interrupt(context.Context) error           { return ErrNotSteerable }
 func (noopController) Steerable() bool                           { return false }
+func (noopController) Idle() bool                                { return false }

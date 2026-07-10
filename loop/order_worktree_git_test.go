@@ -140,6 +140,93 @@ func TestRecordBranchFailureRollbackDeletesOnlyTheNewBranch(t *testing.T) {
 	assertBranches(t, app, "polaris/42-check", "42", "polaris/42", "main")
 }
 
+// commitFile writes name in dir and commits it there.
+func commitFile(t *testing.T, dir, name, message string) string {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(message+"\n"), 0o644); err != nil {
+		t.Fatalf("write %s: %v", name, err)
+	}
+	runGitTest(t, dir, "add", name)
+	runGitTest(t, dir, "commit", "-q", "-m", message)
+	return runGitTest(t, dir, "rev-parse", "HEAD")
+}
+
+// TestStageThatRebasesRecordsNewBase checks that when an agent rebases the
+// order branch onto a moved base inside a stage (as resolve does), the
+// completed stage records the merge base as Delivery.BaseSHA, and the
+// review diff shows only the branch's own changes, not main's.
+func TestStageThatRebasesRecordsNewBase(t *testing.T) {
+	dir := newGitOrderRepo(t)
+	oldBase := runGitTest(t, dir, "rev-parse", "main")
+	runGitTest(t, dir, "update-ref", "refs/remotes/origin/main", oldBase)
+	app := &worktree.App{Root: dir, Quiet: true, IntegrationBranch: "main"}
+	l, rt := newGitOrderLoop(t, dir, app)
+
+	if err := l.Cycle(context.Background()); err != nil {
+		t.Fatalf("dispatch cycle: %v", err)
+	}
+	if got := l.canonical.Orders["42"].Delivery.BaseSHA; got != oldBase {
+		t.Fatalf("base at dispatch = %s, want %s", got, oldBase)
+	}
+
+	// Inside the stage: the agent commits, main moves on the remote, and the
+	// agent rebases the branch onto it.
+	wtPath := worktree.WorktreePath(dir, "42")
+	commitFile(t, wtPath, "order.txt", "order change")
+	newBase := commitFile(t, dir, "main.txt", "main change")
+	runGitTest(t, dir, "update-ref", "refs/remotes/origin/main", newBase)
+	runGitTest(t, wtPath, "rebase", "-q", "origin/main")
+
+	rt.sessions[0].complete("completed")
+	if err := l.Cycle(context.Background()); err != nil {
+		t.Fatalf("completion cycle: %v", err)
+	}
+
+	order := l.canonical.Orders["42"]
+	head := runGitTest(t, wtPath, "rev-parse", "HEAD")
+	if order.Delivery.BaseSHA != newBase || order.Delivery.HeadSHA != head {
+		t.Fatalf("delivery = %+v, want base %s head %s", *order.Delivery, newBase, head)
+	}
+	if order.Status != state.OrderInReview {
+		t.Fatalf("order status = %q, want in_review: the rebased branch still has changes", order.Status)
+	}
+	result, err := worktree.DiffWorktree(context.Background(), wtPath, order.Delivery.BaseSHA)
+	if err != nil {
+		t.Fatalf("diff: %v", err)
+	}
+	if !strings.Contains(result.Diff, "b/order.txt") || strings.Contains(result.Diff, "main.txt") {
+		t.Fatalf("review diff = %q, want only order.txt", result.Diff)
+	}
+}
+
+// TestStageBaseIgnoresBaseBehindRecorded checks that a branch cut from a
+// local main ahead of the remote keeps its recorded base: the remote's
+// older merge base would count local main's commits as the order's.
+func TestStageBaseIgnoresBaseBehindRecorded(t *testing.T) {
+	dir := newGitOrderRepo(t)
+	remoteBase := runGitTest(t, dir, "rev-parse", "main")
+	runGitTest(t, dir, "update-ref", "refs/remotes/origin/main", remoteBase)
+	localBase := commitFile(t, dir, "local.txt", "unpushed main change")
+	app := &worktree.App{Root: dir, Quiet: true, IntegrationBranch: "main"}
+	l, rt := newGitOrderLoop(t, dir, app)
+
+	if err := l.Cycle(context.Background()); err != nil {
+		t.Fatalf("dispatch cycle: %v", err)
+	}
+	rt.sessions[0].complete("completed")
+	if err := l.Cycle(context.Background()); err != nil {
+		t.Fatalf("completion cycle: %v", err)
+	}
+
+	order := l.canonical.Orders["42"]
+	if order.Delivery.BaseSHA != localBase {
+		t.Fatalf("base = %s, want the recorded %s", order.Delivery.BaseSHA, localBase)
+	}
+	if order.Status != state.OrderCompleted {
+		t.Fatalf("order status = %q, want completed: the order changed nothing", order.Status)
+	}
+}
+
 func TestStaleWorktreeWithLocalChangesFailsDispatch(t *testing.T) {
 	dir := newGitOrderRepo(t)
 	app := &worktree.App{Root: dir, Quiet: true, IntegrationBranch: "main"}

@@ -1257,6 +1257,39 @@ func TestScheduleExamplesPipeline(t *testing.T) {
 	}
 }
 
+// schedulingJargon is wording that marks a rationale as the scheduler's
+// placement reasoning rather than a summary for the PR reviewer.
+var schedulingJargon = []string{
+	"pipeline", "proof.ios", "[proof.ios]", "blocked", "unblocked", "priority",
+	"cheapest", "sonnet", "opus", "needs-plan", "one-plan-at-a-time",
+	"foundation-before-feature", "todo item", "backlog item", ";",
+}
+
+// TestScheduleExamplesRationaleIsReviewerSummary checks that every example
+// rationale reads as the PR's Summary: one or two whole sentences on what
+// the order delivers, with no scheduling mechanics.
+func TestScheduleExamplesRationaleIsReviewerSummary(t *testing.T) {
+	for _, order := range scheduleExampleOrders(t) {
+		rationale := strings.TrimSpace(order.Rationale)
+		if rationale == "" {
+			t.Errorf("order %q: no rationale", order.ID)
+			continue
+		}
+		if first := rationale[:1]; first != strings.ToUpper(first) || !strings.HasSuffix(rationale, ".") {
+			t.Errorf("order %q: rationale %q is not a capitalised sentence", order.ID, rationale)
+		}
+		if sentences := strings.Count(rationale, ". ") + 1; sentences > 2 {
+			t.Errorf("order %q: rationale has %d sentences, want at most 2", order.ID, sentences)
+		}
+		lower := strings.ToLower(rationale)
+		for _, word := range schedulingJargon {
+			if strings.Contains(lower, word) {
+				t.Errorf("order %q: rationale %q has scheduling mechanics (%q)", order.ID, rationale, word)
+			}
+		}
+	}
+}
+
 // TestSchedulePipelineContracts pins the scheduling rules and the stage
 // contracts the delivery pipeline depends on.
 func TestSchedulePipelineContracts(t *testing.T) {
@@ -1270,6 +1303,8 @@ func TestSchedulePipelineContracts(t *testing.T) {
 			"no tracker effects",
 			"polaris proof config --json",
 			"Never schedule `revise`, `land` or `resolve`",
+			"**`rationale` is for the reviewer.**",
+			"Leave scheduling mechanics out of it",
 		},
 		"quality/SKILL.md": {
 			`git diff "$BASE"...HEAD`,

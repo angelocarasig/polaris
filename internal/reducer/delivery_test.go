@@ -2,6 +2,7 @@ package reducer
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
@@ -331,6 +332,82 @@ func TestStageCompletedWithoutChangesCompletesDeliveryOrder(t *testing.T) {
 		t.Fatalf("status = %q, want completed", got)
 	}
 	assertEffectTypes(t, effects, EffectWriteProjection, EffectAck)
+}
+
+// TestStageCompletedRecordsRebasedBase checks that a stage which rebased the
+// order branch moves BaseSHA to the base it reports, so the review diff
+// shows only the branch's own changes. A malformed base is ignored. A base
+// equal to the new head of a branch that had commits means the rebase found
+// every change already upstream, which closes the order as landed.
+func TestStageCompletedRecordsRebasedBase(t *testing.T) {
+	const (
+		oldBase = "1111111111111111111111111111111111111111"
+		oldHead = "2222222222222222222222222222222222222222"
+		newBase = "3333333333333333333333333333333333333333"
+		newHead = "4444444444444444444444444444444444444444"
+	)
+	tests := []struct {
+		name     string
+		head     string
+		base     string
+		wantBase string
+		want     state.OrderLifecycleStatus
+	}{
+		{name: "rebased onto new base", head: newHead, base: newBase, wantBase: newBase, want: state.OrderInReview},
+		{name: "no base reported", head: newHead, base: "", wantBase: oldBase, want: state.OrderInReview},
+		{name: "abbreviated base", head: newHead, base: "3333333", wantBase: oldBase, want: state.OrderInReview},
+		{name: "option-like base", head: newHead, base: "--output=x", wantBase: oldBase, want: state.OrderInReview},
+		{name: "uppercase base", head: newHead, base: strings.ToUpper("abcdef1234567890abcdef1234567890abcdef12"), wantBase: oldBase, want: state.OrderInReview},
+		{name: "every commit dropped", head: newBase, base: newBase, wantBase: newBase, want: state.OrderCompleted},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			current := deliveryState(state.OrderActive, 7)
+			order := current.Orders[deliveryOrderID]
+			order.Delivery.BaseSHA = oldBase
+			order.Delivery.HeadSHA = oldHead
+			current.Orders[deliveryOrderID] = order
+
+			next, _, err := Reduce(current, mustStateEvent(11, ingest.EventStageCompleted, map[string]any{
+				"order_id": deliveryOrderID, "stage_index": 0, "head_sha": tt.head, "base_sha": tt.base,
+			}, fixtureTime()))
+			if err != nil {
+				t.Fatalf("reduce: %v", err)
+			}
+			got := next.Orders[deliveryOrderID]
+			if got.Delivery.BaseSHA != tt.wantBase || got.Delivery.HeadSHA != tt.head {
+				t.Fatalf("delivery = %+v, want base %s head %s", *got.Delivery, tt.wantBase, tt.head)
+			}
+			if got.Status != tt.want {
+				t.Fatalf("status = %q, want %q", got.Status, tt.want)
+			}
+		})
+	}
+}
+
+// TestStageCompletedBaseOnUnchangedBranchCompletes checks that a branch with
+// no commits of its own, moved to a new base, still has no changes.
+func TestStageCompletedBaseOnUnchangedBranchCompletes(t *testing.T) {
+	const (
+		oldBase = "1111111111111111111111111111111111111111"
+		newBase = "3333333333333333333333333333333333333333"
+	)
+	current := deliveryState(state.OrderActive, 0)
+	order := current.Orders[deliveryOrderID]
+	order.Delivery.BaseSHA = oldBase
+	order.Delivery.HeadSHA = oldBase
+	current.Orders[deliveryOrderID] = order
+
+	next, _, err := Reduce(current, mustStateEvent(11, ingest.EventStageCompleted, map[string]any{
+		"order_id": deliveryOrderID, "stage_index": 0, "head_sha": newBase, "base_sha": newBase,
+	}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("reduce: %v", err)
+	}
+	got := next.Orders[deliveryOrderID]
+	if got.Status != state.OrderCompleted || got.Delivery.BaseSHA != newBase {
+		t.Fatalf("order = %q base %s, want completed on %s", got.Status, got.Delivery.BaseSHA, newBase)
+	}
 }
 
 func TestStageCompletedWithoutDeliveryCompletesOrder(t *testing.T) {

@@ -84,6 +84,9 @@ type orderStagePayload struct {
 	ExitCode     *int   `json:"exit_code"`
 	// HeadSHA is the order branch head after the stage, for delivery orders.
 	HeadSHA string `json:"head_sha"`
+	// BaseSHA is the commit the order branch builds on after the stage,
+	// when the stage moved it (an agent rebased the branch).
+	BaseSHA string `json:"base_sha"`
 	// LandOutcome is the outcome a failed land stage reported in its last
 	// stage message.
 	LandOutcome string `json:"land_outcome"`
@@ -229,9 +232,16 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	stage = order.Stages[payload.StageIndex]
 	order.UpdatedAt = event.Timestamp
 	finalizeAttempt(&stage, payload, event, state.AttemptCompleted)
+	if base, ok := stageLandedUpstream(order.Delivery, payload.HeadSHA, payload.BaseSHA); ok {
+		stage.Status = state.StageCompleted
+		order.Stages[payload.StageIndex] = stage
+		next.Orders[payload.OrderID] = order
+		return landedUpstream(next, payload.OrderID, base, event)
+	}
 	headMoved := false
 	if headSHA := strings.TrimSpace(payload.HeadSHA); headSHA != "" && order.Delivery != nil {
 		headMoved = headSHA != order.Delivery.HeadSHA
+		recordStageBase(order.Delivery, headSHA, payload.BaseSHA)
 		order.Delivery.HeadSHA = headSHA
 	}
 

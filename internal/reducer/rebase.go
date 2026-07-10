@@ -2,6 +2,7 @@ package reducer
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -294,6 +295,39 @@ func reduceRebaseConflicted(current state.State, event ingest.StateEvent) (state
 		}
 	}
 	return next, effects.effects, nil
+}
+
+// fullCommitSHA matches a full SHA-1 or SHA-256 commit name, as git
+// merge-base prints it.
+var fullCommitSHA = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// stageLandedUpstream reports whether a stage left a branch that had commits
+// of its own at base with none left: an agent's rebase (resolve, or land
+// before it failed) found every change already on the base branch. It
+// returns the base, which the caller hands to landedUpstream.
+func stageLandedUpstream(delivery *state.OrderDeliveryNode, head, base string) (string, bool) {
+	base = strings.TrimSpace(base)
+	head = strings.TrimSpace(head)
+	if delivery == nil || !fullCommitSHA.MatchString(base) || base != head {
+		return "", false
+	}
+	return base, hasDeliveryChanges(delivery)
+}
+
+// recordStageBase moves the order's BaseSHA to base, the commit a stage left
+// the branch on (an agent rebased it), before HeadSHA becomes head. A base
+// that is not a full hex SHA is ignored. So is one equal to head on a branch
+// that had commits of its own: the rebase dropped them all, and the caller
+// closes the order with landedUpstream instead (see stageLandedUpstream).
+func recordStageBase(delivery *state.OrderDeliveryNode, head, base string) {
+	base = strings.TrimSpace(base)
+	if delivery == nil || !fullCommitSHA.MatchString(base) {
+		return
+	}
+	if base == head && hasDeliveryChanges(delivery) {
+		return
+	}
+	delivery.BaseSHA = base
 }
 
 // releaseSync clears SyncPending. A terminal order owes no rebase, and a

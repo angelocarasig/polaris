@@ -87,7 +87,7 @@ The scheduler now creates orders with three stages instead of one:
     {
       "id": "1",
       "title": "Add /healthz endpoint",
-      "rationale": "Standard health check for the API",
+      "rationale": "Adds a /healthz endpoint so load balancers can check the API is up.",
       "stages": [
         { "do": "execute", "prompt": "Add a /healthz endpoint that returns 200" },
         { "do": "test" },

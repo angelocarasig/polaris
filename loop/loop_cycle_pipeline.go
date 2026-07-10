@@ -277,6 +277,9 @@ func (l *Loop) prepareOrdersForCycle(brief mise.Brief, miseChanged bool) (Orders
 	if idle {
 		return OrdersFile{}, false, nil
 	}
+	// A live scheduler keeps its schedule order, so the injection above
+	// never fires for it: tell it about new backlog items instead.
+	l.wakeIdleScheduler()
 
 	return orders, true, nil
 }

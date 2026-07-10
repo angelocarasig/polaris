@@ -1,6 +1,8 @@
 package reducer
 
 import (
+	"encoding/json"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -221,6 +223,56 @@ func TestReviewLandConflictResolvesAndReturnsToReview(t *testing.T) {
 	}
 }
 
+// TestResolveFindingEverythingUpstreamClosesOrder checks that a resolve
+// stage whose rebase drops every commit (head equals the new base) closes
+// the order as landed upstream, as a zero-commit rebase_completed does: a
+// PR comment, the PR closed, the branch deleted and the issue done, with
+// the remaining proof stages skipped.
+func TestResolveFindingEverythingUpstreamClosesOrder(t *testing.T) {
+	const newBase = "3333333333333333333333333333333333333333"
+	s := newReviewSequence(t)
+	s.track()
+	s.approve(0)
+	s.failLand("conflict")
+	s.requireStages("execute:completed", "test-proof:completed", "land:failed", "resolve:pending", "test-proof:pending")
+
+	s.apply(ingest.EventStageCompleted, map[string]any{
+		"order_id": deliveryOrderID, "stage_index": 3, "head_sha": newBase, "base_sha": newBase,
+	})
+	s.requireStatus(state.OrderCompleted, 0)
+	s.requireStages("execute:completed", "test-proof:completed", "land:failed", "resolve:completed", "test-proof:skipped")
+	assertEffectTypes(t, s.effects, EffectGitHubPRComment, EffectGitHubClosePR, EffectDeleteBranch, EffectTrackerTransition)
+	var comment GitHubPRCommentPayload
+	if err := json.Unmarshal(s.effects[0].Payload, &comment); err != nil || comment.PRNumber != 7 ||
+		comment.Body != fmt.Sprintf(landedUpstreamComment, newBase) {
+		t.Fatalf("comment = %+v, %v", comment, err)
+	}
+	var transition TrackerTransitionPayload
+	if err := json.Unmarshal(s.effects[3].Payload, &transition); err != nil || transition.To != "done" {
+		t.Fatalf("transition = %+v, %v", transition, err)
+	}
+	if d := s.order().Delivery; d.BaseSHA != newBase || d.HeadSHA != newBase {
+		t.Fatalf("delivery = %+v, want base and head %s", *d, newBase)
+	}
+}
+
+// TestLandRebaseFindingEverythingUpstreamClosesOrder checks the same for a
+// land that rebased, found nothing left, and failed.
+func TestLandRebaseFindingEverythingUpstreamClosesOrder(t *testing.T) {
+	const newBase = "3333333333333333333333333333333333333333"
+	s := newReviewSequence(t)
+	s.approve(0)
+	land := s.order().Stages[len(s.order().Stages)-1]
+
+	s.apply(ingest.EventStageFailed, map[string]any{
+		"order_id": deliveryOrderID, "stage_index": land.StageIndex,
+		"land_outcome": "ci_failed", "head_sha": newBase, "base_sha": newBase,
+	})
+	s.requireStatus(state.OrderCompleted, 0)
+	s.requireStages("execute:completed", "test-proof:completed", "land:failed")
+	assertEffectTypes(t, s.effects, EffectGitHubPRComment, EffectGitHubClosePR, EffectDeleteBranch)
+}
+
 func TestReviewLandCIFailedReturnsToReview(t *testing.T) {
 	for _, outcome := range []string{"ci_failed", "unaddressed_comments", "something-new", ""} {
 		t.Run(outcome, func(t *testing.T) {
@@ -268,6 +320,27 @@ func TestReviewLandFailedAfterPushReprovesNewHead(t *testing.T) {
 	s.completeRemaining()
 	s.requireStatus(state.OrderInReview, 1)
 	assertEffectTypes(t, s.effects, EffectPublishPR)
+}
+
+// TestReviewLandFailedAfterRebaseRecordsBase checks that a land which
+// rebased onto a moved base before failing records that base with its head.
+func TestReviewLandFailedAfterRebaseRecordsBase(t *testing.T) {
+	const (
+		newBase = "3333333333333333333333333333333333333333"
+		newHead = "4444444444444444444444444444444444444444"
+	)
+	s := newReviewSequence(t)
+	s.approve(0)
+	land := s.order().Stages[len(s.order().Stages)-1]
+
+	s.apply(ingest.EventStageFailed, map[string]any{
+		"order_id": deliveryOrderID, "stage_index": land.StageIndex,
+		"land_outcome": "ci_failed", "head_sha": newHead, "base_sha": newBase,
+	})
+	delivery := s.order().Delivery
+	if delivery.BaseSHA != newBase || delivery.HeadSHA != newHead {
+		t.Fatalf("delivery = %+v, want base %s head %s", *delivery, newBase, newHead)
+	}
 }
 
 // TestReviewLandFailedAtSameHeadReturnsToReview checks that a failed land
@@ -357,6 +430,63 @@ func TestReviewReworkClearsLastLandError(t *testing.T) {
 	s.requireStatus(state.OrderActive, 2)
 	if got := s.order().Delivery.LastLandError; got != "" {
 		t.Fatalf("last_land_error after rework = %q, want empty", got)
+	}
+}
+
+// TestReviewLandRetryMergedClearsLastLandError checks that a land failure
+// answered by a new approval, then a successful land, leaves no land error
+// on the completed order: the approval clears it, and so does the merge.
+func TestReviewLandRetryMergedClearsLastLandError(t *testing.T) {
+	s := newReviewSequence(t)
+	s.approve(0)
+	s.failLand("unaddressed_comments")
+	s.requireStatus(state.OrderInReview, 1)
+	if got := s.order().Delivery.LastLandError; got != "unaddressed_comments" {
+		t.Fatalf("last_land_error = %q, want unaddressed_comments", got)
+	}
+
+	s.approve(1)
+	s.requireStatus(state.OrderLanding, 1)
+	if got := s.order().Delivery.LastLandError; got != "" {
+		t.Fatalf("last_land_error after approval = %q, want empty", got)
+	}
+
+	s.completeRemaining()
+	s.apply(ingest.EventPRMerged, map[string]any{
+		"order_id": deliveryOrderID, "pr_number": 7, "merge_sha": "m", "head_sha": s.order().Delivery.HeadSHA,
+	})
+	s.requireStatus(state.OrderCompleted, 1)
+	if got := s.order().Delivery.LastLandError; got != "" {
+		t.Fatalf("last_land_error after merge = %q, want empty", got)
+	}
+}
+
+// TestPRMergedClearsStaleLandError checks that a merge clears a land error
+// still recorded on the order, but flags a head nobody proved.
+func TestPRMergedClearsStaleLandError(t *testing.T) {
+	for _, tt := range []struct {
+		name, head, want string
+	}{
+		{name: "proved head", head: "head", want: ""},
+		{name: "untested head", head: "other", want: landMergedUntestedHead},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			current := deliveryState(state.OrderInReview, 7)
+			current.Orders[deliveryOrderID].Delivery.LastLandError = "ci_failed"
+			next, _, err := Reduce(current, mustStateEvent(11, ingest.EventPRMerged, map[string]any{
+				"order_id": deliveryOrderID, "pr_number": 7, "merge_sha": "m", "head_sha": tt.head,
+			}, fixtureTime()))
+			if err != nil {
+				t.Fatalf("reduce: %v", err)
+			}
+			order := next.Orders[deliveryOrderID]
+			if order.Status != state.OrderCompleted || order.Delivery.LastLandError != tt.want {
+				t.Fatalf("order = %q last_land_error %q, want completed with %q", order.Status, order.Delivery.LastLandError, tt.want)
+			}
+			if current.Orders[deliveryOrderID].Delivery.LastLandError != "ci_failed" {
+				t.Fatal("reduce changed the input state")
+			}
+		})
 	}
 }
 

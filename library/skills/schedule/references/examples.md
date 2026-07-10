@@ -4,7 +4,7 @@ Every ```json block below is a complete `orders-next.json`. A test (`internal/or
 
 ## extra_prompt
 
-Optional string on each stage — supplemental instructions about *how* to approach the task. Distinct from `prompt` (what to do) and `rationale` (why it's scheduled).
+Optional string on each stage — supplemental instructions about *how* to approach the task. Distinct from `prompt` (what to do) and `rationale` (the reviewer-facing summary of what the order delivers and why; see the Output section of SKILL.md).
 
 Use cases:
 - Relay failure context from `recent_history` (e.g., "previous attempt failed because tests weren't run — run tests this time")
@@ -23,7 +23,7 @@ Backlog item `{"id": "57", "title": "add --dry-run to polaris migrate", "state":
     {
       "id": "57",
       "title": "add --dry-run to polaris migrate",
-      "rationale": "small single-concern item; standard delivery pipeline without iOS proof",
+      "rationale": "Adds a --dry-run flag to polaris migrate that prints the planned moves without touching files, so users can check a migration before running it.",
       "stages": [
         {"do": "execute", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
         {"do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
@@ -46,7 +46,7 @@ Backlog item `{"id": "97", "title": "proof metadata schema validator", "labels":
     {
       "id": "97",
       "title": "proof metadata schema validator",
-      "rationale": "labelled needs-plan with no linked plan; plan first, then implement in the same PR",
+      "rationale": "Plans and adds a validator for proof metadata, so malformed proof items are rejected when they are registered instead of breaking the PR body later.",
       "stages": [
         {"do": "plan", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"},
         {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process",
@@ -72,7 +72,7 @@ Linear issue `ENG-84` links `.polaris/brain/plans/84-notifications/overview.md`,
       "id": "ENG-84",
       "title": "notifications",
       "plan": [".polaris/brain/plans/84-notifications/overview.md"],
-      "rationale": "one-plan-at-a-time: highest-priority plan with remaining phases; [proof.ios] configured",
+      "rationale": "Finishes notifications: wires the shared event types into the notification service and adds the notification panel, so users see new activity in the app.",
       "stages": [
         {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process",
          "extra_prompt": "Phase 2: wire the shared event types from phase 1 into the notification service."},
@@ -99,7 +99,7 @@ Backlog: `57` (`todo`), `58` (`todo`, `"blocked_by": ["57"]`), `41` (`in_review`
     {
       "id": "57",
       "title": "add --dry-run to polaris migrate",
-      "rationale": "only unblocked todo item; 58 is blocked by 57, 41 and 39 are under review or landing",
+      "rationale": "Adds a --dry-run flag to polaris migrate that prints the planned moves without touching files, so users can check a migration before running it.",
       "stages": [
         {"do": "execute", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
         {"do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5", "runtime": "process"},
@@ -122,7 +122,7 @@ A slug ID, so it has no tracker issue and causes no tracker effects. It still ge
     {
       "id": "infra-event-system",
       "title": "shared event types used by subagent-tracking and diffs-integration",
-      "rationale": "foundation-before-feature: both plan 84 and plan 86 depend on shared event types",
+      "rationale": "Adds the event types that subagent tracking and diffs integration both build on, so each feature can land without redefining them.",
       "stages": [
         {"do": "execute", "with": "claude", "model": "claude-opus-5-5", "runtime": "process",
          "extra_prompt": "Create shared event types in internal/event/ that both subagent-tracking and diffs-integration will consume. Keep scope narrow — only the shared interfaces, not plan-specific logic."},
@@ -146,7 +146,7 @@ A slug ID and a single stage. Its brain changes get their own branch and PR thro
     {
       "id": "meditate-2026-11-29",
       "title": "audit brain vault after recent reflects",
-      "rationale": "several reflect stages merged since the last meditate; time to consolidate",
+      "rationale": "Prunes outdated brain notes and merges duplicates left by recent reflect stages, so later sessions read a smaller, consistent vault.",
       "stages": [
         {"do": "meditate", "with": "claude", "model": "claude-opus-5-5", "runtime": "process"}
       ]

@@ -134,6 +134,12 @@ type WorktreeManager interface {
 	// CommitAll commits every change in the named worktree and returns its
 	// head. A clean worktree makes no commit.
 	CommitAll(name, message string) (string, error)
+	// MergeBase returns the best common ancestor of the named worktree's
+	// head and upstream, a ref such as refs/remotes/origin/main.
+	MergeBase(name, upstream string) (string, error)
+	// IsAncestor reports whether commit ancestor is descendant or one of
+	// its ancestors, in the named worktree's repository.
+	IsAncestor(name, ancestor, descendant string) (bool, error)
 	// Rebase rebases the named worktree's branch onto onto, aborting any
 	// leftover rebase first. A conflict is aborted and returned as a
 	// *worktree.MergeConflictError.
@@ -224,6 +230,9 @@ type Loop struct {
 	schedulePromoted     bool      // set when consumeOrdersNext promotes after a schedule dispatch
 	scheduleNothingUntil time.Time // cooldown: suppress schedule re-spawn until this time
 	lastPromotionError   string    // latest scheduler-output validation issue to inject into next schedule prompt
+	// schedulerWake tracks the unscheduled backlog the live scheduler
+	// session last saw, so a change to it starts a new turn.
+	schedulerWake schedulerWake
 
 	activeSummary  mise.ActiveSummary
 	recentHistory  []mise.HistoryItem

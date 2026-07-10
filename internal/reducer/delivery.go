@@ -240,12 +240,14 @@ func reducePRMerged(current state.State, event ingest.StateEvent) (state.State, 
 
 	// A land stage that has not reported yet is moot once the PR merged.
 	next, order := closeDeliveryOrder(current, order.OrderID, state.OrderCompleted, state.StageSkipped, event)
-	// The merge stands, but flag a head nobody proved. HeadSHA stays the
-	// local one: GitHub observations never set it.
+	// The merge answers any earlier land failure. It stands, but flag a head
+	// nobody proved. HeadSHA stays the local one: GitHub observations never
+	// set it.
+	order.Delivery.LastLandError = ""
 	if head := strings.TrimSpace(payload.HeadSHA); head != "" && head != order.Delivery.HeadSHA {
 		order.Delivery.LastLandError = landMergedUntestedHead
-		next.Orders[order.OrderID] = order
 	}
+	next.Orders[order.OrderID] = order
 	// Tracker effects go first: effects for one order run in order, and a
 	// tracker write should not wait on branch cleanup.
 	effects := newEffectBatch(event)
@@ -318,7 +320,8 @@ func reviewingOrder(current state.State, orderID string, round int) (state.Order
 }
 
 // reduceReviewApprovedExternal starts landing an approved order by appending
-// a land stage.
+// a land stage. The approval answers the land failure that reopened review,
+// so LastLandError clears; a new land failure sets it again.
 func reduceReviewApprovedExternal(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
 	var payload ReviewApprovedExternalPayload
 	if err := decodeEventPayload(event, &payload); err != nil {
@@ -333,6 +336,7 @@ func reduceReviewApprovedExternal(current state.State, event ingest.StateEvent) 
 	order = next.Orders[order.OrderID]
 	order.Stages = SynthesizeLand(order)
 	order.Status = state.OrderLanding
+	order.Delivery.LastLandError = ""
 	order.UpdatedAt = event.Timestamp
 	next.Orders[order.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
@@ -391,12 +395,18 @@ func reduceLandFailed(current state.State, event ingest.StateEvent, payload orde
 	order.UpdatedAt = event.Timestamp
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 
+	// land's rebase found every change already on the base branch.
+	if base, ok := stageLandedUpstream(order.Delivery, payload.HeadSHA, payload.BaseSHA); ok {
+		next.Orders[order.OrderID] = order
+		return landedUpstream(next, order.OrderID, base, event)
+	}
 	outcome := stringx.Normalize(payload.LandOutcome)
 	order.Delivery.LastLandError = stringx.FirstNonEmpty(outcome, payload.Error)
 	// land may have rebased and pushed before failing: record the real head.
 	moved := false
 	if head := strings.TrimSpace(payload.HeadSHA); head != "" {
 		moved = head != order.Delivery.HeadSHA
+		recordStageBase(order.Delivery, head, payload.BaseSHA)
 		order.Delivery.HeadSHA = head
 	}
 	effects := newEffectBatch(event)

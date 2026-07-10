@@ -42,7 +42,7 @@ An order is a unit of work with one or more stages. The scheduling agent writes 
 {
   "id": "42",
   "title": "Fix login timeout bug",
-  "rationale": "High-priority backlog item, affects production",
+  "rationale": "Fixes logins timing out after 30 seconds on slow networks, which locked users out in production.",
   "stages": [
     {
       "do": "execute",
@@ -58,7 +58,7 @@ An order is a unit of work with one or more stages. The scheduling agent writes 
 | ----------- | -------------------------------------- |
 | `id`        | The tracker issue ID                   |
 | `title`     | Human-readable summary                 |
-| `rationale` | Why the scheduler chose this work      |
+| `rationale` | What the order delivers and why, for the reviewer; the PR's Summary |
 | `plan`      | Optional list of linked plan paths     |
 | `stages`    | Pipeline of stages to execute          |
 

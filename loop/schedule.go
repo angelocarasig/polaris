@@ -216,6 +216,7 @@ func (l *Loop) spawnSchedule(ctx context.Context, order Order, attempt int, resu
 	}
 	l.trackCookStarted(cook)
 	l.cooks.activeCooksByOrder[order.ID] = cook
+	l.baselineSchedulerWake(session.ID())
 	l.startSessionWatcher(ctx, cook, false)
 
 	// Emit V2 canonical state events for schedule dispatch.

@@ -179,6 +179,42 @@ func TestClaudeControllerNotifyEventResultTransitionsToIdle(t *testing.T) {
 	}
 }
 
+func TestClaudeControllerIdleFollowsTurns(t *testing.T) {
+	ctrl := newClaudeController(&bytes.Buffer{})
+	if !ctrl.Idle() {
+		t.Fatal("Idle() = false before any turn, want true")
+	}
+	if err := ctrl.SendMessage(context.Background(), "first"); err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	if ctrl.Idle() {
+		t.Fatal("Idle() = true during a turn, want false")
+	}
+	ctrl.NotifyEvent("result")
+	if !ctrl.Idle() {
+		t.Fatal("Idle() = false after the turn's result, want true")
+	}
+
+	// A message queued behind a turn starts the next turn when the result
+	// arrives, so the session is still not idle.
+	if err := ctrl.SendMessage(context.Background(), "second"); err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	ctrl.mu.Lock()
+	ctrl.pendingPrompt = "third"
+	ctrl.mu.Unlock()
+	ctrl.NotifyEvent("result")
+	if ctrl.Idle() {
+		t.Fatal("Idle() = true with a queued message sent after the result, want false")
+	}
+}
+
+func TestNoopControllerIsNeverIdle(t *testing.T) {
+	if NoopController().Idle() {
+		t.Fatal("NoopController().Idle() = true, want false")
+	}
+}
+
 func TestClaudeControllerSendMessageQueuesWhenActive(t *testing.T) {
 	var buf bytes.Buffer
 	ctrl := newClaudeController(&buf)

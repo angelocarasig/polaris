@@ -151,6 +151,9 @@ func section(heading, body string) string {
 	return "## " + heading + "\n\n" + body + "\n\n"
 }
 
+// summarySection is the order's rationale, which the schedule skill writes
+// as a reviewer-facing summary of what the order delivers and why. Without
+// one it lists the plan, then falls back to the title.
 func summarySection(in PRBodyInput) string {
 	if rationale := strings.TrimSpace(in.Rationale); rationale != "" {
 		return section("Summary", rationale)

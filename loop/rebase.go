@@ -131,6 +131,49 @@ func (d *deliveryEffects) ensureOrderWorktree(name, branch string) error {
 	return nil
 }
 
+// stageBase returns the base a delivery order's branch moved to during a
+// stage, or "" when it did not move. An agent may rebase the branch itself
+// (resolve always does, land before it fails), so the recorded base is
+// re-read from git: the merge base of the branch and the remote-tracking
+// delivery base, which is what GitHub diffs the PR against. Nothing is
+// fetched here; an agent that rebased fetched the commit it rebased onto.
+//
+// The base only moves forward: a merge base that does not descend from the
+// recorded base (local main was ahead of the remote when the branch was
+// cut) is ignored, so commits the order did not make never count as its
+// changes.
+func (l *Loop) stageBase(cook *cookHandle) string {
+	name := strings.TrimSpace(cook.worktreeName)
+	order, ok := l.canonical.Orders[cook.orderID]
+	if !ok || name == "" || l.deps.Worktree == nil || order.Delivery == nil {
+		return ""
+	}
+	current := strings.TrimSpace(order.Delivery.BaseSHA)
+	remote := strings.TrimSpace(l.config.GitHub.Remote)
+	base := strings.TrimSpace(l.config.GitHub.Base)
+	if current == "" || remote == "" || base == "" {
+		return ""
+	}
+	upstream := "refs/remotes/" + remote + "/" + base
+	mergeBase, err := l.deps.Worktree.MergeBase(name, upstream)
+	if err != nil {
+		l.logger.Debug("read stage base", "order", cook.orderID, "worktree", name, "upstream", upstream, "err", err)
+		return ""
+	}
+	if mergeBase == current {
+		return ""
+	}
+	forward, err := l.deps.Worktree.IsAncestor(name, current, mergeBase)
+	if err != nil {
+		l.logger.Warn("check stage base", "order", cook.orderID, "worktree", name, "err", err)
+		return ""
+	}
+	if !forward {
+		return ""
+	}
+	return mergeBase
+}
+
 // lostRebases returns the orders owing a rebase that the effect ledger has
 // no pending or running rebase_order for: their follow-up was lost, say to
 // a crash between the effect finishing and its result applying. The

@@ -86,6 +86,51 @@ func TestEnsureProjectStructureFreshDirectory(t *testing.T) {
 	if !strings.Contains(output, "INSTALL.md") {
 		t.Fatalf("welcome message should mention INSTALL.md, got:\n%s", output)
 	}
+	want := "Created .polaris/skills/, .polaris/proof/flows/, .polaris/config.toml and .polaris/.gitignore."
+	if !strings.Contains(output, want) {
+		t.Fatalf("welcome message should list every created path %q, got:\n%s", want, output)
+	}
+}
+
+// TestEnsureProjectStructureExistingConfigReportsOnlyCreated checks that a
+// project with a config.toml gets no welcome, only a line naming the paths
+// actually created, and that its config is untouched.
+func TestEnsureProjectStructureExistingConfigReportsOnlyCreated(t *testing.T) {
+	dir := t.TempDir()
+	polarisDir := filepath.Join(dir, ".polaris")
+	if err := os.MkdirAll(polarisDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	const existing = "mode = \"auto\"\n"
+	for name, content := range map[string]string{"config.toml": existing, ".gitignore": "state/\n"} {
+		if err := os.WriteFile(filepath.Join(polarisDir, name), []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := EnsureProjectStructure(dir, &buf); err != nil {
+		t.Fatalf("EnsureProjectStructure: %v", err)
+	}
+	if got, want := buf.String(), "Created .polaris/skills/ and .polaris/proof/flows/.\n"; got != want {
+		t.Fatalf("output = %q, want %q", got, want)
+	}
+	data, err := os.ReadFile(filepath.Join(polarisDir, "config.toml"))
+	if err != nil || string(data) != existing {
+		t.Fatalf("config.toml = %q, %v; want it untouched", data, err)
+	}
+
+	// Only the runtime state/ missing, as on a fresh clone: nothing to say.
+	if err := os.RemoveAll(filepath.Join(polarisDir, "state")); err != nil {
+		t.Fatalf("remove state: %v", err)
+	}
+	buf.Reset()
+	if err := EnsureProjectStructure(dir, &buf); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("output after recreating state/ = %q, want none", buf.String())
+	}
 }
 
 func TestEnsureProjectStructureIdempotent(t *testing.T) {

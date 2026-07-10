@@ -2588,6 +2588,11 @@ a.review-header-key:hover {
   box-shadow: inset 2px 0 0 var(--color-red);
   text-wrap: pretty;
 }
+.review-header-alert-warning {
+  color: var(--color-yellow);
+  background: var(--color-yellow-glow);
+  box-shadow: inset 2px 0 0 var(--color-yellow);
+}
 .review-header-alert-row {
   display: flex;
   align-items: center;
@@ -3932,6 +3937,9 @@ a.board-card-key:hover {
 }
 .board-card-meta-error {
   color: var(--color-red);
+}
+.board-card-meta-warning {
+  color: var(--color-yellow);
 }
 .board-card-links {
   display: inline-flex;

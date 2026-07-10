@@ -61,7 +61,7 @@ The order `id` is the issue `id`, exactly. Each order has a single execute stage
     {
       "id": "1",
       "title": "the backlog item title",
-      "rationale": "unchecked backlog item ready for work",
+      "rationale": "one or two sentences on what the change delivers and why",
       "stages": [
         { "do": "execute", "prompt": "the backlog item title and description" }
       ]

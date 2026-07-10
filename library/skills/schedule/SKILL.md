@@ -44,6 +44,8 @@ Run `polaris proof config --json` once per schedule run to decide on `verify-ios
 
 Schedule from the `backlog` array in mise. Each item is one tracker issue.
 
+**`mise.json` is the source of truth for the backlog.** Don't re-derive it from `.polaris/todos.md`, `tracker-local.json` or the tracker itself. The local tracker keeps a cancelled issue's box unchecked (`[ ]`) in `todos.md` and records the cancellation only in `tracker-local.json`, so an open-looking line there can be an issue that's gone from the backlog. If an issue isn't in `backlog`, don't schedule it.
+
 Backlog items always have `id`, `title` and `state` (`todo`, `in_progress`, `in_review`, `merging`, `rework`, `blocked` or `other`; done and cancelled issues are left out). They may also have `tracker_id`, `description`, `labels`, `priority`, `blocked_by`, `url`, `plan` and `meta`. The local tracker (`.polaris/todos.md`) fills `labels` from `#tags` (without the `#`), `plan` from plan links, and `meta.section` and `meta.estimate`. Treat every field as useful context.
 
 - **The order `id` is the issue `id`, exactly** (a string such as `"42"` or `"ENG-123"`). No prefixes, suffixes or slugs: Polaris links the order to its tracker issue through this ID.
@@ -70,6 +72,13 @@ Each task type's `schedule` field describes when and how to schedule it — as a
 
 **Nothing to schedule:** When no backlog items are actionable (all blocked, all in review, all done, etc.), still write `orders-next.json` with an empty orders array (`{"orders":[]}`). This signals to the loop that scheduling ran but found nothing — preventing hot-loop re-spawns.
 
+## Messages Between Turns
+
+Your session stays open after each turn. The loop sends you a new message when something needs your judgment:
+
+- `[brief_changed]`: backlog items that no order covers were added or changed (for example, a new issue was filed). Re-read `mise.json` from scratch, since your earlier read is stale, and write `orders-next.json` again, with `{"orders":[]}` if nothing is actionable.
+- `[stage_failed]`, `[stage_message]`, `[dispatch_failed]` and similar: an order's stage reported something. Decide whether recovery is needed.
+
 ## Recent Events
 
 The mise brief includes a `recent_events` array — lifecycle events emitted by the loop since the last schedule run. These are context for your scheduling decisions, not commands. See [references/events.md](references/events.md) for the full event type catalog (internal and external).
@@ -90,7 +99,7 @@ Don't react mechanically to every event. Use judgment: a single stage failure in
 ## Scheduling Heuristics
 
 - **Cheapest mode**: Prefer the lowest-cost provider/model that can handle the task.
-- **Explicit rationale**: Every order must cite which principle or rule drove its placement.
+- **Reasoned placement**: Place every order by a named rule or principle. Say which in your session output, not in the order.
 - **Timebox failures**: If an item has failed 2+ times in `recent_history`, deschedule or split it.
 
 ## Model Routing
@@ -104,6 +113,11 @@ Always set `"runtime": "process"` on all stages. Delivery orders run only on the
 ## Output
 
 Write valid JSON to `.polaris/state/orders-next.json` matching `polaris schema orders`.
+
+**`rationale` is for the reviewer.** It becomes the Summary of the order's PR and of its Polaris review page, and the cook reads it as context. Write one or two sentences on what the order delivers and why it matters, from the issue's title and description. Leave scheduling mechanics out of it: priority, blockers, pipeline shape, proof config and model choice.
+
+- Good: `"Adds a --dry-run flag to polaris migrate that prints the planned moves without touching files, so users can check a migration first."`
+- Bad: `"small single-concern item; standard delivery pipeline, no verify-ios since proof.ios is null; sonnet per cheapest-mode"`
 
 See [references/examples.md](references/examples.md) for order JSON examples and `extra_prompt` field usage.
 

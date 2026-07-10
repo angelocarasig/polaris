@@ -52,6 +52,14 @@ func newClaudeController(stdin io.Writer) *claudeController {
 
 func (c *claudeController) Steerable() bool { return true }
 
+// Idle reports whether the last turn ended with a result and no message is
+// queued for the next one.
+func (c *claudeController) Idle() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.state == turnIdle && c.pendingPrompt == ""
+}
+
 // SendMessage sends a user message to the Claude session. If the agent is idle,
 // the message is written immediately. If a turn is active, the message is
 // queued and delivered after the current turn completes (or after an interrupt).

@@ -150,6 +150,15 @@ func (f *fakeWorktree) Rebase(_ context.Context, name, onto string) (worktree.Re
 	return worktree.RebaseResult{Before: before, Head: name + "-on-" + onto}, nil
 }
 
+// MergeBase fails: fake heads have no history, so stages report no base.
+func (f *fakeWorktree) MergeBase(name, upstream string) (string, error) {
+	return "", fmt.Errorf("merge base of %s and %s not found: fake worktree", name, upstream)
+}
+
+func (f *fakeWorktree) IsAncestor(string, string, string) (bool, error) {
+	return false, nil
+}
+
 func (f *fakeWorktree) CommitAll(name, message string) (string, error) {
 	if f.commitErr != nil {
 		return "", f.commitErr

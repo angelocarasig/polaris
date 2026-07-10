@@ -2,6 +2,7 @@ package worktree
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -95,6 +96,53 @@ func (a *App) CommitAll(name, message string) (string, error) {
 		}
 	}
 	return a.Head(name)
+}
+
+// MergeBase returns the best common ancestor of the named worktree's HEAD and
+// upstream, a ref such as refs/remotes/origin/main: the commit a PR from the
+// worktree's branch into upstream is diffed against.
+func (a *App) MergeBase(name, upstream string) (string, error) {
+	upstream = strings.TrimSpace(upstream)
+	if upstream == "" {
+		return "", fmt.Errorf("merge base of worktree %s: upstream empty", name)
+	}
+	wtPath, err := a.existingWorktreePath(name)
+	if err != nil {
+		return "", err
+	}
+	sha, err := a.gitOutput("-C", wtPath, "merge-base", "--end-of-options", "HEAD", upstream)
+	if err != nil {
+		return "", fmt.Errorf("merge base of worktree %s and %s not found: %w", name, upstream, err)
+	}
+	if !commitSHA.MatchString(sha) {
+		return "", fmt.Errorf("%w: merge base %q", ErrInvalidBaseSHA, sha)
+	}
+	return sha, nil
+}
+
+// IsAncestor reports whether commit ancestor is descendant or one of its
+// ancestors, in the repository of the named worktree. Both must be hex
+// commit SHAs.
+func (a *App) IsAncestor(name, ancestor, descendant string) (bool, error) {
+	for _, sha := range []string{ancestor, descendant} {
+		if !commitSHA.MatchString(sha) {
+			return false, fmt.Errorf("%w: %q", ErrInvalidBaseSHA, sha)
+		}
+	}
+	wtPath, err := a.existingWorktreePath(name)
+	if err != nil {
+		return false, err
+	}
+	err = a.git("-C", wtPath, "merge-base", "--is-ancestor", "--end-of-options", ancestor, descendant).Run()
+	var exitErr *exec.ExitError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &exitErr) && exitErr.ExitCode() == 1:
+		return false, nil
+	default:
+		return false, fmt.Errorf("check %s is an ancestor of %s in worktree %s: %w", ancestor, descendant, name, err)
+	}
 }
 
 // RebaseResult is a finished rebase: the worktree's head before and after.

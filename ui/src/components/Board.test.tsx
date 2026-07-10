@@ -215,6 +215,37 @@ describe("Board", () => {
     expect(todo.getByText("ui")).toBeInTheDocument();
   });
 
+  it("shows Land failed only on orders that have not merged", async () => {
+    const snapshot = boardSnapshot();
+    snapshot.orders = snapshot.orders.map((order) =>
+      (order.id === "ENG-5" || order.id === "ENG-8") && order.delivery
+        ? { ...order, delivery: { ...order.delivery, last_land_error: "unaddressed_comments" } }
+        : order,
+    );
+    await renderBoard(snapshot);
+
+    expect(card(/ENG-8/).getByText("Land failed")).toBeInTheDocument();
+    expect(card(/ENG-5/).queryByText("Land failed")).not.toBeInTheDocument();
+  });
+
+  it("warns on a completed card that merged at an unproven head", async () => {
+    const snapshot = boardSnapshot();
+    snapshot.orders = snapshot.orders.map((order) =>
+      order.id === "ENG-5" && order.delivery
+        ? { ...order, delivery: { ...order.delivery, last_land_error: "merged_untested_head" } }
+        : order,
+    );
+    await renderBoard(snapshot);
+
+    const done = card(/ENG-5/);
+    expect(done.getByText("Unproven head")).toHaveClass("board-card-meta-warning");
+    expect(done.getByText("Unproven head")).toHaveAttribute(
+      "title",
+      "The PR merged at a commit other than the one Polaris proved",
+    );
+    expect(done.queryByText("Land failed")).not.toBeInTheDocument();
+  });
+
   it("offers Approve and Request changes only on In Review cards", async () => {
     await renderBoard(boardSnapshot());
 

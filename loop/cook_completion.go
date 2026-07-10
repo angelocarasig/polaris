@@ -152,7 +152,7 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
 		}
 		l.logger.Info("stage committed",
 			"order", cook.orderID, "stage", cook.stageIndex, "worktree", cook.worktreeName, "head", headSHA)
-		if err := l.emitEventChecked(ingest.EventStageCompleted, stageCompletedPayload(cook, headSHA)); err != nil {
+		if err := l.emitEventChecked(ingest.EventStageCompleted, stageCompletedPayload(cook, headSHA, l.stageBase(cook))); err != nil {
 			return err
 		}
 		return l.advanceAndPersist(ctx, cook, msg)
@@ -205,14 +205,19 @@ func (l *Loop) landStageHead(cook *cookHandle) string {
 }
 
 // stageCompletedPayload is the stage_completed payload of a cook whose stage
-// left the order branch at headSHA.
-func stageCompletedPayload(cook *cookHandle, headSHA string) map[string]any {
-	return map[string]any{
+// left the order branch at headSHA on baseSHA. An empty baseSHA leaves the
+// recorded base as it is.
+func stageCompletedPayload(cook *cookHandle, headSHA, baseSHA string) map[string]any {
+	payload := map[string]any{
 		"order_id":      cook.orderID,
 		"stage_index":   cook.stageIndex,
 		"worktree_name": cook.worktreeName,
 		"head_sha":      headSHA,
 	}
+	if baseSHA != "" {
+		payload["base_sha"] = baseSHA
+	}
+	return payload
 }
 
 // commitStage commits the stage's changes to the order branch and returns the
@@ -308,6 +313,9 @@ func (l *Loop) failStage(_ context.Context, cook *cookHandle, reason string) err
 	// to review at the branch's real head.
 	if head := l.landStageHead(cook); head != "" {
 		payload["head_sha"] = head
+		if base := l.stageBase(cook); base != "" {
+			payload["base_sha"] = base
+		}
 	}
 	if err := l.emitEventChecked(ingest.EventStageFailed, payload); err != nil {
 		return err

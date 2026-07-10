@@ -32,9 +32,12 @@ func (noOpWorktree) Create(string, ...worktree.CreateOpts) error   { return nil 
 func (noOpWorktree) Cleanup(string, ...worktree.CleanupOpts) error { return nil }
 func (noOpWorktree) Head(string) (string, error)                   { return "", nil }
 func (noOpWorktree) CommitAll(string, string) (string, error)      { return "", nil }
+func (noOpWorktree) MergeBase(string, string) (string, error)      { return "", nil }
 func (noOpWorktree) BranchExists(string) bool                      { return false }
 func (noOpWorktree) DeleteBranch(string) error                     { return nil }
 func (noOpWorktree) RemoveWorktree(string) error                   { return nil }
+
+func (noOpWorktree) IsAncestor(string, string, string) (bool, error) { return false, nil }
 
 func (noOpWorktree) Rebase(context.Context, string, string) (worktree.RebaseResult, error) {
 	return worktree.RebaseResult{}, nil

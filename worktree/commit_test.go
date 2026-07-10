@@ -374,3 +374,42 @@ func TestRebaseRejectsBadTargets(t *testing.T) {
 		t.Fatalf("Rebase onto a flag = %v, want a dash error", err)
 	}
 }
+
+func TestMergeBaseFollowsRebase(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	app, wtPath, mainSHA := rebaseFixture(t, "other.txt")
+	oldBase := gitOutputIn(t, wtPath, "rev-parse", "HEAD~1")
+	if got, err := app.MergeBase("order-8", "refs/heads/main"); err != nil || got != oldBase {
+		t.Fatalf("MergeBase before rebase = %q, %v; want %s", got, err, oldBase)
+	}
+	if _, err := app.Rebase(context.Background(), "order-8", mainSHA); err != nil {
+		t.Fatalf("Rebase: %v", err)
+	}
+	if got, err := app.MergeBase("order-8", "refs/heads/main"); err != nil || got != mainSHA {
+		t.Fatalf("MergeBase after rebase = %q, %v; want %s", got, err, mainSHA)
+	}
+	if ok, err := app.IsAncestor("order-8", oldBase, mainSHA); err != nil || !ok {
+		t.Fatalf("IsAncestor(old, new) = %v, %v; want true", ok, err)
+	}
+	if ok, err := app.IsAncestor("order-8", mainSHA, oldBase); err != nil || ok {
+		t.Fatalf("IsAncestor(new, old) = %v, %v; want false", ok, err)
+	}
+}
+
+func TestMergeBaseRejectsBadInput(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	app, _, mainSHA := rebaseFixture(t, "other.txt")
+	if _, err := app.MergeBase("order-8", "refs/remotes/origin/main"); err == nil {
+		t.Fatal("MergeBase with a missing upstream returned no error")
+	}
+	if _, err := app.MergeBase("order-8", "--output=x"); err == nil {
+		t.Fatal("MergeBase with an option-like upstream returned no error")
+	}
+	if _, err := app.IsAncestor("order-8", "--output=x", mainSHA); !errors.Is(err, ErrInvalidBaseSHA) {
+		t.Fatalf("IsAncestor with an option-like commit = %v, want ErrInvalidBaseSHA", err)
+	}
+}

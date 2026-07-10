@@ -96,6 +96,17 @@ describe("ReviewHeader", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Landing failed: ci_failed");
   });
 
+  it("explains a merge at an unproven head as a warning, not a land failure", () => {
+    render(<ReviewHeader order={reviewOrder({ last_land_error: "merged_untested_head" })} />);
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Landing failed/)).not.toBeInTheDocument();
+    const warning = screen.getByText("Merged at an unproven head:").closest("p");
+    expect(warning).toHaveClass("review-header-alert-warning");
+    expect(warning).toHaveTextContent("other than the one Polaris tested and proved");
+    expect(warning).not.toHaveTextContent("merged_untested_head");
+  });
+
   it("waits for sync between the click and the snapshot", () => {
     vi.useFakeTimers();
     const view = render(<ReviewHeader order={reviewOrder()} />);

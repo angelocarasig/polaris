@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { useSendControl } from "~/client";
 import type { ControlCommand, ReviewAction } from "~/client";
 import type { BoardOrder } from "~/lib/board";
-import { isReviewOrder } from "~/lib/reviews";
+import { isReviewOrder, mergedUntestedHead } from "~/lib/reviews";
 import type { ReviewOrder } from "~/lib/reviews";
 
 // How long a sent action may go unconfirmed by the snapshot before the
@@ -396,10 +396,17 @@ export function ReviewHeader({ order }: { order: BoardOrder }) {
           )}
         </dl>
 
-        {delivery.last_land_error && (
-          <p className="review-header-alert" role="alert">
-            <strong>Landing failed:</strong> {delivery.last_land_error}
+        {mergedUntestedHead(delivery) ? (
+          <p className="review-header-alert review-header-alert-warning" role="status">
+            <strong>Merged at an unproven head:</strong> the PR merged at a commit other than the
+            one Polaris tested and proved. Check the merged change on the base branch.
           </p>
+        ) : (
+          delivery.last_land_error && (
+            <p className="review-header-alert" role="alert">
+              <strong>Landing failed:</strong> {delivery.last_land_error}
+            </p>
+          )
         )}
         {delivery.last_publish_error && (
           <PublishError order={order} error={delivery.last_publish_error} />

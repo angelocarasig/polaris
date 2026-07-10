@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/angelocarasig/polaris/internal/paths"
 )
@@ -25,59 +26,86 @@ const scaffoldGitignore = `state/
 worktrees/
 `
 
+// welcomeNextSteps follows the list of created paths on a project's first
+// run, when its config.toml is new.
+const welcomeNextSteps = `
+Next steps:
+  Point your coding agent at INSTALL.md to set up skills and config.
+  Open the web UI at the configured address, or run "polaris status" for CLI.
+`
+
 // EnsureProjectStructure creates the minimum .polaris/ directory and file
 // structure needed for polaris to run. Every check is idempotent:
-// if-not-exists, create. When anything is created, a welcome message is
-// printed to w.
+// if-not-exists, create. It reports to w only what it created: a welcome
+// with next steps when config.toml is new (a first run), otherwise one line
+// naming the created paths. The runtime state/ directory is not reported:
+// it is gitignored, so every fresh clone recreates it.
 func EnsureProjectStructure(projectDir string, w io.Writer) error {
-	var created bool
 	layout := paths.New(projectDir)
+	var created []string
+	configCreated := false
 
-	dirs := []string{
-		layout.State,
-		layout.Skills,
-		layout.ProofFlows,
+	if _, err := ensureDir(layout.State); err != nil {
+		return err
+	}
+	dirs := []struct {
+		path  string
+		label string
+	}{
+		{path: layout.Skills, label: ".polaris/skills/"},
+		{path: layout.ProofFlows, label: ".polaris/proof/flows/"},
 	}
 	for _, dir := range dirs {
-		made, err := ensureDir(dir)
+		made, err := ensureDir(dir.path)
 		if err != nil {
 			return err
 		}
-		created = created || made
+		if made {
+			created = append(created, dir.label)
+		}
 	}
 
 	files := []struct {
 		path    string
+		label   string
 		content string
 	}{
-		{path: layout.Config, content: scaffoldConfig},
-		{path: layout.GitignoreFile, content: scaffoldGitignore},
+		{path: layout.Config, label: ".polaris/config.toml", content: scaffoldConfig},
+		{path: layout.GitignoreFile, label: ".polaris/.gitignore", content: scaffoldGitignore},
 	}
-
 	for _, f := range files {
-		dir := filepath.Dir(f.path)
-		if _, err := ensureDir(dir); err != nil {
+		if _, err := ensureDir(filepath.Dir(f.path)); err != nil {
 			return err
 		}
 		made, err := ensureFile(f.path, f.content)
 		if err != nil {
 			return err
 		}
-		created = created || made
+		if made {
+			created = append(created, f.label)
+			configCreated = configCreated || f.path == layout.Config
+		}
 	}
 
-	if created {
-		fmt.Fprint(w, `Polaris initialized.
-
-Created .polaris/ with config.toml, .gitignore, skills/ and proof/flows/.
-
-Next steps:
-  Point your coding agent at INSTALL.md to set up skills and config.
-  Open the web UI at the configured address, or run "polaris status" for CLI.
-`)
+	switch {
+	case configCreated:
+		fmt.Fprintf(w, "Polaris initialized.\n\nCreated %s.\n%s", joinPaths(created), welcomeNextSteps)
+	case len(created) > 0:
+		fmt.Fprintf(w, "Created %s.\n", joinPaths(created))
 	}
-
 	return nil
+}
+
+// joinPaths joins paths as an English list: "a", "a and b", "a, b and c".
+func joinPaths(paths []string) string {
+	switch len(paths) {
+	case 0:
+		return ""
+	case 1:
+		return paths[0]
+	default:
+		return strings.Join(paths[:len(paths)-1], ", ") + " and " + paths[len(paths)-1]
+	}
 }
 
 func ensureDir(path string) (bool, error) {

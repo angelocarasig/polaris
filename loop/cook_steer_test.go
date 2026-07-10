@@ -36,9 +36,17 @@ type mockController struct {
 	interruptCalls  int
 	sendCalls       int
 	lastSentMessage string
+	// busy makes Idle report a turn in progress.
+	busy bool
 }
 
 func (c *mockController) Steerable() bool { return c.steerable }
+
+func (c *mockController) Idle() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.steerable && !c.busy
+}
 
 func (c *mockController) Interrupt(_ context.Context) error {
 	c.mu.Lock()

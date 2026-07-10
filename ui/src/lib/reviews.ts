@@ -8,6 +8,15 @@ export function isReviewOrder(order: Order): order is ReviewOrder {
   return order.status === "in_review" && order.delivery !== undefined;
 }
 
+// MERGED_UNTESTED_HEAD is the last_land_error of an order whose PR merged at
+// a head other than the one Polaris proved. The merge stands, so it is a
+// warning, not a land failure.
+export const MERGED_UNTESTED_HEAD = "merged_untested_head";
+
+export function mergedUntestedHead(delivery: DeliveryView): boolean {
+  return delivery.last_land_error === MERGED_UNTESTED_HEAD;
+}
+
 export const REVIEW_TABS = ["conversation", "files"] as const;
 export type ReviewTab = (typeof REVIEW_TABS)[number];
 

@@ -15,7 +15,7 @@ import {
   timeAgo,
 } from "~/lib/board";
 import type { BoardCard, BoardColumn, BoardOrder } from "~/lib/board";
-import { isReviewOrder } from "~/lib/reviews";
+import { isReviewOrder, mergedUntestedHead } from "~/lib/reviews";
 import { stageName } from "~/lib/stages";
 import { NewIssueButton } from "./NewIssueDialog";
 import { ReviewActions } from "./ReviewHeader";
@@ -222,7 +222,18 @@ function OrderCard({ order, now }: { order: BoardOrder; now: number }) {
         {order.completed_at && order.status === "completed" && (
           <span>{timeAgo(order.completed_at, now)}</span>
         )}
-        {delivery.last_land_error && <span className="board-card-meta-error">Land failed</span>}
+        {mergedUntestedHead(delivery) ? (
+          <span
+            className="board-card-meta-warning"
+            title="The PR merged at a commit other than the one Polaris proved"
+          >
+            Unproven head
+          </span>
+        ) : (
+          // A completed order merged: an earlier land failure no longer applies.
+          delivery.last_land_error &&
+          order.status !== "completed" && <span className="board-card-meta-error">Land failed</span>
+        )}
         <CardLinks order={order} />
       </div>
 
