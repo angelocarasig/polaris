@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"time"
 )
@@ -37,8 +38,20 @@ type claudeController struct {
 	// Recreated each time a turn starts.
 	turnDone chan struct{}
 
-	// pendingPrompt holds a queued message to send after the current turn.
-	pendingPrompt string
+	// pending holds the messages queued during the current turn, sent
+	// together as the next turn; nil when nothing is queued.
+	pending *pendingBatch
+}
+
+// pendingBatchSeparator joins messages queued during one turn.
+const pendingBatchSeparator = "\n\n"
+
+// pendingBatch is the messages queued during a turn. done closes once they
+// are written, and err is the write's result.
+type pendingBatch struct {
+	prompts []string
+	done    chan struct{}
+	err     error
 }
 
 // newClaudeController creates a controller wrapping the process's stdin writer.
@@ -57,12 +70,15 @@ func (c *claudeController) Steerable() bool { return true }
 func (c *claudeController) Idle() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.state == turnIdle && c.pendingPrompt == ""
+	return c.state == turnIdle && c.pending == nil
 }
 
 // SendMessage sends a user message to the Claude session. If the agent is idle,
 // the message is written immediately. If a turn is active, the message is
-// queued and delivered after the current turn completes (or after an interrupt).
+// queued and delivered after the current turn completes (or after an
+// interrupt), together with any other message queued during that turn, and
+// SendMessage returns once it is written. A cancelled ctx stops the wait but
+// leaves the message queued.
 func (c *claudeController) SendMessage(ctx context.Context, prompt string) error {
 	c.mu.Lock()
 
@@ -77,34 +93,21 @@ func (c *claudeController) SendMessage(ctx context.Context, prompt string) error
 		return err
 
 	case turnActive, turnInterrupting:
-		// Queue the message; it will be sent when the turn completes.
-		c.pendingPrompt = prompt
-		done := c.turnDone
+		// Queue the message behind any already queued; NotifyEvent sends
+		// the batch when the turn completes.
+		if c.pending == nil {
+			c.pending = &pendingBatch{done: make(chan struct{})}
+		}
+		batch := c.pending
+		batch.prompts = append(batch.prompts, prompt)
 		c.mu.Unlock()
 
-		// Wait for the current turn to finish.
 		select {
-		case <-done:
+		case <-batch.done:
+			return batch.err
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-
-		// Turn completed — send the queued message.
-		c.mu.Lock()
-		// Another goroutine may have already consumed the pending prompt
-		// via drainPending in NotifyEvent; only send if still ours.
-		if c.pendingPrompt != prompt {
-			c.mu.Unlock()
-			return nil
-		}
-		c.pendingPrompt = ""
-		err := c.writeUserMessage(prompt)
-		if err == nil {
-			c.state = turnActive
-			c.turnDone = make(chan struct{})
-		}
-		c.mu.Unlock()
-		return err
 
 	default:
 		c.mu.Unlock()
@@ -169,17 +172,20 @@ func (c *claudeController) NotifyEvent(eventType string) {
 	}
 }
 
-// drainPending sends any queued message. Must be called with c.mu held.
+// drainPending sends the queued messages as one user turn and tells their
+// senders the result. Must be called with c.mu held.
 func (c *claudeController) drainPending() {
-	if c.pendingPrompt == "" {
+	batch := c.pending
+	if batch == nil {
 		return
 	}
-	prompt := c.pendingPrompt
-	c.pendingPrompt = ""
-	if err := c.writeUserMessage(prompt); err == nil {
+	c.pending = nil
+	batch.err = c.writeUserMessage(strings.Join(batch.prompts, pendingBatchSeparator))
+	if batch.err == nil {
 		c.state = turnActive
 		c.turnDone = make(chan struct{})
 	}
+	close(batch.done)
 }
 
 // writeUserMessage writes a stream-json user message to stdin. Must be called

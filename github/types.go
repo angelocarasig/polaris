@@ -3,6 +3,7 @@ package github
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -45,9 +46,13 @@ type CreatePRInput struct {
 // Attachment is an image or video uploaded with gh --attach.
 type Attachment struct {
 	Path string
-	// Alt is image alt text. Videos render as a player and ignore it.
+	// Alt is image alt text. It is dropped for videos: they render as a
+	// player, and gh rejects alt text on them ("cannot set alt text on video").
 	Alt string
 }
+
+// videoExts are the extensions gh uploads as a video player.
+var videoExts = map[string]bool{".mp4": true, ".mov": true, ".m4v": true, ".webm": true}
 
 func (a Attachment) flagValue() (string, error) {
 	path := strings.TrimSpace(a.Path)
@@ -59,7 +64,7 @@ func (a Attachment) flagValue() (string, error) {
 		return "", fmt.Errorf("attachment path %q contains '#', which gh reads as the alt-text separator", path)
 	}
 	alt := strings.Join(strings.Fields(a.Alt), " ")
-	if alt == "" {
+	if alt == "" || videoExts[strings.ToLower(filepath.Ext(path))] {
 		return path, nil
 	}
 	return path + "#" + alt, nil

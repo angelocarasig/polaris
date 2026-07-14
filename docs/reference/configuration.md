@@ -188,6 +188,7 @@ Turns on the `verify-ios` proof stage, which builds the app, runs a demo flow fr
 | `scheme` | string | — | Shared Xcode scheme to build (required) |
 | `bundle_id` | string | from build settings | App bundle ID. When empty, read from `PRODUCT_BUNDLE_IDENTIFIER` in `xcodebuild -showBuildSettings` |
 | `golden_simulator` | string | `"Golden"` | Simulator each order clones as `polaris-<order>`. Polaris never boots, changes or deletes it |
+| `signing` | string | `"adhoc"` | How `verify-ios` and `test-proof` sign simulator builds. `"adhoc"` signs with `CODE_SIGN_IDENTITY=-`, so entitlements such as App Groups are embedded and the app and its test host can launch. `"none"` builds with `CODE_SIGNING_ALLOWED=NO`, for projects that can't be signed ad hoc |
 
 ```toml
 [proof.ios]

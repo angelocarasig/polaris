@@ -270,18 +270,21 @@ var updateGolden = flag.Bool("update", false, "rewrite the test-proof golden fil
 type fakePolaris struct {
 	bin, state, calls string
 	ios               bool
+	// signing is [proof.ios] signing when ios is set.
+	signing string
 }
 
 // newFakePolaris returns a fake whose config has the default [github]
-// remote and base, origin and main.
+// remote and base, origin and main, and the default adhoc signing.
 func newFakePolaris(t *testing.T, ios bool) fakePolaris {
 	t.Helper()
 	dir := t.TempDir()
 	f := fakePolaris{
-		bin:   filepath.Join(dir, "polaris"),
-		state: filepath.Join(dir, "state"),
-		calls: filepath.Join(dir, "calls.txt"),
-		ios:   ios,
+		bin:     filepath.Join(dir, "polaris"),
+		state:   filepath.Join(dir, "state"),
+		calls:   filepath.Join(dir, "calls.txt"),
+		ios:     ios,
+		signing: "adhoc",
 	}
 	f.setGitHub(t, "origin", "main")
 	return f
@@ -293,7 +296,8 @@ func (f fakePolaris) setGitHub(t *testing.T, remote, base string) {
 	t.Helper()
 	iosJSON := "null"
 	if f.ios {
-		iosJSON = `{"workspace":"","project":"App.xcodeproj","scheme":"App","bundle_id":"","golden_simulator":"iPhone"}`
+		iosJSON = `{"workspace":"","project":"App.xcodeproj","scheme":"App","bundle_id":"","golden_simulator":"iPhone","signing":"` +
+			f.signing + `"}`
 	}
 	config := `{"ios":` + iosJSON + `,"flows_dir":"` + f.state + `/../flows","state_dir":"` + f.state +
 		`","proof_dir":null,"baseline_dir":"` + f.state + `/proof-baseline","remote":"` + remote +
@@ -484,6 +488,122 @@ func TestTestProofDetect(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestIOSSigningArgs runs verify-ios's build.sh and test-proof's xcresult.sh
+// against fake xcodebuild, xcrun and axe, and checks the signing settings
+// each passes to xcodebuild build and test. Ad hoc signing is the default:
+// an unsigned build has no entitlements, so an app that needs an App Group
+// crashes on launch and takes the XCTest host down with it.
+func TestIOSSigningArgs(t *testing.T) {
+	for _, tool := range []string{"bash", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	adhoc := []string{"CODE_SIGN_IDENTITY=-", "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_TEAM=", "PROVISIONING_PROFILE_SPECIFIER="}
+	unsigned := []string{"CODE_SIGNING_ALLOWED=NO"}
+	tests := []struct {
+		signing       string
+		want, notWant []string
+	}{
+		{"adhoc", adhoc, unsigned},
+		{"none", unsigned, adhoc},
+	}
+	for _, tt := range tests {
+		for _, script := range []string{"verify-ios/scripts/build.sh", "test-proof/scripts/xcresult.sh"} {
+			t.Run(tt.signing+"/"+filepath.Base(script), func(t *testing.T) {
+				f := newFakePolaris(t, true)
+				f.signing = tt.signing
+				f.setGitHub(t, "origin", "main")
+				argsFile := fakeXcode(t)
+				udidDir := filepath.Join(f.state, "verify-ios", "ord-1")
+				if err := os.MkdirAll(udidDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(udidDir, "udid"), "SIM-UDID\n")
+				app := filepath.Join(f.state, "derived", "ord-1", "Build", "Products", "Debug-iphonesimulator", "App.app")
+				if err := os.MkdirAll(app, 0o755); err != nil {
+					t.Fatal(err)
+				}
+
+				path, err := filepath.Abs(filepath.FromSlash(script))
+				if err != nil {
+					t.Fatal(err)
+				}
+				cmd := exec.Command("bash", path)
+				cmd.Dir = t.TempDir()
+				cmd.Env = append(os.Environ(),
+					"POLARIS_BIN="+f.bin,
+					"POLARIS_ORDER_ID=ord-1",
+					"POLARIS_WORKTREE="+t.TempDir(),
+				)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("%s: %v\n%s", script, err, out)
+				}
+
+				data, err := os.ReadFile(argsFile)
+				if err != nil {
+					t.Fatalf("xcodebuild build/test not run: %v", err)
+				}
+				args := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+				has := func(arg string) bool {
+					for _, a := range args {
+						if a == arg {
+							return true
+						}
+					}
+					return false
+				}
+				for _, arg := range tt.want {
+					if !has(arg) {
+						t.Errorf("xcodebuild args %q lack %q", args, arg)
+					}
+				}
+				for _, arg := range tt.notWant {
+					if has(arg) {
+						t.Errorf("xcodebuild args %q contain %q", args, arg)
+					}
+				}
+			})
+		}
+	}
+}
+
+// fakeXcode puts xcodebuild, xcrun and axe stand-ins on PATH. xcodebuild
+// build or test writes its arguments, one per line, to the returned file
+// and -showBuildSettings reports bundle ID com.example.app. xcrun lists no
+// simulators, answers xcresulttool's summary with the recorded xcresult
+// summary, and succeeds otherwise, except xccov. axe always succeeds.
+func fakeXcode(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	argsFile := filepath.Join(bin, "xcodebuild-args.txt")
+	summary, err := filepath.Abs(filepath.Join("test-proof", "testdata", "xcresult", "input", "summary.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scripts := map[string]string{
+		"xcodebuild": "#!/bin/sh\n" +
+			"case \"$1\" in\n" +
+			"build | test) printf '%s\\n' \"$@\" >'" + argsFile + "' ;;\n" +
+			"-showBuildSettings) echo '[{\"buildSettings\":{\"WRAPPER_EXTENSION\":\"app\",\"PRODUCT_BUNDLE_IDENTIFIER\":\"com.example.app\"}}]' ;;\n" +
+			"esac\n",
+		"xcrun": "#!/bin/sh\n" +
+			"case \"$1 $2\" in\n" +
+			"'simctl list') echo '{\"devices\":{}}' ;;\n" +
+			"'xcresulttool get') [ \"$4\" = summary ] && cat '" + summary + "' || exit 1 ;;\n" +
+			"xccov*) exit 1 ;;\n" +
+			"esac\n",
+		"axe": "#!/bin/sh\n",
+	}
+	for name, script := range scripts {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return argsFile
 }
 
 // TestLandAndResolveRegistration checks that land and resolve are registered

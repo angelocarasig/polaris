@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/state"
@@ -234,6 +235,7 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	finalizeAttempt(&stage, payload, event, state.AttemptCompleted)
 	if base, ok := stageLandedUpstream(order.Delivery, payload.HeadSHA, payload.BaseSHA); ok {
 		stage.Status = state.StageCompleted
+		settleStageAttempts(&stage, event.Timestamp)
 		order.Stages[payload.StageIndex] = stage
 		next.Orders[payload.OrderID] = order
 		return landedUpstream(next, payload.OrderID, base, event)
@@ -248,6 +250,7 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	// The stage's commit is already on the order branch, so the stage
 	// completes and the order advances.
 	stage.Status = state.StageCompleted
+	settleStageAttempts(&stage, event.Timestamp)
 	order.Stages[payload.StageIndex] = stage
 
 	effects := newEffectBatch(event)
@@ -341,6 +344,7 @@ func reduceStageFailed(current state.State, event ingest.StateEvent) (state.Stat
 	stage.Status = state.StageFailed
 	order.UpdatedAt = event.Timestamp
 	finalizeAttempt(&stage, payload, event, state.AttemptFailed)
+	settleStageAttempts(&stage, event.Timestamp)
 	order.Stages[payload.StageIndex] = stage
 	order.Status = state.OrderFailed
 	releaseSync(&order)
@@ -718,6 +722,41 @@ func finalizeAttempt(stage *state.StageNode, payload orderStagePayload, event in
 		attempt.WorktreeName = strings.TrimSpace(payload.WorktreeName)
 	}
 	stage.Attempts[attemptIndex] = attempt
+}
+
+// settleStageAttempts finalizes every attempt of a terminal stage that is
+// still launching or running, so a finished stage never shows a live
+// attempt. finalizeAttempt settles only the attempt its event names; others
+// are left behind, such as the adopted attempt a restart adds for a session
+// already running. A completed stage's attempts complete and a failed
+// stage's fail. A skipped or cancelled stage's are cancelled: the loop stops
+// the sessions of an order it closes.
+func settleStageAttempts(stage *state.StageNode, at time.Time) {
+	if !stage.Status.IsTerminal() {
+		return
+	}
+	status := state.AttemptCancelled
+	switch stage.Status {
+	case state.StageCompleted:
+		status = state.AttemptCompleted
+	case state.StageFailed:
+		status = state.AttemptFailed
+	}
+	for i := range stage.Attempts {
+		switch stage.Attempts[i].Status {
+		case state.AttemptLaunching, state.AttemptRunning:
+			stage.Attempts[i].Status = status
+			stage.Attempts[i].CompletedAt = at
+		}
+	}
+}
+
+// settleOrderAttempts settles the attempts of each of order's terminal
+// stages.
+func settleOrderAttempts(order *state.OrderNode, at time.Time) {
+	for i := range order.Stages {
+		settleStageAttempts(&order.Stages[i], at)
+	}
 }
 
 func latestWorktreeName(stage state.StageNode) string {

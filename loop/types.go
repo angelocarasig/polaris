@@ -233,6 +233,9 @@ type Loop struct {
 	// schedulerWake tracks the unscheduled backlog the live scheduler
 	// session last saw, so a change to it starts a new turn.
 	schedulerWake schedulerWake
+	// schedulerWakeResults carries wake sends' results back to the loop
+	// goroutine.
+	schedulerWakeResults chan schedulerWakeResult
 
 	activeSummary  mise.ActiveSummary
 	recentHistory  []mise.HistoryItem

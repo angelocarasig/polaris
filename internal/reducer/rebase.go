@@ -185,10 +185,14 @@ func reduceRebaseCompleted(current state.State, event ingest.StateEvent) (state.
 	switch {
 	case order.Status == state.OrderLanding:
 		// land rebases and re-checks itself.
+	case closeStands(order):
+		// The reviewer closed it: pr_closed cancels it, so nothing is
+		// proved again and the issue stays Cancelled.
 	case moved && hasStaleProof(order):
 		order.Stages = SynthesizeReprove(order)
 		if order.Status == state.OrderInReview {
 			order.Status = state.OrderActive
+			voidReviewAction(&order)
 			backToWork = true
 		}
 	case order.Status != state.OrderInReview && allStagesTerminal(order):
@@ -253,6 +257,34 @@ func (b *effectBatch) leftReview(order state.OrderNode) error {
 	return nil
 }
 
+// closeStands reports whether the reviewer closed the in-review order in its
+// current round. The close's Cancelled and PR close are queued or done, and
+// pr_closed cancels the order once the poller sees the PR closed. Until then
+// a rebase must not send the order back to work: leftReview would queue In
+// Progress behind Cancelled, and a re-prove or resolve session would start
+// for an order being closed.
+func closeStands(order state.OrderNode) bool {
+	d := order.Delivery
+	return order.Status == state.OrderInReview && d.ActionRequestedFor(d.ReviewRound) &&
+		d.ReviewAction.Action == state.ReviewActionClose
+}
+
+// voidReviewAction forgets the reviewer's approve or rework in the current
+// round when the order leaves review in that same round (a rebase sent it
+// back to work) before the poller applied the action. leftReview's
+// transition undoes the action's, and pr_published plans no In Review while
+// an action stands for the round, so the reviewer acts again once the order
+// is back in review; the next attempt's effect IDs keep that from counting
+// as a repeat. A close always stands (see closeStands); the rebase reducers
+// keep a closed order in review, so it never reaches here.
+func voidReviewAction(order *state.OrderNode) {
+	d := order.Delivery
+	if !d.ActionRequestedFor(d.ReviewRound) || d.ReviewAction.Action == state.ReviewActionClose {
+		return
+	}
+	d.ReviewAction = state.ReviewActionRequest{Round: d.ReviewAction.Round, Attempt: d.ReviewAction.Attempt + 1}
+}
+
 // reduceRebaseConflicted handles a rebase that stopped on a conflict. The
 // order gets a resolve stage and fresh proof, and an order in review goes
 // back to active. A landing order only clears SyncPending: land resolves
@@ -274,7 +306,9 @@ func reduceRebaseConflicted(current state.State, event ingest.StateEvent) (state
 	order.Delivery.SyncPending = false
 	order.UpdatedAt = event.Timestamp
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-	if order.Status == state.OrderLanding {
+	// land resolves conflicts itself, and an order the reviewer closed is
+	// cancelled by pr_closed instead of being resolved.
+	if order.Status == state.OrderLanding || closeStands(order) {
 		next.Orders[order.OrderID] = order
 		return next, nil, nil
 	}
@@ -282,6 +316,7 @@ func reduceRebaseConflicted(current state.State, event ingest.StateEvent) (state
 	backToWork := order.Status == state.OrderInReview
 	if backToWork {
 		order.Status = state.OrderActive
+		voidReviewAction(&order)
 	}
 	next.Orders[order.OrderID] = order
 

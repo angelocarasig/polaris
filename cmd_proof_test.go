@@ -380,6 +380,7 @@ func TestProofConfigJSONIOS(t *testing.T) {
 		"scheme":           "App",
 		"bundle_id":        "",
 		"golden_simulator": "Golden",
+		"signing":          "adhoc",
 	}
 	if len(got.IOS) != len(want) {
 		t.Fatalf("ios = %v, want exactly %v", got.IOS, want)

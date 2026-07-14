@@ -147,6 +147,7 @@ func reduceOrderCancelled(current state.State, event ingest.StateEvent) (state.S
 		}
 		order.Stages[i].Status = state.StageCancelled
 	}
+	settleOrderAttempts(&order, event.Timestamp)
 	order.Status = state.OrderCancelled
 	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp

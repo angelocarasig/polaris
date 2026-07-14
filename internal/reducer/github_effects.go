@@ -143,7 +143,7 @@ type PRPublishedPayload struct {
 // reducePRPublished records a successful publish: the PR (if publish had to
 // open it), that it is ready, and its proof links. It clears any earlier
 // publish error, and moves the issue to In Review while the order is still
-// in review.
+// in review and the reviewer has not acted in its round yet.
 func reducePRPublished(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
 	var payload PRPublishedPayload
 	if err := decodeEventPayload(event, &payload); err != nil {
@@ -190,7 +190,10 @@ func reducePRPublished(current state.State, event ingest.StateEvent) (state.Stat
 			return current, nil, fmt.Errorf("reduce pr_published tracker workpad: %w", err)
 		}
 	}
-	if order.Status == state.OrderInReview {
+	// A reviewer who already acted in this round moved the issue on (Merging,
+	// Rework or Cancelled). Effects for one order run in ledger order, and
+	// this transition would queue behind that action's, so it would undo it.
+	if order.Status == state.OrderInReview && !d.ActionRequestedFor(d.ReviewRound) {
 		if err := effects.trackerTransition(order, tracker.IssueInReview); err != nil {
 			return current, nil, fmt.Errorf("reduce pr_published tracker transition: %w", err)
 		}

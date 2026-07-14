@@ -394,6 +394,15 @@ func (s *State) Validate() error {
 				}
 			}
 
+			// A terminal stage has no live attempt.
+			if stage.Status.IsTerminal() {
+				for _, a := range stage.Attempts {
+					if a.Status == AttemptLaunching || a.Status == AttemptRunning {
+						return fmt.Errorf("order %q stage %d is %s but attempt %q is %s", orderID, i, stage.Status, a.AttemptID, a.Status)
+					}
+				}
+			}
+
 			// AttemptIDs must be unique across the entire state.
 			for _, a := range stage.Attempts {
 				if a.AttemptID == "" {

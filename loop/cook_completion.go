@@ -125,6 +125,9 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
 	if status == "" {
 		status = stringx.Normalize(cook.session.Outcome().Status.String())
 	}
+	if l.orderFinishedBeforeSession(cook, status) {
+		return nil
+	}
 
 	if resultStatus == StageResultCompleted {
 		if isScheduleStage(cook.stage) {
@@ -159,6 +162,25 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
 	}
 
 	return l.handleStageFailure(ctx, cook, resultStatus, status)
+}
+
+// orderFinishedBeforeSession reports whether the cook's order was already
+// terminal when its session ended: pr_merged or a close can finish an order
+// while a land session still runs. The reducer settled the order and its
+// stages when it closed it, and the close's cleanup owns the worktree, so the
+// result is dropped without committing, touching the worktree or recording a
+// stage or order failure.
+func (l *Loop) orderFinishedBeforeSession(cook *cookHandle, status string) bool {
+	if isScheduleStage(cook.stage) {
+		return false
+	}
+	order, ok := l.canonical.Orders[cook.orderID]
+	if !ok || !order.Status.IsTerminal() {
+		return false
+	}
+	l.logger.Info("session ended after its order finished; result dropped",
+		"order", cook.orderID, "stage", cook.stageIndex, "order_status", string(order.Status), "session_status", status)
+	return true
 }
 
 // landNoOutcome is the failure of a land stage that reported no outcome.

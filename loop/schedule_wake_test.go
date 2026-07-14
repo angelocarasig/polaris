@@ -2,6 +2,8 @@ package loop
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -264,4 +266,118 @@ func TestUnscheduledBacklogSkipsLiveAndFailedOrders(t *testing.T) {
 	if want := []string{"3", "4", "5"}; !slices.Equal(keys, want) {
 		t.Fatalf("unscheduled keys = %v, want %v", keys, want)
 	}
+}
+
+func TestSchedulerWakeMessageListsAtMostTenItems(t *testing.T) {
+	var backlog []tracker.Issue
+	var changed []string
+	for i := range 13 {
+		key := fmt.Sprintf("%02d", i+1)
+		backlog = append(backlog, todoIssue(key, "item "+key))
+		changed = append(changed, key)
+	}
+	msg := schedulerWakeMessage(changed, backlog, "/p/.polaris/state")
+	if !strings.Contains(msg, `10 ("item 10")`) {
+		t.Fatalf("message = %q, want the tenth item listed", msg)
+	}
+	if strings.Contains(msg, `11 ("item 11")`) {
+		t.Fatalf("message = %q, want the eleventh item left out", msg)
+	}
+	if !strings.Contains(msg, "and 3 more (the full list is in mise.json's backlog)") {
+		t.Fatalf("message = %q, want the remaining count and a pointer to mise.json", msg)
+	}
+
+	short := schedulerWakeMessage(changed[:2], backlog, "/p/.polaris/state")
+	if strings.Contains(short, "more") {
+		t.Fatalf("message = %q, want no remainder for two items", short)
+	}
+}
+
+// waitForWakeResult waits until a wake send has reported back to l.
+func waitForWakeResult(t *testing.T, l *Loop) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for len(l.schedulerWakeResults) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("wake send did not report back")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+func TestSchedulerWakeRetriesAFailedSend(t *testing.T) {
+	ctrl := &mockController{steerable: true, sendMessageErr: errors.New("stdin closed")}
+	fm := &fakeMise{brief: mise.Brief{Backlog: []tracker.Issue{}}}
+	clock := &wakeTestClock{now: time.Date(2026, 11, 29, 23, 34, 55, 0, time.UTC)}
+	l, _ := newSchedulerWakeTestLoop(t, ctrl, fm, clock)
+	runWakeCycle(t, l)
+
+	fm.brief.Backlog = []tracker.Issue{todoIssue("3", "Add dark mode")}
+	runWakeCycle(t, l)
+	clock.advance(schedulerWakeDebounce)
+	runWakeCycle(t, l)
+	waitForSends(t, ctrl, 1)
+	waitForWakeResult(t, l)
+
+	// The failure reaches the loop: the change stays unsent and waits out
+	// another debounce before the retry.
+	ctrl.mu.Lock()
+	ctrl.sendMessageErr = nil
+	ctrl.mu.Unlock()
+	runWakeCycle(t, l)
+	assertSends(t, ctrl, 1)
+	if l.schedulerWake.inFlight {
+		t.Fatal("wake still in flight after its failure was drained")
+	}
+
+	clock.advance(schedulerWakeDebounce)
+	runWakeCycle(t, l)
+	msg := waitForSends(t, ctrl, 2)
+	if !strings.Contains(msg, `3 ("Add dark mode")`) {
+		t.Fatalf("retried message = %q, want item 3", msg)
+	}
+	waitForWakeResult(t, l)
+
+	// The retry succeeded, so the baseline moved: nothing more is sent.
+	for range 3 {
+		clock.advance(schedulerWakeDebounce)
+		runWakeCycle(t, l)
+	}
+	assertSends(t, ctrl, 2)
+}
+
+func TestSchedulerWakeWaitsForTheSendInFlight(t *testing.T) {
+	ctrl := &mockController{steerable: true}
+	fm := &fakeMise{brief: mise.Brief{Backlog: []tracker.Issue{}}}
+	clock := &wakeTestClock{now: time.Date(2026, 11, 29, 23, 34, 55, 0, time.UTC)}
+	l, _ := newSchedulerWakeTestLoop(t, ctrl, fm, clock)
+	runWakeCycle(t, l)
+
+	fm.brief.Backlog = []tracker.Issue{todoIssue("3", "Add dark mode")}
+	runWakeCycle(t, l)
+	clock.advance(schedulerWakeDebounce)
+	if !l.wakeIdleScheduler() {
+		t.Fatal("wakeIdleScheduler = false, want a send")
+	}
+	// Hold the send's report back. Until it arrives, the baseline hasn't
+	// moved, but no second send starts.
+	results := l.schedulerWakeResults
+	l.schedulerWakeResults = make(chan schedulerWakeResult, schedulerWakeResultBuffer)
+	clock.advance(schedulerWakeDebounce)
+	if l.wakeIdleScheduler() {
+		t.Fatal("wakeIdleScheduler = true with a send in flight, want false")
+	}
+	if _, ok := l.schedulerWake.seen["3"]; ok {
+		t.Fatal("baseline moved before the send reported success")
+	}
+
+	// The result arrives and moves the baseline.
+	l.schedulerWakeResults <- <-results
+	if l.wakeIdleScheduler() {
+		t.Fatal("wakeIdleScheduler = true after a successful send, want false")
+	}
+	if _, ok := l.schedulerWake.seen["3"]; !ok {
+		t.Fatal("baseline did not move after the send succeeded")
+	}
+	waitForSends(t, ctrl, 1)
 }

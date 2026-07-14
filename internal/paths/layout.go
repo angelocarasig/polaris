@@ -45,6 +45,11 @@ type Layout struct {
 	// ProofFlows is .polaris/proof/flows, the AXe flows. The optional PR body
 	// template lives beside it, at .polaris/proof/pr-body.md.
 	ProofFlows string
+	// ProofBaseline is .polaris/state/proof-baseline, the proof baselines
+	// keyed by commit (`polaris proof config`'s baseline_dir). It is a
+	// sibling of state/proof/, not inside it, so it can never collide with an
+	// order ID.
+	ProofBaseline string
 	// MergeLock is .polaris/state/.merge-lock.
 	MergeLock string
 	// LegacyConfig is <project>/.polaris.toml, the pre-layout config file.
@@ -71,6 +76,7 @@ func New(root string) Layout {
 		Brain:         filepath.Join(base, "brain"),
 		Todos:         filepath.Join(base, "todos.md"),
 		ProofFlows:    filepath.Join(base, "proof", "flows"),
+		ProofBaseline: filepath.Join(state, "proof-baseline"),
 		MergeLock:     filepath.Join(state, ".merge-lock"),
 		LegacyConfig:  filepath.Join(project, ".polaris.toml"),
 	}
@@ -84,13 +90,30 @@ var ErrInvalidOrderID = errors.New("invalid order id")
 // proof media and manifest. The order ID must be a single, non-empty path
 // segment: separators, "." and ".." are rejected.
 func (l Layout) ProofState(order string) (string, error) {
-	switch {
-	case order == "", order == ".", order == "..":
-		return "", fmt.Errorf("%w: %q", ErrInvalidOrderID, order)
-	case strings.ContainsAny(order, `/\`), strings.ContainsRune(order, filepath.Separator):
-		return "", fmt.Errorf("%w: %q contains a path separator", ErrInvalidOrderID, order)
+	if err := checkOrderSegment(order); err != nil {
+		return "", err
 	}
 	return filepath.Join(l.State, "proof", order), nil
+}
+
+// LandState returns state/land/<order>, where the land skill's scripts keep
+// an order's files (pr.json, tests.json, tests.sha). The order ID is checked
+// as for ProofState.
+func (l Layout) LandState(order string) (string, error) {
+	if err := checkOrderSegment(order); err != nil {
+		return "", err
+	}
+	return filepath.Join(l.State, "land", order), nil
+}
+
+func checkOrderSegment(order string) error {
+	switch {
+	case order == "", order == ".", order == "..":
+		return fmt.Errorf("%w: %q", ErrInvalidOrderID, order)
+	case strings.ContainsAny(order, `/\`), strings.ContainsRune(order, filepath.Separator):
+		return fmt.Errorf("%w: %q contains a path separator", ErrInvalidOrderID, order)
+	}
+	return nil
 }
 
 // InWorktrees reports whether p lies strictly inside the worktrees directory.

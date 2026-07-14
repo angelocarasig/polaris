@@ -190,14 +190,43 @@ func TestDeliveryTransitionTable(t *testing.T) {
 	}
 }
 
-func TestPRMergedFromLandingSkipsUnfinishedLandStage(t *testing.T) {
-	next, _, err := Reduce(deliveryState(state.OrderLanding, 7), mustStateEvent(11, ingest.EventPRMerged,
+// TestPRMergedCompletesRunningLandStage checks that the land stage that
+// performed the merge completes with all its live attempts (normal and
+// adopted), while a leftover pending stage is skipped.
+func TestPRMergedCompletesRunningLandStage(t *testing.T) {
+	current := deliveryState(state.OrderLanding, 7)
+	order := current.Orders[deliveryOrderID]
+	order.Stages[1].Attempts = append(order.Stages[1].Attempts,
+		state.AttemptNode{AttemptID: "attempt-adopted", SessionID: "session", Status: state.AttemptRunning})
+	order.Stages = append(order.Stages, stageNode(2, "test-proof", "", state.StagePending))
+	current.Orders[deliveryOrderID] = order
+
+	next, _, err := Reduce(current, mustStateEvent(11, ingest.EventPRMerged,
 		map[string]any{"order_id": deliveryOrderID, "pr_number": 7}, fixtureTime()))
 	if err != nil {
 		t.Fatalf("reduce: %v", err)
 	}
-	if got := next.Orders[deliveryOrderID].Stages[1].Status; got != state.StageSkipped {
-		t.Fatalf("land stage = %q, want skipped", got)
+	got := next.Orders[deliveryOrderID]
+	if got.Status != state.OrderCompleted {
+		t.Fatalf("order = %q, want completed", got.Status)
+	}
+	land := got.Stages[1]
+	if land.Status != state.StageCompleted {
+		t.Fatalf("land stage = %q, want completed", land.Status)
+	}
+	if len(land.Attempts) != 2 {
+		t.Fatalf("land attempts = %d, want 2", len(land.Attempts))
+	}
+	for _, attempt := range land.Attempts {
+		if attempt.Status != state.AttemptCompleted {
+			t.Fatalf("attempt %s = %q, want completed", attempt.AttemptID, attempt.Status)
+		}
+	}
+	if pending := got.Stages[2].Status; pending != state.StageSkipped {
+		t.Fatalf("pending stage = %q, want skipped", pending)
+	}
+	if err := next.Validate(); err != nil {
+		t.Fatalf("validate: %v", err)
 	}
 }
 

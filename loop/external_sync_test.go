@@ -332,6 +332,55 @@ func TestExternalSyncPRClosedMidCookStopsSession(t *testing.T) {
 	h.syncIdle("cancellation")
 }
 
+// TestExternalSyncPRMergedMidLandStopsSession checks that a merge observed
+// while the land session still runs stops that session before the order's
+// cleanup removes the worktree under it, and that the session's late result
+// is dropped.
+func TestExternalSyncPRMergedMidLandStopsSession(t *testing.T) {
+	h := newExternalHarness(t, state.RunModeSupervised)
+	h.addOrder("L", state.OrderLanding, 12)
+	l := h.order("L")
+	l.Stages = append(l.Stages, state.StageNode{
+		StageIndex: 2, TaskKey: "land", Skill: "land", Kind: state.StageKindLand, Status: state.StageRunning,
+		Attempts: []state.AttemptNode{{AttemptID: "land-L", SessionID: "sess-L", Status: state.AttemptRunning, StartedAt: extReviewAt}},
+	})
+	h.l.canonical.Orders["L"] = l
+	session := &mockSession{id: "sess-L", status: "running", done: make(chan struct{})}
+	h.l.cooks.activeCooksByOrder["L"] = &cookHandle{
+		cookIdentity: cookIdentity{orderID: "L", stageIndex: 2, stage: Stage{TaskKey: "land", Skill: "land", Status: StageStatusActive}},
+		session:      session,
+		worktreeName: "L",
+	}
+
+	h.gh.UpdatePR(12, func(pr *github.PRState) {
+		pr.State = github.PRStatusMerged
+		pr.MergeSHA = "merged"
+	})
+	if !h.sync() {
+		t.Fatal("merge applied nothing")
+	}
+	h.requireStatus("L", state.OrderCompleted)
+	if got := session.Status(); got != "killed" {
+		t.Fatalf("land session status = %q, want killed", got)
+	}
+	if _, ok := h.l.cooks.activeCooksByOrder["L"]; ok {
+		t.Fatal("land cook still active after the merge")
+	}
+	if stage := h.order("L").Stages[2]; stage.Status != state.StageCompleted {
+		t.Fatalf("land stage = %q, want completed", stage.Status)
+	}
+
+	// The killed session's result arrives later and changes nothing.
+	before := h.l.canonical.LastEventID
+	if err := h.l.applyStageResult(context.Background(), StageResult{OrderID: "L", SessionID: "sess-L", Status: StageResultCancelled}); err != nil {
+		t.Fatalf("applyStageResult: %v", err)
+	}
+	if h.l.canonical.LastEventID != before {
+		t.Fatal("the stopped session's result changed canonical state")
+	}
+	h.syncIdle("merge")
+}
+
 func TestExternalSyncDraftChangeKeepsHeadSHA(t *testing.T) {
 	h := newExternalHarness(t, state.RunModeSupervised)
 	h.addOrder("G", state.OrderActive, 6)

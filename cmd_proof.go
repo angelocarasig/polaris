@@ -20,11 +20,6 @@ import (
 // outside an agent session, where POLARIS_ORDER_ID is unset.
 var errNoSession = errors.New("POLARIS_ORDER_ID is not set: run inside a Polaris session")
 
-// proofBaselineRel is the baseline screenshot directory under state/. It is a
-// sibling of state/proof/, not inside it, so it can never collide with an
-// order ID.
-const proofBaselineRel = "proof-baseline"
-
 // newProofCmd builds `polaris proof`. Its subcommands are called by agents
 // and write only proof files, never canonical state.
 func newProofCmd(app *App) *cobra.Command {
@@ -196,7 +191,7 @@ func newProofConfigCmd(app *App) *cobra.Command {
 				IOS:         app.Config.Proof.IOS,
 				FlowsDir:    layout.ProofFlows,
 				StateDir:    layout.State,
-				BaselineDir: filepath.Join(layout.State, proofBaselineRel),
+				BaselineDir: layout.ProofBaseline,
 				Remote:      app.Config.GitHub.Remote,
 				Base:        app.Config.GitHub.Base,
 			}
@@ -228,6 +223,7 @@ func newProofConfigCmd(app *App) *cobra.Command {
 				fmt.Fprintf(w, "  scheme:           %s\n", ios.Scheme)
 				fmt.Fprintf(w, "  bundle_id:        %s\n", ios.BundleID)
 				fmt.Fprintf(w, "  golden_simulator: %s\n", ios.GoldenSimulator)
+				fmt.Fprintf(w, "  signing:          %s\n", ios.Signing)
 			} else if msg := iosConfigProblem(app.Validation); msg != "" {
 				fmt.Fprintf(w, "ios:          (invalid: %s)\n", msg)
 			} else {

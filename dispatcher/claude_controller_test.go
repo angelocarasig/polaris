@@ -200,13 +200,124 @@ func TestClaudeControllerIdleFollowsTurns(t *testing.T) {
 	if err := ctrl.SendMessage(context.Background(), "second"); err != nil {
 		t.Fatalf("SendMessage: %v", err)
 	}
-	ctrl.mu.Lock()
-	ctrl.pendingPrompt = "third"
-	ctrl.mu.Unlock()
+	queued := make(chan error, 1)
+	go func() { queued <- ctrl.SendMessage(context.Background(), "third") }()
+	waitForPending(t, ctrl, 1)
+	if ctrl.Idle() {
+		t.Fatal("Idle() = true with a message queued, want false")
+	}
 	ctrl.NotifyEvent("result")
+	if err := <-queued; err != nil {
+		t.Fatalf("queued SendMessage: %v", err)
+	}
 	if ctrl.Idle() {
 		t.Fatal("Idle() = true with a queued message sent after the result, want false")
 	}
+}
+
+// waitForPending waits until n messages are queued on ctrl.
+func waitForPending(t *testing.T, ctrl *claudeController, n int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		ctrl.mu.Lock()
+		got := 0
+		if ctrl.pending != nil {
+			got = len(ctrl.pending.prompts)
+		}
+		ctrl.mu.Unlock()
+		if got == n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("queued messages = %d, want %d", got, n)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+func TestClaudeControllerJoinsMessagesQueuedDuringATurn(t *testing.T) {
+	var buf safeBuffer
+	ctrl := newClaudeController(&buf)
+	if err := ctrl.SendMessage(context.Background(), "first"); err != nil {
+		t.Fatalf("first SendMessage: %v", err)
+	}
+	buf.Reset()
+
+	// A forwarded failure and a wake both arrive during the turn.
+	errs := make(chan error, 2)
+	go func() { errs <- ctrl.SendMessage(context.Background(), "[stage_failed] order=1") }()
+	waitForPending(t, ctrl, 1)
+	go func() { errs <- ctrl.SendMessage(context.Background(), "[brief_changed] item 3") }()
+	waitForPending(t, ctrl, 2)
+	if buf.Len() > 0 {
+		t.Fatal("queued messages written before the turn completed")
+	}
+
+	ctrl.NotifyEvent("result")
+	for range 2 {
+		select {
+		case err := <-errs:
+			if err != nil {
+				t.Fatalf("queued SendMessage: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("queued SendMessage did not return")
+		}
+	}
+
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("user messages written = %d, want 1 (%q)", len(lines), buf.String())
+	}
+	var msg streamJSONUserMessage
+	if err := json.Unmarshal([]byte(lines[0]), &msg); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if want := "[stage_failed] order=1\n\n[brief_changed] item 3"; msg.Message.Content != want {
+		t.Fatalf("content = %q, want %q", msg.Message.Content, want)
+	}
+}
+
+func TestClaudeControllerQueuedSendReportsWriteFailure(t *testing.T) {
+	w := &failingWriter{}
+	ctrl := newClaudeController(w)
+	if err := ctrl.SendMessage(context.Background(), "first"); err != nil {
+		t.Fatalf("first SendMessage: %v", err)
+	}
+	queued := make(chan error, 1)
+	go func() { queued <- ctrl.SendMessage(context.Background(), "second") }()
+	waitForPending(t, ctrl, 1)
+
+	w.setFail(true)
+	ctrl.NotifyEvent("result")
+	if err := <-queued; err == nil {
+		t.Fatal("queued SendMessage = nil after a failed write, want error")
+	}
+	if !ctrl.Idle() {
+		t.Fatal("Idle() = false after the queued write failed, want true")
+	}
+}
+
+// failingWriter accepts writes until setFail(true).
+type failingWriter struct {
+	mu   sync.Mutex
+	fail bool
+}
+
+func (w *failingWriter) setFail(fail bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.fail = fail
+}
+
+func (w *failingWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.fail {
+		return 0, errors.New("stdin closed")
+	}
+	return len(p), nil
 }
 
 func TestNoopControllerIsNeverIdle(t *testing.T) {
@@ -350,4 +461,22 @@ func (b *safeBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.Write(p)
+}
+
+func (b *safeBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func (b *safeBuffer) Len() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Len()
+}
+
+func (b *safeBuffer) Reset() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf.Reset()
 }

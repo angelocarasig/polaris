@@ -19,7 +19,7 @@ build_log="$WORK/build.log"
 log "building scheme $IOS_SCHEME (log: $build_log)"
 if ! xcodebuild build "${source_args[@]}" -scheme "$IOS_SCHEME" \
 	-destination "id=$udid" -derivedDataPath "$DERIVED" \
-	CODE_SIGNING_ALLOWED=NO >"$build_log" 2>&1; then
+	"${SIGNING_ARGS[@]}" >"$build_log" 2>&1; then
 	tail -n 40 "$build_log" >&2
 	die "xcodebuild failed; full log: $build_log"
 fi

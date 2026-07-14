@@ -36,9 +36,25 @@ check_order() {
 	SIM_NAME="polaris-$ORDER"
 }
 
+# signing_args sets SIGNING_ARGS to the xcodebuild settings for [proof.ios]
+# signing $1. adhoc signs the simulator build with "-", so entitlements such
+# as App Groups are embedded; an unsigned app that needs them crashes on
+# launch. none turns signing off. test-proof/scripts/lib.sh has the same
+# function: keep them in step.
+signing_args() {
+	case "$1" in
+	adhoc) SIGNING_ARGS=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=) ;;
+	none) SIGNING_ARGS=(CODE_SIGNING_ALLOWED=NO) ;;
+	*)
+		log "[proof.ios] signing \"$1\" is not adhoc or none"
+		return 1
+		;;
+	esac
+}
+
 # read_config reads `polaris proof config --json` and sets STATE_DIR,
-# FLOWS_DIR, WORKTREE, WORK, DERIVED and the IOS_* settings. It returns 1
-# instead of exiting, so sim.sh down can still clean up when it fails.
+# FLOWS_DIR, WORKTREE, WORK, DERIVED, SIGNING_ARGS and the IOS_* settings.
+# It returns 1 instead of exiting, so sim.sh down can still clean up when it fails.
 read_config() {
 	local json tool
 	for tool in jq "$POLARIS_BIN"; do
@@ -71,6 +87,8 @@ read_config() {
 	IOS_SCHEME=$(jq -r '.ios.scheme' <<<"$json")
 	IOS_BUNDLE_ID=$(jq -r '.ios.bundle_id' <<<"$json")
 	IOS_GOLDEN=$(jq -r '.ios.golden_simulator' <<<"$json")
+	IOS_SIGNING=$(jq -r '.ios.signing' <<<"$json")
+	signing_args "$IOS_SIGNING" || return 1
 	WORKTREE=${POLARIS_WORKTREE:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}
 }
 

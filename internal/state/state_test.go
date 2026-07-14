@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -250,6 +251,22 @@ func TestValidateActiveOrderNoStages(t *testing.T) {
 	err := s.Validate()
 	if err == nil {
 		t.Fatal("expected error for active order with no stages")
+	}
+}
+
+func TestValidateTerminalStageWithLiveAttempt(t *testing.T) {
+	for _, status := range []AttemptStatus{AttemptRunning, AttemptLaunching} {
+		s := State{Orders: map[string]OrderNode{
+			"x": {OrderID: "x", Status: OrderCompleted, Stages: []StageNode{{
+				StageIndex: 0,
+				Status:     StageSkipped,
+				Attempts:   []AttemptNode{{AttemptID: "a1", Status: status}},
+			}}},
+		}}
+		err := s.Validate()
+		if err == nil || !strings.Contains(err.Error(), `attempt "a1" is `+string(status)) {
+			t.Fatalf("validate with a %s attempt = %v, want the live attempt reported", status, err)
+		}
 	}
 }
 

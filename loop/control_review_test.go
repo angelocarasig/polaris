@@ -5,12 +5,14 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/github"
+	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
@@ -27,6 +29,22 @@ type localReviewHarness struct {
 	l  *Loop
 	tr *local.Tracker
 	gh *fakeGitHub
+	// writes records each tracker transition runEffects applied, in order.
+	writes []tracker.IssueState
+}
+
+// recordingTracker records the transitions it passes on.
+type recordingTracker struct {
+	tracker.Tracker
+	writes *[]tracker.IssueState
+}
+
+func (r recordingTracker) Transition(ctx context.Context, ref tracker.Ref, to tracker.IssueState) error {
+	if err := r.Tracker.Transition(ctx, ref, to); err != nil {
+		return err
+	}
+	*r.writes = append(*r.writes, to)
+	return nil
 }
 
 func newLocalReviewHarness(t *testing.T) *localReviewHarness {
@@ -100,7 +118,7 @@ func (h *localReviewHarness) runEffects(key string) []reducer.EffectType {
 	ctx := context.Background()
 	d := &deliveryEffects{github: h.gh}
 	handlers := map[reducer.EffectType]EffectHandler{
-		reducer.EffectTrackerTransition: trackerTransitionHandler(h.tr, trackerProviderLocal),
+		reducer.EffectTrackerTransition: trackerTransitionHandler(recordingTracker{Tracker: h.tr, writes: &h.writes}, trackerProviderLocal),
 		reducer.EffectGitHubPRComment:   d.commentPR,
 		reducer.EffectGitHubClosePR:     d.closePR,
 	}
@@ -284,6 +302,66 @@ func TestReviewCloseCancelsIssueAndClosesPR(t *testing.T) {
 	h.sync()
 	if got := h.l.canonical.Orders["1"].Status; got != state.OrderCancelled {
 		t.Fatalf("status = %q, want cancelled", got)
+	}
+}
+
+// TestReviewCloseNeverReopensIssue replays gate 53's order 4, where the
+// tracker went cancelled, in_review, cancelled: the reviewer closed the
+// order while its publish ran, and the publish's pr_published planned In
+// Review behind the close's Cancelled. Whether pr_published lands before the
+// close or after it, no In Review is written after Cancelled.
+func TestReviewCloseNeverReopensIssue(t *testing.T) {
+	published := func(h *localReviewHarness) {
+		h.t.Helper()
+		if _, err := h.l.emitOrderEventApplied(ingest.EventPRPublished, reducer.PRPublishedPayload{OrderID: "1", PRNumber: 7}); err != nil {
+			h.t.Fatalf("pr_published: %v", err)
+		}
+	}
+	closed := func(h *localReviewHarness) {
+		h.t.Helper()
+		if err := h.act("review-close", "1", "", ""); err != nil {
+			h.t.Fatalf("review-close: %v", err)
+		}
+	}
+	tests := []struct {
+		name  string
+		steps []func(*localReviewHarness)
+		want  []tracker.IssueState
+	}{
+		{
+			name:  "publish reports after the close",
+			steps: []func(*localReviewHarness){closed, published},
+			want:  []tracker.IssueState{tracker.IssueCancelled},
+		},
+		{
+			name:  "in_review queued before the close",
+			steps: []func(*localReviewHarness){published, closed},
+			want:  []tracker.IssueState{tracker.IssueInReview, tracker.IssueCancelled},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newLocalReviewHarness(t)
+			h.addReview("1", state.OrderInReview, 7)
+			for _, step := range tt.steps {
+				step(h)
+			}
+			h.runEffects("1")
+			// The poller sees the closed PR and cancels the order, whose own
+			// Cancelled finds the issue there already.
+			h.sync()
+			if got := h.l.canonical.Orders["1"].Status; got != state.OrderCancelled {
+				t.Fatalf("status = %q, want cancelled", got)
+			}
+			h.runEffects("1")
+
+			if !slices.Equal(h.writes, tt.want) {
+				t.Fatalf("tracker writes = %v, want %v", h.writes, tt.want)
+			}
+			if got := h.issueState("1"); got != tracker.IssueCancelled {
+				t.Fatalf("issue state = %q, want cancelled", got)
+			}
+		})
 	}
 }
 

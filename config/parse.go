@@ -101,6 +101,22 @@ func normalizeIOSProof(ios *IOSProofConfig, metadata toml.MetaData, diagnostics 
 	} else {
 		ios.GoldenSimulator = defaultIOSGoldenSimulator
 	}
+	switch signing := stringx.Normalize(ios.Signing); signing {
+	case IOSSigningAdhoc, IOSSigningNone:
+		ios.Signing = signing
+	case "":
+		if metadata.IsDefined("proof", "ios", "signing") {
+			appendNormalizedValueDiagnostic(diagnostics, "proof.ios.signing",
+				fmt.Sprintf("proof.ios.signing is empty; using %q", IOSSigningAdhoc),
+			)
+		}
+		ios.Signing = IOSSigningAdhoc
+	default:
+		appendNormalizedValueDiagnostic(diagnostics, "proof.ios.signing",
+			fmt.Sprintf("proof.ios.signing %q unsupported; using %q", ios.Signing, IOSSigningAdhoc),
+		)
+		ios.Signing = IOSSigningAdhoc
+	}
 
 	switch {
 	case ios.Workspace == "" && ios.Project == "":

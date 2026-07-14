@@ -112,6 +112,7 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 			completions:        make(chan StageResult, completionBufferSize),
 			completionOverflow: make([]StageResult, 0, completionBufferSize),
 		},
+		schedulerWakeResults: make(chan schedulerWakeResult, schedulerWakeResultBuffer),
 		activeSummary: mise.ActiveSummary{
 			ByTaskKey: map[string]int{},
 			ByStatus:  map[string]int{},

@@ -148,6 +148,7 @@ Turns on the `verify-ios` proof stage. Omit it in projects without an iOS app. I
 | `scheme` | string | required | Shared scheme to build |
 | `bundle_id` | string | from build settings | App bundle ID; when empty, `PRODUCT_BUNDLE_IDENTIFIER` from `xcodebuild -showBuildSettings` |
 | `golden_simulator` | string | `"Golden"` | Simulator each order clones as `polaris-<order>`; never modified |
+| `signing` | string | `"adhoc"` | Simulator build signing for `verify-ios` and `test-proof`: `"adhoc"` (`CODE_SIGN_IDENTITY=-`, keeps entitlements such as App Groups) or `"none"` (`CODE_SIGNING_ALLOWED=NO`) |
 
 ```toml
 [proof.ios]

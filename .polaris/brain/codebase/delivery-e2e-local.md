@@ -45,15 +45,33 @@ The first live run of the delivery model with real Claude agents and real GitHub
    - **Symptom:** the scheduler's turn ends but its stream-json session stays open, so the `schedule` stage stays `running` and nothing tells it the brief changed.
    - **Fix:** `wakeIdleScheduler` sends the idle scheduler a `[brief_changed]` turn when backlog items without orders appear. It waits 5s for changes to settle and never interrupts a running turn. See [[codebase/persistent-scheduler-wakes-on-backlog-change]].
    - **Re-verified live:** issue 4 was filed while the scheduler was idle (23:56:59). The same session took a second turn about 5s later (23:57:04), and its orders were promoted at 23:57:12, with no restart.
-6. **A land session raced the order's cleanup after `pr_merged`.** Order 3's worktree was removed at the merge, so the still-running land session's exit logged `stage.failed` and `order.failed` ("worktree 3 not found") on a completed order. Fix pending.
-7. **Adopted or orphaned attempts were never finalized.** They stayed `running` inside terminal stages (order 1's adopted land attempt, and order 3's land). Fix pending.
-8. **The tracker flapped after a close.** Order 4 went `cancelled` → `in_review` → `cancelled`, because a queued `tracker_transition{in_review}` from before the close ran after it. Fix pending.
+6. **A land session raced the order's cleanup after `pr_merged`.** Order 3's worktree was removed at the merge, so the still-running land session's exit logged `stage.failed` and `order.failed` ("worktree 3 not found") on a completed order. **Fixed:** `pr_merged` stops the order's session, and late results for terminal orders are dropped. Polaris also writes the land coverage baseline itself on `pr_merged`. Verified in run 2.
+7. **Adopted or orphaned attempts were never finalized.** They stayed `running` inside terminal stages (order 1's adopted land attempt, and order 3's land). **Fixed:** every terminal path settles all live attempts of the stage. `state.Validate` now rejects a live attempt in a terminal stage, but it runs only in tests, not when state loads, so old snapshots with stuck attempts still load. Verified in run 2.
+8. **The tracker flapped after a close.** Order 4 went `cancelled` → `in_review` → `cancelled`, because a queued `tracker_transition{in_review}` from before the close ran after it. The ledger showed the `in_review` was actually *planned* after the close, by a `publish_pr` that finished late. **Fixed:** `pr_published` plans no In Review while a review action stands, and a rebase after a close keeps the order out of re-prove. **Not reproduced live:** in run 2 the close came after In Review had already applied. Covered by `TestReviewCloseThenLatePublishPlansOnlyCancelled` and `TestRebaseAfterCloseKeepsOrderInReview`.
+
+Two further hardening commits came from reviewing fix 5: `2716d861` (messages queued during a Claude turn are joined, not overwritten) and `129280a7` (a scheduler wake is kept until its send succeeds).
 
 Fixes 2 and 4 weren't re-verified live in run 1. The restart log from before fix 2 also lacks the scaffold message, and order 1 still shows `last_land_error` from before fix 4. The `merged_untested_head` label hasn't been seen live.
 
+## Run 2: re-checks after fixes 1–8
+
+Polaris was rebuilt with all eight fixes, and two issues were filed through `issue-create`. A CI workflow was added to the sandbox: `go test`, plus a `policy` job that fails any PR whose title contains `[ci-fail]`.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Phase 41 CI-failure land | Pass | [#6](https://github.com/angelocarasig/polaris-sandbox/pull/6): `policy` failed and `test` passed. `land` reported `ci_failed`, so the order went back to review with `LastLandError=ci_failed`. Not merged |
+| Step 7, a merge after a crash restart | Pass | [#5](https://github.com/angelocarasig/polaris-sandbox/pull/5): the land was refused once (an unresolved thread), then the thread was resolved and the PR re-approved. `kill -9` of Polaris at 11:31:22 while the PR was OPEN, and a restart at 11:31:24. The adopted land session merged `80b3112` at 11:31:26, so there was one merge. Polaris completed the order through the poller's `pr_merged` (11:31:43), not through the land's `merged` report. The land stage that merged is recorded as `skipped`, because `pr_merged` stops the session (fix 6) |
+| Fix 4: a retried land clears the error | Pass | Order 5 ended `completed` with `last_land_error` empty |
+| Fix 6: no late failure after the merge | Pass | No `stage.failed`/`order.failed` and no "worktree not found" for order 5 |
+| Fix 7: every attempt settled | Pass | Order 5's attempts are all settled: the first land's attempt ended `failed`, and the second land's attempt and its `adopted-…` attempt ended `cancelled`. Only the two stuck attempts from run 1 remain (the fix doesn't heal old state) |
+| Baseline written on merge | Pass | `state/proof-baseline/80b3112….json` |
+| Fix 8 sanity check: no tracker flap on close | Pass (the race itself wasn't reproduced) | Order 6: `in_review` at 11:33:59, then `cancelled` at 11:34:05 and again at 11:34:12 (the second from the poller's `pr_closed`). No `in_review` after the close. PR closed, branch deleted |
+| Close refused outside review | Pass | A close while order 6 was re-proving got a failure-state ack: `order "6" not in review (status active)` |
+| Parked stage, then Advance | Pass | Order 6's `quality` raised a blocking finding (raw invisible Unicode in test literals). It was parked with that note, and `advance` returned the order to review |
+| `main` moved, so order 6 rebased, conflicted and resolved | Pass | Order 5's merge moved main, order 6 resolved, and its proof was redone |
+
 ## Deferred or not exercised
 
-- **Phase 41 CI-failure land:** the sandbox had no CI, so `unaddressed_comments` stood in for it. Re-run planned with a workflow added.
 - **Phase 33 "Rework set while the PR read fails waits":** not reproducible live; covered by `TestExternalSyncReworkWaitsForPRRead`.
 - **Phase 34 video and `UploadedLinks`:** no video in a Go repo; checked at gate 54.
 
@@ -61,8 +79,14 @@ Also fixed: when a stage's rebase leaves no commits of its own, the order is clo
 
 ## Cost
 
-Session cost shown in the UI: about $3 for runs 1–2, plus run 3. All sessions were `claude` with Opus or Sonnet 5.5.
+Session cost shown in the UI was about $3 by the end of run 1's first restart; the full runs cost more. All sessions were `claude` with Opus or Sonnet 5.5.
+
+All times in this note are local (+11:00).
 
 ## Cleanup
 
-Leave the sandbox repo in place for later runs. PRs #1–#3 are merged or closed; no branches remain.
+Leave the sandbox repo in place for later runs. PRs #1–#6 are merged or closed, and no order branches remain.
+
+## Verdict
+
+GATE PASSED. This was the second independent review, after a first review returned NOT PASSED. That first review found three unrecorded bugs (6–8) and an overclaimed restart step, and both were then fixed and re-run.

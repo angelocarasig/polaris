@@ -38,7 +38,28 @@ type schedulerWake struct {
 	// is when it was first seen.
 	pending      string
 	pendingSince time.Time
+	// inFlight is set while a wake's send hasn't reported back.
+	inFlight bool
 }
+
+// schedulerWakeResult reports a wake's send back to the loop goroutine.
+type schedulerWakeResult struct {
+	sessionID string
+	// seen is the unscheduled backlog the message told the scheduler about.
+	seen map[string]string
+	err  error
+}
+
+// schedulerWakeResultBuffer bounds the wake results waiting to be drained.
+// At most one send per session is in flight, so the buffer only fills if
+// many sessions are replaced within one cycle.
+const schedulerWakeResultBuffer = 8
+
+// schedulerWakeMaxItems is the most changed items a wake message lists.
+const schedulerWakeMaxItems = 10
+
+// schedulerWakeSendTimeout bounds one wake's send.
+const schedulerWakeSendTimeout = 10 * time.Second
 
 // unscheduledBacklog returns a fingerprint per backlog item that no order in
 // s covers. An order covers its issue while it is live or failed: the loop
@@ -84,9 +105,11 @@ func (l *Loop) activeScheduleCook() *cookHandle {
 // wakeIdleScheduler starts a new scheduler turn when backlog items no order
 // covers were added or changed since the scheduler last saw the backlog. It
 // waits until the change has held for schedulerWakeDebounce and the
-// scheduler's current turn is over; it never interrupts a turn. It reports
-// whether it sent a message.
+// scheduler's current turn is over; it never interrupts a turn. The baseline
+// moves only once the send reports success, so a failed send is retried. It
+// reports whether it started a send.
 func (l *Loop) wakeIdleScheduler() bool {
+	l.drainSchedulerWakeResults()
 	cook := l.activeScheduleCook()
 	if cook == nil || cook.session == nil {
 		l.schedulerWake = schedulerWake{}
@@ -123,25 +146,64 @@ func (l *Loop) wakeIdleScheduler() bool {
 		return false
 	}
 
+	if l.schedulerWake.inFlight {
+		return false
+	}
 	controller := cook.session.Controller()
 	if !controller.Steerable() || !controller.Idle() {
 		return false
 	}
 
 	msg := schedulerWakeMessage(changed, l.backlog, l.runtimeDir)
-	l.schedulerWake.seen = current
-	l.schedulerWake.pending = ""
-	l.schedulerWake.pendingSince = time.Time{}
+	sessionID := cook.session.ID()
+	results := l.schedulerWakeResultsChan()
+	l.schedulerWake.inFlight = true
 	l.logger.Info("backlog changed, waking idle scheduler",
-		"session", cook.session.ID(), "items", strings.Join(changed, ","))
+		"session", sessionID, "items", strings.Join(changed, ","))
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), schedulerWakeSendTimeout)
 		defer cancel()
-		if err := controller.SendMessage(ctx, msg); err != nil {
-			l.logger.Warn("failed to wake scheduler", "session", cook.session.ID(), "err", err)
+		results <- schedulerWakeResult{
+			sessionID: sessionID,
+			seen:      current,
+			err:       controller.SendMessage(ctx, msg),
 		}
 	}()
 	return true
+}
+
+// schedulerWakeResultsChan returns the channel wake sends report on,
+// creating it for loops built without New.
+func (l *Loop) schedulerWakeResultsChan() chan schedulerWakeResult {
+	if l.schedulerWakeResults == nil {
+		l.schedulerWakeResults = make(chan schedulerWakeResult, schedulerWakeResultBuffer)
+	}
+	return l.schedulerWakeResults
+}
+
+// drainSchedulerWakeResults applies every reported wake send. A successful
+// send moves the baseline to what the message described; a failed one leaves
+// the baseline, so the change is sent again after another debounce. Results
+// for a replaced session are dropped.
+func (l *Loop) drainSchedulerWakeResults() {
+	results := l.schedulerWakeResultsChan()
+	for {
+		select {
+		case result := <-results:
+			if result.sessionID != l.schedulerWake.sessionID {
+				continue
+			}
+			l.schedulerWake.inFlight = false
+			if result.err != nil {
+				l.logger.Warn("failed to wake scheduler", "session", result.sessionID, "err", result.err)
+				l.schedulerWake.pendingSince = l.deps.Now()
+				continue
+			}
+			l.schedulerWake.seen = result.seen
+		default:
+			return
+		}
+	}
 }
 
 // changedBacklogKeys returns the sorted keys in current that are missing from
@@ -171,19 +233,25 @@ func backlogChangeFingerprint(changed []string, current map[string]string) strin
 }
 
 // schedulerWakeMessage is the user turn that tells the scheduler which
-// backlog items changed.
+// backlog items changed. It lists at most schedulerWakeMaxItems of them and
+// leaves the rest to mise.json.
 func schedulerWakeMessage(changed []string, backlog []tracker.Issue, runtimeDir string) string {
 	titles := make(map[string]string, len(backlog))
 	for _, issue := range backlog {
 		titles[strings.TrimSpace(issue.Key)] = strings.TrimSpace(issue.Title)
 	}
-	items := make([]string, 0, len(changed))
-	for _, key := range changed {
+	listed := changed[:min(len(changed), schedulerWakeMaxItems)]
+	items := make([]string, 0, len(listed))
+	for _, key := range listed {
 		items = append(items, fmt.Sprintf("%s (%q)", key, titles[key]))
+	}
+	list := strings.Join(items, ", ")
+	if more := len(changed) - len(listed); more > 0 {
+		list += fmt.Sprintf(", and %d more (the full list is in mise.json's backlog)", more)
 	}
 	return fmt.Sprintf("[brief_changed] The backlog changed: new or updated items with no order: %s. "+
 		"Re-read %s and write %s.",
-		strings.Join(items, ", "),
+		list,
 		filepath.Join(runtimeDir, "mise.json"),
 		filepath.Join(runtimeDir, "orders-next.json"))
 }

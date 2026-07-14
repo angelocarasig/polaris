@@ -33,7 +33,7 @@ func TestProofIOSParse(t *testing.T) {
 workspace = " App.xcworkspace "
 scheme = " App "
 `,
-			want: IOSProofConfig{Workspace: "App.xcworkspace", Scheme: "App", GoldenSimulator: "Golden"},
+			want: IOSProofConfig{Workspace: "App.xcworkspace", Scheme: "App", GoldenSimulator: "Golden", Signing: "adhoc"},
 		},
 		{
 			name: "project with every field",
@@ -43,12 +43,14 @@ project = "ios/App.xcodeproj"
 scheme = "App"
 bundle_id = "com.example.app"
 golden_simulator = "iPhone 17 Golden"
+signing = " None "
 `,
 			want: IOSProofConfig{
 				Project:         "ios/App.xcodeproj",
 				Scheme:          "App",
 				BundleID:        "com.example.app",
 				GoldenSimulator: "iPhone 17 Golden",
+				Signing:         "none",
 			},
 		},
 	}
@@ -120,6 +122,27 @@ func TestProofIOSBlankGoldenNormalized(t *testing.T) {
 	if len(diagnostics) != 1 || diagnostics[0].FieldPath != "proof.ios.golden_simulator" ||
 		diagnostics[0].Code != DiagnosticCodeConfigValueNormalized {
 		t.Fatalf("diagnostics = %#v, want one normalized proof.ios.golden_simulator", diagnostics)
+	}
+}
+
+// TestProofIOSSigningNormalized checks that a blank or unknown signing value
+// falls back to adhoc with a warning.
+func TestProofIOSSigningNormalized(t *testing.T) {
+	for _, value := range []string{"", "manual"} {
+		t.Run(value, func(t *testing.T) {
+			payload := "[proof.ios]\nproject = \"A.xcodeproj\"\nscheme = \"App\"\nsigning = \"" + value + "\"\n"
+			cfg, diagnostics, err := parseWithDiagnostics([]byte(payload))
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			if cfg.Proof.IOS.Signing != IOSSigningAdhoc {
+				t.Fatalf("Signing = %q, want %q", cfg.Proof.IOS.Signing, IOSSigningAdhoc)
+			}
+			if len(diagnostics) != 1 || diagnostics[0].FieldPath != "proof.ios.signing" ||
+				diagnostics[0].Code != DiagnosticCodeConfigValueNormalized {
+				t.Fatalf("diagnostics = %#v, want one normalized proof.ios.signing", diagnostics)
+			}
+		})
 	}
 }
 

@@ -43,7 +43,7 @@ trap '"$S/sim.sh" down' EXIT
 ```
 
 - `sim.sh up` clones `golden_simulator` as `polaris-$POLARIS_ORDER_ID`, boots it and waits until AXe can connect. Never boot, change or delete the golden simulator itself.
-- `build.sh` builds the scheme with `CODE_SIGNING_ALLOWED=NO`, installs and launches the app, and waits for AXe again. On failure it prints the end of `build.log`.
+- `build.sh` builds the scheme for the simulator, signed ad hoc by default (`CODE_SIGN_IDENTITY=-`) so entitlements such as App Groups work. `[proof.ios] signing = "none"` builds with `CODE_SIGNING_ALLOWED=NO` instead. It installs and launches the app, and waits for AXe again. On failure it prints the end of `build.log`.
 - `demo.sh` records `raw.mp4` while it runs each chunk of the flow, then saves `screens/<name>.png` at each marker.
 - `compress.sh` writes `demo.mp4`, under 10 MB.
 

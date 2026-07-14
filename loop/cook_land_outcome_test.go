@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,9 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
@@ -212,6 +215,62 @@ func TestCompletedLandStageOutcome(t *testing.T) {
 			}
 			if len(wt.cleaned) != 0 {
 				t.Fatalf("cleaned worktrees = %#v, want the order worktree kept", wt.cleaned)
+			}
+		})
+	}
+}
+
+// TestLandSessionEndingAfterMergeIsQuiet replays gate 53's order 3: the
+// poller's pr_merged completes the order and its cleanup removes the
+// worktree while the land session still runs. When the session ends, however
+// it ends, its result is dropped: no commit, no stage or order failure, and
+// the order stays completed with its land stage completed.
+func TestLandSessionEndingAfterMergeIsQuiet(t *testing.T) {
+	for _, status := range []StageResultStatus{StageResultCompleted, StageResultFailed} {
+		t.Run(string(status), func(t *testing.T) {
+			l, wt, cook := landingLoop(t)
+			appendLandMessage(t, l, map[string]any{"message": "Squash-merged PR #7", "blocking": false, "outcome": "merged"})
+			applied, err := l.emitOrderEventApplied(ingest.EventPRMerged, reducer.PRMergedPayload{
+				OrderID: "d1", PRNumber: 7, MergeSHA: "merge", HeadSHA: "head",
+			})
+			if err != nil || !applied {
+				t.Fatalf("pr_merged applied = %v, err = %v", applied, err)
+			}
+			// The worktree is gone: any commit attempt would fail.
+			wt.commitErr = errors.New("worktree d1 not found")
+
+			cook.session = &mockSession{id: "land-session", status: string(status), done: make(chan struct{})}
+			if err := l.handleCompletion(context.Background(), cook, status, string(status)); err != nil {
+				t.Fatalf("handleCompletion: %v", err)
+			}
+
+			got := l.canonical.Orders["d1"]
+			if got.Status != state.OrderCompleted {
+				t.Fatalf("status = %q, want completed", got.Status)
+			}
+			if got.Stages[1].Status != state.StageCompleted {
+				t.Fatalf("land stage = %q, want completed", got.Stages[1].Status)
+			}
+			if attempt := got.Stages[1].Attempts[0]; attempt.Status != state.AttemptCompleted {
+				t.Fatalf("land attempt = %q, want completed", attempt.Status)
+			}
+			if err := l.canonical.Validate(); err != nil {
+				t.Fatalf("validate: %v", err)
+			}
+			if len(wt.commits) != 0 || len(wt.cleaned) != 0 {
+				t.Fatalf("worktree touched: commits %v, cleaned %v", wt.commits, wt.cleaned)
+			}
+			if l.lastLoopFailure != nil {
+				t.Fatalf("loop failure = %+v, want none", *l.lastLoopFailure)
+			}
+			data, err := os.ReadFile(filepath.Join(l.runtimeDir, "loop-events.ndjson"))
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatalf("read loop events: %v", err)
+			}
+			for _, kind := range []event.LoopEventType{event.LoopEventOrderFailed, event.LoopEventStageFailed} {
+				if strings.Contains(string(data), string(kind)) {
+					t.Fatalf("loop events carry %s:\n%s", kind, data)
+				}
 			}
 		})
 	}

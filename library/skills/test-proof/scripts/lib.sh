@@ -25,10 +25,23 @@ need() {
 	done
 }
 
+# signing_args sets SIGNING_ARGS to the xcodebuild settings for [proof.ios]
+# signing $1. adhoc signs the simulator build with "-", so entitlements such
+# as App Groups are embedded; an unsigned test host that needs them crashes
+# before XCTest connects. none turns signing off. verify-ios/scripts/lib.sh
+# has the same function: keep them in step.
+signing_args() {
+	case "$1" in
+	adhoc) SIGNING_ARGS=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=) ;;
+	none) SIGNING_ARGS=(CODE_SIGNING_ALLOWED=NO) ;;
+	*) die "[proof.ios] signing \"$1\" is not adhoc or none" ;;
+	esac
+}
+
 # load_config reads `polaris proof config --json` and sets ORDER, STATE_DIR,
-# BASELINE_DIR, HAS_IOS, the IOS_* settings, WORKTREE, WORK (this order's
-# outputs), RAW (recorded tool outputs) and DERIVED (xcodebuild's folder,
-# shared with verify-ios).
+# BASELINE_DIR, HAS_IOS, the IOS_* settings, SIGNING_ARGS, WORKTREE, WORK
+# (this order's outputs), RAW (recorded tool outputs) and DERIVED
+# (xcodebuild's folder, shared with verify-ios).
 load_config() {
 	local json dir
 	need jq "$POLARIS_BIN"
@@ -51,6 +64,8 @@ load_config() {
 	IOS_PROJECT=$(jq -r '.ios.project // ""' <<<"$json")
 	IOS_SCHEME=$(jq -r '.ios.scheme // ""' <<<"$json")
 	IOS_GOLDEN=$(jq -r '.ios.golden_simulator // "Golden"' <<<"$json")
+	IOS_SIGNING=$(jq -r '.ios.signing // "adhoc"' <<<"$json")
+	signing_args "$IOS_SIGNING"
 	WORKTREE=${POLARIS_WORKTREE:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}
 	WORK="$STATE_DIR/test-proof/$ORDER"
 	RAW="$WORK/raw"

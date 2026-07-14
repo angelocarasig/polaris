@@ -102,7 +102,20 @@ type IOSProofConfig struct {
 	// GoldenSimulator is the simulator each order clones. Polaris never
 	// modifies it.
 	GoldenSimulator string `toml:"golden_simulator" json:"golden_simulator"`
+	// Signing is how the skills sign simulator builds: IOSSigningAdhoc
+	// (the default) or IOSSigningNone.
+	Signing string `toml:"signing" json:"signing"`
 }
+
+// [proof.ios] signing values.
+const (
+	// IOSSigningAdhoc signs simulator builds ad hoc, so entitlements such as
+	// App Groups are embedded and the app and its XCTest host can launch.
+	IOSSigningAdhoc = "adhoc"
+	// IOSSigningNone builds with CODE_SIGNING_ALLOWED=NO, for projects that
+	// cannot be signed ad hoc.
+	IOSSigningNone = "none"
+)
 
 // GitHubConfig controls how delivery orders reach GitHub through gh and git.
 type GitHubConfig struct {

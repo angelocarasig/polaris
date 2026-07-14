@@ -70,7 +70,7 @@ if [ -z "$from" ]; then
 	rc=0
 	xcodebuild test "${source_args[@]}" -scheme "$IOS_SCHEME" -destination "$destination" \
 		-derivedDataPath "$DERIVED" -resultBundlePath "$bundle" -enableCodeCoverage YES \
-		CODE_SIGNING_ALLOWED=NO >"$RAW/xcodebuild.log" 2>&1 || rc=$?
+		"${SIGNING_ARGS[@]}" >"$RAW/xcodebuild.log" 2>&1 || rc=$?
 	if ! xcrun xcresulttool get test-results summary --path "$bundle" --compact \
 		>"$RAW/summary.json" 2>"$RAW/xcresulttool.err"; then
 		tail -n 40 "$RAW/xcodebuild.log" >&2

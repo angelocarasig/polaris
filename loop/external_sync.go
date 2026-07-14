@@ -419,11 +419,11 @@ func (l *Loop) drainExternalObservations() error {
 }
 
 // applyExternalPoll turns a poll's observations into reducer events against
-// current canonical state. A PR closed or an issue cancelled mid-cook also
-// stops the order's live session. Then, if main has a new head, it emits
-// main_advanced: the head the poll read, or else the merge commit of a PR
-// whose merge it just applied. Only a failure to persist canonical state is
-// returned.
+// current canonical state. A PR merged or closed, or an issue cancelled,
+// mid-cook also stops the order's live session. Then, if main has a new
+// head, it emits main_advanced: the head the poll read, or else the merge
+// commit of a PR whose merge it just applied. Only a failure to persist
+// canonical state is returned.
 func (l *Loop) applyExternalPoll(result externalPoll) error {
 	if result.empty() {
 		return nil
@@ -452,6 +452,10 @@ func (l *Loop) applyExternalPoll(result externalPoll) error {
 			case ingest.EventPRClosed, ingest.EventIssueCancelledExternal:
 				l.stopOrderCook(obs.OrderID, "order cancelled outside Polaris, stopping cook")
 			case ingest.EventPRMerged:
+				// The order's land session may still be running. Its work is
+				// done once the PR merged, and delete_branch is about to
+				// remove the worktree under it, so stop it first.
+				l.stopOrderCook(obs.OrderID, "PR merged, stopping the order's session")
 				merged, ok := ev.Payload.(reducer.PRMergedPayload)
 				if !ok {
 					break
@@ -460,6 +464,7 @@ func (l *Loop) applyExternalPoll(result externalPoll) error {
 					l.logger.Warn("PR merged at a head Polaris did not prove",
 						"order_id", obs.OrderID, "pr", merged.PRNumber, "merged_head", head, "proved_head", order.Delivery.HeadSHA)
 				}
+				l.recordLandBaseline(order, merged)
 				if mainHead == "" {
 					mainHead = strings.TrimSpace(merged.MergeSHA)
 				}

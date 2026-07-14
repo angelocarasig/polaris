@@ -238,8 +238,9 @@ func reducePRMerged(current state.State, event ingest.StateEvent) (state.State, 
 		return current, nil, nil
 	}
 
-	// A land stage that has not reported yet is moot once the PR merged.
-	next, order := closeDeliveryOrder(current, order.OrderID, state.OrderCompleted, state.StageSkipped, event)
+	// A running land stage performed the merge and completes; any other
+	// unfinished stage is moot once the PR merged.
+	next, order := closeDeliveryOrderMerged(current, order.OrderID, state.OrderCompleted, state.StageSkipped, true, event)
 	// The merge answers any earlier land failure. It stands, but flag a head
 	// nobody proved. HeadSHA stays the local one: GitHub observations never
 	// set it.
@@ -391,6 +392,7 @@ func reduceLandFailed(current state.State, event ingest.StateEvent, payload orde
 	stage := order.Stages[payload.StageIndex]
 	stage.Status = state.StageFailed
 	finalizeAttempt(&stage, payload, event, state.AttemptFailed)
+	settleStageAttempts(&stage, event.Timestamp)
 	order.Stages[payload.StageIndex] = stage
 	order.UpdatedAt = event.Timestamp
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
@@ -446,7 +448,8 @@ func reduceLandFailed(current state.State, event ingest.StateEvent, payload orde
 }
 
 // closeDeliveryOrder moves an order to a terminal status. Stages that have
-// not finished take stageStatus, so none stays busy in a finished order.
+// not finished take stageStatus, so none stays busy in a finished order, and
+// no attempt stays running in a finished stage.
 func closeDeliveryOrder(
 	current state.State,
 	orderID string,
@@ -454,14 +457,36 @@ func closeDeliveryOrder(
 	stageStatus state.StageLifecycleStatus,
 	event ingest.StateEvent,
 ) (state.State, state.OrderNode) {
+	return closeDeliveryOrderMerged(current, orderID, status, stageStatus, false, event)
+}
+
+// closeDeliveryOrderMerged is closeDeliveryOrder for an order whose PR was
+// merged. A land stage that is dispatching or running performed that merge,
+// so it completes (and settleStageAttempts completes its attempts) instead of
+// taking stageStatus.
+func closeDeliveryOrderMerged(
+	current state.State,
+	orderID string,
+	status state.OrderLifecycleStatus,
+	stageStatus state.StageLifecycleStatus,
+	merged bool,
+	event ingest.StateEvent,
+) (state.State, state.OrderNode) {
 	next := current.Clone()
 	order := next.Orders[orderID]
 	for i := range order.Stages {
-		if order.Stages[i].Status.IsTerminal() {
+		stage := &order.Stages[i]
+		if stage.Status.IsTerminal() {
 			continue
 		}
-		order.Stages[i].Status = stageStatus
+		if merged && stage.Kind == state.StageKindLand &&
+			(stage.Status == state.StageRunning || stage.Status == state.StageDispatching) {
+			stage.Status = state.StageCompleted
+			continue
+		}
+		stage.Status = stageStatus
 	}
+	settleOrderAttempts(&order, event.Timestamp)
 	order.Status = status
 	releaseSync(&order)
 	order.UpdatedAt = event.Timestamp
