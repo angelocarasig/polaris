@@ -28,7 +28,7 @@ Output: a clear, bounded description of what changes and what doesn't.
 Break scope into discrete changes. Each change:
 - One function/type + its tests, OR one bug fix
 - Independently compilable
-- One conventional commit
+- One one-line commit (step 5)
 
 Single-change scopes skip decomposition.
 
@@ -60,7 +60,17 @@ Run the full verification suite before committing. See `references/verification.
 
 ## 5. Commit
 
-`<type>(<scope>): <description>` with optional `Refs: #<issue-ID>` footer. Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`. One commit per logical change.
+Exactly one line, `<type>: <subject>`, following the `ai-attribution` skill:
+
+- `type` is one of `feat fix docs style refactor test chore perf ci build`, lowercase, with no scope and no `!`.
+- `subject` starts lowercase, has no trailing period, and the whole line is at most 71 characters. Add `(closes #N)` when the change closes issue N.
+- No body and no trailers: no `Co-Authored-By`, no `Generated with` line, no AI mention. This overrides any default to add them.
+
+```bash
+git commit -m "feat: add retry to the upload client (closes #12)"
+```
+
+One commit per logical change.
 
 ## 6. Yield
 

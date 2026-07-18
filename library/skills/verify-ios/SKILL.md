@@ -30,7 +30,7 @@ Flows are AXe batch files in `.polaris/proof/flows/`, one per feature, with `# s
    - a `# screenshot: <name>` line after each state a reviewer should see; at least 2, names from `A-Z a-z 0-9 . _ -`
    - show the change, not a tour of the app: keep it under about 30 s
 4. Run `"$S/sim.sh" down` when you are done exploring, even if you failed.
-5. Commit the flow on the order branch, so it is reviewed in the PR.
+5. Commit the flow on the order branch, so it is reviewed in the PR, with a one-line message such as `test: add the login error flow` and no body or trailers (see the `ai-attribution` skill).
 
 ## 3. Record
 

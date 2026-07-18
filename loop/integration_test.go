@@ -397,9 +397,9 @@ func TestIntegrationDeliveryPipelineSharesOneWorktreeAndBranch(t *testing.T) {
 		t.Fatalf("stage dispatch worktrees = %#v, want pipeline-2 for all three stages", stageNames)
 	}
 	wantCommits := []string{
-		"polaris(pipeline-2): execute",
-		"polaris(pipeline-2): review",
-		"polaris(pipeline-2): reflect",
+		"chore: execute stage for pipeline-2",
+		"chore: review stage for pipeline-2",
+		"chore: reflect stage for pipeline-2",
 	}
 	if got := env.wt.commits["pipeline-2"]; !reflect.DeepEqual(got, wantCommits) {
 		t.Fatalf("commits = %#v, want %#v", got, wantCommits)

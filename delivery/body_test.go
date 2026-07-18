@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/angelocarasig/polaris/internal/commitmsg"
 	"github.com/angelocarasig/polaris/proof"
 )
 
@@ -186,6 +187,40 @@ func TestRenderPRBodyAttachmentsFollowTemplateOrder(t *testing.T) {
 	}
 	if want := []string{"s2.png", "s3.png", "v2.mp4"}; !reflect.DeepEqual(body.Attachments, want) {
 		t.Fatalf("attachments = %q, want body order %q", body.Attachments, want)
+	}
+}
+
+// TestRenderedBodiesHaveNoAIMentions checks that nothing Polaris writes into a
+// PR body or workpad mentions AI: the rendered bodies, the golden files every
+// scenario is checked against, and the workpads. The polaris markers don't
+// match the list.
+func TestRenderedBodiesHaveNoAIMentions(t *testing.T) {
+	body, err := RenderPRBody(PRBodyInput{
+		OrderID: "ENG-12", IssueKey: "ENG-12", Title: "Show login errors", Rationale: "Shows why sign-in failed.",
+		Round: 1, Manifest: iosManifest(t), Texts: map[string]string{"q1": "No blocking issues.", "d1": "Docs updated."},
+	})
+	if err != nil {
+		t.Fatalf("RenderPRBody: %v", err)
+	}
+	texts := map[string]string{"rendered": body.Markdown}
+	goldens, err := filepath.Glob(filepath.Join("testdata", "*.md"))
+	if err != nil || len(goldens) == 0 {
+		t.Fatalf("glob goldens: %v (%d files)", err, len(goldens))
+	}
+	for _, path := range goldens {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[path] = string(data)
+	}
+	if !strings.Contains(texts["rendered"], PRBodyMarker) {
+		t.Fatal("rendered body lost its marker")
+	}
+	for name, text := range texts {
+		if found := commitmsg.Mentions(text); len(found) > 0 {
+			t.Errorf("%s mentions %q", name, found)
+		}
 	}
 }
 

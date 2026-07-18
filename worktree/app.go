@@ -21,6 +21,10 @@ type App struct {
 	MergeLockTimeout  time.Duration // 0 uses defaultMergeLockTimeout
 	IntegrationBranch string        // override for the integration branch; auto-discovered when empty
 	Quiet             bool          // suppress stdout/stderr chatter for programmatic callers
+
+	// beforeUpdateRef, when set, runs just before SanitizeMessages moves the
+	// branch. Tests use it to move the branch underneath the rewrite.
+	beforeUpdateRef func()
 }
 
 // cmdName returns the full command name for user-facing messages.

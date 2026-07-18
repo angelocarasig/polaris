@@ -93,10 +93,10 @@ For each item, choose one:
 
 Ambiguous requests: pick the reading that best matches the order's goal, make the change, and state the reading in your reply.
 
-Then run the project's checks (build, tests, linters) and fix what you broke. Commit with conventional commits, one logical change per commit, and mention the review in the body:
+Then run the project's checks (build, tests, linters) and fix what you broke. Commit one logical change per commit. Each message is exactly one line, `<type>: <subject>`, with no body and no trailers (see the `ai-attribution` skill); the review is cited in your replies, not in the commit:
 
 ```sh
-git commit -m "fix(<scope>): <What changed>" -m "Addresses review feedback on PR #$PR (round N)."
+git commit -m "fix: <what changed, lowercase, no period>"
 ```
 
 ## 4. Reply to every item

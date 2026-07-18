@@ -30,14 +30,14 @@ Skills that run themselves. Write skills with a ` + "`" + `schedule:` + "`" + ` 
 1. **Brief** — Polaris gathers project state into ` + "`.polaris/state/mise.json`" + ` (backlog, active agents, history, capacity, registered skills)
 2. **Schedule** — the scheduler agent reads mise, writes ` + "`.polaris/state/orders-next.json`" + `
 3. **Dispatch** — Polaris promotes orders and spawns agent sessions
-4. **Execute** — each order's stages run one at a time in the order's own worktree and commit to its branch
+4. **Execute** — each order's stages run one at a time in the order's own worktree and commit to its branch. Commit messages are one line, ` + "`<type>: <subject>`" + `, with no AI attribution (see the ` + "`ai-attribution`" + ` skill); Polaris removes trailers and bodies before it pushes
 5. **Review** — Polaris opens the order's PR with its proof; approval (tracker state Merging) adds a ` + "`land`" + ` stage that squash-merges it, rework (Rework) adds a ` + "`revise`" + ` stage
 
 ## Skills
 
 A skill is a directory with a ` + "`SKILL.md`" + `. The body is the agent's instructions. The frontmatter is metadata.
 
-**General skills** (no ` + "`schedule:`" + `) are invoked directly by agents. Examples: ` + "`commit`" + `, ` + "`debugging`" + `.
+**General skills** (no ` + "`schedule:`" + `) are invoked directly by agents. Examples: ` + "`ai-attribution`" + `, ` + "`debugging`" + `.
 
 **Scheduled skills** (with ` + "`schedule:`" + `) run autonomously. The scheduler reads the ` + "`schedule:`" + ` value as prose and uses judgment to decide when conditions are met.
 

@@ -210,12 +210,13 @@ func (l *Loop) landFailureOutcome(cook *cookHandle) string {
 	}
 }
 
-// landStageHead returns the order worktree's head for a land stage, and ""
-// for other stages or when the head can't be read.
+// landStageHead returns the order worktree's head for a failed land stage,
+// and "" for other stages or when the head can't be read. The order goes
+// back to review and its PR is published again, so the land agent's own
+// commits (a CI fix) have their attribution removed first.
 func (l *Loop) landStageHead(cook *cookHandle) string {
 	name := strings.TrimSpace(cook.worktreeName)
-	_, stage, ok := l.canonical.LookupStage(cook.orderID, cook.stageIndex)
-	if !ok || stage.Kind != state.StageKindLand || name == "" || l.deps.Worktree == nil {
+	if !l.isLandStage(cook) || name == "" || l.deps.Worktree == nil {
 		return ""
 	}
 	head, err := l.deps.Worktree.Head(name)
@@ -223,7 +224,13 @@ func (l *Loop) landStageHead(cook *cookHandle) string {
 		l.logger.Warn("read land stage head", "order", cook.orderID, "worktree", name, "err", err)
 		return ""
 	}
-	return strings.TrimSpace(head)
+	head = strings.TrimSpace(head)
+	sanitized, err := l.sanitizeOrderBranch(cook.orderID, name, head)
+	if err != nil {
+		l.logger.Warn("sanitize land stage commits", "order", cook.orderID, "worktree", name, "err", err)
+		return head
+	}
+	return sanitized
 }
 
 // stageCompletedPayload is the stage_completed payload of a cook whose stage
@@ -242,16 +249,22 @@ func stageCompletedPayload(cook *cookHandle, headSHA, baseSHA string) map[string
 	return payload
 }
 
-// commitStage commits the stage's changes to the order branch and returns the
-// branch head, which is unchanged when the stage changed nothing. Nothing
-// merges into the integration branch: the order is reviewed as one PR.
+// commitStage commits the stage's changes to the order branch, removes AI
+// attribution from the order's commit messages, and returns the branch
+// head, which is unchanged when the stage changed nothing and every message
+// was clean. Nothing merges into the integration branch: the order is
+// reviewed as one PR. A land stage's branch is not rewritten: it reports
+// merged only after GitHub squash-merged it with its own message.
 func (l *Loop) commitStage(cook *cookHandle) (string, error) {
 	name := strings.TrimSpace(cook.worktreeName)
 	if name == "" {
 		return "", nil
 	}
-	message := fmt.Sprintf("polaris(%s): %s", cook.orderID, cook.stage.TaskKey)
-	return l.deps.Worktree.CommitAll(name, message)
+	head, err := l.deps.Worktree.CommitAll(name, stageCommitMessage(cook.orderID, cook.stage.TaskKey))
+	if err != nil || l.isLandStage(cook) {
+		return head, err
+	}
+	return l.sanitizeOrderBranch(cook.orderID, name, head)
 }
 
 // handleScheduleCompletion handles a successful schedule stage completion.

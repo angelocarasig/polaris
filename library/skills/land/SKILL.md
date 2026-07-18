@@ -84,7 +84,7 @@ It waits up to 30 seconds for checks to appear on the PR's head, then polls them
 
 1. Read why it failed: for GitHub Actions, `gh run view <run id> --log-failed` (the run id is in the link). For other CI, open the link with `gh` or report what you can see.
 2. Fix the cause in the code. Don't skip, disable or loosen tests or checks, and don't change CI config to get green.
-3. Commit (`fix(<scope>): <What changed>`, body `Fixes CI on PR #<number> before landing.`) and push: `git push --force-with-lease "$REMOTE" <branch>`.
+3. Commit with one line and no body or trailers (`git commit -m "fix: <what changed>"`, see the `ai-attribution` skill) and push: `git push --force-with-lease "$REMOTE" <branch>`.
 4. Run `checks.sh`, then `ci.sh` again.
 
 A failure that isn't caused by this branch (an outage, a flaky check that passes on retry with `gh run rerun <run id> --failed`) may be retried once without counting as a fix. After 2 fixes that still fail:
@@ -108,13 +108,15 @@ A failure that isn't caused by this branch (an outage, a flaky check that passes
 
 ## 5. Merge
 
+Write the squash commit's subject: the whole change in one line, `<type>: <subject>`, ending in `(closes #N)` when the order's issue is GitHub issue N (the PR body's `Fixes #N` line says so). `type` is one of `feat fix docs style refactor test chore perf ci build`, lowercase, with no scope and no `!`; the subject starts lowercase, has no trailing period, and the line is at most 71 characters with no AI mention (see the `ai-attribution` skill). Describe what the PR does, not the PR title's issue key:
+
 ```sh
-"$S/merge.sh"
+"$S/merge.sh" "feat: show why sign-in failed (closes #12)"
 ```
 
-It refuses unless the tree is clean, `checks.sh` ran on this exact HEAD, and the PR's head on GitHub is this HEAD. Then it runs `gh pr merge <number> --squash --match-head-commit <HEAD>`, so GitHub refuses the merge if anything was pushed after the check. It never passes `--delete-branch`: Polaris deletes the branch after GitHub reports the merge, and gh's local branch cleanup misbehaves in a worktree. After the merge it copies the local test result to `<baseline_dir>/<merge sha>.json`.
+It refuses a subject outside that format, and refuses unless the tree is clean, `checks.sh` ran on this exact HEAD, and the PR's head on GitHub is this HEAD. Then it runs `gh pr merge <number> --squash --match-head-commit <HEAD> --subject "<subject>" --body ""`, so the merge commit is that one line with no body, and GitHub refuses the merge if anything was pushed after the check. It never passes `--delete-branch`: Polaris deletes the branch after GitHub reports the merge, and gh's local branch cleanup misbehaves in a worktree. After the merge it copies the local test result to `<baseline_dir>/<merge sha>.json`.
 
-Never run `gh pr merge` yourself. If `merge.sh` refuses because HEAD changed, run `checks.sh` again (and `ci.sh` if you pushed), then `merge.sh`. If GitHub refuses the merge (branch protection, a required review, the head moved), report `ci_failed` with its error.
+Never run `gh pr merge` yourself. If `merge.sh` refuses the subject, fix the subject and run it again. If it refuses because HEAD changed, run `checks.sh` again (and `ci.sh` if you pushed), then `merge.sh`. If GitHub refuses the merge (branch protection, a required review, the head moved), report `ci_failed` with its error.
 
 ## 6. Report
 

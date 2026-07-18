@@ -107,7 +107,7 @@ Stages run in sequence within an order. The test stage starts from execute's com
 ```markdown
 - Test before review. Never send a PR to review with a failing test suite.
 - Small changes. Each commit should be one logical change.
-- Conventional commits.
+- One-line commits: `<type>: <subject>`, with no body and no AI attribution.
 ```
 
 Principles give the agent context about how your project works. The execute skill reads them to understand coding standards.

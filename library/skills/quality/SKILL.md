@@ -77,6 +77,12 @@ Run in order. Stop early and reject on any high-severity finding.
 
   Any output means the item is stale. An item with no `sha`, or one git can't compare, is stale too. Check the `docs` item against `HEAD` the same way, so code committed after the docs stage counts against it.
 - Flag missing proof, stale proof, failing tests in the `tests` item, and screenshots or a demo that don't show the change the diff makes.
+- A `sha` that is no longer on the branch is normal too: Polaris rewrites commit messages to remove AI attribution, which changes SHAs but not trees, and the diff check above still works on the old commit.
+
+### 7. Commit Messages
+
+- `git log --format=%s <base>..HEAD` must show one-line `<type>: <subject>` messages that follow the `ai-attribution` skill: a listed lowercase type with no scope or `!`, a lowercase subject with no trailing period, at most 71 characters, and no AI mention. Polaris removes trailers and bodies itself but never rewords a first line, so flag each message that breaks the format as a minor finding naming the commit.
+- Your quality note is quoted in the PR body, so it mentions no AI tool either.
 
 ## Quality Note (always)
 

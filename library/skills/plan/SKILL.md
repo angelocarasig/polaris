@@ -17,7 +17,7 @@ Produce implementation plans grounded in project principles. Write plans to `.po
 When this skill runs in a non-interactive Polaris execution session (for example `Cook`, `Oops`, or `Repair`):
 
 - **Skip Step 2** (AskUserQuestion) — the scope is fully defined in the initial prompt.
-- **Skip Step 6's pause** — write the plan, commit it, emit `stage_yield` (see Step 6), and end the session. Do not wait for human review.
+- **Skip Step 6's pause** — write the plan, commit it (one line such as `docs: plan <topic>`, no body or trailers; see the `ai-attribution` skill), emit `stage_yield` (see Step 6), and end the session. Do not wait for human review.
 - **Step 4** (find-skills) — install skills autonomously without confirmation.
 
 All other steps proceed normally.

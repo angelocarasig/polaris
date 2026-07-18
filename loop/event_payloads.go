@@ -15,7 +15,17 @@ const (
 	LoopEventBootstrapCompleted = event.LoopEventBootstrapCompleted
 	LoopEventBootstrapExhausted = event.LoopEventBootstrapExhausted
 	LoopEventPromotionFailed    = event.LoopEventPromotionFailed
+	LoopEventCommitAIMention    = event.LoopEventCommitAIMention
 )
+
+// CommitAIMentionPayload is the payload of a commit.ai_mention event.
+// Polaris never rewrites a commit's first line, so it reports it instead.
+type CommitAIMentionPayload struct {
+	OrderID  string   `json:"order_id"`
+	SHA      string   `json:"sha"`
+	Subject  string   `json:"subject"`
+	Mentions []string `json:"mentions"`
+}
 
 // Payload structs for loop events.
 

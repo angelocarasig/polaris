@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/angelocarasig/polaris/internal/commitmsg"
 	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/skill"
 )
@@ -116,6 +117,66 @@ func TestDocsAndReviseRegistration(t *testing.T) {
 		t.Error("revise: not registered")
 	} else if fm.StageKind != "revise" {
 		t.Errorf("revise: stage_kind = %q, want revise", fm.StageKind)
+	}
+}
+
+// TestAIAttributionContract pins the ai-attribution skill: a domain skill
+// (never scheduled, no stage) carrying the one-line format, the full AI
+// mention list and the rewrite procedure, and checks every library skill's
+// example commit follows the format.
+func TestAIAttributionContract(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("ai-attribution", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fm, body, err := skill.ParseFrontmatter(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fm.IsTaskType() || fm.StageKind != "" {
+		t.Errorf("ai-attribution: schedule %v, stage_kind %q; want a domain skill", fm.IsTaskType(), fm.StageKind)
+	}
+	text := string(body)
+	for _, needle := range []string{
+		"<type>: <subject>",
+		"`feat fix docs style refactor test chore perf ci build`",
+		"No scope",
+		"at most **71 characters**",
+		"**No body.**",
+		"`Co-Authored-By:`", "`Signed-off-by:`", "`Generated-By:`",
+		"`🤖 Generated with Claude Code`",
+		"`(closes #N)`",
+		"`claude`, `anthropic`, `chatgpt`, `openai`, `copilot`, `cursor`, `gemini`, `codex`, `🤖`, `claude.ai/code/session_`, `noreply@anthropic.com`",
+		"`commit.ai_mention`",
+		"`chore: <stage> stage for <order>`",
+		"one-line subject and an empty body", "`merge.sh`",
+		"git diff \"$OLD\" HEAD",
+		"--force-with-lease=<branch>:\"$OLD\"",
+	} {
+		if !strings.Contains(text, needle) {
+			t.Errorf("ai-attribution no longer contains %q", needle)
+		}
+	}
+
+	commit := regexp.MustCompile(`git commit ([^\n` + "`" + `]*)`)
+	message := regexp.MustCompile(`^-m "(feat|fix|docs|style|refactor|test|chore|perf|ci|build): [a-z<][^"]*[^".]"$`)
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(entry.Name(), "SKILL.md"))
+		if err != nil {
+			continue
+		}
+		for _, m := range commit.FindAllStringSubmatch(string(data), -1) {
+			if args := strings.TrimSpace(m[1]); !message.MatchString(args) {
+				t.Errorf("%s: example %q is not one -m with a one-line \"<type>: <subject>\"", entry.Name(), m[0])
+			}
+		}
 	}
 }
 
@@ -716,7 +777,8 @@ func TestLandAndResolveContracts(t *testing.T) {
 			"Never run `gh pr merge` yourself",
 		},
 		"land/scripts/merge.sh": {
-			`gh pr merge "$PR" --squash --match-head-commit "$head"`,
+			`gh pr merge "$PR" --squash --match-head-commit "$head" --subject "$subject" --body ""`,
+			"check_subject \"$subject\"",
 			`[ "$remote_head" = "$head" ]`,
 			`[ "$tested" = "$head" ]`,
 		},
@@ -1142,7 +1204,7 @@ func TestLandGuards(t *testing.T) {
 			t.Fatalf("checks.sh: %v\n%s", err, stderr)
 		}
 		e.gh.set(t, "pr-view-merged.json", `{"state":"MERGED","mergeCommit":{"oid":"`+strings.Repeat("ef", 20)+`"}}`)
-		if _, stderr, err := e.run(t, "merge.sh"); err != nil {
+		if _, stderr, err := e.run(t, "merge.sh", landSubject); err != nil {
 			t.Fatalf("merge.sh: %v\n%s", err, stderr)
 		}
 		for _, outcome := range []string{"conflict", "ci_failed", "unaddressed_comments"} {
@@ -1160,7 +1222,7 @@ func TestLandGuards(t *testing.T) {
 			t.Fatalf("checks.sh: %v\n%s", err, stderr)
 		}
 		writeFile(t, filepath.Join(e.repo.worktree, "a.txt"), "uncommitted\n")
-		if _, stderr, err := e.run(t, "merge.sh"); err == nil || !strings.Contains(stderr, "uncommitted changes") {
+		if _, stderr, err := e.run(t, "merge.sh", landSubject); err == nil || !strings.Contains(stderr, "uncommitted changes") {
 			t.Fatalf("merge.sh on a dirty tree: %v\n%s", err, stderr)
 		}
 		if strings.Contains(e.gh.readCalls(t), "pr merge") {
@@ -1191,6 +1253,90 @@ func TestLandThreads(t *testing.T) {
 	}
 }
 
+// landSubject is a valid squash subject for merge.sh.
+const landSubject = "feat: add the order change (closes #7)"
+
+// TestLandMergeSubject checks merge.sh refuses a squash subject outside the
+// one-line format, or one that mentions AI, before it reads anything or
+// asks gh, and accepts valid ones.
+func TestLandMergeSubject(t *testing.T) {
+	e := newLandEnv(t)
+	if _, stderr, err := e.run(t, "checks.sh"); err != nil {
+		t.Fatalf("checks.sh: %v\n%s", err, stderr)
+	}
+	bad := map[string]string{
+		"Fix: capital type":                   "is not",
+		"fix: Capital subject":                "is not",
+		"fix(land): scoped":                   "is not",
+		"feat!: breaking":                     "is not",
+		"fix: trailing period.":               "is not",
+		"update: unknown type":                "is not",
+		"fix:no space":                        "is not",
+		"fix: two\nlines":                     "more than one line",
+		"fix: " + strings.Repeat("a", 67):     "over 71",
+		"feat: add claude support":            `mentions "claude"`,
+		"fix: thanks copilot":                 `mentions "copilot"`,
+		"chore: bump 🤖 deps":                  `mentions "🤖"`,
+		"docs: via noreply@ANTHROPIC.com fix": `mentions "anthropic"`,
+	}
+	for subject, want := range bad {
+		_, stderr, err := e.run(t, "merge.sh", subject)
+		if err == nil || !strings.Contains(stderr, want) {
+			t.Errorf("merge.sh %q: %v, stderr %q; want a refusal containing %q", subject, err, stderr, want)
+		}
+	}
+	if _, stderr, err := e.run(t, "merge.sh"); err == nil || !strings.Contains(stderr, "usage") {
+		t.Errorf("merge.sh without a subject: %v\n%s", err, stderr)
+	}
+	if strings.Contains(e.gh.readCalls(t), "pr merge") {
+		t.Fatal("merge.sh called gh pr merge with an invalid subject")
+	}
+
+	for _, subject := range []string{landSubject, "fix: x", "ci: " + strings.Repeat("a", 67)} {
+		ok := newLandEnv(t)
+		if _, stderr, err := ok.run(t, "checks.sh"); err != nil {
+			t.Fatalf("checks.sh: %v\n%s", err, stderr)
+		}
+		ok.gh.set(t, "pr-view-merged.json", `{"state":"MERGED","mergeCommit":{"oid":"`+strings.Repeat("ab", 20)+`"}}`)
+		if _, stderr, err := ok.run(t, "merge.sh", subject); err != nil {
+			t.Errorf("merge.sh %q: %v\n%s", subject, err, stderr)
+		}
+		if calls := ok.gh.readCalls(t); !strings.Contains(calls, "--subject "+subject+" --body \n") {
+			t.Errorf("merge.sh %q: gh calls lack the subject:\n%s", subject, calls)
+		}
+	}
+}
+
+// TestLandMergeSubjectMatchesCommitPolicy checks merge.sh's subject check
+// and Go's commitmsg agree, including on the one-character minimum. A
+// subject merge.sh accepts passes its check and fails later, outside a
+// Polaris session, without a "merge subject" error.
+func TestLandMergeSubjectMatchesCommitPolicy(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not installed")
+	}
+	script, err := filepath.Abs(filepath.Join("land", "scripts", "merge.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	subjects := []string{
+		"fix: x", "fix: 1", "fix: ", "fix: .", "fix: X", "fix: a.", "fix: a\t", "fix: ab",
+		"feat: add login (closes #12)", "fix(scope): x", "feat!: x", "Fix: x", "update: x",
+		"chore: " + strings.Repeat("a", 64), "chore: " + strings.Repeat("a", 65),
+		"feat: add cursor support", "fix: drop the codex step",
+	}
+	for _, subject := range subjects {
+		cmd := exec.Command("bash", script, subject)
+		cmd.Env = append(os.Environ(), "POLARIS_ORDER_ID=", "POLARIS_BIN=/nonexistent/polaris")
+		out, _ := cmd.CombinedOutput()
+		scriptOK := !strings.Contains(string(out), "merge subject")
+		goOK := commitmsg.Check(subject) == nil && len(commitmsg.Mentions(subject)) == 0
+		if scriptOK != goOK {
+			t.Errorf("%q: merge.sh accepts = %v, commitmsg accepts = %v (merge.sh said %q)", subject, scriptOK, goOK, out)
+		}
+	}
+}
+
 // TestLandMerge checks merge.sh's guards stop a merge before gh is asked,
 // and that a guarded merge pins the head, keeps the branch and writes the
 // coverage baseline under the merge commit.
@@ -1198,7 +1344,7 @@ func TestLandMerge(t *testing.T) {
 	e := newLandEnv(t)
 	head := runGit(t, e.repo.worktree, "rev-parse", "HEAD")
 
-	if _, stderr, err := e.run(t, "merge.sh"); err == nil || !strings.Contains(stderr, "run checks.sh") {
+	if _, stderr, err := e.run(t, "merge.sh", landSubject); err == nil || !strings.Contains(stderr, "run checks.sh") {
 		t.Fatalf("merge.sh without checks: %v\n%s", err, stderr)
 	}
 	if _, stderr, err := e.run(t, "checks.sh"); err != nil {
@@ -1206,7 +1352,7 @@ func TestLandMerge(t *testing.T) {
 	}
 
 	e.gh.set(t, "pr-view.json", `{"state":"OPEN","headRefOid":"0000000000000000000000000000000000000000"}`)
-	if _, stderr, err := e.run(t, "merge.sh"); err == nil || !strings.Contains(stderr, "someone else pushed") {
+	if _, stderr, err := e.run(t, "merge.sh", landSubject); err == nil || !strings.Contains(stderr, "someone else pushed") {
 		t.Fatalf("merge.sh with a moved head: %v\n%s", err, stderr)
 	}
 	if strings.Contains(e.gh.readCalls(t), "pr merge") {
@@ -1216,7 +1362,7 @@ func TestLandMerge(t *testing.T) {
 	mergeSHA := strings.Repeat("ab", 20)
 	e.setPR(t, "OPEN")
 	e.gh.set(t, "pr-view-merged.json", `{"state":"MERGED","mergeCommit":{"oid":"`+mergeSHA+`"}}`)
-	stdout, stderr, err := e.run(t, "merge.sh")
+	stdout, stderr, err := e.run(t, "merge.sh", landSubject)
 	if err != nil {
 		t.Fatalf("merge.sh: %v\n%s", err, stderr)
 	}
@@ -1224,8 +1370,9 @@ func TestLandMerge(t *testing.T) {
 		t.Fatalf("merge.sh = %q, want merged %s", got, mergeSHA)
 	}
 	calls := e.gh.readCalls(t)
-	if !strings.Contains(calls, "pr merge 7 --squash --match-head-commit "+head+"\n") {
-		t.Fatalf("gh calls lack the guarded merge:\n%s", calls)
+	// The fake gh logs "$*", so the empty --body shows as a trailing space.
+	if !strings.Contains(calls, "pr merge 7 --squash --match-head-commit "+head+" --subject "+landSubject+" --body \n") {
+		t.Fatalf("gh calls lack the guarded one-line merge:\n%s", calls)
 	}
 	if strings.Contains(calls, "--delete-branch") {
 		t.Fatalf("merge.sh deleted the branch:\n%s", calls)

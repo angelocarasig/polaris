@@ -84,7 +84,7 @@ func newRebaseRepo(t *testing.T) *rebaseRepo {
 		t.Fatalf("create order worktree: %v", err)
 	}
 	r.write(r.worktree(), "feature.txt", "order work\n")
-	if _, err := r.app.CommitAll("o1", "polaris(o1): execute"); err != nil {
+	if _, err := r.app.CommitAll("o1", "feat: add feature"); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	client := &github.Client{Dir: r.project, Env: rebaseGitEnv}
@@ -146,10 +146,39 @@ func TestRebaseOrderCleanRebasePushes(t *testing.T) {
 	}
 }
 
+// TestRebaseOrderRemovesAttribution checks that a rebase of a branch whose
+// pushed commit still carries attribution (made before the policy) pushes
+// one-line messages, with a lease on the attributed head the remote has,
+// and reports the rewritten head.
+func TestRebaseOrderRemovesAttribution(t *testing.T) {
+	r := newRebaseRepo(t)
+	r.write(r.worktree(), "more.txt", "more\n")
+	r.git(r.worktree(), "add", "more.txt")
+	r.git(r.worktree(), "commit", "-q", "-m", "feat: add more", "-m", "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>")
+	client := &github.Client{Dir: r.project, Env: rebaseGitEnv}
+	if err := client.Push(context.Background(), "polaris/o1"); err != nil {
+		t.Fatalf("push: %v", err)
+	}
+	main2 := r.moveMain("other.txt", "from main\n")
+
+	result := r.rebase(main2)
+	if got := mustComplete(t, result); got != deliveryOutcomeApplied {
+		t.Fatalf("outcome = %q", got)
+	}
+	done := followUpPayload[reducer.RebaseCompletedPayload](t, result, ingest.EventRebaseCompleted)
+	head := r.git(r.worktree(), "rev-parse", "HEAD")
+	if done.HeadSHA != head || r.remoteBranchHead() != head {
+		t.Fatalf("rebase_completed head %s, remote %s, want the worktree head %s", done.HeadSHA, r.remoteBranchHead(), head)
+	}
+	if msgs := r.git(r.worktree(), "log", "--format=%B", main2+"..HEAD"); msgs != "feat: add more\n\nfeat: add feature" {
+		t.Fatalf("messages = %q, want one line each", msgs)
+	}
+}
+
 func TestRebaseOrderConflictAborts(t *testing.T) {
 	r := newRebaseRepo(t)
 	r.write(r.worktree(), "shared.txt", "order edit\n")
-	if _, err := r.app.CommitAll("o1", "polaris(o1): edit shared"); err != nil {
+	if _, err := r.app.CommitAll("o1", "fix: edit shared"); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	before := r.git(r.worktree(), "rev-parse", "HEAD")
@@ -579,7 +608,7 @@ func TestMainMovesUnderInReviewOrders(t *testing.T) {
 				t.Fatalf("create %s: %v", id, err)
 			}
 			r.write(worktree.WorktreePath(r.project, id), branches[id], id+" edit\n")
-			if _, err := r.app.CommitAll(id, "polaris("+id+"): execute"); err != nil {
+			if _, err := r.app.CommitAll(id, "feat: work for "+id); err != nil {
 				t.Fatalf("commit %s: %v", id, err)
 			}
 			if err := gh.git.Push(context.Background(), "polaris/"+id); err != nil {

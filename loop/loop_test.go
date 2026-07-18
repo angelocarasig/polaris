@@ -38,6 +38,8 @@ type fakeWorktree struct {
 	// worktrees have nothing to commit.
 	dirty     map[string]bool
 	commitErr error
+	// sanitized records SanitizeMessages calls as "name@branch:exclude,...".
+	sanitized []string
 	// root, when set, makes Create add the worktree directory under it, so
 	// later dispatches find the worktree and reuse it, and Cleanup remove it.
 	root string
@@ -157,6 +159,13 @@ func (f *fakeWorktree) MergeBase(name, upstream string) (string, error) {
 
 func (f *fakeWorktree) IsAncestor(string, string, string) (bool, error) {
 	return false, nil
+}
+
+// SanitizeMessages records the call and reports no head, which callers
+// read as "the head did not move".
+func (f *fakeWorktree) SanitizeMessages(name, branch string, exclude ...string) (worktree.SanitizeResult, error) {
+	f.sanitized = append(f.sanitized, name+"@"+branch+":"+strings.Join(exclude, ","))
+	return worktree.SanitizeResult{}, nil
 }
 
 func (f *fakeWorktree) CommitAll(name, message string) (string, error) {

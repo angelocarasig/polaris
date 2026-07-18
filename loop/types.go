@@ -134,6 +134,12 @@ type WorktreeManager interface {
 	// CommitAll commits every change in the named worktree and returns its
 	// head. A clean worktree makes no commit.
 	CommitAll(name, message string) (string, error)
+	// SanitizeMessages rewrites the messages of branch's commits not
+	// reachable from exclude to their first line with no attribution,
+	// keeping every tree, and moves branch to the rewritten head. It returns
+	// worktree.ErrBranchMismatch, touching nothing, when the named worktree
+	// has another branch checked out.
+	SanitizeMessages(name, branch string, exclude ...string) (worktree.SanitizeResult, error)
 	// MergeBase returns the best common ancestor of the named worktree's
 	// head and upstream, a ref such as refs/remotes/origin/main.
 	MergeBase(name, upstream string) (string, error)
@@ -260,6 +266,10 @@ type Loop struct {
 	backlog []tracker.Issue
 
 	lastLoopFailure *LoopFailureEnvelope
+
+	// flaggedCommits holds the commits already reported as mentioning AI,
+	// so each is reported once.
+	flaggedCommits map[string]bool
 
 	// Test hooks — nil in production. These allow tests to simulate crashes
 	// at specific points in the state-persistence pipeline.

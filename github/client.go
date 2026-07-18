@@ -146,7 +146,11 @@ func (c *Client) run(ctx context.Context, stdin, name string, args ...string) ([
 }
 
 // Push force-pushes branch to the remote, refusing if the remote moved since
-// the last fetch.
+// the last fetch. The lease is the remote-tracking ref, which pushes from
+// this repository move (Polaris itself fetches only the base branch), so it
+// is normally the head last pushed from here. That lets a branch
+// whose commit messages Polaris rewrote replace its old head, while a push
+// made from anywhere else is never overwritten.
 func (c *Client) Push(ctx context.Context, branch string) error {
 	if err := validateBranch(branch); err != nil {
 		return err

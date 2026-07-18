@@ -60,11 +60,13 @@ Finish the rebase completely. Never leave a rebase in progress: Polaris commits 
 
 Run the project's build and tests (`go build ./... && go test ./...` for Go modules, the package manager's test script for JS projects, `xcodebuild test` for Xcode projects), plus its linters if it has them. A rebase that applied cleanly can still break: the base may have changed a function the order calls.
 
-Fix what the combination broke, in its own commit:
+Fix what the combination broke, in its own commit. The message is exactly one line, `<type>: <subject>`, with no body and no trailers (see the `ai-attribution` skill); the note in step 5 explains the rebase:
 
 ```sh
-git commit -m "fix(<scope>): <Adapt X to the base's change>" -m "Resolves the rebase of <branch> onto <remote>/<base>."
+git commit -m "fix: adapt <x> to the base's change"
 ```
+
+Resolving a conflict keeps each replayed commit's message as it is. Don't add attribution to it.
 
 Don't change behaviour beyond what's needed to combine the two sides. Failing tests that also fail on `$REMOTE/$BASE` aren't yours to fix: mention them in the note.
 

@@ -25,6 +25,9 @@ const (
 	LoopEventBootstrapCompleted LoopEventType = "bootstrap.completed"
 	LoopEventBootstrapExhausted LoopEventType = "bootstrap.exhausted"
 	LoopEventPromotionFailed    LoopEventType = "promotion.failed"
+	// LoopEventCommitAIMention is a delivered commit whose message still
+	// mentions AI after its attribution was removed.
+	LoopEventCommitAIMention LoopEventType = "commit.ai_mention"
 )
 
 // LoopEvent is one append-only NDJSON record in loop-events.ndjson.

@@ -32,6 +32,8 @@
 - [[codebase/claude-print-flag-gotchas]]
 - [[codebase/claude-subprocess-spawn-patterns]]
 - [[codebase/codex-temp-gomodcache-can-break-go-resolution]]
+- [[codebase/commit-attribution-sanitizing]]
+- [[codebase/delivery-e2e-ios]]
 - [[codebase/delivery-e2e-local]]
 - [[codebase/failed-target-auto-repair-for-requeued-orders]]
 - [[codebase/fixture-directories]]

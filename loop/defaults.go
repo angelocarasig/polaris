@@ -39,6 +39,10 @@ func (noOpWorktree) RemoveWorktree(string) error                   { return nil 
 
 func (noOpWorktree) IsAncestor(string, string, string) (bool, error) { return false, nil }
 
+func (noOpWorktree) SanitizeMessages(string, string, ...string) (worktree.SanitizeResult, error) {
+	return worktree.SanitizeResult{}, nil
+}
+
 func (noOpWorktree) Rebase(context.Context, string, string) (worktree.RebaseResult, error) {
 	return worktree.RebaseResult{}, nil
 }

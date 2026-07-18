@@ -90,7 +90,7 @@ schedule: "First stage of every order, to implement the issue"
 
 Implement the task described in the prompt. You run in the order's own
 worktree, on the order's branch. Make the code changes, verify they work,
-and commit with a conventional commit message. Don't merge or push:
+and commit with a one-line `<type>: <subject>` message. Don't merge or push:
 Polaris pushes the branch and opens the PR.
 ```
 

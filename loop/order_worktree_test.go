@@ -82,7 +82,7 @@ func TestStageWithChangesCommitsAndGoesToReviewInEveryMode(t *testing.T) {
 			env.rt.sessions[0].complete("completed")
 			env.cycle(t)
 
-			if got := env.wt.commits["42"]; len(got) != 1 || got[0] != "polaris(42): execute" {
+			if got := env.wt.commits["42"]; len(got) != 1 || got[0] != "chore: execute stage for 42" {
 				t.Fatalf("commits = %#v, want one stage commit", got)
 			}
 			order := env.loop.canonical.Orders["42"]

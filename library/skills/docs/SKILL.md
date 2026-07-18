@@ -49,11 +49,11 @@ A doc is affected when it is now wrong, incomplete for the new behaviour, or des
 
 Edit the docs, keep each project's tone and format, and verify every command or example you write against the code. If the project has a docs build (for example `pnpm docs:build` or `mkdocs build`), run it.
 
-Commit only docs changes:
+Commit only docs changes, with a one-line message and no body or trailers (see the `ai-attribution` skill):
 
 ```sh
 git add <doc files>
-git commit -m "docs(<scope>): <What the docs now cover>"
+git commit -m "docs: <what the docs now cover, lowercase, no period>"
 ```
 
 ## 4. Register the proof (always)
@@ -64,6 +64,8 @@ Write the summary and its metadata **outside the worktree**, then register it. E
 OUT="${TMPDIR:-/tmp}/polaris-docs-$POLARIS_ORDER_ID"
 mkdir -p "$OUT"
 ```
+
+The summary is quoted in the PR body, so it mentions no AI tool (see the `ai-attribution` skill).
 
 **Docs changed:** write `$OUT/docs.md` with a `## Docs` heading and one bullet per file (`path`: what changed and why), and `$OUT/meta.json` with one entry per changed file:
 

@@ -68,6 +68,18 @@ func (d *deliveryEffects) rebaseOrder(ctx context.Context, effect reducer.Effect
 	if err != nil {
 		return effectFailed(err)
 	}
+	// Stage completion already removed attribution, and a rebase keeps
+	// messages, so this is normally a no-op. It covers branches whose
+	// commits predate the policy. Only messages change, so the rebased
+	// tree, and the proof diffed against it, stay as they are.
+	// A worktree with another branch checked out is never rewritten.
+	sanitized, err := d.worktree.SanitizeMessages(name, branch, base)
+	if err != nil && !errors.Is(err, worktree.ErrBranchMismatch) {
+		return effectFailed(fmt.Errorf("rebase %s: %w", branch, err))
+	}
+	if head := strings.TrimSpace(sanitized.Head); err == nil && head != "" {
+		result.Head = head
+	}
 	if err := d.pushRebased(ctx, branch, result, strings.TrimSpace(payload.LeaseSHA)); err != nil {
 		return effectFailed(err)
 	}
