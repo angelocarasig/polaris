@@ -18,7 +18,7 @@ Work fully autonomously. Never ask the user. You run in the order's worktree, on
 
 ## 1. Find the base
 
-`polaris proof config --json` reports the project's `[github]` settings: `remote` is where order branches are pushed, `base` the branch PRs target. The PR's own base wins when there is a PR. If the remote check below fails, don't fetch or push anything: report it as blocking (step 6).
+`polaris proof config --json` reports the project's `[github]` settings: `remote` is where order branches are pushed, `base` the branch PRs target. The PR's own base wins when there is a PR; `gh pr view` finds it in `GH_REPO`, the delivery repository Polaris sets, not in another remote such as the upstream project. If the remote check below fails, don't fetch or push anything: report it as blocking (step 6).
 
 ```sh
 BRANCH=$(git rev-parse --abbrev-ref HEAD)

@@ -249,8 +249,8 @@ func reducePRMerged(current state.State, event ingest.StateEvent) (state.State, 
 		order.Delivery.LastLandError = landMergedUntestedHead
 	}
 	next.Orders[order.OrderID] = order
-	// Tracker effects go first: effects for one order run in order, and a
-	// tracker write should not wait on branch cleanup.
+	// Tracker and delivery effects run in separate lanes, so the Done
+	// transition doesn't wait on branch cleanup, nor cleanup on Linear.
 	effects := newEffectBatch(event)
 	if err := effects.trackerTransition(order, tracker.IssueDone); err != nil {
 		return current, nil, fmt.Errorf("reduce pr_merged tracker transition: %w", err)

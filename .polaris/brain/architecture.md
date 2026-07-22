@@ -123,7 +123,7 @@ Approval is a tracker state, not a GitHub review (an author can't approve their 
 ### Effects and External I/O
 
 - **Only the reducer adds effects** to the ledger. Control handlers and the poller emit events whose handlers add effects.
-- Effect handlers (tracker transitions, workpad, PR link; draft PR, push, publish, PR comment, close, delete branch, rebase) run off the main goroutine, one at a time per order, and report back over channels drained in `runCycleMaintenance`.
+- Effect handlers (tracker transitions, workpad, PR link; draft PR, push, publish, PR comment, close, delete branch, rebase) run off the main goroutine, one at a time per order and lane (tracker writes in one lane, GitHub and git work in the other), and report back over channels drained in `runCycleMaintenance`. A tracker backoff defers an effect to the tracker's retry time without using its attempts; see [[codebase/linear-request-budget]].
 - The **external poller** reads tracker and GitHub every `[polling] interval` (30s) and turns changes, including those missed while Polaris was down, into reducer events.
 - **CLIs called by agents never write canonical state.** They write proof files and events.
 

@@ -45,7 +45,7 @@ check_subject() {
 }
 check_subject "$subject"
 
-need gh
+need_gh
 load_config
 load_pr
 require_clean

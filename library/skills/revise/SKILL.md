@@ -36,7 +36,7 @@ The summary is trimmed and incomplete. **Treat GitHub as the source of truth** a
 
 The PR author and Polaris share one GitHub account, so the author's login can't tell you who wrote a comment. Polaris's own comments carry a `<!-- polaris:… -->` marker, such as the `<!-- polaris:reply -->` you add below. **Skip every comment whose body contains `<!-- polaris:`**. Everything else is reviewer feedback, even when it comes from the same login.
 
-`{owner}` and `{repo}` below are literal: `gh api` fills them in from the current repository.
+Every `gh` call below relies on `GH_REPO`, which Polaris sets to the delivery repository (`owner/repo`, where the PR lives). `gh pr` reads it, and the `gh api` calls name it as `$GH_REPO`. Never drop it or pass another `--repo`: the checkout can have other remotes, such as the upstream project, and without `GH_REPO` gh may pick one and comment there. If `GH_REPO` is empty, stop and say so in your final message.
 
 **Conversation comments and review bodies:**
 
@@ -50,7 +50,7 @@ gh pr view "$PR" --json comments,reviews --jq "
 **Line comments** come only from the REST endpoint:
 
 ```sh
-gh api "repos/{owner}/{repo}/pulls/$PR/comments" --paginate --jq "
+gh api "repos/$GH_REPO/pulls/$PR/comments" --paginate --jq "
   .[] | select(.created_at > \"$SINCE\")
       | select(.body | contains(\"<!-- polaris:\") | not)
       | {id, thread: (.in_reply_to_id // .id), path, line: (.line // .original_line), at: .created_at, body}"
@@ -61,7 +61,7 @@ gh api "repos/{owner}/{repo}/pulls/$PR/comments" --paginate --jq "
 **Resolved threads**, to drop from the line comments:
 
 ```sh
-gh api graphql --paginate -F owner='{owner}' -F repo='{repo}' -F number="$PR" -f query='
+gh api graphql --paginate -F owner="${GH_REPO%/*}" -F repo="${GH_REPO#*/}" -F number="$PR" -f query='
   query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
     repository(owner: $owner, name: $repo) {
       pullRequest(number: $number) {
@@ -106,7 +106,7 @@ Reply after committing, so you can cite the short commit SHA. Every reply body s
 **Line threads:** one reply per thread, to the thread's first comment id:
 
 ```sh
-gh api -X POST "repos/{owner}/{repo}/pulls/$PR/comments/<thread>/replies" \
+gh api -X POST "repos/$GH_REPO/pulls/$PR/comments/<thread>/replies" \
   -f body="<!-- polaris:reply -->
 Fixed in <sha>: <what changed>."
 ```

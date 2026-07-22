@@ -128,6 +128,33 @@ func (l *EffectLedger) ScheduleRetry(effectID string, result EffectResult, retry
 	return nil
 }
 
+// Defer moves a running effect back to pending after an attempt a backoff
+// refused (a tracker rate limit or outage), to start again at retryAt. The
+// attempt is counted in Deferrals instead of Attempts, so waiting out a long
+// backoff doesn't use up the effect's retries.
+func (l *EffectLedger) Defer(effectID string, result EffectResult, retryAt time.Time) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	record, exists := l.records[effectID]
+	if !exists {
+		return fmt.Errorf("effect record not found: %s", effectID)
+	}
+	if record.Status != EffectLedgerRunning {
+		return fmt.Errorf("effect transition blocked: %s from %s to %s", effectID, record.Status, EffectLedgerPending)
+	}
+	resultCopy := cloneEffectResult(result)
+	record.Status = EffectLedgerPending
+	record.RetryAt = retryAt.UTC()
+	record.Result = &resultCopy
+	if record.Attempts > 0 {
+		record.Attempts--
+	}
+	record.Deferrals++
+	l.records[effectID] = record
+	return nil
+}
+
 // Compact drops the oldest done or failed records so at most keep of them
 // remain. Pending and running records are always kept. It returns the number
 // of records dropped.

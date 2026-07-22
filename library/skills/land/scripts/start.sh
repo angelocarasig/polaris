@@ -9,7 +9,7 @@
 . "$(dirname "$0")/lib.sh"
 
 [ $# -eq 0 ] || die "usage: start.sh"
-need gh
+need_gh
 load_config
 
 json=$(cd "$WORKTREE" && gh pr view --json number,state,isDraft,baseRefName,headRefName,headRefOid,mergeCommit) ||

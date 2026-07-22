@@ -23,6 +23,25 @@ need() {
 	done
 }
 
+# need_gh checks gh is on PATH and GH_REPO names the delivery repository,
+# and sets GH_OWNER and GH_NAME from it. Every gh call in these scripts
+# relies on GH_REPO, which Polaris sets for the session when GitHub delivery
+# is on: gh pr commands read it, and gh api fills {owner}/{repo} from it.
+# Without it gh guesses from the checkout's remotes and can pick an upstream
+# project instead of the repository the PR lives in.
+need_gh() {
+	need gh
+	case "${GH_REPO:-}" in
+	'') die "GH_REPO is not set: Polaris sets it when GitHub delivery is on" ;;
+	*/*/* | /* | */ | *[!A-Za-z0-9._/-]*) die "GH_REPO \"$GH_REPO\" is not an owner/repo name" ;;
+	*/*) ;;
+	*) die "GH_REPO \"$GH_REPO\" is not an owner/repo name" ;;
+	esac
+	GH_OWNER=${GH_REPO%%/*}
+	GH_NAME=${GH_REPO#*/}
+	export GH_REPO
+}
+
 # load_config reads `polaris proof config --json` and sets ORDER, SESSION,
 # STATE_DIR, BASELINE_DIR, REMOTE ([github].remote, where order branches are
 # pushed), WORKTREE and WORK (this order's land files). The base branch comes

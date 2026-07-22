@@ -175,7 +175,7 @@ func TestListEligibleFiltersAndPages(t *testing.T) {
 		if req.variables["first"] != float64(pageSize) {
 			t.Fatalf("request %d first = %v, want %d", i, req.variables["first"], pageSize)
 		}
-		for _, field := range []string{"inverseRelations", "pageInfo { hasNextPage endCursor }", "labels { nodes { name } }"} {
+		for _, field := range []string{"inverseRelations(first: 10)", "pageInfo { hasNextPage endCursor }", "labels(first: 10) { nodes { name } }"} {
 			if !strings.Contains(req.query, field) {
 				t.Fatalf("request %d query lacks %q:\n%s", i, field, req.query)
 			}

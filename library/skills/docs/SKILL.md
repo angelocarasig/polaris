@@ -20,6 +20,8 @@ This is a proof stage, so it runs again after every rework round. Each run looks
 
 ## 1. Find the change
 
+`gh` relies on `GH_REPO`, which Polaris sets to the delivery repository when GitHub delivery is on, so `gh pr view` reads the order's PR and not one in another remote such as the upstream project. Don't override it.
+
 ```sh
 BASE=$(gh pr view --json baseRefName --jq .baseRefName 2>/dev/null) ||
   BASE=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')

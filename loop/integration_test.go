@@ -180,7 +180,8 @@ func normalizeCanonicalStageStatus(status string) string {
 type integrationOpt func(*integrationCfg)
 
 type integrationCfg struct {
-	cfg config.Config
+	cfg    config.Config
+	github GitHub // nil: delivery off
 }
 
 func newIntegrationEnv(t *testing.T, orders OrdersFile, opts ...integrationOpt) *integrationEnv {
@@ -206,6 +207,7 @@ func newIntegrationEnv(t *testing.T, orders OrdersFile, opts ...integrationOpt) 
 	briefWithPlans := mise.Brief{Backlog: []tracker.Issue{{Key: "1", Title: "test", State: tracker.IssueTodo}}}
 
 	l := New(projectDir, "polaris", ic.cfg, Dependencies{
+		GitHub:     ic.github,
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   wt,
 		Tracker:    ar,

@@ -29,6 +29,8 @@ Polaris confirms a merge only from GitHub's PR state, never from your report, so
 
 Scripts live in `$POLARIS_SKILL_DIR/scripts/` (`S` below). They keep their files in `<state_dir>/land/$POLARIS_ORDER_ID/`. Each prints its result on the first line of stdout; act on that line. They push to the project's `[github].remote`, which `polaris proof config --json` reports as `remote` (`REMOTE` below). The base is the PR's own base branch.
 
+Every `gh` call, the scripts' and your own (`gh run view`, `gh run rerun`), relies on `GH_REPO`, the delivery repository (`owner/repo`) Polaris sets for the session. Without it gh guesses from the checkout's remotes and can reach another project, such as the upstream one, so the gh scripts refuse to run when it is missing. Don't override it or pass another `--repo`.
+
 ```sh
 S=$POLARIS_SKILL_DIR/scripts
 REMOTE=$(polaris proof config --json | jq -r .remote)

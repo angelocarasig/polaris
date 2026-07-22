@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,11 @@ type Options struct {
 	States map[string]string
 	// Logger receives the tracker's notices; nil means slog.Default().
 	Logger *slog.Logger
+	// ListInterval is how long ListEligible reuses its last result. The
+	// loop asks for the backlog every cycle, about once a second, which
+	// alone would spend Linear's 2,500 requests an hour in 40 minutes. Zero
+	// reads every time.
+	ListInterval time.Duration
 }
 
 // Tracker is the Linear tracker. Keys are Linear identifiers ("ENG-12"); IDs
@@ -45,6 +51,19 @@ type Tracker struct {
 
 	// create is where Create files issues, resolved once.
 	create createTargetCache
+
+	// eligibleMu guards the last ListEligible result, reused for
+	// Options.ListInterval after eligibleAt. eligibleGen counts the writes
+	// that dropped it.
+	eligibleMu  sync.Mutex
+	eligible    []tracker.Issue
+	eligibleAt  time.Time
+	eligibleGen uint64
+
+	// workpadMu guards workpads, the workpad comment last written per
+	// issue reference.
+	workpadMu sync.Mutex
+	workpads  map[string]workpadComment
 }
 
 var _ tracker.Tracker = (*Tracker)(nil)
@@ -58,6 +77,12 @@ func New(client *Client, opts Options) *Tracker {
 // inverseRelations are the relations other issues hold to this one; a
 // "blocks" relation there means its issue blocks this one. stateHistory
 // spans run oldest to newest, so last: 1 is the span the issue is in now.
+//
+// Linear limits the complexity points a key spends as well as its requests,
+// and a connection with no first: counts as 50 of its nodes. labels and
+// inverseRelations ask for 10: an issue with more labels or blockers than
+// that is not one Polaris schedules sensibly anyway, and the unbounded
+// sizes cost about 11,000 points per 50-issue page against about 2,300.
 const issueFields = `
       id
       identifier
@@ -67,8 +92,8 @@ const issueFields = `
       priority
       state { id name type }
       stateHistory(last: 1) { nodes { startedAt endedAt stateId } }
-      labels { nodes { name } }
-      inverseRelations { nodes { type issue { identifier state { type } } } }`
+      labels(first: 10) { nodes { name } }
+      inverseRelations(first: 10) { nodes { type issue { identifier state { type } } } }`
 
 const issuesQuery = `query PolarisIssues($filter: IssueFilter!, $first: Int!, $after: String) {
   issues(first: $first, after: $after, filter: $filter) {
@@ -160,8 +185,50 @@ type workflowStatesData struct {
 }
 
 // ListEligible returns the labelled issues of the team or project in an
-// eligible state that no open issue blocks.
+// eligible state that no open issue blocks. Within Options.ListInterval of
+// the last read it returns that read's issues without asking Linear; a
+// Transition or Create that could change the list reads again.
 func (t *Tracker) ListEligible(ctx context.Context) ([]tracker.Issue, error) {
+	now := t.client.clock()
+	cached, gen, ok := t.recentEligible(now)
+	if ok {
+		return cached, nil
+	}
+	eligible, err := t.listEligible(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t.eligibleMu.Lock()
+	// A write that landed during the read may have changed the list: keep
+	// nothing, so the next call reads again.
+	if gen == t.eligibleGen {
+		t.eligible, t.eligibleAt = slices.Clone(eligible), now
+	}
+	t.eligibleMu.Unlock()
+	return eligible, nil
+}
+
+// recentEligible returns the last ListEligible result while it is less than
+// Options.ListInterval old, and the current generation.
+func (t *Tracker) recentEligible(now time.Time) ([]tracker.Issue, uint64, bool) {
+	t.eligibleMu.Lock()
+	defer t.eligibleMu.Unlock()
+	if t.opts.ListInterval <= 0 || t.eligibleAt.IsZero() || now.Before(t.eligibleAt) ||
+		now.Sub(t.eligibleAt) >= t.opts.ListInterval {
+		return nil, t.eligibleGen, false
+	}
+	return slices.Clone(t.eligible), t.eligibleGen, true
+}
+
+// forgetEligible makes the next ListEligible read Linear.
+func (t *Tracker) forgetEligible() {
+	t.eligibleMu.Lock()
+	defer t.eligibleMu.Unlock()
+	t.eligible, t.eligibleAt = nil, time.Time{}
+	t.eligibleGen++
+}
+
+func (t *Tracker) listEligible(ctx context.Context) ([]tracker.Issue, error) {
 	filter := map[string]any{
 		"labels": map[string]any{"some": map[string]any{"name": map[string]any{"eqIgnoreCase": t.opts.Label}}},
 		"state":  map[string]any{"name": map[string]any{"in": t.opts.EligibleStates}},
@@ -172,7 +239,7 @@ func (t *Tracker) ListEligible(ctx context.Context) ([]tracker.Issue, error) {
 	if t.opts.Project != "" {
 		filter["project"] = map[string]any{"slugId": map[string]any{"eq": t.opts.Project}}
 	}
-	issues, err := t.queryIssues(ctx, filter)
+	issues, err := t.queryIssues(ctx, filter, pageSize)
 	if err != nil {
 		return nil, fmt.Errorf("list linear issues: %w", err)
 	}
@@ -191,7 +258,9 @@ func (t *Tracker) Get(ctx context.Context, keys []string) ([]tracker.Issue, erro
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	issues, err := t.queryIssues(ctx, map[string]any{"id": map[string]any{"in": keys}})
+	// Linear charges a query's complexity by the page size asked for, not
+	// the issues returned, so ask for no more than the keys.
+	issues, err := t.queryIssues(ctx, map[string]any{"id": map[string]any{"in": keys}}, min(len(keys), pageSize))
 	if err != nil {
 		return nil, fmt.Errorf("get linear issues: %w", err)
 	}
@@ -231,13 +300,13 @@ func (t *Tracker) MissingApprovalStates(ctx context.Context) ([]tracker.IssueSta
 	return missing, nil
 }
 
-// queryIssues reads every page of issues matching filter.
-func (t *Tracker) queryIssues(ctx context.Context, filter map[string]any) ([]tracker.Issue, error) {
+// queryIssues reads every page of issues matching filter, first per page.
+func (t *Tracker) queryIssues(ctx context.Context, filter map[string]any, first int) ([]tracker.Issue, error) {
 	var issues []tracker.Issue
 	var after any
 	for {
 		var data issuesData
-		variables := map[string]any{"filter": filter, "first": pageSize, "after": after}
+		variables := map[string]any{"filter": filter, "first": first, "after": after}
 		if err := t.client.do(ctx, issuesQuery, variables, &data); err != nil {
 			return nil, err
 		}

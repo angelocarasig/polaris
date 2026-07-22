@@ -149,10 +149,13 @@ func TestTrackerTransitionHandler(t *testing.T) {
 			wantWrites:  []string{"transition uuid-7/7 in_progress"},
 		},
 		{
-			name:        "does nothing when the state already matches",
+			// No read first: the tracker's Transition converges itself,
+			// and a read cost Linear a request per transition.
+			name:        "leaves a matching state to the converging tracker",
 			issues:      []tracker.Issue{{Key: "7", State: tracker.IssueInProgress}},
 			ref:         handlerRef,
-			wantOutcome: trackerOutcomeUnchanged,
+			wantOutcome: trackerOutcomeApplied,
+			wantWrites:  []string{"transition uuid-7/7 in_progress"},
 		},
 		{
 			name:        "completes for an issue the tracker lost",

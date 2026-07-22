@@ -193,7 +193,8 @@ func TestDocsAndReviseContracts(t *testing.T) {
 		},
 		"revise": {
 			"gh pr view \"$PR\" --json comments,reviews",
-			"repos/{owner}/{repo}/pulls/$PR/comments\" --paginate",
+			"repos/$GH_REPO/pulls/$PR/comments\" --paginate",
+			`-F owner="${GH_REPO%/*}" -F repo="${GH_REPO#*/}"`,
 			"reviewThreads(",
 			"isResolved",
 			"pulls/$PR/comments/<thread>/replies",
@@ -212,6 +213,18 @@ func TestDocsAndReviseContracts(t *testing.T) {
 			if !strings.Contains(string(data), needle) {
 				t.Errorf("%s: SKILL.md no longer contains %q", name, needle)
 			}
+		}
+	}
+
+	// The repository comes from GH_REPO, never from gh's guess at the
+	// checkout's remotes, which can be an upstream project (gate 54).
+	for _, name := range []string{"revise/SKILL.md", "land/scripts/threads.sh"} {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "'{owner}'") || strings.Contains(string(data), "{owner}/{repo}") {
+			t.Errorf("%s leaves the repository to gh's {owner}/{repo} guess; use $GH_REPO", name)
 		}
 	}
 }
@@ -858,9 +871,16 @@ func TestLandAndResolveContracts(t *testing.T) {
 // arguments joined by "-" (pr-view, pr-checks, pr-merge, api-graphql), with
 // "-watch" added for --watch; pr view answers from pr-view-merged.json once
 // pr merge ran. --jq is applied with jq -r, and <key>.rc sets the exit code.
+//
+// Like gh, it resolves the repository from GH_REPO: any other repository
+// than fakeGHRepo (none, or an upstream remote gh would guess) answers 404,
+// as the upstream project did in gate 54.
 type fakeGH struct {
 	dir, calls string
 }
+
+// fakeGHRepo is the delivery repository the fake gh serves.
+const fakeGHRepo = "polaris-test/delivery"
 
 func newFakeGH(t *testing.T) fakeGH {
 	t.Helper()
@@ -869,6 +889,10 @@ func newFakeGH(t *testing.T) fakeGH {
 	f.calls = filepath.Join(f.dir, "calls.txt")
 	script := `#!/bin/sh
 echo "$*" >>"$FAKE_GH/calls.txt"
+if [ "${GH_REPO:-}" != "` + fakeGHRepo + `" ]; then
+	echo "GraphQL: Could not resolve to a Repository with the name '${GH_REPO:-upstream/guess}'. (HTTP 404)" >&2
+	exit 1
+fi
 key="$1-$2"
 expr=""
 prev=""
@@ -990,13 +1014,14 @@ type landEnv struct {
 	repo    landRepo
 	polaris fakePolaris
 	gh      fakeGH
+	ghRepo  string // GH_REPO for the scripts; fakeGHRepo, as Polaris sets it
 }
 
 // newLandEnv sets up an order worktree whose open PR #7 targets main, and
 // records it with start.sh.
 func newLandEnv(t *testing.T) landEnv {
 	t.Helper()
-	e := landEnv{repo: newLandRepo(t), polaris: newFakePolaris(t, false), gh: newFakeGH(t)}
+	e := landEnv{repo: newLandRepo(t), polaris: newFakePolaris(t, false), gh: newFakeGH(t), ghRepo: fakeGHRepo}
 	e.setPR(t, "OPEN")
 	stdout, stderr, err := e.run(t, "start.sh")
 	if err != nil {
@@ -1029,7 +1054,16 @@ func (e landEnv) run(t *testing.T, script string, args ...string) (stdout, stder
 	}
 	cmd := exec.Command("bash", append([]string{filepath.Join(skillDir, "scripts", script)}, args...)...)
 	cmd.Dir = e.repo.worktree
-	cmd.Env = append(os.Environ(),
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "GH_REPO=") {
+			env = append(env, kv)
+		}
+	}
+	if e.ghRepo != "" {
+		env = append(env, "GH_REPO="+e.ghRepo)
+	}
+	cmd.Env = append(env,
 		"POLARIS_BIN="+e.polaris.bin,
 		"POLARIS_ORDER_ID=ord-1",
 		"POLARIS_SESSION_ID=sess-1",
@@ -1250,6 +1284,40 @@ func TestLandThreads(t *testing.T) {
 	stdout, stderr, err := e.run(t, "threads.sh")
 	if err != nil || strings.TrimSpace(stdout) != "resolved" {
 		t.Fatalf("threads.sh = %q, %v\n%s", stdout, err, stderr)
+	}
+}
+
+// TestLandUsesGHRepo checks the land scripts name the delivery repository
+// from GH_REPO: threads.sh passes its owner and name to the GraphQL query
+// rather than gh's {owner}/{repo} guess, and every gh script refuses to run
+// without GH_REPO instead of letting gh pick another remote.
+func TestLandUsesGHRepo(t *testing.T) {
+	e := newLandEnv(t)
+	e.gh.set(t, "api-graphql.json", `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]}}}}}`)
+	if stdout, stderr, err := e.run(t, "threads.sh"); err != nil || strings.TrimSpace(stdout) != "resolved" {
+		t.Fatalf("threads.sh = %q, %v\n%s", stdout, err, stderr)
+	}
+	calls := e.gh.readCalls(t)
+	if !strings.Contains(calls, "owner=polaris-test") || !strings.Contains(calls, "repo=delivery") {
+		t.Fatalf("threads.sh did not query the GH_REPO repository:\n%s", calls)
+	}
+	if strings.Contains(calls, "{owner}") || strings.Contains(calls, "{repo}") {
+		t.Fatalf("threads.sh left the repository to gh's guess:\n%s", calls)
+	}
+
+	for _, ghRepo := range []string{"", "upstream", "a/b/c"} {
+		bad := e
+		bad.ghRepo = ghRepo
+		for _, script := range []string{"start.sh", "threads.sh", "ci.sh"} {
+			before := e.gh.readCalls(t)
+			_, stderr, err := bad.run(t, script)
+			if exitCode(err) != 1 || !strings.Contains(stderr, "GH_REPO") {
+				t.Errorf("%s with GH_REPO=%q: exit %d, stderr %q; want exit 1 naming GH_REPO", script, ghRepo, exitCode(err), stderr)
+			}
+			if after := e.gh.readCalls(t); after != before {
+				t.Errorf("%s with GH_REPO=%q called gh:\n%s", script, ghRepo, strings.TrimPrefix(after, before))
+			}
+		}
 	}
 }
 

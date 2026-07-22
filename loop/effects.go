@@ -26,6 +26,14 @@ const (
 	// effectRetryBase is the delay before the first retry; each later retry
 	// doubles it.
 	effectRetryBase = 30 * time.Second
+	// effectMaxDeferrals caps the attempts a tracker backoff may defer
+	// without counting them (see effectBackoffUntil): about four days of
+	// hourly rate limits, or eight hours of the Linear client's 5m outage
+	// backoff.
+	effectMaxDeferrals = 100
+	// effectBackoffMin is the least a deferred attempt waits, for a backoff
+	// whose retry time has already passed.
+	effectBackoffMin = time.Second
 	// effectLedgerKeep is how many done or failed records the ledger keeps.
 	effectLedgerKeep = 200
 )
@@ -179,14 +187,45 @@ func (l *Loop) applyEffectResult(result EffectResult) error {
 	if result.Err != nil {
 		errText = result.Err.Error()
 	}
-	l.logger.Warn("effect failed", "effect_id", result.EffectID, "type", string(record.Effect.Type), "attempt", record.Attempts, "error", errText)
-	return l.emitEventChecked(ingest.EventEffectFailed, reducer.EffectFailedPayload{
+	now := timeNowUTC(l.deps.Now)
+	failed := reducer.EffectFailedPayload{
 		EffectID: result.EffectID,
 		OrderID:  effectOrderID(record.Effect),
 		Type:     record.Effect.Type,
 		Error:    errText,
-		RetryAt:  effectRetryAt(record.Attempts, timeNowUTC(l.deps.Now)),
-	})
+	}
+	if until, ok := effectBackoffUntil(record, result.Err, now); ok {
+		failed.RetryAt, failed.Deferred = until, true
+		l.logger.Info("effect deferred until the tracker takes requests again",
+			"effect_id", result.EffectID, "type", string(record.Effect.Type),
+			"retry_at", until, "deferrals", record.Deferrals+1, "error", errText)
+	} else {
+		failed.RetryAt = effectRetryAt(record.Attempts, now)
+		l.logger.Warn("effect failed", "effect_id", result.EffectID, "type", string(record.Effect.Type), "attempt", record.Attempts, "error", errText)
+	}
+	return l.emitEventChecked(ingest.EventEffectFailed, failed)
+}
+
+// effectBackoffUntil returns when to retry an effect whose attempt err
+// failed because the tracker is backing off (a rate limit, or an outage the
+// client waits out), and whether it did. Such an attempt is deferred to the
+// tracker's own retry time and not counted against effectMaxAttempts: the
+// 30s·2^n schedule would use all attempts within minutes of an hour-long
+// rate limit. After effectMaxDeferrals deferrals it counts as an ordinary
+// failure, so a tracker that never recovers still fails the effect.
+func effectBackoffUntil(record reducer.EffectLedgerRecord, err error, now time.Time) (time.Time, bool) {
+	until, ok := tracker.BackoffUntil(err)
+	if !ok || record.Deferrals >= effectMaxDeferrals {
+		return time.Time{}, false
+	}
+	return maxTime(until, now.Add(effectBackoffMin)), true
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 // checkFollowUp reports whether a follow-up event would be rejected: an
@@ -251,8 +290,10 @@ func effectRetryAt(attempts int, now time.Time) time.Time {
 }
 
 // startEffects starts eligible pending effects. Effects that share an order
-// run one at a time in ledger order: only the first unfinished effect of an
-// order can start, and only once its retry time has passed.
+// and a lane (see effectLaneKey) run one at a time in ledger order: only the
+// first unfinished effect of the lane can start, and only once its retry
+// time has passed. An order's two lanes run independently, so a tracker
+// effect waiting out a rate limit doesn't hold up publishing its PR.
 func (l *Loop) startEffects(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return nil
@@ -267,7 +308,7 @@ func (l *Loop) startEffects(ctx context.Context) error {
 		if record.Status == reducer.EffectLedgerDone || record.Status == reducer.EffectLedgerFailed {
 			continue
 		}
-		key := effectOrderKey(record.Effect)
+		key := effectLaneKey(record.Effect)
 		if _, taken := claimed[key]; taken {
 			continue
 		}
@@ -331,10 +372,11 @@ func trackerProvider(cfg config.Config) string {
 
 // Outcomes a tracker effect completes with, in its result payload.
 const (
-	trackerOutcomeApplied   = "applied"
-	trackerOutcomeUnchanged = "unchanged"
-	trackerOutcomeNotFound  = "not_found"
-	trackerOutcomeNoRef     = "no_tracker_ref"
+	// trackerOutcomeApplied means the tracker holds the requested value,
+	// whether this write set it or it already did.
+	trackerOutcomeApplied  = "applied"
+	trackerOutcomeNotFound = "not_found"
+	trackerOutcomeNoRef    = "no_tracker_ref"
 	// trackerOutcomeOtherProvider means the effect was planned for a
 	// tracker the loop no longer uses.
 	trackerOutcomeOtherProvider = "other_provider"
@@ -357,9 +399,10 @@ func (l *Loop) registerTrackerEffects() {
 	}
 }
 
-// trackerTransitionHandler moves the issue to the payload's state. It reads
-// the issue first and does nothing when the state already matches, so it
-// never fights Linear's own GitHub automation.
+// trackerTransitionHandler moves the issue to the payload's state. Trackers
+// converge (tracker.Tracker): Transition itself does nothing when the issue
+// is already there, so it never fights Linear's own GitHub automation, and
+// the handler doesn't read the issue first, which cost Linear a request.
 func trackerTransitionHandler(tr tracker.Tracker, provider string) EffectHandler {
 	return func(ctx context.Context, effect reducer.Effect) EffectResult {
 		var payload reducer.TrackerTransitionPayload
@@ -369,15 +412,6 @@ func trackerTransitionHandler(tr tracker.Tracker, provider string) EffectHandler
 		ref, skip := trackerEffectRef(payload.TrackerRef, provider)
 		if skip != "" {
 			return trackerEffectDone(skip)
-		}
-		issues, err := tr.Get(ctx, []string{ref.Key})
-		if err != nil {
-			return trackerEffectFailed(fmt.Errorf("read tracker issue %s: %w", ref.Key, err))
-		}
-		for _, issue := range issues {
-			if issue.Key == ref.Key && issue.State == payload.To {
-				return trackerEffectDone(trackerOutcomeUnchanged)
-			}
 		}
 		return trackerEffectResult(tr.Transition(ctx, ref, payload.To))
 	}
@@ -493,11 +527,39 @@ func trackerEffectFailed(err error) EffectResult {
 	return EffectResult{Status: reducer.EffectResultFailed, Err: err}
 }
 
-// effectOrderKey groups effects that must run one at a time. Effects without
-// an order_id are independent of each other.
-func effectOrderKey(effect reducer.Effect) string {
+// Effect lanes. An order's effects run one at a time within a lane, and its
+// lanes run side by side.
+const (
+	// effectLaneTracker holds tracker writes: transitions, the workpad and
+	// links. They keep their order, so a later workpad or transition never
+	// lands before an earlier one.
+	effectLaneTracker = "tracker"
+	// effectLaneDelivery holds everything else: pushes, PRs, rebases and
+	// branch cleanup.
+	effectLaneDelivery = "delivery"
+)
+
+// effectLane returns the lane an effect runs in. Nothing across lanes
+// depends on completion order: an effect that needs another's result is
+// planned from that effect's follow-up (tracker_transition to In Review from
+// publish_pr's pr_published), and a batch's effects start in ledger order,
+// so reviewReady's workpad starts before its publish.
+func effectLane(kind reducer.EffectType) string {
+	switch kind {
+	case reducer.EffectTrackerTransition, reducer.EffectTrackerWorkpad,
+		reducer.EffectTrackerLink, reducer.EffectTrackerCreate:
+		return effectLaneTracker
+	default:
+		return effectLaneDelivery
+	}
+}
+
+// effectLaneKey groups effects that must run one at a time: those of one
+// order in one lane. Effects without an order_id are independent of each
+// other.
+func effectLaneKey(effect reducer.Effect) string {
 	if orderID := effectOrderID(effect); orderID != "" {
-		return "order:" + orderID
+		return "order:" + orderID + ":" + effectLane(effect.Type)
 	}
 	return "effect:" + effect.EffectID
 }

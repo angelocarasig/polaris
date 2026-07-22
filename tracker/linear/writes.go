@@ -36,7 +36,7 @@ const workpadQuery = `query PolarisWorkpad($id: String!, $filter: CommentFilter)
 }`
 
 const commentCreateMutation = `mutation PolarisCommentCreate($input: CommentCreateInput!) {
-  commentCreate(input: $input) { success }
+  commentCreate(input: $input) { success comment { id } }
 }`
 
 const commentUpdateMutation = `mutation PolarisCommentUpdate($id: String!, $input: CommentUpdateInput!) {
@@ -74,6 +74,20 @@ type workpadData struct {
 // mutationResult decodes any payload's success flag, keyed by mutation name.
 type mutationResult map[string]struct {
 	Success bool `json:"success"`
+}
+
+type commentCreateData struct {
+	CommentCreate struct {
+		Success bool `json:"success"`
+		Comment *struct {
+			ID string `json:"id"`
+		} `json:"comment"`
+	} `json:"commentCreate"`
+}
+
+// workpadComment is the workpad comment Polaris last wrote on an issue.
+type workpadComment struct {
+	id, body string
 }
 
 // stateTarget is how a normalized state is found among a team's workflow
@@ -139,6 +153,8 @@ func (t *Tracker) Transition(ctx context.Context, ref tracker.Ref, state tracker
 	if !result["issueUpdate"].Success {
 		return fmt.Errorf("move linear issue %s to %s: issueUpdate unsuccessful", issue.Identifier, target.Name)
 	}
+	// The move can take the issue into or out of the eligible states.
+	t.forgetEligible()
 	return nil
 }
 
@@ -211,6 +227,11 @@ func (t *Tracker) forgetWorkflowStates(teamID string) {
 // UpsertWorkpad keeps one workpad comment on the issue: it updates the
 // comment containing tracker.WorkpadMarker, or creates it when there is
 // none. An unchanged body sends no update.
+//
+// The comment Polaris last wrote is remembered per issue, so a repeat of
+// the same body sends nothing and a new body is one commentUpdate. Only the
+// first write per issue in a process, or one whose remembered comment has
+// gone (deleted in Linear), reads the issue's comments to find it.
 func (t *Tracker) UpsertWorkpad(ctx context.Context, ref tracker.Ref, markdown string) error {
 	id := refID(ref)
 	if id == "" {
@@ -219,6 +240,38 @@ func (t *Tracker) UpsertWorkpad(ctx context.Context, ref tracker.Ref, markdown s
 	if !strings.Contains(markdown, tracker.WorkpadMarker) {
 		return fmt.Errorf("linear issue %s workpad: markdown has no %s marker", id, tracker.WorkpadMarker)
 	}
+	if known, ok := t.knownWorkpad(id); ok {
+		if known.body == markdown {
+			return nil
+		}
+		err := t.updateWorkpad(ctx, id, known.id, markdown)
+		if !isEntityNotFound(err, "Comment") {
+			return err
+		}
+		// Deleted since Polaris wrote it: look for the comment again.
+		t.forgetWorkpad(id)
+	}
+	return t.findAndUpsertWorkpad(ctx, id, markdown)
+}
+
+// updateWorkpad replaces comment commentID's body with markdown and
+// remembers it as the issue's workpad.
+func (t *Tracker) updateWorkpad(ctx context.Context, id, commentID, markdown string) error {
+	var result mutationResult
+	variables := map[string]any{"id": commentID, "input": map[string]any{"body": markdown}}
+	if err := t.client.do(ctx, commentUpdateMutation, variables, &result); err != nil {
+		return fmt.Errorf("update linear issue %s workpad: %w", id, err)
+	}
+	if !result["commentUpdate"].Success {
+		return fmt.Errorf("linear issue %s workpad: commentUpdate unsuccessful", id)
+	}
+	t.rememberWorkpad(id, workpadComment{id: commentID, body: markdown})
+	return nil
+}
+
+// findAndUpsertWorkpad reads the issue's workpad comment, then updates it or
+// creates it.
+func (t *Tracker) findAndUpsertWorkpad(ctx context.Context, id, markdown string) error {
 	var data workpadData
 	variables := map[string]any{
 		"id":     id,
@@ -233,32 +286,50 @@ func (t *Tracker) UpsertWorkpad(ctx context.Context, ref tracker.Ref, markdown s
 
 	if comments := data.Issue.Comments.Nodes; len(comments) > 0 {
 		if comments[0].Body == markdown {
+			t.rememberWorkpad(id, workpadComment{id: comments[0].ID, body: markdown})
 			return nil
 		}
-		var result mutationResult
-		variables = map[string]any{"id": comments[0].ID, "input": map[string]any{"body": markdown}}
-		err := t.client.do(ctx, commentUpdateMutation, variables, &result)
-		switch {
-		case isEntityNotFound(err, "Comment"):
-			// Deleted between the read and the update: create it again.
-		case err != nil:
-			return fmt.Errorf("update linear issue %s workpad: %w", id, err)
-		case !result["commentUpdate"].Success:
-			return fmt.Errorf("linear issue %s workpad: commentUpdate unsuccessful", id)
-		default:
-			return nil
+		err := t.updateWorkpad(ctx, id, comments[0].ID, markdown)
+		if !isEntityNotFound(err, "Comment") {
+			return err
 		}
+		// Deleted between the read and the update: create it again.
 	}
 
-	var result mutationResult
+	var result commentCreateData
 	variables = map[string]any{"input": map[string]any{"issueId": data.Issue.ID, "body": markdown}}
 	if err := t.client.do(ctx, commentCreateMutation, variables, &result); err != nil {
 		return fmt.Errorf("create linear issue %s workpad: %w", id, err)
 	}
-	if !result["commentCreate"].Success {
+	if !result.CommentCreate.Success {
 		return fmt.Errorf("linear issue %s workpad: commentCreate unsuccessful", id)
 	}
+	if c := result.CommentCreate.Comment; c != nil && c.ID != "" {
+		t.rememberWorkpad(id, workpadComment{id: c.ID, body: markdown})
+	}
 	return nil
+}
+
+func (t *Tracker) knownWorkpad(id string) (workpadComment, bool) {
+	t.workpadMu.Lock()
+	defer t.workpadMu.Unlock()
+	known, ok := t.workpads[id]
+	return known, ok
+}
+
+func (t *Tracker) rememberWorkpad(id string, comment workpadComment) {
+	t.workpadMu.Lock()
+	defer t.workpadMu.Unlock()
+	if t.workpads == nil {
+		t.workpads = map[string]workpadComment{}
+	}
+	t.workpads[id] = comment
+}
+
+func (t *Tracker) forgetWorkpad(id string) {
+	t.workpadMu.Lock()
+	defer t.workpadMu.Unlock()
+	delete(t.workpads, id)
 }
 
 // AttachLink attaches url to the issue with attachmentCreate. Linear keeps

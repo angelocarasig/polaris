@@ -71,6 +71,10 @@ func (c *Client) bin() string    { return orDefault(c.Bin, defaultBin) }
 func (c *Client) remote() string { return orDefault(c.Remote, defaultRemote) }
 func (c *Client) base() string   { return orDefault(c.Base, defaultBase) }
 
+// Repository returns the owner/repo every gh call is pinned to, or "" when
+// the client resolves the repository from the checkout.
+func (c *Client) Repository() string { return strings.TrimSpace(c.Repo) }
+
 func orDefault(value, fallback string) string {
 	if v := strings.TrimSpace(value); v != "" {
 		return v

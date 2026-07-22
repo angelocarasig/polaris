@@ -257,6 +257,11 @@ func (l *Loop) handleCookDispatchFailure(cand dispatchCandidate, stage Stage, wo
 // project's .polaris/, not the worktree's), its own order and stage, and its
 // skill's folder (for scripts/). POLARIS_SKILL_DIR is omitted when the skill
 // isn't in the registry.
+//
+// With GitHub delivery on, GH_REPO names the delivery repository. gh honours
+// it for pr commands and for {owner}/{repo} in gh api, so an agent's gh calls
+// reach the repository Polaris opened the PR in even when the checkout has
+// other remotes (an upstream fork parent) that gh would otherwise pick.
 func (l *Loop) cookSessionEnv(cand dispatchCandidate, stage Stage) map[string]string {
 	env := map[string]string{
 		"POLARIS_PROJECT_DIR": l.projectDir,
@@ -266,6 +271,11 @@ func (l *Loop) cookSessionEnv(cand dispatchCandidate, stage Stage) map[string]st
 	}
 	if skillType, ok := l.registry.ByKey(strings.TrimSpace(stage.Skill)); ok && skillType.SkillPath != "" {
 		env["POLARIS_SKILL_DIR"] = skillType.SkillPath
+	}
+	if l.deps.GitHub != nil {
+		if repo := strings.TrimSpace(l.deps.GitHub.Repository()); repo != "" {
+			env["GH_REPO"] = repo
+		}
 	}
 	return env
 }

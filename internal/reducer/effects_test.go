@@ -167,6 +167,32 @@ func TestApplyLedgerEventFailedRetriesOrStaysFailed(t *testing.T) {
 	}
 }
 
+// TestApplyLedgerEventDeferredRefundsAttempt checks a deferred failure (a
+// tracker backoff) retries at RetryAt and is counted in Deferrals, not
+// Attempts, and a restore keeps that count.
+func TestApplyLedgerEventDeferredRefundsAttempt(t *testing.T) {
+	retryAt := fixtureTime().Add(time.Hour)
+	ledger := NewEffectLedger()
+	ledger.Record(noopEffect("e1"))
+	for i := range 3 {
+		if err := ledger.MarkRunning("e1"); err != nil {
+			t.Fatalf("mark running: %v", err)
+		}
+		event := effectEvent(t, ingest.EventID(i+1), ingest.EventEffectFailed,
+			EffectFailedPayload{EffectID: "e1", Error: "rate limited", RetryAt: retryAt, Deferred: true})
+		if err := ApplyLedgerEvent(ledger, event); err != nil {
+			t.Fatalf("apply deferral: %v", err)
+		}
+	}
+	record, _ := ledger.Get("e1")
+	if record.Status != EffectLedgerPending || !record.RetryAt.Equal(retryAt) || record.Attempts != 0 || record.Deferrals != 3 {
+		t.Fatalf("record after deferrals = %+v, want pending, 0 attempts, 3 deferrals", record)
+	}
+	if got := RestoreEffectLedger(ledger.All()).All()[0]; got.Deferrals != 3 || got.Attempts != 0 {
+		t.Fatalf("restored record = %+v, want the deferral count kept", got)
+	}
+}
+
 func TestReduceEffectResultRequiresEffectID(t *testing.T) {
 	for _, eventType := range []ingest.EventType{ingest.EventEffectCompleted, ingest.EventEffectFailed} {
 		if _, _, err := Reduce(state.State{}, effectEvent(t, 1, eventType, map[string]any{})); err == nil {

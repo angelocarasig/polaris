@@ -172,6 +172,10 @@ type Monitor interface {
 // GitHub is the delivery boundary to GitHub, implemented by *github.Client.
 // The loop never merges; the land agent does.
 type GitHub interface {
+	// Repository is the delivery repository as owner/repo. Agent sessions
+	// get it as GH_REPO so their own gh calls hit it, not whichever remote
+	// gh would guess from the checkout.
+	Repository() string
 	Push(ctx context.Context, branch string) error
 	CreatePR(ctx context.Context, in github.CreatePRInput) (github.PRRef, error)
 	EditPR(ctx context.Context, number int, bodyFile string, attachments []github.Attachment) error

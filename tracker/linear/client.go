@@ -51,6 +51,10 @@ func (e *UnavailableError) Error() string {
 
 func (e *UnavailableError) Unwrap() error { return e.Err }
 
+// BackoffUntil is when the client sends requests again; see
+// tracker.BackoffUntil.
+func (e *UnavailableError) BackoffUntil() time.Time { return e.RetryAt }
+
 // Client sends GraphQL requests to Linear with a personal API key. It is safe
 // for concurrent use.
 type Client struct {

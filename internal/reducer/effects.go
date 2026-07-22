@@ -20,13 +20,16 @@ type EffectCompletedPayload struct {
 // EffectFailedPayload is the payload of an effect_failed event. A zero
 // RetryAt means the effect has used its attempts and stays failed. OrderID
 // (empty for an effect with no order) and Type name the failed effect, so
-// the reducer can react to a terminal failure.
+// the reducer can react to a terminal failure. Deferred marks an attempt a
+// backoff outside the effect refused (a tracker rate limit or outage): it
+// retries at RetryAt without using one of the effect's attempts.
 type EffectFailedPayload struct {
 	EffectID string     `json:"effect_id"`
 	OrderID  string     `json:"order_id"`
 	Type     EffectType `json:"type"`
 	Error    string     `json:"error"`
 	RetryAt  time.Time  `json:"retry_at"`
+	Deferred bool       `json:"deferred"`
 }
 
 func reduceEffectCompleted(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
@@ -99,7 +102,11 @@ func ApplyLedgerEvent(ledger *EffectLedger, event ingest.StateEvent) error {
 			Error:     payload.Error,
 			Timestamp: event.Timestamp,
 		}
-		if !payload.RetryAt.IsZero() {
+		switch {
+		case payload.RetryAt.IsZero():
+		case payload.Deferred:
+			return ledger.Defer(payload.EffectID, result, payload.RetryAt)
+		default:
 			return ledger.ScheduleRetry(payload.EffectID, result, payload.RetryAt)
 		}
 		return ledger.MarkFailed(payload.EffectID, result)

@@ -125,11 +125,14 @@ const (
 
 // EffectLedgerRecord stores the lifecycle state for one effect.
 type EffectLedgerRecord struct {
-	EffectID      string             `json:"effect_id"`
-	Effect        Effect             `json:"effect"`
-	Status        EffectLedgerStatus `json:"status"`
-	Attempts      int                `json:"attempts"`
-	LastAttemptAt time.Time          `json:"last_attempt_at"`
+	EffectID string             `json:"effect_id"`
+	Effect   Effect             `json:"effect"`
+	Status   EffectLedgerStatus `json:"status"`
+	Attempts int                `json:"attempts"`
+	// Deferrals counts attempts refused by a backoff outside the effect
+	// (a tracker rate limit or outage). They are not counted in Attempts.
+	Deferrals     int       `json:"deferrals"`
+	LastAttemptAt time.Time `json:"last_attempt_at"`
 	// RetryAt, when set on a pending record, is the earliest time the
 	// executor may start the next attempt.
 	RetryAt time.Time     `json:"retry_at"`

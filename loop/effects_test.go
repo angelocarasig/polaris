@@ -229,7 +229,7 @@ func TestEffectExecutorSerializesEffectsPerOrder(t *testing.T) {
 		overlap  bool
 	)
 	handler := func(_ context.Context, effect reducer.Effect) EffectResult {
-		key := effectOrderKey(effect)
+		key := effectLaneKey(effect)
 		mu.Lock()
 		started = append(started, effect.EffectID)
 		inFlight[key]++

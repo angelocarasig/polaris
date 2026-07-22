@@ -193,6 +193,39 @@ func TestSpawnCookSetsSessionEnv(t *testing.T) {
 			t.Errorf("EnvVars[%s] = %q, want %q", key, got[key], value)
 		}
 	}
+	if repo, ok := got["GH_REPO"]; ok {
+		t.Fatalf("GH_REPO = %q with GitHub delivery off", repo)
+	}
+}
+
+// TestSpawnCookSetsGHRepoWithDelivery checks an agent session gets the
+// delivery repository as GH_REPO, so its own gh calls (gh pr view, gh api
+// repos/{owner}/{repo}/...) can't resolve to another remote of the checkout.
+func TestSpawnCookSetsGHRepoWithDelivery(t *testing.T) {
+	orders := OrdersFile{
+		Orders: []Order{
+			{
+				ID:     "env-gh",
+				Title:  "session env with delivery",
+				Status: OrderStatusActive,
+				Stages: []Stage{
+					{TaskKey: "execute", Skill: "execute", Provider: "claude", Model: "claude-opus-5-5", Status: StageStatusPending},
+				},
+			},
+		},
+	}
+	env := newIntegrationEnv(t, orders, func(ic *integrationCfg) { ic.github = newFakeGitHub() })
+	seedCanonicalState(env.loop, orders)
+
+	if err := env.loop.Cycle(context.Background()); err != nil {
+		t.Fatalf("cycle: %v", err)
+	}
+	if len(env.rt.calls) != 1 {
+		t.Fatalf("dispatch calls = %d, want 1", len(env.rt.calls))
+	}
+	if got := env.rt.calls[0].EnvVars["GH_REPO"]; got != fakeGitHubRepo {
+		t.Fatalf("GH_REPO = %q, want %q (EnvVars %v)", got, fakeGitHubRepo, env.rt.calls[0].EnvVars)
+	}
 }
 
 func TestCookSessionEnvOmitsUnregisteredSkillDir(t *testing.T) {

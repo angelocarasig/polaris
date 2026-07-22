@@ -24,7 +24,7 @@ fail() {
 }
 
 [ $# -eq 0 ] || fail "usage: ci.sh"
-need gh
+need_gh
 load_config
 load_pr
 

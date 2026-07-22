@@ -51,6 +51,11 @@ func (f *fakeGitHub) record(method string, args ...any) error {
 	return f.errs[method]
 }
 
+// fakeGitHubRepo is the delivery repository every fakeGitHub reports.
+const fakeGitHubRepo = "polaris-test/delivery"
+
+func (f *fakeGitHub) Repository() string { return fakeGitHubRepo }
+
 func (f *fakeGitHub) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

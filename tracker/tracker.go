@@ -259,3 +259,20 @@ func (e ErrRateLimited) Error() string {
 	}
 	return fmt.Sprintf("tracker rate limit reached; retry at %s", e.RetryAt.UTC().Format(time.RFC3339))
 }
+
+// BackoffUntil implements the backoff contract BackoffUntil reads.
+func (e ErrRateLimited) BackoffUntil() time.Time { return e.RetryAt }
+
+// BackoffUntil reports when a tracker that refused a request will take
+// requests again: a rate limit (ErrRateLimited) or an outage the tracker
+// backs off from. Such an error says nothing about the request itself, so a
+// caller should wait until then rather than count it as a failed attempt.
+// It reports false for any other error, or one with no time.
+func BackoffUntil(err error) (time.Time, bool) {
+	var backoff interface{ BackoffUntil() time.Time }
+	if !errors.As(err, &backoff) {
+		return time.Time{}, false
+	}
+	until := backoff.BackoffUntil()
+	return until, !until.IsZero()
+}

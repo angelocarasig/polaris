@@ -64,6 +64,12 @@ func defaultTracker(projectDir string, cfg config.Config, logger *slog.Logger) (
 		HTTP:    &http.Client{Timeout: linearRequestTimeout},
 		APIKey:  key,
 	}
+	// The cycle reads the backlog about once a second; Linear's backlog is
+	// read no more often than the poller reads its issues.
+	listInterval := cfg.Polling.Interval
+	if listInterval <= 0 {
+		listInterval = config.DefaultPollingInterval
+	}
 	return lineartracker.New(client, lineartracker.Options{
 		Team:           linear.Team,
 		Project:        linear.Project,
@@ -71,6 +77,7 @@ func defaultTracker(projectDir string, cfg config.Config, logger *slog.Logger) (
 		EligibleStates: linear.EligibleStates,
 		States:         linear.States,
 		Logger:         logger,
+		ListInterval:   listInterval,
 	}), nil
 }
 

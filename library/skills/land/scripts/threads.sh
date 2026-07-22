@@ -8,14 +8,14 @@
 . "$(dirname "$0")/lib.sh"
 
 [ $# -eq 0 ] || die "usage: threads.sh"
-need gh
+need_gh
 load_config
 load_pr
 
-# {owner} and {repo} are literal: gh fills them in from the current repository.
-# The $ names are GraphQL variables, not shell ones.
+# The repository comes from GH_REPO (need_gh), never from the checkout.
+# The $ names in the query are GraphQL variables, not shell ones.
 # shellcheck disable=SC2016
-open=$(cd "$WORKTREE" && gh api graphql --paginate -F owner='{owner}' -F repo='{repo}' -F number="$PR" -f query='
+open=$(cd "$WORKTREE" && gh api graphql --paginate -F owner="$GH_OWNER" -F repo="$GH_NAME" -F number="$PR" -f query='
   query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
     repository(owner: $owner, name: $repo) {
       pullRequest(number: $number) {

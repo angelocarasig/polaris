@@ -300,6 +300,8 @@ func (t *Tracker) Create(ctx context.Context, in tracker.CreateInput) (tracker.I
 	if !data.IssueCreate.Success || data.IssueCreate.Issue == nil {
 		return tracker.Issue{}, fmt.Errorf("create linear issue: issueCreate unsuccessful")
 	}
+	// The new issue is eligible: the next ListEligible must see it.
+	t.forgetEligible()
 	return t.toIssue(*data.IssueCreate.Issue), nil
 }
 

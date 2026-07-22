@@ -191,7 +191,7 @@ func reducePRPublished(current state.State, event ingest.StateEvent) (state.Stat
 		}
 	}
 	// A reviewer who already acted in this round moved the issue on (Merging,
-	// Rework or Cancelled). Effects for one order run in ledger order, and
+	// Rework or Cancelled). An order's tracker effects run in ledger order, and
 	// this transition would queue behind that action's, so it would undo it.
 	if order.Status == state.OrderInReview && !d.ActionRequestedFor(d.ReviewRound) {
 		if err := effects.trackerTransition(order, tracker.IssueInReview); err != nil {

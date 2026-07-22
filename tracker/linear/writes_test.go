@@ -156,10 +156,18 @@ func TestUpsertWorkpadCreatesThenUpdates(t *testing.T) {
 	)
 	tr := newTestTracker(srv, teamOptions(), nil)
 
+	// The same body twice: the second write is remembered and sends nothing.
 	for range 2 {
 		if err := tr.UpsertWorkpad(context.Background(), testRef, pad); err != nil {
 			t.Fatalf("UpsertWorkpad: %v", err)
 		}
+	}
+	if n := len(fake.requests()); n != 2 {
+		t.Fatalf("requests = %d, want 2 (read, create; the repeat sends nothing)", n)
+	}
+	// A new process doesn't know the comment: it finds it by the marker.
+	if err := newTestTracker(srv, teamOptions(), nil).UpsertWorkpad(context.Background(), testRef, pad); err != nil {
+		t.Fatalf("UpsertWorkpad in a new tracker: %v", err)
 	}
 
 	reqs := fake.requests()

@@ -27,6 +27,7 @@
 
 ## Codebase
 - [[codebase/adopted-session-reconciliation]]
+- [[codebase/agent-gh-calls-use-gh-repo]]
 - [[codebase/backlog-sync-parse-errors-are-recoverable-warnings]]
 - [[codebase/claude-code-ndjson-protocol]]
 - [[codebase/claude-print-flag-gotchas]]
@@ -38,6 +39,7 @@
 - [[codebase/failed-target-auto-repair-for-requeued-orders]]
 - [[codebase/fixture-directories]]
 - [[codebase/ios-simulator-capacity]]
+- [[codebase/linear-request-budget]]
 - [[codebase/loop-test-overlap-matrix]]
 - [[codebase/merge-recovery-synthetic-cooks-must-preserve-task-key]]
 - [[codebase/orders-lifecycle-defaults-on-promotion]]

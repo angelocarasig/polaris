@@ -33,15 +33,24 @@ type localReviewHarness struct {
 	writes []tracker.IssueState
 }
 
-// recordingTracker records the transitions it passes on.
+// recordingTracker records the transitions it passes on that changed the
+// issue's state. One that finds the issue there already converges and
+// changes nothing, so it isn't a write.
 type recordingTracker struct {
 	tracker.Tracker
 	writes *[]tracker.IssueState
 }
 
 func (r recordingTracker) Transition(ctx context.Context, ref tracker.Ref, to tracker.IssueState) error {
+	before, err := r.Get(ctx, []string{ref.Key})
+	if err != nil {
+		return err
+	}
 	if err := r.Tracker.Transition(ctx, ref, to); err != nil {
 		return err
+	}
+	if len(before) == 1 && before[0].State == to {
+		return nil
 	}
 	*r.writes = append(*r.writes, to)
 	return nil
@@ -128,7 +137,7 @@ func (h *localReviewHarness) runEffects(key string) []reducer.EffectType {
 	for progressed := true; progressed; {
 		progressed = false
 		for _, record := range h.l.effectLedger.All() {
-			if record.Status != reducer.EffectLedgerPending || effectOrderKey(record.Effect) != "order:"+key {
+			if record.Status != reducer.EffectLedgerPending || effectOrderID(record.Effect) != key {
 				continue
 			}
 			handler, ok := handlers[record.Effect.Type]

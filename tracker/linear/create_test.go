@@ -71,7 +71,7 @@ func TestCreateFilesIssueOptedInAndEligible(t *testing.T) {
 		t.Fatalf("label request = %#v", reqs[1])
 	}
 	requestID := requestIssueID("web-1")
-	wantGet := jsonValue(t, map[string]any{"filter": map[string]any{"id": map[string]any{"in": []string{requestID}}}, "first": pageSize, "after": nil})
+	wantGet := jsonValue(t, map[string]any{"filter": map[string]any{"id": map[string]any{"in": []string{requestID}}}, "first": 1, "after": nil})
 	if !reflect.DeepEqual(jsonValue(t, reqs[3].variables), wantGet) {
 		t.Fatalf("lookup variables = %#v, want %#v", reqs[3].variables, wantGet)
 	}

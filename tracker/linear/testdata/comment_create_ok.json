@@ -1,5 +1,5 @@
 {
   "data": {
-    "commentCreate": { "success": true }
+    "commentCreate": { "success": true, "comment": { "id": "comment-new" } }
   }
 }
