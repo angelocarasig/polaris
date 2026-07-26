@@ -32,6 +32,7 @@
 - [x] [[archive/plans/97-adapter-schema-validator/overview]]
 - [x] [[archive/plans/113-deterministic-completion-detection/overview]]
 - [x] [[archive/plans/114-agent-native-onboarding/overview]]
+- [x] [[archive/plans/120-delivery-model/overview]]
 
 ## Archived upstream (not done)
 

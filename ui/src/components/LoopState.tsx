@@ -8,13 +8,13 @@ export function LoopState({ state }: { state: LoopStateType }) {
 
   return (
     <span
-      className={`flex items-center gap-[5px] px-2.5 py-1 font-semibold border ${
-        disconnected ? "bg-red text-white border-red" : "bg-accent text-bg-depth border-accent"
+      className={`flex items-center gap-[6px] rounded-full px-2.5 py-1 font-semibold ${
+        disconnected ? "bg-danger-soft text-danger" : "bg-success-soft text-success"
       }`}
     >
       <span
-        className={`w-1.5 h-1.5 ${
-          disconnected ? "bg-white opacity-50" : "bg-bg-depth animate-pulse-dot"
+        className={`w-1.5 h-1.5 rounded-full ${
+          disconnected ? "bg-danger-solid" : "bg-success-solid animate-pulse-dot"
         }`}
       />
       {label}

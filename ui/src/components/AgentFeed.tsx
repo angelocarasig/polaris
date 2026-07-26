@@ -13,12 +13,12 @@ import { VirtualizedFeed } from "./VirtualizedFeed";
 
 function statusColor(status: string): string {
   if (status === "running") {
-    return "var(--color-green)";
+    return "var(--success)";
   }
   if (status === "failed") {
-    return "var(--color-red)";
+    return "var(--danger)";
   }
-  return "var(--color-text-secondary)";
+  return "var(--fg-muted)";
 }
 
 function AgentHeader({
@@ -51,7 +51,7 @@ function AgentHeader({
         {session.display_name}
         {session.task_key && <span className="feed-badge badge-task">{session.task_key}</span>}
         <span className="feed-badge">{session.model}</span>
-        <span className="feed-badge" style={{ color, borderColor: color }}>
+        <span className="feed-badge" style={{ color, boxShadow: `inset 0 0 0 1px ${color}` }}>
           {session.status}
         </span>
       </div>
@@ -60,7 +60,8 @@ function AgentHeader({
           style={{
             fontFamily: "var(--font-mono)",
             fontSize: 12,
-            color: "var(--color-text-tertiary)",
+            fontVariantNumeric: "tabular-nums",
+            color: "var(--fg-subtle)",
           }}
         >
           {formatCost(session.total_cost_usd)}
@@ -155,8 +156,7 @@ export function AgentFeed({
       <div className="feed-container" style={{ alignItems: "center", justifyContent: "center" }}>
         <span
           style={{
-            color: "var(--color-text-tertiary)",
-            fontFamily: "var(--font-mono)",
+            color: "var(--fg-subtle)",
             fontSize: 14,
           }}
         >

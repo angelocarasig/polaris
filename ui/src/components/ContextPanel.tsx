@@ -24,12 +24,12 @@ function keyByOccurrence(values: string[]): { key: string; value: string }[] {
 
 function contextFillColor(cwPct: number): string {
   if (cwPct > 80) {
-    return "var(--color-red)";
+    return "var(--danger-solid)";
   }
   if (cwPct > 50) {
-    return "var(--color-accent)";
+    return "var(--warning-solid)";
   }
-  return "var(--color-green)";
+  return "var(--success-solid)";
 }
 
 function findOrderForSession(sessionId: string, snapshot: Snapshot): Order | undefined {
@@ -110,7 +110,7 @@ function SchedulerContext({ snapshot }: { snapshot: Snapshot }) {
                 className="ctx-progress-fill"
                 style={{
                   width: `${snapshot.orders.length > 0 ? (completedOrders / snapshot.orders.length) * 100 : 0}%`,
-                  background: "var(--color-green)",
+                  background: "var(--success-solid)",
                 }}
               />
             </div>
@@ -127,7 +127,7 @@ function SchedulerContext({ snapshot }: { snapshot: Snapshot }) {
                 <div
                   key={warning.key}
                   className="file-item"
-                  style={{ color: "var(--color-red)", lineHeight: 1.8 }}
+                  style={{ color: "var(--danger)", lineHeight: 1.8 }}
                 >
                   {warning.value}
                 </div>
@@ -225,9 +225,8 @@ export function ContextPanel() {
       <div className="context-body">
         <span
           style={{
-            fontFamily: "var(--font-mono)",
-            fontSize: 12,
-            color: "var(--color-text-tertiary)",
+            fontSize: 13,
+            color: "var(--fg-subtle)",
           }}
         >
           Session not found

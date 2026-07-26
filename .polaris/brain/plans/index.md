@@ -1,3 +1,3 @@
 # Plans
 
-- [ ] [[plans/120-delivery-model/overview]]
+No active plans.

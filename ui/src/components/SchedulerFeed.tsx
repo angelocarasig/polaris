@@ -69,7 +69,7 @@ export function SchedulerFeed() {
           <code style={{ fontFamily: "var(--font-mono)" }}>polaris start</code>
           {" and have skills installed."}
           <br />
-          <Link to="/onboarding" style={{ color: "var(--color-accent)" }}>
+          <Link to="/onboarding" style={{ color: "var(--accent)" }}>
             Learn how the loop works
           </Link>
         </>
@@ -141,7 +141,8 @@ export function SchedulerFeed() {
             style={{
               fontFamily: "var(--font-mono)",
               fontSize: 12,
-              color: "var(--color-text-tertiary)",
+              fontVariantNumeric: "tabular-nums",
+              color: "var(--fg-subtle)",
             }}
           >
             {formatCost(snapshot.total_cost_usd)}

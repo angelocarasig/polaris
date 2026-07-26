@@ -189,4 +189,4 @@ For each DONE report:
 | 51 | new-issue-dialog | ✅ (+ crash-safe local create, WS read limit) |
 | 52 | docs-sweep | ✅ (+ install commands, tap owner, resolve remote check) |
 | 53 | e2e-local | ✅ (2 live runs, 8 bugs fixed; see [[codebase/delivery-e2e-local]]) |
-| 54 | e2e-ios-linear | ☐ |
+| 54 | e2e-ios-linear | ✅ gate passed: 5 live runs, 5 bugs fixed ([[codebase/delivery-e2e-ios]]) |

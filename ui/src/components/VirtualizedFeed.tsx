@@ -114,8 +114,7 @@ export function VirtualizedFeed({ items, emptyMessage, tail }: VirtualizedFeedPr
               style={{
                 textAlign: "center",
                 paddingTop: 40,
-                color: "var(--color-text-tertiary)",
-                fontFamily: "var(--font-mono)",
+                color: "var(--fg-subtle)",
                 fontSize: 13,
               }}
             >

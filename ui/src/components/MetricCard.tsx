@@ -27,9 +27,7 @@ export function MetricCard({
       <div className={`metric-value ${flash ? "metric-value-updated" : ""}`}>
         {value}
         {unit && (
-          <span style={{ fontSize: 12, color: "var(--color-text-tertiary)", marginLeft: 4 }}>
-            {unit}
-          </span>
+          <span style={{ fontSize: 12, color: "var(--fg-subtle)", marginLeft: 4 }}>{unit}</span>
         )}
       </div>
     </div>

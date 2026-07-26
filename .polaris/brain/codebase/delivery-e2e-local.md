@@ -1,4 +1,4 @@
-Back to [[plans/120-delivery-model/phase-53-e2e-local]]
+Back to [[archive/plans/120-delivery-model/phase-53-e2e-local]]
 
 # Delivery E2E Gate A: Local Tracker on a Go Repo (Plan 120 Phase 53)
 

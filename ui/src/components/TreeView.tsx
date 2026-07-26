@@ -22,32 +22,32 @@ const NODE_VERTICAL_GAP = 100;
 
 type PointNode = HierarchyPointNode<TreeNodeData>;
 
-const MUTED_DOT = "#555";
+const MUTED_DOT = "var(--fg-faint)";
 
 const loopDotColors: Record<LoopState, string> = {
-  running: "var(--color-green)",
-  draining: "var(--color-accent)",
-  paused: "var(--color-accent)",
+  running: "var(--success-solid)",
+  draining: "var(--warning-solid)",
+  paused: "var(--warning-solid)",
   idle: MUTED_DOT,
 };
 
 const orderDotColors: Record<OrderStatus, string> = {
   pending: MUTED_DOT,
-  active: "var(--color-accent)",
-  in_review: "var(--color-blue)",
-  landing: "var(--color-accent)",
-  completed: "var(--color-green)",
-  failed: "var(--color-red)",
+  active: "var(--info-solid)",
+  in_review: "var(--warning-solid)",
+  landing: "var(--success-solid)",
+  completed: "var(--success-solid)",
+  failed: "var(--danger-solid)",
   cancelled: MUTED_DOT,
 };
 
 const stageDotColors: Record<StageStatus, string> = {
   pending: MUTED_DOT,
-  dispatching: "var(--color-accent)",
-  running: "var(--color-green)",
-  review: "var(--color-blue)",
-  completed: "var(--color-green)",
-  failed: "var(--color-red)",
+  dispatching: "var(--info-solid)",
+  running: "var(--success-solid)",
+  review: "var(--warning-solid)",
+  completed: "var(--success-solid)",
+  failed: "var(--danger-solid)",
   skipped: MUTED_DOT,
   cancelled: MUTED_DOT,
 };
@@ -81,7 +81,7 @@ function esc(s: string): string {
 
 function nodeHTML(data: TreeNodeData): string {
   const isActive = isNodeActive(data);
-  const borderColor = isActive ? "var(--color-accent)" : "#444";
+  const borderColor = isActive ? "var(--accent)" : "var(--line-strong)";
   const dotColor = statusDotColor(data);
 
   const statusLine = `<div class="tree-node-status">${esc(data.status.replaceAll("_", " "))}</div>`;
@@ -206,7 +206,7 @@ function renderTree(
       (exit) => exit.transition().duration(200).style("opacity", 0).remove(),
     )
     .classed("edge-active", isEdgeActive)
-    .attr("stroke", (d) => (isEdgeActive(d) ? "var(--color-accent)" : "#555"))
+    .attr("stroke", (d) => (isEdgeActive(d) ? "var(--accent)" : "var(--line-strong)"))
     .attr("stroke-width", 1.5)
     .attr("stroke-dasharray", (d) => (d.target.data.status === "pending" ? "4 4" : "none"));
 
@@ -301,8 +301,8 @@ export function TreeView() {
     <div
       className="h-full w-full relative"
       style={{
-        background: "var(--color-bg-depth)",
-        backgroundImage: "radial-gradient(circle, var(--color-border-subtle) 1px, transparent 1px)",
+        background: "var(--surface)",
+        backgroundImage: "radial-gradient(circle, var(--line-strong) 1px, transparent 1px)",
         backgroundSize: "24px 24px",
       }}
     >

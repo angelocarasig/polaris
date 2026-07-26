@@ -59,7 +59,7 @@ export function Tooltip({ content, children }: { content: string; children: Reac
       {visible &&
         createPortal(
           <div
-            className="fixed -translate-x-1/2 -translate-y-full px-2.5 py-1 bg-accent text-bg-0 font-mono text-xs font-semibold whitespace-nowrap pointer-events-none z-[200] shadow-poster-sm animate-tooltip"
+            className="surface-chrome fixed -translate-x-1/2 -translate-y-full rounded-lg px-2.5 py-1 bg-surface-raised text-fg text-xs font-medium whitespace-nowrap pointer-events-none z-[200] shadow-[var(--elev-pop)] animate-tooltip"
             style={{ top: position.top, left: position.left }}
             role="tooltip"
           >

@@ -1,6 +1,8 @@
-/* Starry Night dark theme — tuned for dark backgrounds */
+/* Starry Night theme, scoped by surface: the --syn-* tokens in app.css hold a
+   light palette on the white canvas (diffs, review, dialogs) and a dark one on
+   black chrome (the agent feed). */
 .pl-c {
-  color: #6a737d;
+  color: var(--syn-comment);
   font-style: italic;
 }
 
@@ -9,25 +11,25 @@
 .pl-cm,
 .pl-cp,
 .pl-cpf {
-  color: #79b8ff;
+  color: var(--syn-constant);
 }
 
 .pl-e,
 .pl-ef,
 .pl-ent {
-  color: #b392f0;
+  color: var(--syn-entity);
 }
 
 .pl-en,
 .pl-fm {
-  color: #b392f0;
+  color: var(--syn-entity);
 }
 
 .pl-k,
 .pl-ko,
 .pl-kv,
 .pl-ow {
-  color: #f97583;
+  color: var(--syn-keyword);
 }
 
 .pl-s,
@@ -41,24 +43,24 @@
 .pl-si,
 .pl-sx,
 .pl-ss {
-  color: #9ecbff;
+  color: var(--syn-string);
 }
 
 .pl-smi,
 .pl-sm {
-  color: #e1e4e8;
+  color: var(--syn-plain);
 }
 
 .pl-v,
 .pl-vm,
 .pl-vi {
-  color: #ffab70;
+  color: var(--syn-variable);
 }
 
 .pl-kos,
 .pl-pse,
 .pl-pde {
-  color: #e1e4e8;
+  color: var(--syn-plain);
 }
 
 .pl-mh,
@@ -70,23 +72,19 @@
 .pl-mn,
 .pl-mx,
 .pl-mr {
-  color: #79b8ff;
+  color: var(--syn-constant);
 }
 
 .pl-sr {
-  color: #dbedff;
+  color: var(--syn-regexp);
 }
 
 .pl-bu {
-  color: #f97583;
+  color: var(--syn-keyword);
 }
 
-.pl-ii {
-  color: #fafbfc;
-  background-color: #b31d28;
-}
-
+.pl-ii,
 .pl-err {
-  color: #fafbfc;
-  background-color: #b31d28;
+  color: var(--syn-invalid-fg);
+  background-color: var(--syn-invalid-bg);
 }

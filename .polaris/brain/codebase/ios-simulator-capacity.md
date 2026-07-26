@@ -1,6 +1,6 @@
 # iOS Simulator Capacity (Phase 36 Spike)
 
-Measured 2026-11-29 on the dev Mac: 32 GB RAM, 12 cores, Xcode 27.2, iOS 27.2 runtime, AXe v2.2.0. Plan: [[plans/120-delivery-model/phase-36-simulator-spike]].
+Measured 2026-11-29 on the dev Mac: 32 GB RAM, 12 cores, Xcode 27.2, iOS 27.2 runtime, AXe v2.2.0. Plan: [[archive/plans/120-delivery-model/phase-36-simulator-spike]].
 
 **Recommendation: `max_concurrency = 2` for iOS proof stages.** 4 worked once, but only with swap growing by 6.3 GB. 6 failed. Every stage also needs a readiness gate (below).
 
@@ -72,4 +72,4 @@ xcrun simctl shutdown $U; xcrun simctl delete $U    # in an EXIT trap, matching 
 - **Abort hook untested:** the critical-pressure abort hook never fired.
 - **Swap after N=6:** swap stayed inflated after N=6 (36.9 GB at the abort, 9.8 GB about 10 minutes after cleanup).
 
-See also [[plans/120-delivery-model/overview]]
+See also [[archive/plans/120-delivery-model/overview]]

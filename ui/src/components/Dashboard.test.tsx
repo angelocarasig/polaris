@@ -151,9 +151,9 @@ describe("Dashboard", () => {
     const mergedBadge = badges.find((b) => b.textContent === "merged");
     const failedBadge = badges.find((b) => b.textContent === "failed");
 
-    expect(runningBadge?.className).toContain("bg-accent");
-    expect(mergedBadge?.className).toContain("bg-green");
-    expect(failedBadge?.className).toContain("bg-red");
+    expect(runningBadge?.className).toContain("bg-success-soft");
+    expect(mergedBadge?.className).toContain("bg-info-soft");
+    expect(failedBadge?.className).toContain("bg-danger-soft");
   });
 
   it("sort by column works", async () => {

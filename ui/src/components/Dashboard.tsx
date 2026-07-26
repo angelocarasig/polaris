@@ -61,15 +61,15 @@ function sortRows(rows: SessionRow[], key: SortKey, dir: SortDir): SessionRow[] 
 function statusClass(status: string): string {
   const s = status.toLowerCase();
   if (s === "running" || s === "starting") {
-    return "bg-accent text-bg-depth";
+    return "bg-success-soft text-success";
   }
   if (s === "merged" || s === "completed" || s === "done") {
-    return "bg-green text-bg-depth";
+    return "bg-info-soft text-info";
   }
   if (s === "failed" || s === "error") {
-    return "bg-red text-bg-depth";
+    return "bg-danger-soft text-danger";
   }
-  return "bg-border-subtle text-text-primary";
+  return "bg-surface-sunken text-fg-muted";
 }
 
 const COLUMNS: { key: SortKey; label: string }[] = [
@@ -112,26 +112,17 @@ export function Dashboard() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-bg-depth text-text-primary">
+    <div className="canvas-grid flex flex-col h-full text-fg">
       {/* Header */}
       <header className="feed-header">
         <div className="feed-title">Dashboard</div>
-        <button
-          type="button"
-          onClick={() => navigate({ to: "/feed" })}
-          className="feed-action-btn"
-          style={{
-            background: "var(--color-accent)",
-            color: "var(--color-bg-depth)",
-            fontWeight: 700,
-          }}
-        >
+        <button type="button" onClick={() => navigate({ to: "/feed" })} className="btn-new-order">
           New Order
         </button>
       </header>
 
       {/* Stats bar */}
-      <div className="flex gap-4 px-6 py-4 border-b border-border-subtle" data-testid="stats-bar">
+      <div className="flex gap-3 px-6 py-5" data-testid="stats-bar">
         <StatCard label="TOTAL" value={totalCount} />
         <StatCard label="ACTIVE" value={activeCount} />
         <StatCard label="COMPLETED" value={recentCount} />
@@ -139,15 +130,15 @@ export function Dashboard() {
       </div>
 
       {/* Session grid */}
-      <div className="flex-1 overflow-auto px-6 py-4">
-        <table className="w-full border-collapse">
+      <div className="flex-1 overflow-auto px-6 pb-6">
+        <table className="w-full border-separate border-spacing-0 rounded-[22px] bg-surface-raised shadow-[var(--elev-1)] overflow-hidden">
           <thead>
-            <tr className="border-b-2 border-accent">
+            <tr>
               {COLUMNS.map((col) => (
                 <th
                   key={col.key}
                   onClick={() => handleSort(col.key)}
-                  className="text-left px-3 py-2 font-display font-bold text-sm text-accent tracking-wider cursor-pointer select-none hover:underline transition-colors duration-150"
+                  className="text-left px-4 py-3 border-b border-line font-sans font-semibold text-[11px] text-fg-subtle tracking-[0.08em] cursor-pointer select-none hover:text-fg transition-colors duration-150"
                 >
                   {col.label}
                   {sortKey === col.key && (
@@ -167,36 +158,38 @@ export function Dashboard() {
               <tr
                 key={row.id}
                 onClick={() => handleRowClick(row)}
-                className="border-b border-border-subtle border-l-2 border-l-transparent hover:border-l-accent hover:bg-bg-surface cursor-pointer"
+                className="[&>td]:border-b [&>td]:border-line last:[&>td]:border-b-0 hover:bg-surface-hover cursor-pointer"
                 style={{
-                  transition:
-                    "background 0.12s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.12s cubic-bezier(0.16, 1, 0.3, 1)",
+                  transition: "background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1)",
                   animation: "fade-in 0.15s ease-out both",
                   animationDelay: `${Math.min(i, 12) * 25}ms`,
                 }}
               >
-                <td className="px-3 py-2 font-mono text-sm">{row.id}</td>
-                <td className="px-3 py-2 font-mono text-sm max-w-[300px] truncate">{row.title}</td>
-                <td className="px-3 py-2">
+                <td className="px-4 py-3 font-mono text-[13px] text-fg-muted">{row.id}</td>
+                <td className="px-4 py-3 text-sm font-medium max-w-[300px] truncate">
+                  {row.title}
+                </td>
+                <td className="px-4 py-3">
                   <span
-                    className={`inline-block px-2 py-0.5 font-mono text-xs font-bold uppercase ${statusClass(row.status)}`}
+                    className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusClass(row.status)}`}
                     data-testid="status-badge"
                   >
                     {row.status}
                   </span>
                 </td>
-                <td className="px-3 py-2 font-mono text-sm">{row.host}</td>
-                <td className="px-3 py-2 font-mono text-sm">{row.model}</td>
-                <td className="px-3 py-2 font-mono text-sm">{formatDuration(row.duration)}</td>
-                <td className="px-3 py-2 font-mono text-sm">{formatCost(row.cost)}</td>
+                <td className="px-4 py-3 font-mono text-[13px]">{row.host}</td>
+                <td className="px-4 py-3 font-mono text-[13px]">{row.model}</td>
+                <td className="px-4 py-3 font-mono text-[13px] tabular-nums">
+                  {formatDuration(row.duration)}
+                </td>
+                <td className="px-4 py-3 font-mono text-[13px] tabular-nums">
+                  {formatCost(row.cost)}
+                </td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td
-                  colSpan={7}
-                  className="px-3 py-8 text-center font-mono text-sm text-text-tertiary"
-                >
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-fg-subtle">
                   No sessions yet. Polaris runs sessions when the scheduler creates orders from your
                   backlog.
                   <br />
@@ -215,9 +208,11 @@ export function Dashboard() {
 
 function StatCard({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="border border-border-subtle bg-bg-surface px-4 py-3 transition-[border-color,background] duration-150 hover:border-border-active hover:bg-[#111]">
-      <div className="font-mono text-base font-bold text-text-primary">{value}</div>
-      <div className="font-mono text-[9px] font-semibold text-text-tertiary uppercase tracking-wider">
+    <div className="min-w-[120px] rounded-2xl bg-surface-raised px-4 py-3 shadow-[var(--elev-1)] transition-shadow duration-150 hover:shadow-[var(--elev-2)]">
+      <div className="font-mono text-lg font-semibold tracking-tight tabular-nums text-fg">
+        {value}
+      </div>
+      <div className="text-[10px] font-semibold text-fg-subtle uppercase tracking-[0.08em]">
         {label}
       </div>
     </div>
