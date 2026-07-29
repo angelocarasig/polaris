@@ -589,6 +589,72 @@
   }
 }
 
+/* --- Sidebar project links --- */
+.sidebar-links {
+  margin-top: auto;
+  padding: 12px 12px 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 6px;
+}
+.sidebar-links + .sidebar-footer {
+  margin-top: 0;
+  border-top: none;
+}
+.sidebar-link {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 5px 9px 5px 10px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--fg-muted);
+  text-decoration: none;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    background-color 0.15s var(--ease-out),
+    color 0.15s var(--ease-out);
+}
+.sidebar-link:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+.sidebar-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.sidebar-link-icon {
+  flex-shrink: 0;
+  opacity: 0.75;
+  transition: opacity 0.15s var(--ease-out);
+}
+.sidebar-link-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-link-external {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--fg-subtle);
+  transition:
+    color 0.15s var(--ease-out),
+    transform 0.15s var(--ease-out);
+}
+.sidebar-link:hover .sidebar-link-icon {
+  opacity: 1;
+}
+.sidebar-link:hover .sidebar-link-external {
+  color: var(--fg);
+  transform: translate(1px, -1px);
+}
+
 /* --- Sidebar footer --- */
 .sidebar-footer {
   margin-top: auto;
@@ -2167,8 +2233,8 @@ a.workpad-link:hover {
   margin-bottom: 6px;
 }
 
-/* New order button (used in scheduler feed header) */
-.btn-new-order {
+/* Small filled pill button (the feed's jump-to-latest button) */
+.btn-pill-primary {
   display: inline-flex;
   align-items: center;
   min-height: 30px;
@@ -2186,10 +2252,10 @@ a.workpad-link:hover {
     background-color 0.15s var(--ease-out),
     transform 0.12s var(--ease-out);
 }
-.btn-new-order:active {
+.btn-pill-primary:active {
   transform: scale(0.96);
 }
-.btn-new-order:hover {
+.btn-pill-primary:hover {
   background: var(--accent-solid-hover);
 }
 

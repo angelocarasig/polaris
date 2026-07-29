@@ -59,6 +59,8 @@ type Snapshot struct {
 
 	// Tracker is the tracker the New issue dialog files into.
 	Tracker TrackerView `json:"tracker"`
+	// Links are the sidebar's quick links to the project's pages elsewhere.
+	Links LinksView `json:"links"`
 	// IssueCreates are recent New issue requests, oldest first.
 	IssueCreates []IssueCreateView `json:"issue_creates"`
 }
@@ -69,6 +71,14 @@ type Snapshot struct {
 type TrackerView struct {
 	Provider string `json:"provider"`
 	Label    string `json:"label"`
+}
+
+// LinksView holds the web addresses of the project's tracker board (Linear
+// only) and GitHub repository (only with GitHub delivery on). An empty
+// string means there is no such link.
+type LinksView struct {
+	TrackerURL string `json:"tracker_url"`
+	RepoURL    string `json:"repo_url"`
 }
 
 // IssueCreateView is one New issue request: "pending" while the tracker is

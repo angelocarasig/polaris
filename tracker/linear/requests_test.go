@@ -71,6 +71,8 @@ func (f *routedLinear) serve(w http.ResponseWriter, r *http.Request) {
 		f.file(w, "issue_state_todo.json")
 	case "PolarisWorkflowStates":
 		f.file(w, "workflow_states_team.json")
+	case "PolarisOrganization":
+		f.file(w, "organization_acme.json")
 	case "PolarisIssueUpdate":
 		f.file(w, "issue_update_ok.json")
 	case "PolarisAttachmentCreate":
@@ -195,6 +197,9 @@ func TestRequestsPerOperation(t *testing.T) {
 	measure("AttachLink", 1, func() error {
 		return tr.AttachLink(ctx, testRef, "https://github.com/acme/app/pull/7", "PR #7")
 	})
+
+	measure("PrepareBoardURL", 1, func() error { return tr.PrepareBoardURL(ctx) })
+	measure("PrepareBoardURL again", 0, func() error { return tr.PrepareBoardURL(ctx) })
 }
 
 // TestIssueQueryComplexity checks the issue queries keep their nested

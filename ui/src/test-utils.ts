@@ -93,6 +93,7 @@ export function buildSnapshot(overrides?: Partial<Snapshot>): Snapshot {
     max_concurrency: 4,
     warnings: [],
     tracker: { provider: "local", label: "" },
+    links: { tracker_url: "", repo_url: "" },
     issue_creates: [],
     ...overrides,
   };

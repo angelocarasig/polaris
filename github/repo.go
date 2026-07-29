@@ -99,6 +99,15 @@ func RepoFromRemoteURL(remoteURL string) (string, error) {
 	return parts[0] + "/" + parts[1], nil
 }
 
+// RepoWebURL returns the web address of repo, an owner/repo on github.com,
+// or "" when repo is empty.
+func RepoWebURL(repo string) string {
+	if repo == "" {
+		return ""
+	}
+	return "https://" + githubHost + "/" + repo
+}
+
 // splitRemoteURL returns a remote URL's host and path. It accepts URLs with
 // a scheme and scp-like user@host:path addresses.
 func splitRemoteURL(raw string) (host, path string, ok bool) {

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/angelocarasig/polaris/github"
 	"github.com/angelocarasig/polaris/internal/mode"
 	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/reducer"
@@ -41,6 +42,8 @@ type LoopState struct {
 	Warnings       []string                `json:"warnings"`
 	// Tracker is the tracker new issues are filed in.
 	Tracker TrackerInfo `json:"tracker"`
+	// Links are the project's pages elsewhere, for the UI's quick links.
+	Links ProjectLinks `json:"links"`
 	// IssueCreates are the New issue requests still in the effect ledger,
 	// oldest first.
 	IssueCreates []IssueCreateStatus `json:"issue_creates"`
@@ -51,6 +54,32 @@ type LoopState struct {
 type TrackerInfo struct {
 	Provider string `json:"provider"`
 	Label    string `json:"label"`
+}
+
+// ProjectLinks are the web addresses of the project's tracker board and
+// delivery repository; "" means there is none to link to.
+type ProjectLinks struct {
+	TrackerURL string `json:"tracker_url"`
+	RepoURL    string `json:"repo_url"`
+}
+
+// boardLinker is a tracker with a web board, such as Linear's.
+type boardLinker interface {
+	BoardURL() string
+}
+
+// projectLinks reads the tracker's board and the delivery repository's web
+// addresses. The local tracker has no board; without GitHub delivery there
+// is no repository link.
+func (l *Loop) projectLinks() ProjectLinks {
+	var links ProjectLinks
+	if board, ok := l.deps.Tracker.(boardLinker); ok {
+		links.TrackerURL = board.BoardURL()
+	}
+	if l.deps.GitHub != nil {
+		links.RepoURL = github.RepoWebURL(l.deps.GitHub.Repository())
+	}
+	return links
 }
 
 // Issue create statuses.
@@ -167,6 +196,7 @@ func (l *Loop) buildLoopStateSnapshot() *LoopState {
 		MaxConcurrency: l.config.Concurrency.MaxConcurrency,
 		Warnings:       append([]string(nil), l.lastMiseWarnings...),
 		Tracker:        l.trackerInfo(),
+		Links:          l.projectLinks(),
 		IssueCreates:   l.issueCreateStatuses(),
 	}
 }

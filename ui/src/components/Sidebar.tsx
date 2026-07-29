@@ -26,6 +26,9 @@ import {
   X,
   Square,
   ChevronRight,
+  Github,
+  KanbanSquare,
+  ArrowUpRight,
 } from "lucide-react";
 import { OverflowTooltip } from "./OverflowTooltip";
 
@@ -71,6 +74,64 @@ function NavLink({
       {icon}
       {label}
     </Link>
+  );
+}
+
+// ExternalLink opens one of the project's pages elsewhere in a new tab.
+function ExternalLink({
+  href,
+  label,
+  description,
+  icon,
+}: {
+  href: string;
+  label: string;
+  description: string;
+  icon: React.ReactNode;
+}) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="sidebar-link"
+      aria-label={`${description} (opens in a new tab)`}
+      title={href}
+    >
+      {icon}
+      <span className="sidebar-link-label">{label}</span>
+      <ArrowUpRight className="sidebar-link-external" size={12} strokeWidth={2} aria-hidden />
+    </a>
+  );
+}
+
+// ProjectLinks are quick links to the project's Linear board and GitHub
+// repository; each shows only when the snapshot has its address.
+function ProjectLinks({ trackerUrl, repoUrl }: { trackerUrl: string; repoUrl: string }) {
+  if (!trackerUrl && !repoUrl) {
+    return null;
+  }
+  return (
+    <nav className="sidebar-links" aria-label="Project links">
+      {trackerUrl && (
+        <ExternalLink
+          href={trackerUrl}
+          label="Linear"
+          description="Open the Linear board"
+          icon={
+            <KanbanSquare className="sidebar-link-icon" size={14} strokeWidth={1.75} aria-hidden />
+          }
+        />
+      )}
+      {repoUrl && (
+        <ExternalLink
+          href={repoUrl}
+          label="GitHub"
+          description="Open the GitHub repository"
+          icon={<Github className="sidebar-link-icon" size={14} strokeWidth={1.75} aria-hidden />}
+        />
+      )}
+    </nav>
   );
 }
 
@@ -453,6 +514,8 @@ export function Sidebar() {
           </ul>
         </section>
       </div>
+
+      <ProjectLinks trackerUrl={snapshot.links.tracker_url} repoUrl={snapshot.links.repo_url} />
 
       <div className="sidebar-footer">
         <span className="footer-label">Session Cost</span>

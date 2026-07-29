@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
+import { pageHead } from "~/lib/page-title";
 
 function OnboardingPage() {
   return (
@@ -94,5 +95,6 @@ const REQUIREMENTS = [
 ];
 
 export const Route = createFileRoute("/onboarding")({
+  head: () => pageHead("Welcome"),
   component: OnboardingPage,
 });

@@ -437,6 +437,41 @@ describe("Sidebar", () => {
     );
   });
 
+  it("links to the Linear board and GitHub repository in new tabs", () => {
+    mockSnapshot = buildSnapshot({
+      links: {
+        tracker_url: "https://linear.app/acme/team/ENG",
+        repo_url: "https://github.com/acme/app",
+      },
+    });
+    render(<Sidebar />);
+    const nav = screen.getByRole("navigation", { name: "Project links" });
+    const linear = within(nav).getByRole("link", { name: /Open the Linear board/ });
+    expect(linear).toHaveAttribute("href", "https://linear.app/acme/team/ENG");
+    expect(linear).toHaveTextContent("Linear");
+    const github = within(nav).getByRole("link", { name: /Open the GitHub repository/ });
+    expect(github).toHaveAttribute("href", "https://github.com/acme/app");
+    expect(github).toHaveTextContent("GitHub");
+    for (const link of [linear, github]) {
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+  });
+
+  it("hides a project link whose address is empty", () => {
+    mockSnapshot = buildSnapshot({
+      links: { tracker_url: "", repo_url: "https://github.com/acme/app" },
+    });
+    render(<Sidebar />);
+    expect(screen.queryByRole("link", { name: /Linear/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /GitHub/ })).toBeInTheDocument();
+  });
+
+  it("shows no project links without addresses", () => {
+    render(<Sidebar />);
+    expect(screen.queryByRole("navigation", { name: "Project links" })).not.toBeInTheDocument();
+  });
+
   it("displays total cost in footer", () => {
     mockSnapshot = buildSnapshot({ total_cost_usd: 3.45 });
     render(<Sidebar />);

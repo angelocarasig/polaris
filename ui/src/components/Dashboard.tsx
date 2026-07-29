@@ -116,9 +116,6 @@ export function Dashboard() {
       {/* Header */}
       <header className="feed-header">
         <div className="feed-title">Dashboard</div>
-        <button type="button" onClick={() => navigate({ to: "/feed" })} className="btn-new-order">
-          New Order
-        </button>
       </header>
 
       {/* Stats bar */}

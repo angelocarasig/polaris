@@ -505,6 +505,23 @@ func TestLoadSnapshotFromLoopState(t *testing.T) {
 	}
 }
 
+func TestLoadSnapshotPassesLinksThrough(t *testing.T) {
+	now := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
+	for _, links := range []loop.ProjectLinks{
+		{TrackerURL: "https://linear.app/acme/team/ENG", RepoURL: "https://github.com/acme/app"},
+		{},
+	} {
+		snap, err := LoadSnapshot(t.TempDir(), now, loop.LoopState{Status: "running", Links: links})
+		if err != nil {
+			t.Fatalf("LoadSnapshot: %v", err)
+		}
+		want := LinksView{TrackerURL: links.TrackerURL, RepoURL: links.RepoURL}
+		if snap.Links != want {
+			t.Errorf("links = %+v, want %+v", snap.Links, want)
+		}
+	}
+}
+
 func TestLoadSnapshotPassesDeliveryStateThrough(t *testing.T) {
 	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
 	loopState := loop.LoopState{

@@ -52,6 +52,9 @@ type Tracker struct {
 	// create is where Create files issues, resolved once.
 	create createTargetCache
 
+	// board is the team's or project's web address, read once.
+	board boardCache
+
 	// eligibleMu guards the last ListEligible result, reused for
 	// Options.ListInterval after eligibleAt. eligibleGen counts the writes
 	// that dropped it.

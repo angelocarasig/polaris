@@ -67,6 +67,10 @@ export interface Snapshot {
    */
   tracker: TrackerView;
   /**
+   * Links are the sidebar's quick links to the project's pages elsewhere.
+   */
+  links: LinksView;
+  /**
    * IssueCreates are recent New issue requests, oldest first.
    */
   issue_creates: IssueCreateView[];
@@ -79,6 +83,15 @@ export interface Snapshot {
 export interface TrackerView {
   provider: string;
   label: string;
+}
+/**
+ * LinksView holds the web addresses of the project's tracker board (Linear
+ * only) and GitHub repository (only with GitHub delivery on). An empty
+ * string means there is no such link.
+ */
+export interface LinksView {
+  tracker_url: string;
+  repo_url: string;
 }
 /**
  * IssueCreateView is one New issue request: "pending" while the tracker is

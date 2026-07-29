@@ -157,6 +157,7 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 		Mode:            projected.Mode,
 		MaxConcurrency:  state.MaxConcurrency,
 		Tracker:         TrackerView{Provider: state.Tracker.Provider, Label: state.Tracker.Label},
+		Links:           LinksView{TrackerURL: state.Links.TrackerURL, RepoURL: state.Links.RepoURL},
 		IssueCreates:    issueCreateViews(state.IssueCreates),
 	}, nil
 }

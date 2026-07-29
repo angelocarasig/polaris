@@ -153,7 +153,7 @@ export function VirtualizedFeed({ items, emptyMessage, tail }: VirtualizedFeedPr
         <button
           type="button"
           onClick={handleScrollToBottom}
-          className="btn-new-order"
+          className="btn-pill-primary"
           style={{
             position: "absolute",
             bottom: 100,

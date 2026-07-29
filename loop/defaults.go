@@ -111,6 +111,11 @@ func StartTracker(ctx context.Context, projectDir string, cfg config.Config, log
 	if err := linear.PrepareCreate(ctx); err != nil {
 		logger.Warn("new Linear issues unavailable until resolved", "error", err)
 	}
+	// The UI's Linear link needs the workspace's URL key, read once here.
+	// Without it the link is left out.
+	if err := linear.PrepareBoardURL(ctx); err != nil {
+		logger.Warn("Linear board link unavailable", "error", err)
+	}
 	return tr, nil
 }
 

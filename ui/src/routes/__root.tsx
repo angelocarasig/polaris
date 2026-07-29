@@ -1,11 +1,18 @@
 import { Suspense, useMemo, useCallback, useEffect } from "react";
-import { createRootRoute, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  HeadContent,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { ActiveChannelProvider } from "~/client";
 import { connectWS } from "~/client/ws";
 import type { ChannelId } from "~/client";
 import { NewIssueProvider } from "~/components/NewIssueDialog";
 import { Sidebar } from "~/components/Sidebar";
+import { pageTitle } from "~/lib/page-title";
 import "~/app.css";
 
 const queryClient = new QueryClient({
@@ -65,8 +72,16 @@ function WSConnectionBridge() {
 }
 
 export const Route = createRootRoute({
+  // Child routes override the title with their own page name.
+  head: () => ({
+    meta: [
+      { title: pageTitle() },
+      { name: "description", content: "Polaris: agents deliver tracker issues as reviewed PRs." },
+    ],
+  }),
   component: () => (
     <QueryClientProvider client={queryClient}>
+      <HeadContent />
       <RootComponent />
     </QueryClientProvider>
   ),

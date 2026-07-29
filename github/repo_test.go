@@ -44,6 +44,25 @@ func TestRepoFromRemoteURL(t *testing.T) {
 	}
 }
 
+func TestRepoWebURL(t *testing.T) {
+	t.Parallel()
+	for remote, want := range map[string]string{
+		"git@github.com:acme/app.git":      "https://github.com/acme/app",
+		"https://x:tok@github.com/o/r.git": "https://github.com/o/r",
+	} {
+		repo, err := RepoFromRemoteURL(remote)
+		if err != nil {
+			t.Fatalf("RepoFromRemoteURL(%q): %v", remote, err)
+		}
+		if got := RepoWebURL(repo); got != want {
+			t.Errorf("RepoWebURL(%q) = %q, want %q", repo, got, want)
+		}
+	}
+	if got := RepoWebURL(""); got != "" {
+		t.Errorf("RepoWebURL(\"\") = %q, want empty", got)
+	}
+}
+
 func TestRemoteURLErrorsNeverShowCredentials(t *testing.T) {
 	t.Parallel()
 	const token = "ghp_SECRET123"
