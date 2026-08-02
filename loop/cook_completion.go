@@ -240,6 +240,8 @@ func stageCompletedPayload(cook *cookHandle, headSHA, baseSHA string) map[string
 	payload := map[string]any{
 		"order_id":      cook.orderID,
 		"stage_index":   cook.stageIndex,
+		"attempt_id":    dispatchAttemptID(cook.orderID, cook.stageIndex, cook.attempt),
+		"session_id":    sessionIDPtr(cook),
 		"worktree_name": cook.worktreeName,
 		"head_sha":      headSHA,
 	}

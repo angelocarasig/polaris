@@ -149,6 +149,39 @@ func TestCommitAllSkipsRuntimeDirectories(t *testing.T) {
 	}
 }
 
+// A project that gitignores every dot-folder ignores all of .polaris. git add
+// then refused the runtime excludes and failed the commit stage, though it
+// had staged the work.
+func TestCommitAllWhenProjectIgnoresPolarisDir(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	dir := setupTestRepo(t)
+	writeFile(t, filepath.Join(dir, ".gitignore"), "/.*/\n!/.github/\n")
+	runGitIn(t, dir, "add", ".gitignore")
+	runGitIn(t, dir, "commit", "-q", "-m", "ignore dot folders")
+	app := &App{Root: dir, Quiet: true}
+	if err := app.Create("order-6", CreateOpts{Branch: "polaris/order-6"}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	wtPath := WorktreePath(dir, "order-6")
+	for _, path := range []string{
+		".polaris/state/orders.json",
+		".polaris/proof/flows/settings.txt",
+		".claude/worktrees/agent/file.txt",
+	} {
+		writeFile(t, filepath.Join(wtPath, path), "ignored")
+	}
+	writeFile(t, filepath.Join(wtPath, "work.txt"), "work")
+
+	if _, err := app.CommitAll("order-6", "chore: execute stage for order-6"); err != nil {
+		t.Fatalf("CommitAll: %v", err)
+	}
+	if files := gitOutputIn(t, wtPath, "show", "--name-only", "--format=", "HEAD"); files != "work.txt" {
+		t.Fatalf("committed files = %q, want only work.txt", files)
+	}
+}
+
 func TestBranchExists(t *testing.T) {
 	t.Parallel()
 	skipWorktreeIntegrationShort(t)

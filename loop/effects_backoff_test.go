@@ -193,11 +193,8 @@ func TestEffectExecutorTrackerLaneDoesNotBlockDelivery(t *testing.T) {
 	if got := ledgerRecord(t, l, "o2-workpad").Deferrals; got != 1 {
 		t.Errorf("o2-workpad deferrals = %d, want 1: it should run beside the failing publish", got)
 	}
-	mu.Lock()
-	if len(ran) == 0 || ran[0] != "o1-workpad" {
-		t.Errorf("first effect started = %v, want o1-workpad: a batch starts in ledger order", ran)
-	}
-	mu.Unlock()
+	// The lanes run concurrently, so which handler is entered first across
+	// lanes is up to the scheduler; only order within a lane is checked, below.
 
 	limited.Store(false)
 	ghFailing.Store(false)

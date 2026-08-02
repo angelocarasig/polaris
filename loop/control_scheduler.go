@@ -66,7 +66,8 @@ func (l *Loop) controlAdvance(orderID string) error {
 }
 
 // controlAddStage inserts a new stage into an existing order's pipeline.
-// The stage is inserted after the last completed or failed stage.
+// The stage goes after the last stage that has left pending, so a running
+// stage keeps its index.
 func (l *Loop) controlAddStage(cmd ControlCommand) error {
 	orderID := strings.TrimSpace(cmd.OrderID)
 	if orderID == "" {
@@ -85,17 +86,19 @@ func (l *Loop) controlAddStage(cmd ControlCommand) error {
 		return fmt.Errorf("order %q not found", orderID)
 	}
 
-	// Give the stage the same routing defaults a promoted stage gets.
+	// Build the stage as promotion builds a scheduled one: the skill is the
+	// task key unless named, and the stage takes the routing defaults.
 	routed, _ := ApplyOrderRoutingDefaults(OrdersFile{Orders: []Order{{
 		ID:     orderID,
 		Status: OrderStatusActive,
 		Stages: []Stage{{
-			TaskKey:  taskKey,
-			Prompt:   strings.TrimSpace(cmd.Prompt),
-			Skill:    strings.TrimSpace(cmd.Skill),
-			Provider: strings.TrimSpace(cmd.Provider),
-			Model:    strings.TrimSpace(cmd.Model),
-			Status:   StageStatusPending,
+			TaskKey:     taskKey,
+			Prompt:      strings.TrimSpace(cmd.Prompt),
+			Skill:       nonEmpty(strings.TrimSpace(cmd.Skill), taskKey),
+			Provider:    strings.TrimSpace(cmd.Provider),
+			Model:       strings.TrimSpace(cmd.Model),
+			Status:      StageStatusPending,
+			ExtraPrompt: strings.TrimSpace(cmd.ExtraPrompt),
 		}},
 	}}}, l.registry, l.config)
 	stage := canonicalStageNodes(routed.Orders[0].Stages, l.registry)[0]

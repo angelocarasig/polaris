@@ -536,7 +536,12 @@ func TestReconcileAndCycleDispatchBootstrapWhenNoScheduleOrOopsTaskType(t *testi
 	})
 
 	rt := newMockRuntime()
-	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
+	// Only the project's own skills: the default paths include
+	// ~/.polaris/skills, where an installed schedule skill would skip the
+	// bootstrap this test is about.
+	cfg := config.DefaultConfig()
+	cfg.Skills.Paths = []string{".polaris/skills"}
+	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &fakeWorktree{},
 		Tracker:    &fakeTracker{},

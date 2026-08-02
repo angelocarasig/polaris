@@ -223,6 +223,7 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	if err := decodeEventPayload(event, &payload); err != nil {
 		return current, nil, fmt.Errorf("reduce stage_completed: %w", err)
 	}
+	payload.StageIndex = dispatchedStageIndex(current, payload)
 	order, stage, ok := current.LookupStage(payload.OrderID, payload.StageIndex)
 	if !ok || order.Status.IsTerminal() || stage.Status.IsTerminal() {
 		return current, nil, nil
@@ -330,6 +331,7 @@ func reduceStageFailed(current state.State, event ingest.StateEvent) (state.Stat
 	if err := decodeEventPayload(event, &payload); err != nil {
 		return current, nil, fmt.Errorf("reduce stage_failed: %w", err)
 	}
+	payload.StageIndex = dispatchedStageIndex(current, payload)
 	order, stage, ok := current.LookupStage(payload.OrderID, payload.StageIndex)
 	if !ok || order.Status.IsTerminal() || stage.Status.IsTerminal() {
 		return current, nil, nil
@@ -682,6 +684,36 @@ func recordReviewAttempt(stage *state.StageNode, payload reviewPayload, event in
 		WorktreeName: strings.TrimSpace(payload.WorktreeName),
 		Reason:       strings.TrimSpace(payload.Reason),
 	})
+}
+
+// dispatchedStageIndex returns the index of the stage a stage result's
+// attempt was dispatched for. A result names its attempt, and the stage
+// holding that attempt is the one its session ran, wherever the stage now
+// sits. The payload's index is used when it holds the attempt, when the
+// result names none (advance) or when no unfinished stage holds it.
+func dispatchedStageIndex(current state.State, payload orderStagePayload) int {
+	attemptID := strings.TrimSpace(payload.AttemptID)
+	if attemptID == "" {
+		return payload.StageIndex
+	}
+	order, ok := current.Orders[payload.OrderID]
+	if !ok {
+		return payload.StageIndex
+	}
+	if payload.StageIndex >= 0 && payload.StageIndex < len(order.Stages) {
+		if _, found := attemptIndexByID(order.Stages[payload.StageIndex].Attempts, attemptID); found {
+			return payload.StageIndex
+		}
+	}
+	for i, stage := range order.Stages {
+		if stage.Status.IsTerminal() {
+			continue
+		}
+		if _, found := attemptIndexByID(stage.Attempts, attemptID); found {
+			return i
+		}
+	}
+	return payload.StageIndex
 }
 
 func attemptIndexByID(attempts []state.AttemptNode, attemptID string) (int, bool) {

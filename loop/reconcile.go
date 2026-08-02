@@ -181,10 +181,38 @@ func canonicalOrdersBySequence(s state.State) []state.OrderNode {
 	return orders
 }
 
-// reconcileStaleDispatchStages emits stage_reset for every stage a previous
-// process left dispatching or running, unless a live session was adopted for
-// its order. Stages in review are left for their own recovery.
+// orphanedStageReason is recorded on an attempt that a cycle found
+// dispatching or running with no cook dispatched for its stage.
+const orphanedStageReason = "stage running with no session"
+
+// reconcileStaleDispatchStages resets, at startup, every stage a previous
+// process left dispatching or running with no live session adopted for its
+// order.
 func (l *Loop) reconcileStaleDispatchStages() error {
+	reset, err := l.resetStagesWithoutSession(staleDispatchReason)
+	if err != nil || !reset {
+		return err
+	}
+	return l.writeProjectionState()
+}
+
+// reconcileOrphanedStages resets, each cycle, every stage left dispatching or
+// running with no cook dispatched for it, so no stage holds its order and a
+// concurrency slot forever. Dispatch records a cook in the same step that
+// marks its stage busy, so a busy stage without one is never coming back.
+func (l *Loop) reconcileOrphanedStages() error {
+	reset, err := l.resetStagesWithoutSession(orphanedStageReason)
+	if err != nil || !reset {
+		return err
+	}
+	return l.writeProjectionState()
+}
+
+// resetStagesWithoutSession emits stage_reset for every dispatching or
+// running stage of a live order that has no session: no cook dispatched for
+// that stage index and no session adopted for the order. Stages in review are
+// left for their own recovery. It reports whether it reset any stage.
+func (l *Loop) resetStagesWithoutSession(reason string) (bool, error) {
 	changed := false
 	for _, order := range canonicalOrdersBySequence(l.canonical) {
 		if order.Status.IsTerminal() {
@@ -193,29 +221,26 @@ func (l *Loop) reconcileStaleDispatchStages() error {
 		if _, adopted := l.cooks.adoptedTargets[order.OrderID]; adopted {
 			continue
 		}
+		cook := l.cooks.activeCooksByOrder[order.OrderID]
 		for i, stage := range order.Stages {
 			if stage.Status != state.StageDispatching && stage.Status != state.StageRunning {
+				continue
+			}
+			if cook != nil && cook.stageIndex == i {
 				continue
 			}
 			if err := l.emitOrderEvent(ingest.EventStageReset, reducer.StageResetPayload{
 				OrderID:    order.OrderID,
 				StageIndex: i,
-				Reason:     staleDispatchReason,
+				Reason:     reason,
 			}); err != nil {
-				return err
+				return changed, err
 			}
 			changed = true
-			if strings.EqualFold(strings.TrimSpace(order.OrderID), scheduleOrderID) {
-				l.logger.Info("startup reset stale canonical schedule stage", "order", order.OrderID, "stage", i)
-			} else {
-				l.logger.Info("startup reset stale canonical dispatch stage", "order", order.OrderID, "stage", i)
-			}
+			l.logger.Warn("reset stage with no session", "order", order.OrderID, "stage", i, "task_key", stage.TaskKey, "reason", reason)
 		}
 	}
-	if !changed {
-		return nil
-	}
-	return l.writeProjectionState()
+	return changed, nil
 }
 
 // reconcileFailedOrders archives failed orders with order_archived and stores

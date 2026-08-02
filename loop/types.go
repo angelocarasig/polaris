@@ -72,6 +72,8 @@ type ControlCommand struct {
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`
 	Skill    string `json:"skill,omitempty"`
+	// ExtraPrompt is the scheduling context of an add-stage stage.
+	ExtraPrompt string `json:"extra_prompt,omitempty"`
 	// Title, Description, Labels and Priority are the new issue of an
 	// issue-create command.
 	Title       string    `json:"title,omitempty"`

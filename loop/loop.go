@@ -580,6 +580,9 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 	if err := l.drainEffects(ctx); err != nil {
 		return false, err
 	}
+	if err := l.reconcileOrphanedStages(); err != nil {
+		return false, err
+	}
 	l.publishExternalTargets()
 	return true, nil
 }

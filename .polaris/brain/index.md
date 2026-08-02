@@ -26,6 +26,7 @@
 - [[principles/subtract-before-you-add]]
 
 ## Codebase
+- [[codebase/add-stage-must-not-shift-dispatched-stages]]
 - [[codebase/adopted-session-reconciliation]]
 - [[codebase/agent-gh-calls-use-gh-repo]]
 - [[codebase/backlog-sync-parse-errors-are-recoverable-warnings]]

@@ -85,6 +85,12 @@ func (a *App) CommitAll(name, message string) (string, error) {
 	}
 	addArgs := []string{"-C", wtPath, "add", "-A", "--", "."}
 	for _, path := range commitExcludes {
+		// git add exits 1 when an exclude pathspec names a gitignored path,
+		// even though it stages everything else, so skip what git ignores
+		// anyway: a project that ignores all of .polaris, say
+		if a.gitIgnores(wtPath, path) {
+			continue
+		}
 		addArgs = append(addArgs, ":(exclude)"+path)
 	}
 	if err := a.gitRunWithDetails(addArgs...); err != nil {
@@ -96,6 +102,12 @@ func (a *App) CommitAll(name, message string) (string, error) {
 		}
 	}
 	return a.Head(name)
+}
+
+// gitIgnores reports whether the worktree at wtPath ignores path. When git
+// can't tell, it reports false, so the caller keeps its exclude.
+func (a *App) gitIgnores(wtPath, path string) bool {
+	return a.git("-C", wtPath, "check-ignore", "-q", "--", path).Run() == nil
 }
 
 // MergeBase returns the best common ancestor of the named worktree's HEAD and

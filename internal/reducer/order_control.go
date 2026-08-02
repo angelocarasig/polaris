@@ -43,7 +43,8 @@ type OrdersReorderedPayload struct {
 }
 
 // StageAddedPayload is the payload of a stage_added event. The stage is
-// inserted after the order's last completed or failed stage.
+// inserted after the order's last stage that has left pending (see
+// stageInsertIndex).
 type StageAddedPayload struct {
 	OrderID string          `json:"order_id"`
 	Stage   state.StageNode `json:"stage"`
@@ -303,12 +304,7 @@ func reduceStageAdded(current state.State, event ingest.StateEvent) (state.State
 		return current, nil, nil
 	}
 
-	insertAt := 0
-	for i, stage := range order.Stages {
-		if stage.Status == state.StageCompleted || stage.Status == state.StageFailed {
-			insertAt = i + 1
-		}
-	}
+	insertAt := stageInsertIndex(order.Stages)
 	// Re-applying the same event finds its stage already in place.
 	if insertAt < len(order.Stages) {
 		existing := order.Stages[insertAt]
@@ -335,6 +331,19 @@ func reduceStageAdded(current state.State, event ingest.StateEvent) (state.State
 	next.Orders[orderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
+}
+
+// stageInsertIndex returns where stage_added puts its stage: after the last
+// stage that has left pending, so in front of the stages still to run. A
+// dispatched stage's index never moves: its session completes the stage at
+// the index it was dispatched for.
+func stageInsertIndex(stages []state.StageNode) int {
+	for i := len(stages) - 1; i >= 0; i-- {
+		if stages[i].Status != state.StagePending {
+			return i + 1
+		}
+	}
+	return 0
 }
 
 func reduceOrderRemoved(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {

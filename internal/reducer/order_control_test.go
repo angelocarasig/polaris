@@ -226,6 +226,20 @@ func TestOrderControlEvents(t *testing.T) {
 			},
 		},
 		{
+			name:      "stage_added goes after a running stage",
+			eventType: ingest.EventStageAdded,
+			payload:   map[string]any{"order_id": "c", "stage": map[string]any{"task_key": "review"}},
+			check: func(t *testing.T, next state.State) {
+				order := next.Orders["c"]
+				if got, want := stageKeys(order.Stages), []string{"execute:running", "review:pending"}; !reflect.DeepEqual(got, want) {
+					t.Fatalf("stages = %v, want %v", got, want)
+				}
+				if got := order.Stages[0].Attempts; len(got) != 1 || got[0].AttemptID != "att-c-0-execute" {
+					t.Fatalf("running stage attempts = %+v, want its attempt kept at index 0", got)
+				}
+			},
+		},
+		{
 			name:      "stage_added ignores an order in review",
 			eventType: ingest.EventStageAdded,
 			payload:   map[string]any{"order_id": "r", "stage": map[string]any{"task_key": "oops"}},
