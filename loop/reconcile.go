@@ -94,27 +94,34 @@ func (l *Loop) recoverAdoptedSessions(ctx context.Context) error {
 		}
 		for _, rs := range recovered {
 			if rs.OrderID != "" {
-				l.cooks.adoptedTargets[rs.OrderID] = rs.SessionHandle.ID()
-				stageIndex := 0
-				var activeStage *Stage
-				if order, ok := orderMap[rs.OrderID]; ok {
-					if idx, s := activeStageForOrder(order); idx >= 0 {
-						stageIndex = idx
-						activeStage = s
-					}
-				}
-				l.emitEvent(ingest.EventSessionAdopted, map[string]any{
-					"order_id":    rs.OrderID,
-					"stage_index": stageIndex,
-					"attempt_id":  "adopted-" + rs.SessionHandle.ID(),
-					"session_id":  rs.SessionHandle.ID(),
-				})
-				l.trackAdoptedInSummary(activeStage)
+				l.trackAdoptedInSummary(l.adoptSession(orderMap, rs.OrderID, rs.SessionHandle.ID()))
 			}
 			l.cooks.adoptedSessions = append(l.cooks.adoptedSessions, rs.SessionHandle.ID())
 		}
 	}
 	return nil
+}
+
+// adoptSession makes a recovered session its order's cook and records it
+// as an attempt of the order's active stage, so the stage links the
+// session that runs it. It returns that stage, nil when the order has none.
+func (l *Loop) adoptSession(orderMap map[string]Order, orderID, sessionID string) *Stage {
+	l.cooks.adoptedTargets[orderID] = sessionID
+	stageIndex := 0
+	var activeStage *Stage
+	if order, ok := orderMap[orderID]; ok {
+		if idx, s := activeStageForOrder(order); idx >= 0 {
+			stageIndex = idx
+			activeStage = s
+		}
+	}
+	l.emitEvent(ingest.EventSessionAdopted, map[string]any{
+		"order_id":    orderID,
+		"stage_index": stageIndex,
+		"attempt_id":  "adopted-" + sessionID,
+		"session_id":  sessionID,
+	})
+	return activeStage
 }
 
 // staleDispatchReason is recorded on an attempt that startup reconciliation

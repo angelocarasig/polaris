@@ -27,6 +27,7 @@ export type {
   PullRequestView,
   IssueCreateView,
   TrackerView,
+  StageAttempt,
 } from "./generated-types";
 
 export type {

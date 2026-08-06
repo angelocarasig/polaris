@@ -273,6 +273,28 @@ export interface Stage {
    * message of a stage parked in review; empty otherwise.
    */
   note?: string;
+  /**
+   * SupersededBy is the index of the later stage that re-ran this one
+   * after it ended without finishing a run; that stage's row stands for
+   * both.
+   */
+  superseded_by?: number /* int */;
+  /**
+   * EarlierAttempts are the runs the stage's row folds in before its last
+   * attempt, oldest first.
+   */
+  earlier_attempts?: StageAttempt[];
+}
+/**
+ * StageAttempt is one earlier run of a stage.
+ */
+export interface StageAttempt {
+  attempt_id: string;
+  session_id?: string;
+  status: string;
+  started_at?: string;
+  completed_at?: string;
+  error?: string;
 }
 /**
  * EventLine is a single parsed event in a session trace.

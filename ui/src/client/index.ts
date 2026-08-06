@@ -3,6 +3,7 @@ export type {
   Session,
   Order,
   Stage,
+  StageAttempt,
   StageStatus,
   StageKind,
   OrderStatus,

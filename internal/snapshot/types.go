@@ -222,6 +222,23 @@ type Stage struct {
 	// Note is the last attempt's error for a failed stage, or the blocking
 	// message of a stage parked in review; empty otherwise.
 	Note string `json:"note,omitempty"`
+	// SupersededBy is the index of the later stage that re-ran this one
+	// after it ended without finishing a run; that stage's row stands for
+	// both.
+	SupersededBy *int `json:"superseded_by,omitempty"`
+	// EarlierAttempts are the runs the stage's row folds in before its last
+	// attempt, oldest first.
+	EarlierAttempts []StageAttempt `json:"earlier_attempts,omitempty"`
+}
+
+// StageAttempt is one earlier run of a stage.
+type StageAttempt struct {
+	AttemptID   string    `json:"attempt_id"`
+	SessionID   string    `json:"session_id,omitempty"`
+	Status      string    `json:"status"`
+	StartedAt   time.Time `json:"started_at,omitzero"`
+	CompletedAt time.Time `json:"completed_at,omitzero"`
+	Error       string    `json:"error,omitempty"`
 }
 
 // EventLine is a single parsed event in a session trace.

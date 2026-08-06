@@ -287,9 +287,14 @@ func TestStageKindAndDeliverySurviveEventsAndRestart(t *testing.T) {
 	deliver := l.canonical.Orders["deliver"]
 	deliver.Delivery = &state.OrderDeliveryNode{Branch: "polaris/deliver", BaseSHA: "abc123"}
 	l.canonical.Orders["deliver"] = deliver
+	attempt := map[string]any{"order_id": "deliver", "stage_index": 0, "attempt_id": "deliver-0-attempt-0", "session_id": "s-deliver"}
+	if err := l.emitOrderEvent(ingest.EventDispatchCompleted, attempt); err != nil {
+		t.Fatalf("emit dispatch_completed: %v", err)
+	}
 	if err := l.emitOrderEvent(ingest.EventStageCompleted, map[string]any{
 		"order_id":    "deliver",
 		"stage_index": 0,
+		"attempt_id":  "deliver-0-attempt-0",
 		"mergeable":   false,
 	}); err != nil {
 		t.Fatalf("emit stage_completed: %v", err)

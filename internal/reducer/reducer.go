@@ -235,7 +235,7 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	order.UpdatedAt = event.Timestamp
 	finalizeAttempt(&stage, payload, event, state.AttemptCompleted)
 	if base, ok := stageLandedUpstream(order.Delivery, payload.HeadSHA, payload.BaseSHA); ok {
-		stage.Status = state.StageCompleted
+		stage.Status = completedStageStatus(stage)
 		settleStageAttempts(&stage, event.Timestamp)
 		order.Stages[payload.StageIndex] = stage
 		next.Orders[payload.OrderID] = order
@@ -250,7 +250,7 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 
 	// The stage's commit is already on the order branch, so the stage
 	// completes and the order advances.
-	stage.Status = state.StageCompleted
+	stage.Status = completedStageStatus(stage)
 	settleStageAttempts(&stage, event.Timestamp)
 	order.Stages[payload.StageIndex] = stage
 
@@ -714,6 +714,17 @@ func dispatchedStageIndex(current state.State, payload orderStagePayload) int {
 		}
 	}
 	return payload.StageIndex
+}
+
+// completedStageStatus is the status a stage_completed leaves stage in. A
+// stage holding no attempt was never dispatched, so nothing ran: it is
+// skipped, never done. ALE-9 had one, completed by a result meant for the
+// stage before it, and an advance on a pending stage completes one too.
+func completedStageStatus(stage state.StageNode) state.StageLifecycleStatus {
+	if len(stage.Attempts) == 0 {
+		return state.StageSkipped
+	}
+	return state.StageCompleted
 }
 
 func attemptIndexByID(attempts []state.AttemptNode, attemptID string) (int, bool) {

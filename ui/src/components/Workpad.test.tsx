@@ -11,7 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workpad } from "./Workpad";
 import { UNCONFIRMED_AFTER_MS } from "./ReviewHeader";
 import { validateReviewSearch } from "~/lib/reviews";
-import { buildDelivery, buildOrder, buildProofItem, buildStage } from "~/test-utils";
+import {
+  buildALE9Order,
+  buildDelivery,
+  buildOrder,
+  buildProofItem,
+  buildStage,
+} from "~/test-utils";
 import type { Order } from "~/client";
 
 const mockMutate = vi.fn();
@@ -41,7 +47,7 @@ const delivery = buildDelivery({
 });
 
 // renderWorkpad mounts the workpad in a memory router, so proof chips
-// resolve their links to the review page.
+// resolve their links to the review page and attempts to their feeds.
 async function renderWorkpad(order: Order) {
   const root = createRootRoute({ component: Outlet });
   const index = createRoute({
@@ -55,8 +61,13 @@ async function renderWorkpad(order: Order) {
     validateSearch: validateReviewSearch,
     component: () => null,
   });
+  const actor = createRoute({
+    getParentRoute: () => root,
+    path: "/actor/$id",
+    component: () => null,
+  });
   const router = createRouter({
-    routeTree: root.addChildren([index, reviews]),
+    routeTree: root.addChildren([index, reviews, actor]),
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
   render(<RouterProvider router={router} />);
@@ -141,20 +152,33 @@ describe("Workpad", () => {
         status: "in_review",
         delivery: { ...delivery, review_round: 2, proof },
         stages: [
-          buildStage({ task_key: "execute", status: "completed" }),
-          buildStage({ task_key: "verify-ios", kind: "proof", status: "completed" }),
-          buildStage({ task_key: "revise", kind: "revise", status: "completed", review_round: 2 }),
+          buildStage({ task_key: "execute", status: "completed", started_at: at(0) }),
+          buildStage({
+            task_key: "verify-ios",
+            kind: "proof",
+            status: "completed",
+            started_at: at(5),
+          }),
+          buildStage({
+            task_key: "revise",
+            kind: "revise",
+            status: "completed",
+            review_round: 2,
+            started_at: at(10),
+          }),
           buildStage({
             task_key: "verify-ios",
             kind: "proof",
             status: "completed",
             review_round: 2,
+            started_at: at(15),
           }),
           buildStage({
             task_key: "test-proof",
             kind: "proof",
             status: "completed",
             review_round: 2,
+            started_at: at(20),
           }),
         ],
       }),
@@ -195,8 +219,8 @@ describe("Workpad", () => {
           proof: [buildProofItem({ id: "q1", kind: "quality", stage: "quality" })],
         },
         stages: [
-          buildStage({ task_key: "execute", status: "completed" }),
-          buildStage({ task_key: "quality", status: "completed" }),
+          buildStage({ task_key: "execute", status: "completed", started_at: at(0) }),
+          buildStage({ task_key: "quality", status: "completed", started_at: at(20) }),
           buildStage({ task_key: "land", kind: "land", status: "dispatching", started_at: at(29) }),
         ],
       }),
@@ -280,6 +304,84 @@ describe("Workpad", () => {
 
     fireEvent.click(parked.getByRole("button", { name: "Cancel order" }));
     expect(mockMutate).toHaveBeenCalledWith({ action: "skip", order_id: "o-6" }, expect.anything());
+  });
+
+  it("folds ALE-9's failed and never-ran verify-ios into the run that finished", async () => {
+    await renderWorkpad(buildALE9Order());
+
+    expect(screen.getAllByText("verify-ios", { selector: ".workpad-name" })).toHaveLength(1);
+    expect(screen.getByText("6/6")).toBeInTheDocument();
+
+    const verify = within(rowFor("verify-ios"));
+    expect(verify.getByText("Done")).toBeInTheDocument();
+    expect(verify.getByText("41s")).toBeInTheDocument();
+    expect(verify.getByRole("link", { name: "Video" })).toBeInTheDocument();
+    expect(verify.getByRole("link", { name: /Screenshots/ })).toHaveTextContent("Screenshots3");
+
+    const history = verify.getByRole("group", { name: "Earlier attempts" });
+    expect(history).not.toHaveAttribute("open");
+    expect(within(history).getByText(/2 earlier attempts failed/)).toBeInTheDocument();
+    const attempts = within(history).getAllByRole("listitem");
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0]).toHaveTextContent(/commit stage: stage changes/);
+    expect(attempts[1]).toHaveTextContent("restart cleared stale dispatch");
+    expect(within(attempts[1]).getByRole("link", { name: "Open feed" })).toHaveAttribute(
+      "href",
+      "/actor/ale-9-63474b4a-20261129-100637-bed537",
+    );
+    expect(screen.getAllByRole("group", { name: "Earlier attempts" })).toHaveLength(1);
+  });
+
+  it("never shows a stage that did not run as done, timed or proved", async () => {
+    await renderWorkpad(
+      buildOrder({
+        id: "o-8",
+        delivery: {
+          ...delivery,
+          review_round: 1,
+          proof: [
+            buildProofItem({ id: "s1", kind: "screenshot", stage: "verify-ios" }),
+            buildProofItem({ id: "d1", kind: "docs", stage: "docs" }),
+          ],
+        },
+        stages: [
+          buildStage({
+            task_key: "verify-ios",
+            kind: "proof",
+            status: "completed",
+            session_id: "s-verify",
+            started_at: at(0),
+            completed_at: at(4),
+          }),
+          buildStage({ task_key: "docs", kind: "proof", status: "skipped" }),
+          buildStage({
+            task_key: "revise",
+            kind: "revise",
+            status: "running",
+            review_round: 1,
+            started_at: at(10),
+          }),
+          buildStage({ task_key: "verify-ios", kind: "proof", status: "pending", review_round: 1 }),
+        ],
+      }),
+    );
+
+    const docs = within(rowFor("docs"));
+    expect(docs.getByText("Skipped")).toBeInTheDocument();
+    expect(docs.queryByText("Done")).not.toBeInTheDocument();
+    expect(rowFor("docs").querySelector(".workpad-duration")).toBeEmptyDOMElement();
+    expect(rowFor("docs").querySelector(".workpad-proof")).toBeNull();
+
+    // Round 0's screenshots stay on the run that made them, not on the
+    // round 1 verify-ios that has not started.
+    const [ran, pending] = screen
+      .getAllByText("verify-ios", { selector: ".workpad-name" })
+      .map((el) => el.closest("li"));
+    expect(
+      within(ran ?? document.body).getByRole("link", { name: "Screenshots" }),
+    ).toBeInTheDocument();
+    expect(pending?.querySelector(".workpad-proof")).toBeNull();
+    expect(within(pending ?? document.body).getByText("Pending")).toBeInTheDocument();
   });
 
   it("brings the buttons back when the loop refuses or never acts", async () => {

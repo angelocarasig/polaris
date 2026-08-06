@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/event"
+	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/loop"
@@ -81,16 +82,6 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 		cookSessionByOrder[cook.OrderID] = cook.SessionID
 	}
 
-	// Build a lookup from (order ID, task key) to completed session ID so
-	// stages that finished keep a navigable session_id in the UI.
-	type orderStageKey struct{ orderID, taskKey string }
-	completedSessionByStage := make(map[orderStageKey]string, len(state.RecentHistory))
-	for _, item := range state.RecentHistory {
-		if item.OrderID != "" && item.TaskKey != "" && item.SessionID != "" {
-			completedSessionByStage[orderStageKey{item.OrderID, item.TaskKey}] = item.SessionID
-		}
-	}
-
 	backlogIssues := readBacklog(runtimeDir)
 	backlog := indexBacklog(backlogIssues)
 
@@ -100,25 +91,27 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 		stages := make([]Stage, 0, len(order.Stages))
 		for _, stage := range order.Stages {
 			s := Stage{
-				TaskKey:     stage.TaskKey,
-				Prompt:      stage.Prompt,
-				Skill:       stage.Skill,
-				Provider:    stage.Provider,
-				Model:       stage.Model,
-				Runtime:     stage.Runtime,
-				Status:      stage.Status,
-				Extra:       cloneRawMap(stage.Extra),
-				SessionID:   "",
-				Kind:        stage.Kind,
-				ReviewRound: stage.ReviewRound,
-				StartedAt:   stage.StartedAt,
-				CompletedAt: stage.CompletedAt,
-				Note:        stage.Note,
+				TaskKey:         stage.TaskKey,
+				Prompt:          stage.Prompt,
+				Skill:           stage.Skill,
+				Provider:        stage.Provider,
+				Model:           stage.Model,
+				Runtime:         stage.Runtime,
+				Status:          stage.Status,
+				Extra:           cloneRawMap(stage.Extra),
+				SessionID:       stage.SessionID,
+				Kind:            stage.Kind,
+				ReviewRound:     stage.ReviewRound,
+				StartedAt:       stage.StartedAt,
+				CompletedAt:     stage.CompletedAt,
+				Note:            stage.Note,
+				SupersededBy:    stage.SupersededBy,
+				EarlierAttempts: stageAttempts(stage.EarlierAttempts),
 			}
+			// A dispatching stage has no attempt yet, but its cook already
+			// has a session.
 			if stageHoldsActiveSession(stage.Status) && activeSessionID != "" {
 				s.SessionID = activeSessionID
-			} else if sid := completedSessionByStage[orderStageKey{order.ID, s.TaskKey}]; sid != "" {
-				s.SessionID = sid
 			}
 			stages = append(stages, s)
 		}
@@ -187,6 +180,24 @@ func stageHoldsActiveSession(status string) bool {
 	default:
 		return false
 	}
+}
+
+func stageAttempts(attempts []projection.AttemptProjection) []StageAttempt {
+	if len(attempts) == 0 {
+		return nil
+	}
+	out := make([]StageAttempt, 0, len(attempts))
+	for _, a := range attempts {
+		out = append(out, StageAttempt{
+			AttemptID:   a.AttemptID,
+			SessionID:   a.SessionID,
+			Status:      a.Status,
+			StartedAt:   a.StartedAt,
+			CompletedAt: a.CompletedAt,
+			Error:       a.Error,
+		})
+	}
+	return out
 }
 
 func cloneRawMap(src map[string]json.RawMessage) map[string]json.RawMessage {

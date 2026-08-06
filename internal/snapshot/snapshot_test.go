@@ -702,17 +702,23 @@ func TestLoadSnapshotNilSlicesMarshalAsEmptyArrays(t *testing.T) {
 // Projected stage statuses are canonical. The order's active cook belongs to
 // its dispatching, running or in-review stage; any other stage falls back to
 // the session that completed it.
+// TestLoadSnapshotStageSessionByCanonicalStatus links each stage to the
+// session its canonical attempt records, so a restart, which empties the
+// loop's recent history, keeps every finished stage's session. A live stage
+// links the order's active cook, which it holds before its attempt does.
 func TestLoadSnapshotStageSessionByCanonicalStatus(t *testing.T) {
 	now := time.Date(2026, 2, 26, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
-		status state.StageLifecycleStatus
-		want   string
+		status  state.StageLifecycleStatus
+		attempt string
+		want    string
 	}{
-		{state.StageDispatching, "cook-live"},
-		{state.StageRunning, "cook-live"},
-		{state.StageReview, "cook-live"},
-		{state.StageCompleted, "cook-done"},
-		{state.StagePending, "cook-done"},
+		{state.StageDispatching, "", "cook-live"},
+		{state.StageRunning, "cook-live", "cook-live"},
+		{state.StageReview, "cook-live", "cook-live"},
+		{state.StageCompleted, "cook-done", "cook-done"},
+		{state.StageFailed, "cook-failed", "cook-failed"},
+		{state.StagePending, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.status), func(t *testing.T) {
@@ -721,15 +727,12 @@ func TestLoadSnapshotStageSessionByCanonicalStatus(t *testing.T) {
 				ActiveCooks: []loop.CookSummary{
 					{SessionID: "cook-live", OrderID: "order-1", TaskKey: "review", Status: "running"},
 				},
-				RecentHistory: []mise.HistoryItem{
-					{SessionID: "cook-done", OrderID: "order-1", TaskKey: "execute", Status: "completed", CompletedAt: now},
-				},
 				Projection: projection.SnapshotView{
 					Orders: []projection.OrderProjection{{
 						ID:     "order-1",
 						Status: string(state.OrderActive),
 						Stages: []projection.StageProjection{
-							{TaskKey: "execute", Status: string(tt.status)},
+							{TaskKey: "execute", Status: string(tt.status), SessionID: tt.attempt},
 						},
 					}},
 				},
@@ -743,5 +746,39 @@ func TestLoadSnapshotStageSessionByCanonicalStatus(t *testing.T) {
 				t.Fatalf("stage session_id = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestLoadSnapshotPassesStageHistoryThrough keeps the projection's record of
+// a re-run stage: the stage it folds into and the earlier attempts it holds.
+func TestLoadSnapshotPassesStageHistoryThrough(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	retry := 1
+	loopState := loop.LoopState{
+		Projection: projection.SnapshotView{
+			Orders: []projection.OrderProjection{{
+				ID:     "ALE-9",
+				Status: string(state.OrderInReview),
+				Stages: []projection.StageProjection{
+					{TaskKey: "verify-ios", Status: string(state.StageFailed), SessionID: "s-failed", SupersededBy: &retry},
+					{TaskKey: "verify-ios", Status: string(state.StageCompleted), SessionID: "s-retry", EarlierAttempts: []projection.AttemptProjection{
+						{AttemptID: "a-0", SessionID: "s-failed", Status: string(state.AttemptFailed), StartedAt: now, CompletedAt: now.Add(time.Minute), Error: "commit stage failed"},
+					}},
+				},
+			}},
+		},
+	}
+
+	snap, err := LoadSnapshot(t.TempDir(), now, loopState)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+	stages := snap.Orders[0].Stages
+	if stages[0].SupersededBy == nil || *stages[0].SupersededBy != 1 {
+		t.Fatalf("failed stage superseded_by = %v, want 1", stages[0].SupersededBy)
+	}
+	want := []StageAttempt{{AttemptID: "a-0", SessionID: "s-failed", Status: "failed", StartedAt: now, CompletedAt: now.Add(time.Minute), Error: "commit stage failed"}}
+	if !reflect.DeepEqual(stages[1].EarlierAttempts, want) {
+		t.Fatalf("retry earlier attempts = %+v, want %+v", stages[1].EarlierAttempts, want)
 	}
 }

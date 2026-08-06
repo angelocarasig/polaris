@@ -208,6 +208,7 @@ func TestLoopDirectoryFixtures(t *testing.T) {
 				l.config = cfg
 				if idx == 0 {
 					applyFixtureDeliveryOrders(t, l, setup.DeliveryOrderIDs)
+					adoptFixtureTargets(t, l, setup.AdoptedTargets)
 				}
 				if setup.RunStartupReconcile && idx == 0 {
 					if err := l.loadOrBootstrapCanonical(); err != nil {
@@ -324,6 +325,30 @@ func applyFixtureAdoptedTargets(t *testing.T, l *Loop, targets []loopFixtureAdop
 		if err := os.WriteFile(filepath.Join(sessionDir, "process.json"), procMeta, 0o644); err != nil {
 			t.Fatalf("write adopted session process.json %s: %v", sessionDir, err)
 		}
+	}
+}
+
+// adoptFixtureTargets adopts each target's session the way startup
+// recovery does, so its order's active stage holds the session's attempt.
+func adoptFixtureTargets(t *testing.T, l *Loop, targets []loopFixtureAdoptedTarget) {
+	t.Helper()
+	if len(targets) == 0 {
+		return
+	}
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		t.Fatalf("load canonical before adoption: %v", err)
+	}
+	orderMap := map[string]Order{}
+	for _, order := range legacyOrdersView(l.canonical).Orders {
+		orderMap[order.ID] = order
+	}
+	for _, target := range targets {
+		targetID := strings.TrimSpace(target.ID)
+		sessionID := strings.TrimSpace(target.SessionID)
+		if targetID == "" || sessionID == "" {
+			continue
+		}
+		l.adoptSession(orderMap, targetID, sessionID)
 	}
 }
 

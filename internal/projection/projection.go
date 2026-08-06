@@ -197,12 +197,13 @@ func projectStages(stages []state.StageNode) []StageProjection {
 			extra = nil
 		}
 		var startedAt, completedAt time.Time
-		var note string
+		var note, sessionID string
 		if n := len(stage.Attempts); n > 0 {
 			last := stage.Attempts[n-1]
 			startedAt = normalizeTime(last.StartedAt)
 			completedAt = normalizeTime(last.CompletedAt)
 			note = stageNote(stage.Status, last)
+			sessionID = last.SessionID
 		}
 		projected = append(projected, StageProjection{
 			TaskKey:     stage.TaskKey,
@@ -219,9 +220,69 @@ func projectStages(stages []state.StageNode) []StageProjection {
 			StartedAt:   startedAt,
 			CompletedAt: completedAt,
 			Note:        note,
+			SessionID:   sessionID,
 		})
 	}
+	foldSupersededStages(stages, projected)
 	return projected
+}
+
+// foldSupersededStages marks each stage a later stage re-ran, and gives the
+// re-running stage the earlier attempts: those of the stages it superseded,
+// then its own before the last.
+func foldSupersededStages(stages []state.StageNode, projected []StageProjection) {
+	type task struct {
+		key   string
+		round int
+	}
+	rerunBy := make(map[task]int, len(stages))
+	for i := len(stages) - 1; i >= 0; i-- {
+		stage := stages[i]
+		if stage.TaskKey == "" {
+			continue
+		}
+		t := task{stage.TaskKey, stage.ReviewRound}
+		if by, ok := rerunBy[t]; ok && endedWithoutRun(stage) {
+			projected[i].SupersededBy = &by
+			continue
+		}
+		rerunBy[t] = i
+	}
+
+	for i, stage := range stages {
+		owner := i
+		if by := projected[i].SupersededBy; by != nil {
+			owner = *by
+		}
+		attempts := stage.Attempts
+		if owner == i && len(attempts) > 0 {
+			attempts = attempts[:len(attempts)-1]
+		}
+		for _, attempt := range attempts {
+			projected[owner].EarlierAttempts = append(projected[owner].EarlierAttempts, AttemptProjection{
+				AttemptID:   attempt.AttemptID,
+				SessionID:   attempt.SessionID,
+				Status:      string(attempt.Status),
+				StartedAt:   normalizeTime(attempt.StartedAt),
+				CompletedAt: normalizeTime(attempt.CompletedAt),
+				Error:       strings.TrimSpace(attempt.Error),
+			})
+		}
+	}
+}
+
+// endedWithoutRun reports a stage that is over but never finished a run of
+// its own: it failed, was skipped or cancelled, or was marked completed
+// while holding no attempt, as ALE-9's phantom verify-ios was.
+func endedWithoutRun(stage state.StageNode) bool {
+	switch stage.Status {
+	case state.StageFailed, state.StageSkipped, state.StageCancelled:
+		return true
+	case state.StageCompleted:
+		return len(stage.Attempts) == 0
+	default:
+		return false
+	}
 }
 
 // stageNote is what a stage's last attempt says about where it stopped: its

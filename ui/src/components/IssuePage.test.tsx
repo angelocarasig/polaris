@@ -12,7 +12,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentFeed } from "./AgentFeed";
 import { IssuePage } from "./IssuePage";
 import { validateReviewSearch } from "~/lib/reviews";
-import { buildDelivery, buildOrder, buildSession, buildSnapshot, buildStage } from "~/test-utils";
+import {
+  buildALE9Order,
+  buildDelivery,
+  buildOrder,
+  buildSession,
+  buildSnapshot,
+  buildStage,
+} from "~/test-utils";
 import type { Snapshot } from "~/client";
 
 let mockSnapshot: Snapshot = buildSnapshot();
@@ -180,6 +187,24 @@ describe("IssuePage", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Dropped" })).toBeInTheDocument();
     expect(screen.getByText("Order cancelled")).toBeInTheDocument();
     expect(screen.getByText(/No agent has run/)).toBeInTheDocument();
+  });
+
+  it("shows ALE-9's latest agent and one row per stage that ran", async () => {
+    mockSnapshot = buildSnapshot({ updated_at: NOW, orders: [buildALE9Order()] });
+    await renderIssue("ALE-9");
+
+    const feed = within(screen.getByRole("region", { name: "Latest agent feed" }));
+    expect(feed.getByText("Latest agent · reflect")).toBeInTheDocument();
+    expect(feed.getByRole("link", { name: "Open feed" })).toHaveAttribute(
+      "href",
+      "/actor/ale-9-63474b4a-20261130-071307-c1c5a3",
+    );
+    expect(screen.queryByText(/No agent has run/)).not.toBeInTheDocument();
+
+    const workpad = within(screen.getByRole("region", { name: "Workpad" }));
+    expect(
+      workpad.getAllByText(/./, { selector: ".workpad-name" }).map((el) => el.textContent),
+    ).toEqual(["execute", "verify-ios", "test-proof", "docs", "quality", "reflect"]);
   });
 
   it("goes from the issue to a stage's feed and back", async () => {

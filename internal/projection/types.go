@@ -66,6 +66,26 @@ type StageProjection struct {
 	// Note is the last attempt's error for a failed stage, or why a stage
 	// in review was parked; empty otherwise.
 	Note string `json:"note,omitempty"`
+	// SessionID is the session of the stage's last attempt; empty for a
+	// stage that never ran.
+	SessionID string `json:"session_id,omitempty"`
+	// SupersededBy is the index of the later stage that re-ran this one:
+	// the same task in the same review round, after this stage ended
+	// without finishing a run. That stage's row stands for both.
+	SupersededBy *int `json:"superseded_by,omitempty"`
+	// EarlierAttempts are the runs this stage's row folds in before its last
+	// attempt: the attempts of the stages it superseded, then its own.
+	EarlierAttempts []AttemptProjection `json:"earlier_attempts,omitempty"`
+}
+
+// AttemptProjection is one earlier run of a stage.
+type AttemptProjection struct {
+	AttemptID   string    `json:"attempt_id"`
+	SessionID   string    `json:"session_id,omitempty"`
+	Status      string    `json:"status"`
+	StartedAt   time.Time `json:"started_at,omitzero"`
+	CompletedAt time.Time `json:"completed_at,omitzero"`
+	Error       string    `json:"error,omitempty"`
 }
 
 // SnapshotView is the projected payload used by the snapshot API.

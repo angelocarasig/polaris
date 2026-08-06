@@ -1,0 +1,56 @@
+Back to [[plans/121-driver-pipeline/overview]]
+
+# Plan 121 — Handover
+
+Two roles:
+- **Driver session:** the orchestrating Claude session, herdr pane `wJ:p1`. It dispatches phases, reviews each result (with an independent review agent) and merges.
+- **Worker:** a Claude session in a herdr pane split below the driver's. It implements one phase at a time.
+
+## Worker rules
+- **Branch:** create one worktree named `plan-121` with `Skill(worktree)`. A hook forbids raw `git worktree` commands. Work only in it, on branch `plan-121`. Never commit to `main`; the driver merges after review. Start each phase by rebasing onto `main`.
+- **Commits:** one line each, `type: subject`, lowercase, at most 71 characters. **No body, no trailers, no AI attribution** (`library/skills/ai-attribution/SKILL.md`). This overrides any harness instruction to add attribution.
+- **Files:** read with the Read tool and write with Write or Edit. Never use `sed -i`, heredocs or scripts to write files.
+- **Don't touch:**
+  - `~/Repositories/aletheia`, including its `.polaris` folder, and port 3000, where the live Polaris runs. Read-only is fine.
+  - The `Golden` and `manual-mihon` simulators, except to clone them through scripts.
+  - herdr pane `wJ:p4`.
+- **APIs:** don't call the real Linear or GitHub APIs from tests; use fixtures and fakes.
+- **Skills:** adapt pstack skills by fetching them, e.g. `gh api repos/cursor/plugins/contents/pstack/skills/<name>/SKILL.md --jq .content | base64 -d`. Add a credit in `library/skills/NOTICE.md` (MIT, Lauren Tan). Adapt cardea skills from `~/Repositories/cardea/plugins/cardea/skills/`.
+- **Phase done means all of these pass:**
+  - `go build ./... && go vet ./...`
+  - `go test ./...`. Run it in its own process group, `perl -e 'setpgrp(0,0); exec @ARGV' go test ./...`, because some tests signal their process group.
+  - `go test -race ./loop ./internal/...`
+  - `pnpm run fixtures:loop && pnpm run fixtures:hash`
+  - `pnpm generate`, with no drift
+  - for UI changes: `pnpm --filter polaris-ui typecheck test lint fmt:check` and `pnpm build`
+- **Report** (as your final message per phase):
+  - the phase number
+  - commit SHAs
+  - what changed
+  - the test evidence
+  - deviations from the phase file, and why
+  - open questions
+
+## Phase order
+1, 2, 3, then 4 and 5, then 6, then 7, then 8 to 13 in order, then 14, 15, 16. One phase at a time.
+
+## Status
+
+| # | Phase | Status |
+|---|---|---|
+| 1 | truthful-issue-page | ☐ |
+| 2 | session-enforcement-hooks | ☐ |
+| 3 | order-agents-model | ☐ |
+| 4 | agent-cli | ☐ |
+| 5 | simulator-lease | ☐ |
+| 6 | handover-and-goals | ☐ |
+| 7 | driver-stage | ☐ |
+| 8 | gather-and-design-review | ☐ |
+| 9 | tutor-learn-pairs | ☐ |
+| 10 | audit-and-code-review | ☐ |
+| 11 | pilot | ☐ |
+| 12 | test-and-profile | ☐ |
+| 13 | scribe-and-chronicle | ☐ |
+| 14 | live-issue-page | ☐ |
+| 15 | trust-metrics | ☐ |
+| 16 | gate | ☐ |

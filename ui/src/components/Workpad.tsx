@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { formatDuration, useSendControl } from "~/client";
-import type { Order, ProofKind, StageKind, StageStatus } from "~/client";
+import type { Order, ProofKind, StageAttempt, StageKind, StageStatus } from "~/client";
 import { isReviewOrder } from "~/lib/reviews";
-import { workpadRows } from "~/lib/workpad";
+import { attemptDurationSeconds, earlierAttemptsSummary, workpadRows } from "~/lib/workpad";
 import type { ProofChip, WorkpadStageRow } from "~/lib/workpad";
 import { UNCONFIRMED_AFTER_MS } from "./ReviewHeader";
 
@@ -182,6 +182,56 @@ function ParkedStage({ orderId, note }: { orderId: string; note?: string }) {
   );
 }
 
+const ATTEMPT_STATUS: Record<string, string> = {
+  launching: "Starting",
+  running: "Running",
+  completed: "Done",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
+// EarlierAttempts folds the runs before a stage's last attempt into one
+// closed line with the newest error, so a retry does not read as two
+// stages. Opened, it lists every run, oldest first.
+function EarlierAttempts({ attempts }: { attempts: StageAttempt[] }) {
+  const lastError = attempts.findLast((attempt) => attempt.error)?.error;
+  return (
+    <details className="workpad-attempts" role="group" aria-label="Earlier attempts">
+      <summary className="workpad-attempts-summary">
+        <span>{earlierAttemptsSummary(attempts)}</span>
+        {lastError && <span className="workpad-attempts-error">: {lastError}</span>}
+      </summary>
+      <ol className="workpad-attempts-list">
+        {attempts.map((attempt) => {
+          const seconds = attemptDurationSeconds(attempt);
+          return (
+            <li key={attempt.attempt_id} className="workpad-attempt">
+              <div className="workpad-attempt-head">
+                <span className="workpad-attempt-status">
+                  {ATTEMPT_STATUS[attempt.status] ?? attempt.status}
+                </span>
+                {seconds !== null && (
+                  <span className="workpad-duration">{formatDuration(seconds)}</span>
+                )}
+                {attempt.session_id && (
+                  <Link
+                    to="/actor/$id"
+                    params={{ id: attempt.session_id }}
+                    className="workpad-attempt-link"
+                  >
+                    Open feed
+                  </Link>
+                )}
+              </div>
+              {attempt.error && <p className="workpad-note workpad-note-failed">{attempt.error}</p>}
+            </li>
+          );
+        })}
+      </ol>
+    </details>
+  );
+}
+
 function StageRow({ order, row }: { order: Order; row: WorkpadStageRow }) {
   const { stage } = row;
   const status = STATUS[stage.status];
@@ -203,6 +253,7 @@ function StageRow({ order, row }: { order: Order; row: WorkpadStageRow }) {
       )}
       {stage.status === "review" && <ParkedStage orderId={order.id} note={stage.note} />}
       {row.proof.length > 0 && <ProofChips order={order} chips={row.proof} />}
+      {row.earlierAttempts.length > 0 && <EarlierAttempts attempts={row.earlierAttempts} />}
     </li>
   );
 }
@@ -219,8 +270,9 @@ export function Workpad({ order, now }: { order: Order; now: number }) {
   const { delivery } = order;
   const issue = delivery?.issue;
   const pr = delivery?.pr;
-  const done = order.stages.filter(
-    (s) => s.status === "completed" || s.status === "skipped",
+  const stageRows = rows.filter((row) => row.type === "stage");
+  const done = stageRows.filter(
+    ({ stage }) => stage.status === "completed" || stage.status === "skipped",
   ).length;
 
   return (
@@ -244,7 +296,7 @@ export function Workpad({ order, now }: { order: Order; now: number }) {
           <span className="workpad-meta">Round {delivery.review_round}</span>
         )}
         <span className="workpad-meta workpad-progress">
-          {done}/{order.stages.length}
+          {done}/{stageRows.length}
         </span>
       </div>
       <ol className="workpad-list">

@@ -96,14 +96,25 @@ func (s *reviewSequence) rework(round int, summary string) {
 	})
 }
 
-// completeRemaining completes every pending stage in order, each with a new
-// head commit.
+// dispatch starts a session on the stage at index, as the loop does before
+// the stage can complete.
+func (s *reviewSequence) dispatch(index int) {
+	s.t.Helper()
+	s.apply(ingest.EventDispatchCompleted, map[string]any{
+		"order_id": deliveryOrderID, "stage_index": index,
+		"attempt_id": fmt.Sprintf("%s-%d-attempt-0", deliveryOrderID, index), "session_id": fmt.Sprintf("s-%d", index),
+	})
+}
+
+// completeRemaining runs every pending stage in order, each completing with
+// a new head commit.
 func (s *reviewSequence) completeRemaining() {
 	s.t.Helper()
 	for _, stage := range s.order().Stages {
 		if stage.Status.IsTerminal() {
 			continue
 		}
+		s.dispatch(stage.StageIndex)
 		s.apply(ingest.EventStageCompleted, map[string]any{
 			"order_id": deliveryOrderID, "stage_index": stage.StageIndex,
 			"head_sha": "head-" + stage.TaskKey,
@@ -236,6 +247,7 @@ func TestResolveFindingEverythingUpstreamClosesOrder(t *testing.T) {
 	s.failLand("conflict")
 	s.requireStages("execute:completed", "test-proof:completed", "land:failed", "resolve:pending", "test-proof:pending")
 
+	s.dispatch(3)
 	s.apply(ingest.EventStageCompleted, map[string]any{
 		"order_id": deliveryOrderID, "stage_index": 3, "head_sha": newBase, "base_sha": newBase,
 	})

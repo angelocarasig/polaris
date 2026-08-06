@@ -98,3 +98,100 @@ export function buildSnapshot(overrides?: Partial<Snapshot>): Snapshot {
     ...overrides,
   };
 }
+
+const ALE9_COMMIT_ERROR =
+  "commit stage: stage changes in worktree ale-9-63474b4a: exit status 1: The following paths are ignored by one of your .gitignore files:\n.polaris";
+
+// buildALE9Order is ALE-9 as the snapshot sends it: verify-ios failed at
+// commit, a verify-ios that never ran was marked completed, and a third
+// verify-ios ran after a restart cleared its first attempt. The first two
+// fold into the third, which holds their attempts.
+export function buildALE9Order(): Order {
+  const ran = (task_key: string, session: string, overrides: Partial<Stage>): Stage =>
+    buildStage({
+      task_key,
+      skill: task_key,
+      kind: "proof",
+      status: "completed",
+      session_id: `ale-9-63474b4a-${session}`,
+      ...overrides,
+    });
+  return buildOrder({
+    id: "ALE-9",
+    title: "Full scan and refactor of repo",
+    status: "in_review",
+    stages: [
+      ran("execute", "20261129-094311-497bd1", {
+        kind: "work",
+        started_at: "2026-11-29T09:43:11Z",
+        completed_at: "2026-11-29T09:46:24Z",
+      }),
+      buildStage({
+        task_key: "verify-ios",
+        skill: "verify-ios",
+        kind: "proof",
+        status: "failed",
+        session_id: "ale-9-63474b4a-20261129-094624-f721b4",
+        started_at: "2026-11-29T09:46:24Z",
+        completed_at: "2026-11-29T10:05:37Z",
+        note: ALE9_COMMIT_ERROR,
+        superseded_by: 3,
+      }),
+      buildStage({ task_key: "verify-ios", kind: "proof", status: "completed", superseded_by: 3 }),
+      ran("verify-ios", "20261130-070758-5e98f5", {
+        kind: "work",
+        started_at: "2026-11-30T07:07:58Z",
+        completed_at: "2026-11-30T07:08:39Z",
+        earlier_attempts: [
+          {
+            attempt_id: "ALE-9-1-attempt-0",
+            session_id: "ale-9-63474b4a-20261129-094624-f721b4",
+            status: "failed",
+            started_at: "2026-11-29T09:46:24Z",
+            completed_at: "2026-11-29T10:05:37Z",
+            error: ALE9_COMMIT_ERROR,
+          },
+          {
+            attempt_id: "ALE-9-2-attempt-0",
+            session_id: "ale-9-63474b4a-20261129-100637-bed537",
+            status: "failed",
+            started_at: "2026-11-29T10:06:37Z",
+            completed_at: "2026-11-30T07:07:56Z",
+            error: "restart cleared stale dispatch",
+          },
+        ],
+      }),
+      ran("test-proof", "20261130-070839-eb381d", {
+        started_at: "2026-11-30T07:08:39Z",
+        completed_at: "2026-11-30T07:11:52Z",
+      }),
+      ran("docs", "20261130-071152-f3a045", {
+        started_at: "2026-11-30T07:11:52Z",
+        completed_at: "2026-11-30T07:12:07Z",
+      }),
+      ran("quality", "20261130-071207-e4b5de", {
+        started_at: "2026-11-30T07:12:07Z",
+        completed_at: "2026-11-30T07:13:07Z",
+      }),
+      ran("reflect", "20261130-071307-c1c5a3", {
+        kind: "work",
+        started_at: "2026-11-30T07:13:07Z",
+        completed_at: "2026-11-30T07:15:53Z",
+      }),
+    ],
+    delivery: buildDelivery({
+      issue: { key: "ALE-9", title: "Full scan and refactor of repo", state: "in_review" },
+      pr: { number: 1, url: "https://github.com/aletheia-ios/aletheia/pull/1", draft: false },
+      review_round: 0,
+      proof: [
+        buildProofItem({ id: "p-video", kind: "video", stage: "verify-ios" }),
+        buildProofItem({ id: "p-shot-1", kind: "screenshot", stage: "verify-ios" }),
+        buildProofItem({ id: "p-shot-2", kind: "screenshot", stage: "verify-ios" }),
+        buildProofItem({ id: "p-shot-3", kind: "screenshot", stage: "verify-ios" }),
+        buildProofItem({ id: "p-tests", kind: "tests", stage: "test-proof" }),
+        buildProofItem({ id: "p-docs", kind: "docs", stage: "docs" }),
+        buildProofItem({ id: "p-quality", kind: "quality", stage: "quality" }),
+      ],
+    }),
+  });
+}
