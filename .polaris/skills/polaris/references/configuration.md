@@ -93,6 +93,24 @@ Delivery to GitHub is on when the git remote `remote` names is on github.com; th
 |-------|------|---------|-------------|
 | `interval` | duration | `"30s"` | How often to read tracker and GitHub state; at least `"5s"` |
 
+## `[enforce]`
+
+Checks Polaris runs in every local Claude session it starts, as Claude Code hooks passed with `--settings`.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `format` | string | `""` | Run after each Edit or Write, `{files}` replaced by the touched file; empty skips |
+| `lint` | string | `""` | Run after `format`; a failure blocks the agent with the output; empty skips |
+| `allow_markdown` | bool | `false` | Let agents create new markdown files. Otherwise refused unless `POLARIS_ALLOW_MD=1` or under `.polaris/state/` |
+| `ratchet` | array of tables | Swift seeds | `{name, pattern, glob}` entries `polaris enforce ratchet` counts; `ratchet = []` counts nothing |
+
+`pattern` is a Go regular expression, matched per line. A `glob` without a slash matches file names (`"*.swift"`), one with a slash repo-relative paths. The seeds are `asyncAfter`, `Task.sleep` and `discarded try?` in `*.swift`. `polaris enforce ratchet` fails when a count is higher than at the order's base commit.
+
+```toml
+[enforce]
+lint = "swiftlint lint --strict {files}"
+```
+
 ## `[runtime]`
 
 | Field | Type | Default | Description |

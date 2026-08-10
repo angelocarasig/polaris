@@ -27,6 +27,41 @@ type Config struct {
 	Proof       ProofConfig       `toml:"proof"`
 	Tracker     TrackerConfig     `toml:"tracker"`
 	Polling     PollingConfig     `toml:"polling"`
+	Enforce     EnforceConfig     `toml:"enforce"`
+}
+
+// EnforceConfig is the [enforce] section: the checks Polaris runs inside
+// every agent session through Claude Code hooks, and the quick-fix ratchet.
+type EnforceConfig struct {
+	// Format and Lint run after each Edit or Write, in that order, with
+	// {files} replaced by the touched files. Empty skips the step.
+	Format string `toml:"format"`
+	Lint   string `toml:"lint"`
+	// Ratchet lists the patterns `polaris enforce ratchet` counts. Unset
+	// means DefaultRatchetPatterns; an empty list counts nothing.
+	Ratchet []RatchetPattern `toml:"ratchet"`
+	// AllowMarkdown lets agents create new markdown files.
+	AllowMarkdown bool `toml:"allow_markdown"`
+}
+
+// RatchetPattern is one quick fix the ratchet keeps from growing: a regular
+// expression counted in every file Glob matches. A Glob without a slash
+// matches the file name, one with a slash the repo-relative path.
+type RatchetPattern struct {
+	Name    string `toml:"name"`
+	Pattern string `toml:"pattern"`
+	Glob    string `toml:"glob"`
+}
+
+// DefaultRatchetPatterns are the Swift quick fixes counted when [enforce]
+// sets no ratchet: delays and sleeps that paper over ordering, and errors
+// thrown away by a try? whose result nothing reads.
+func DefaultRatchetPatterns() []RatchetPattern {
+	return []RatchetPattern{
+		{Name: "asyncAfter", Pattern: `\.asyncAfter\(`, Glob: "*.swift"},
+		{Name: "Task.sleep", Pattern: `Task\.sleep\(`, Glob: "*.swift"},
+		{Name: "discarded try?", Pattern: `^\s*(_\s*=\s*)?try\?`, Glob: "*.swift"},
+	}
 }
 
 // PollingConfig is the [polling] section: how often the loop reads tracker
@@ -233,6 +268,7 @@ const (
 	DiagnosticCodeConfigFieldUnknown         = "config_field_unknown"
 	DiagnosticCodeConfigValueNormalized      = "config_value_normalized"
 	DiagnosticCodeProofIOSInvalid            = "proof_ios_invalid"
+	DiagnosticCodeEnforceRatchetInvalid      = "enforce_ratchet_invalid"
 	DiagnosticCodeLinearTargetConflict       = "tracker_linear_target_conflict"
 	DiagnosticCodeLinearStateUnknown         = "tracker_linear_state_unknown"
 )
@@ -296,6 +332,7 @@ func DefaultConfig() Config {
 		},
 		Tracker: TrackerConfig{Linear: defaultLinearConfig()},
 		Polling: defaultPollingConfig(),
+		Enforce: EnforceConfig{Ratchet: DefaultRatchetPatterns()},
 	}
 }
 

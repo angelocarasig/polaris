@@ -197,6 +197,10 @@ func applyDefaultsFromMetadata(config *Config, metadata toml.MetaData, diagnosti
 	if !metadata.IsDefined("polling", "interval") {
 		config.Polling = defaultPollingConfig()
 	}
+
+	if !metadata.IsDefined("enforce", "ratchet") {
+		config.Enforce.Ratchet = DefaultRatchetPatterns()
+	}
 }
 
 func appendUndecodedDiagnostics(metadata toml.MetaData, diagnostics *[]ConfigDiagnostic) {
@@ -374,6 +378,7 @@ func normalizeParsedValues(config *Config, metadata toml.MetaData, diagnostics *
 
 	normalizeLinear(&config.Tracker.Linear, diagnostics)
 	normalizePolling(&config.Polling, diagnostics)
+	normalizeEnforce(&config.Enforce, diagnostics)
 }
 
 // normalizePolling parses [polling] interval. An unparsable or non-positive

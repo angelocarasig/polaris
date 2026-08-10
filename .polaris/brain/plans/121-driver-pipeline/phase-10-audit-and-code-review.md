@@ -12,6 +12,7 @@ Mechanical checks first, judgment last. Output `audit.md` listing findings with 
 - **Commit format and AI mentions** (`ai-attribution`).
 - **UI copy** against cardea's `ux-writing` rules.
 - **Hygiene:** no debug prints, no TEMP code, no magic numbers, descriptive names. Schema changes and new dependencies are flagged.
+- **New markdown:** every `.md` file the diff adds is a finding unless the brief allowed markdown. The phase 2 Write hook doesn't see files written through Bash, so this check is the backstop.
 - **Doesn't fix anything.** Findings go to the driver for a fix round.
 
 ## `review-code` (reviewer, code pass)

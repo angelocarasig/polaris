@@ -210,6 +210,34 @@ An optional `.polaris/proof/pr-body.md` replaces the PR description's section la
 
 ---
 
+### `[enforce]`
+
+Checks Polaris runs inside every local Claude session it starts, as Claude Code hooks passed with `--settings`, plus the patterns `polaris enforce ratchet` keeps from growing. See [`polaris enforce`](/reference/cli#polaris-enforce).
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `format` | string | `""` | Shell command run after each Edit or Write, with `{files}` replaced by the touched file. Empty skips it |
+| `lint` | string | `""` | Shell command run after `format`. When it fails, its output goes back to the agent as a blocking message. Empty skips it |
+| `allow_markdown` | bool | `false` | Let agents create new markdown files. Without it, a Write that creates one is refused, unless the session has `POLARIS_ALLOW_MD=1` or the file is under `.polaris/state/` |
+| `ratchet` | array of tables | the Swift seeds | Patterns `polaris enforce ratchet` counts. `ratchet = []` counts nothing |
+
+Each `[[enforce.ratchet]]` entry has a unique `name`, a Go regular expression `pattern` (matched per line: `^` and `$` match at line breaks), and a `glob`. A glob without a slash matches file names, such as `"*.swift"`; one with a slash matches repo-relative paths. An entry missing a field, or with a bad pattern or glob, is ignored with a config warning.
+
+Without `ratchet`, Polaris counts three Swift quick fixes: `asyncAfter` (`\.asyncAfter\(`), `Task.sleep` (`Task\.sleep\(`), and `discarded try?` (a line starting with `try?` or `_ = try?`).
+
+```toml
+[enforce]
+format = "swiftformat {files}"
+lint = "swiftlint lint --strict {files}"
+
+[[enforce.ratchet]]
+name = "asyncAfter"
+pattern = '\.asyncAfter\('
+glob = "*.swift"
+```
+
+---
+
 ### `[runtime]`
 
 Controls which runtime executes agent sessions and per-runtime settings. See [Runtimes](/concepts/runtimes).

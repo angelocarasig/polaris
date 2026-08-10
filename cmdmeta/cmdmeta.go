@@ -73,6 +73,13 @@ func Commands() []Command {
 				{Name: "json", Type: "bool", Desc: "Print as JSON"},
 			}},
 		}},
+		{Name: "enforce", Short: "Run the checks Polaris enforces in agent sessions", Subcommands: []Command{
+			{Name: "hook", Short: "Handle a Claude Code hook event (pre-tool-use or post-tool-use) from stdin"},
+			{Name: "ratchet", Short: "Fail when a quick-fix pattern occurs more often than at the base commit", Flags: []Flag{
+				{Name: "base", Type: "string", Desc: "Commit to compare with (default: the order's base commit)"},
+				{Name: "order", Type: "string", Desc: "Order whose base commit to compare with (default: $POLARIS_ORDER_ID)"},
+			}},
+		}},
 		{Name: "reset", Short: "Clear all runtime state"},
 		{Name: "migrate", Short: "Convert a legacy project to the .polaris/ layout", Flags: []Flag{
 			{Name: "apply", Type: "bool", Desc: "Execute the migration plan instead of only printing it"},

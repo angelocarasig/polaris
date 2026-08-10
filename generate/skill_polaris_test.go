@@ -3,6 +3,8 @@ package generate
 import (
 	"strings"
 	"testing"
+
+	"github.com/angelocarasig/polaris/cmdmeta"
 )
 
 func TestGenerateSkillContent(t *testing.T) {
@@ -24,21 +26,14 @@ func TestGeneratedSkillContainsAllCommands(t *testing.T) {
 		t.Fatalf("GenerateSkillContent: %v", err)
 	}
 
-	requiredCommands := []string{
-		"polaris start",
-		"polaris status",
-		"polaris skills",
-		"polaris worktree",
-		"polaris schema",
-		"polaris event",
-		"polaris reset",
-		"polaris migrate",
-		"polaris proof",
-	}
-
-	for _, cmd := range requiredCommands {
-		if !strings.Contains(content, cmd) {
-			t.Errorf("generated skill missing command %q", cmd)
+	// Every command the CLI defines, so a new one cannot be left out. The
+	// version command is the --version flag's twin and needs no entry.
+	for _, cmd := range cmdmeta.Commands() {
+		if cmd.Name == "version" {
+			continue
+		}
+		if name := "polaris " + cmd.Name; !strings.Contains(content, name) {
+			t.Errorf("generated skill missing command %q", name)
 		}
 	}
 }

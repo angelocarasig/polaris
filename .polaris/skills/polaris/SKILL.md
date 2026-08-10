@@ -124,6 +124,17 @@ Relative paths resolve from the directory you run the command in. Each item is s
 
 Meta schemas: `tests` takes `{passed, failed, skipped, duration_s, coverage_pct, coverage_delta_pct?, failures: [{name, message, file, line}]}`; `docs` takes `{files: [{path, summary}]}`.
 
+### Enforcement
+
+Polaris installs Claude Code hooks in every local Claude session it starts. After each Edit or Write they run `[enforce]` `format`, then `lint`, on the file, and a lint failure comes back to the agent as a blocking message. A Write that creates a markdown file is refused unless `allow_markdown` is set, the session has `POLARIS_ALLOW_MD=1`, or the file is under `.polaris/state/`.
+
+| Command | Description |
+|---------|-------------|
+| `polaris enforce hook <event>` | Handle a `pre-tool-use` or `post-tool-use` hook event from stdin (used by the session hooks) |
+| `polaris enforce ratchet` | Count each `[[enforce.ratchet]]` pattern and fail when one occurs more often than at the order's base commit |
+| `polaris enforce ratchet --base <sha>` | Compare with a specific commit |
+| `polaris enforce ratchet --order <id>` | Compare with another order's base commit |
+
 Full CLI reference: docs/reference/cli.md
 
 ## Troubleshooting

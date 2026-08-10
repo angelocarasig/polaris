@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/angelocarasig/polaris/enforce"
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/filex"
 	"github.com/angelocarasig/polaris/internal/stringx"
@@ -241,6 +242,11 @@ func (d *ProcessDispatcher) buildCmd(req DispatchRequest, systemPrompt string) (
 		// bidirectional streaming. The prompt is sent as a user message
 		// through the claudeController rather than piped to stdin.
 		args = replaceFlag(args, "-p", "--input-format", "stream-json")
+		// The enforcement hooks run this loop's polaris binary, which only
+		// exists on this machine, so they go on local sessions alone.
+		if d.polarisBin != "" {
+			args = append(args, "--settings", enforce.SessionSettings(d.polarisBin))
+		}
 		args = append(args, extraArgs...)
 		return exec.Command(binary, args...), nil
 	}

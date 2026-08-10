@@ -38,8 +38,8 @@ Two roles:
 
 | # | Phase | Status |
 |---|---|---|
-| 1 | truthful-issue-page | ☐ |
-| 2 | session-enforcement-hooks | ☐ |
+| 1 | truthful-issue-page | ✅ reviewed and merged |
+| 2 | session-enforcement-hooks | ✅ reviewed and merged (follow-ups: hook timeout, file glob, injection test) |
 | 3 | order-agents-model | ☐ |
 | 4 | agent-cli | ☐ |
 | 5 | simulator-lease | ☐ |

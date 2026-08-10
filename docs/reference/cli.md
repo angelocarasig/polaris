@@ -117,6 +117,38 @@ polaris proof config [flags]
 
 ---
 
+## `polaris enforce`
+
+The checks Polaris enforces in agent sessions. See [`[enforce]`](/reference/configuration#enforce).
+
+### `polaris enforce hook`
+
+Handle one Claude Code hook event, `pre-tool-use` or `post-tool-use`, read as JSON from stdin. Polaris passes these hooks to every local Claude session it starts, through `--settings`, so you don't run this yourself.
+
+- `pre-tool-use` refuses a Write that creates a markdown file, unless `allow_markdown` is set, the session has `POLARIS_ALLOW_MD=1`, or the file is under `.polaris/state/`.
+- `post-tool-use` runs `format`, then `lint`, on the file an Edit or Write touched, in the session's working directory. When either fails, its output goes back to the agent as a blocking message.
+
+```
+polaris enforce hook <event>
+```
+
+### `polaris enforce ratchet`
+
+Count each `[[enforce.ratchet]]` pattern in the working tree (tracked files and untracked files git doesn't ignore) and at a base commit, and fail when a count went up. The output lists each pattern's counts and, for one that rose, every matching line in the files whose count rose. The base commit's counts are kept in `.polaris/state/ratchet.json`, per commit and pattern.
+
+```
+polaris enforce ratchet [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--base` | string | the order's base commit | Commit to compare with |
+| `--order` | string | `$POLARIS_ORDER_ID` | Order whose base commit to compare with |
+
+It counts the directory in `POLARIS_WORKTREE`, else the one you run it in.
+
+---
+
 ## `polaris schema`
 
 Print generated schema docs for Polaris runtime contracts. Takes a target argument: `mise`, `orders` or `status`.
