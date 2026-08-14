@@ -12,9 +12,23 @@ func (l *Loop) runMonitorPass(ctx context.Context) {
 	if l.deps.Monitor == nil {
 		return
 	}
-	if _, err := l.deps.Monitor.RunOnce(ctx); err != nil {
+	if _, err := l.deps.Monitor.RunOnce(ctx, l.liveSessionIDs()); err != nil {
 		l.logger.Warn("monitor run failed", "error", err)
 	}
+}
+
+// liveSessionIDs are the sessions the loop runs: its cooks, the sessions
+// it adopted at startup and an in-flight bootstrap. Only these may be
+// signalled.
+func (l *Loop) liveSessionIDs() []string {
+	ids := l.adoptedSessionIDsSnapshot()
+	for _, cook := range l.cooks.activeCooksByOrder {
+		ids = append(ids, cook.session.ID())
+	}
+	if l.bootstrapInFlight != nil {
+		ids = append(ids, l.bootstrapInFlight.session.ID())
+	}
+	return ids
 }
 
 // enqueueTerminalActiveCompletions bridges monitor-derived terminal statuses

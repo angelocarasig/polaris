@@ -296,7 +296,7 @@ type fakeMiseResult struct {
 
 type fakeMonitor struct{}
 
-func (fakeMonitor) RunOnce(_ context.Context) ([]monitor.SessionMeta, error) {
+func (fakeMonitor) RunOnce(_ context.Context, _ []string) ([]monitor.SessionMeta, error) {
 	return nil, nil
 }
 

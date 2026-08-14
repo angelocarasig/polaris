@@ -58,6 +58,48 @@ glob = "*.swift"
 	}
 }
 
+func TestEnforceCommandGlobs(t *testing.T) {
+	cfg, diagnostics, err := parseWithDiagnostics([]byte(`
+[enforce]
+format = "swiftformat {files}"
+format_glob = " App/**/*.swift "
+lint = "swiftlint lint {files}"
+lint_glob = "*.swift"
+`))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(diagnostics) != 0 {
+		t.Fatalf("unexpected diagnostics: %#v", diagnostics)
+	}
+	if cfg.Enforce.FormatGlob != "App/**/*.swift" || cfg.Enforce.LintGlob != "*.swift" {
+		t.Fatalf("globs = %q, %q", cfg.Enforce.FormatGlob, cfg.Enforce.LintGlob)
+	}
+}
+
+// A malformed glob turns its command off with a warning: running the command
+// on every file instead could fail on files it was never meant for.
+func TestEnforceMalformedCommandGlobDisablesTheCommand(t *testing.T) {
+	cfg, diagnostics, err := parseWithDiagnostics([]byte(`
+[enforce]
+format = "swiftformat {files}"
+format_glob = "["
+lint = "swiftlint lint {files}"
+lint_glob = "*.swift"
+`))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if cfg.Enforce.Format != "" || cfg.Enforce.Lint != "swiftlint lint {files}" {
+		t.Fatalf("Enforce = %#v, want format off and lint kept", cfg.Enforce)
+	}
+	if len(diagnostics) != 1 || diagnostics[0].FieldPath != "enforce.format_glob" ||
+		diagnostics[0].Severity != DiagnosticSeverityWarning ||
+		diagnostics[0].Message != `enforce.format_glob "[" is malformed; format ignored` {
+		t.Fatalf("diagnostics = %#v", diagnostics)
+	}
+}
+
 // An explicit empty list turns the ratchet off rather than falling back to
 // the seeds.
 func TestEnforceEmptyRatchetKept(t *testing.T) {

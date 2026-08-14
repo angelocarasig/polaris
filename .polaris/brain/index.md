@@ -42,6 +42,7 @@
 - [[codebase/ios-simulator-capacity]]
 - [[codebase/linear-request-budget]]
 - [[codebase/loop-test-overlap-matrix]]
+- [[codebase/never-signal-an-unverified-pid]]
 - [[codebase/orders-lifecycle-defaults-on-promotion]]
 - [[codebase/persistent-scheduler-wakes-on-backlog-change]]
 - [[codebase/projection-owns-snapshot-active-order-ids]]

@@ -45,7 +45,7 @@ func (p *processRuntime) Recover(_ context.Context) ([]RecoveredSession, error) 
 		sessionID := entry.Name()
 		sessionDir := filepath.Join(sessionsDir, sessionID)
 
-		pid, err := procx.ReadPIDFile(filepath.Join(sessionDir, "process.json"))
+		id, err := procx.ReadIdentity(filepath.Join(sessionDir, "process.json"))
 		if err != nil {
 			// No process.json — skip.
 			continue
@@ -60,8 +60,9 @@ func (p *processRuntime) Recover(_ context.Context) ([]RecoveredSession, error) 
 			continue
 		}
 
-		if !procx.IsPIDAlive(pid) {
-			// Dead process — update meta.json status.
+		if !id.Live() {
+			// The process exited, and its PID may now be another process's:
+			// the session is over, so update meta.json status.
 			updated := strings.Replace(string(data), `"status":"running"`, `"status":"exited"`, 1)
 			_ = os.WriteFile(metaPath, []byte(updated), 0o644)
 			continue

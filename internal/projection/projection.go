@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -273,13 +274,15 @@ func foldSupersededStages(stages []state.StageNode, projected []StageProjection)
 
 // endedWithoutRun reports a stage that is over but never finished a run of
 // its own: it failed, was skipped or cancelled, or was marked completed
-// while holding no attempt, as ALE-9's phantom verify-ios was.
+// with no completed attempt, as ALE-9's phantom verify-ios was.
 func endedWithoutRun(stage state.StageNode) bool {
 	switch stage.Status {
 	case state.StageFailed, state.StageSkipped, state.StageCancelled:
 		return true
 	case state.StageCompleted:
-		return len(stage.Attempts) == 0
+		return !slices.ContainsFunc(stage.Attempts, func(a state.AttemptNode) bool {
+			return a.Status == state.AttemptCompleted
+		})
 	default:
 		return false
 	}

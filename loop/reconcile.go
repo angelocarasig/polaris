@@ -360,7 +360,7 @@ func (l *Loop) refreshAdoptedTargets() {
 		if stringx.Normalize(meta.Status) != "running" {
 			continue
 		}
-		if !monitor.SessionPIDAlive(l.runtimeDir, sessionID) {
+		if !monitor.SessionAlive(l.runtimeDir, sessionID) {
 			continue
 		}
 		nextTargets[target] = sessionID

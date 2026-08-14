@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/shellx"
@@ -25,6 +26,8 @@ type Hook struct {
 	Config config.EnforceConfig
 	// Getenv reads the session's environment.
 	Getenv func(string) string
+	// Timeout bounds format and lint together; zero means checkTimeout.
+	Timeout time.Duration
 }
 
 // toolCall is the part of a Claude Code hook's stdin JSON the handlers read.
@@ -58,6 +61,14 @@ type postToolUseOutput struct {
 	Reason   string `json:"reason"`
 }
 
+// postToolUseNote tells the agent something without blocking it.
+type postToolUseNote struct {
+	HookSpecificOutput struct {
+		HookEventName     string `json:"hookEventName"`
+		AdditionalContext string `json:"additionalContext"`
+	} `json:"hookSpecificOutput"`
+}
+
 // Run reads one hook event's JSON from r and writes its decision to w.
 // Nothing is written when the tool call is fine.
 func (h Hook) Run(ctx context.Context, event string, r io.Reader, w io.Writer) error {
@@ -78,8 +89,16 @@ func (h Hook) Run(ctx context.Context, event string, r io.Reader, w io.Writer) e
 			out.HookSpecificOutput.PermissionDecisionReason = reason
 			decision = out
 		}
-	} else if reason := h.checkEdit(ctx, in); reason != "" {
-		decision = postToolUseOutput{Decision: "block", Reason: reason}
+	} else {
+		switch found := h.checkEdit(ctx, in); {
+		case found.block != "":
+			decision = postToolUseOutput{Decision: "block", Reason: found.block}
+		case found.note != "":
+			var out postToolUseNote
+			out.HookSpecificOutput.HookEventName = "PostToolUse"
+			out.HookSpecificOutput.AdditionalContext = found.note
+			decision = out
+		}
 	}
 	if decision == nil {
 		return nil
@@ -117,33 +136,70 @@ func isMarkdown(path string) bool {
 	return false
 }
 
-// checkEdit formats, then lints, the file an Edit or Write touched, and
-// says why the agent must fix it, or "" when both pass.
-func (h Hook) checkEdit(ctx context.Context, in toolCall) string {
+// editCheck is what checking an edit found: a reason to block the agent, or
+// a note it should read without being blocked.
+type editCheck struct {
+	block, note string
+}
+
+// checkEdit formats, then lints, the file an Edit or Write touched, each
+// only when the file matches the command's glob. A failure blocks the agent.
+// Running out of time does not: the edit stands unchecked and the agent is
+// told, since a slow tool is not the agent's mistake.
+func (h Hook) checkEdit(ctx context.Context, in toolCall) editCheck {
 	switch in.ToolName {
 	case "Edit", "MultiEdit", "Write":
 	default:
-		return ""
+		return editCheck{}
 	}
 	path := in.path()
 	if path == "" {
-		return ""
+		return editCheck{}
 	}
-	steps := []struct{ name, command string }{
-		{"format", h.Config.Format},
-		{"lint", h.Config.Lint},
+	timeout := h.Timeout
+	if timeout <= 0 {
+		timeout = checkTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	steps := []struct{ name, command, glob string }{
+		{"format", h.Config.Format, h.Config.FormatGlob},
+		{"lint", h.Config.Lint, h.Config.LintGlob},
 	}
 	for _, step := range steps {
-		if step.command == "" {
+		if step.command == "" || !fileMatches(step.glob, path, in.CWD) {
 			continue
 		}
 		out, err := runShell(ctx, in.CWD, expandFiles(step.command, []string{path}))
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return editCheck{note: fmt.Sprintf("%s timed out after %s on %s, so the edit was not checked. "+
+				"Run it yourself before you finish.", step.name, timeout, path)}
+		}
 		if err != nil {
-			return fmt.Sprintf("%s failed on %s. Fix the cause in the code; do not silence the rule.\n%s",
-				step.name, path, clip(out, err))
+			return editCheck{block: fmt.Sprintf("%s failed on %s. Fix the cause in the code; do not silence the rule.\n%s",
+				step.name, path, clip(out, err))}
 		}
 	}
-	return ""
+	return editCheck{}
+}
+
+// fileMatches reports whether file is one a command with glob runs on. An
+// empty glob takes every file. A glob with a slash matches the path from
+// the session's directory, so a file outside it never matches one.
+func fileMatches(glob, file, dir string) bool {
+	if glob == "" {
+		return true
+	}
+	rel, err := filepath.Rel(dir, file)
+	if err != nil {
+		rel = file
+	}
+	rel = filepath.ToSlash(rel)
+	if strings.Contains(glob, "/") && (rel == ".." || strings.HasPrefix(rel, "../")) {
+		return false
+	}
+	return globMatch(glob, rel)
 }
 
 // expandFiles replaces {files} in command with the shell-quoted paths.
@@ -155,9 +211,16 @@ func expandFiles(command string, files []string) string {
 	return strings.ReplaceAll(command, "{files}", strings.Join(quoted, " "))
 }
 
+// runShell runs command with sh in dir. When ctx ends, the command's whole
+// process group is killed, so a linter the shell started does not outlive
+// the hook.
 func runShell(ctx context.Context, dir, command string) (string, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
 	cmd.Dir = dir
+	killGroupOnCancel(cmd)
+	// A child that keeps the output pipe open must not hold the hook past
+	// its timeout.
+	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }

@@ -8,9 +8,10 @@ import (
 	"github.com/angelocarasig/polaris/internal/procx"
 )
 
-// PidObserver checks session liveness by reading the PID from process.json
-// and probing it with kill(pid, 0). EPERM is treated as alive per
-// brain/codebase/unix-process-liveness-eperm.
+// PidObserver checks session liveness against the process identity recorded
+// in process.json: the PID must be running and have started when the
+// session's process did, so a PID the OS has since given to another process
+// does not count.
 type PidObserver struct {
 	runtimeDir string
 }
@@ -32,37 +33,34 @@ func (o *PidObserver) Observe(sessionID string) (Observation, error) {
 	if err != nil {
 		return Observation{}, err
 	}
-
-	pidPath := filepath.Join(o.runtimeDir, "sessions", sessionID, "process.json")
-	pid, err := procx.ReadPIDFile(pidPath)
-	if err != nil {
-		// No process.json — can't determine liveness, leave Alive=false.
-		return obs, nil
-	}
-
-	obs.Alive = procx.IsPIDAlive(pid)
+	obs.Alive = SessionAlive(o.runtimeDir, sessionID)
 	return obs, nil
 }
 
-// SessionPIDAlive returns true if the session's process.json PID is alive.
-// Returns false if process.json is missing or the PID is dead.
-func SessionPIDAlive(runtimeDir, sessionID string) bool {
-	pidPath := filepath.Join(runtimeDir, "sessions", sessionID, "process.json")
-	pid, err := procx.ReadPIDFile(pidPath)
-	if err != nil {
-		return false
+// sessionIdentity reads the process identity a session's process.json
+// records.
+func sessionIdentity(runtimeDir, sessionID string) (procx.Identity, error) {
+	return procx.ReadIdentity(filepath.Join(runtimeDir, "sessions", sessionID, "process.json"))
+}
+
+// SessionAlive reports whether the session's process is still running.
+// False when process.json is missing or names a process that has exited.
+func SessionAlive(runtimeDir, sessionID string) bool {
+	id, err := sessionIdentity(runtimeDir, sessionID)
+	return err == nil && id.Live()
+}
+
+// TerminateSession asks the session's process to stop. It signals nothing
+// unless the process is verifiably the session's.
+func TerminateSession(runtimeDir, sessionID string) {
+	if id, err := sessionIdentity(runtimeDir, sessionID); err == nil {
+		id.Terminate()
 	}
-	return procx.IsPIDAlive(pid)
 }
 
-// TerminateSessionByPID reads the PID from a session's process.json and
-// requests graceful termination.
-func TerminateSessionByPID(runtimeDir, sessionID string) {
-	terminateSessionByPID(runtimeDir, sessionID)
-}
-
-// ForceKillSessionByPID reads the PID from a session's process.json and
-// forcefully kills the process.
-func ForceKillSessionByPID(runtimeDir, sessionID string) {
-	forceKillSessionByPID(runtimeDir, sessionID)
+// ForceKillSession kills the session's process, as TerminateSession does.
+func ForceKillSession(runtimeDir, sessionID string) {
+	if id, err := sessionIdentity(runtimeDir, sessionID); err == nil {
+		id.ForceKill()
+	}
 }

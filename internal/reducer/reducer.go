@@ -716,15 +716,19 @@ func dispatchedStageIndex(current state.State, payload orderStagePayload) int {
 	return payload.StageIndex
 }
 
-// completedStageStatus is the status a stage_completed leaves stage in. A
-// stage holding no attempt was never dispatched, so nothing ran: it is
-// skipped, never done. ALE-9 had one, completed by a result meant for the
-// stage before it, and an advance on a pending stage completes one too.
+// completedStageStatus is the status a stage_completed leaves stage in: done
+// only when one of its attempts completed a run. A stage with no attempt
+// was never dispatched (ALE-9 had one, completed by a result meant for the
+// stage before it), and one whose attempts all failed or were cancelled,
+// such as a stage advanced after a restart cleared its run, ran nothing to
+// completion: either is skipped, never done.
 func completedStageStatus(stage state.StageNode) state.StageLifecycleStatus {
-	if len(stage.Attempts) == 0 {
-		return state.StageSkipped
+	for _, attempt := range stage.Attempts {
+		if attempt.Status == state.AttemptCompleted {
+			return state.StageCompleted
+		}
 	}
-	return state.StageCompleted
+	return state.StageSkipped
 }
 
 func attemptIndexByID(attempts []state.AttemptNode, attemptID string) (int, bool) {
@@ -752,6 +756,11 @@ func finalizeAttempt(stage *state.StageNode, payload orderStagePayload, event in
 	}
 
 	attempt := stage.Attempts[attemptIndex]
+	// A run that failed or was cancelled stays so: a completion arriving
+	// later, such as an advance, never rewrites it as a success.
+	if status == state.AttemptCompleted && (attempt.Status == state.AttemptFailed || attempt.Status == state.AttemptCancelled) {
+		return
+	}
 	attempt.Status = status
 	attempt.CompletedAt = event.Timestamp
 	if payload.ExitCode != nil {

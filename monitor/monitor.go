@@ -39,7 +39,11 @@ func NewMonitor(runtimeDir string) *Monitor {
 	}
 }
 
-func (m *Monitor) RunOnce(ctx context.Context) ([]SessionMeta, error) {
+// RunOnce refreshes every session's meta.json. A finished session whose
+// process is still running is stopped only when it is in tracked, the
+// sessions the loop runs: the monitor never signals a session it was not
+// handed, so old session directories cannot point it at other processes.
+func (m *Monitor) RunOnce(ctx context.Context, tracked []string) ([]SessionMeta, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -50,6 +54,10 @@ func (m *Monitor) RunOnce(ctx context.Context) ([]SessionMeta, error) {
 	sessionIDs, err := listSessionIDs(m.runtimeDir)
 	if err != nil {
 		return nil, err
+	}
+	live := make(map[string]bool, len(tracked))
+	for _, id := range tracked {
+		live[id] = true
 	}
 
 	metas := make([]SessionMeta, 0, len(sessionIDs))
@@ -69,8 +77,8 @@ func (m *Monitor) RunOnce(ctx context.Context) ([]SessionMeta, error) {
 		}
 
 		meta := DeriveSessionMeta(sessionID, observation, claims, previous, now)
-		if shouldRepairTerminalAliveSession(observation, claims) {
-			TerminateSessionByPID(m.runtimeDir, sessionID)
+		if live[sessionID] && shouldRepairTerminalAliveSession(observation, claims) {
+			TerminateSession(m.runtimeDir, sessionID)
 			meta.Alive = false
 			meta.Stuck = false
 			if claims.Failed {
@@ -149,7 +157,8 @@ func (m *Monitor) Run(ctx context.Context) error {
 			if !m.shouldRunNow() {
 				continue
 			}
-			if _, err := m.RunOnce(ctx); err != nil {
+			// A standalone monitor tracks no loop sessions, so it signals none.
+			if _, err := m.RunOnce(ctx, nil); err != nil {
 				return err
 			}
 		}

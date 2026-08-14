@@ -53,6 +53,16 @@ func TestGlobMatchesBaseNameOrPath(t *testing.T) {
 		{"*.swift", "App/Reader.m", false},
 		{"App/*.swift", "App/Reader.swift", true},
 		{"App/*.swift", "App/Screens/Reader.swift", false},
+		// ** matches any number of directories, none included.
+		{"App/**/*.swift", "App/Reader.swift", true},
+		{"App/**/*.swift", "App/Screens/Reader/View.swift", true},
+		{"App/**/*.swift", "Other/Reader.swift", false},
+		{"**/*.swift", "Reader.swift", true},
+		{"**/*.swift", "App/Screens/Reader.swift", true},
+		{"App/**", "App/Screens/Reader.swift", true},
+		{"App/**", "Other/Reader.swift", false},
+		{"**/Tests/*.swift", "App/Tests/ReaderTests.swift", true},
+		{"**/Tests/*.swift", "App/Tests/Unit/ReaderTests.swift", false},
 	}
 	for _, tt := range tests {
 		if got := globMatch(tt.glob, tt.path); got != tt.want {

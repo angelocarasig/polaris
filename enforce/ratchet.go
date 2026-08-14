@@ -239,14 +239,36 @@ func countFiles(patterns []compiledPattern, files []sourceFile) map[string]map[s
 }
 
 // globMatch matches a glob without a slash against the file name, and one
-// with a slash against the repo-relative path.
+// with a slash against the slash-separated relative path, segment by
+// segment. A ** segment matches any number of directories, none included;
+// other segments follow path.Match.
 func globMatch(glob, file string) bool {
-	target := file
 	if !strings.Contains(glob, "/") {
-		target = path.Base(file)
+		ok, err := path.Match(glob, path.Base(file))
+		return err == nil && ok
 	}
-	ok, err := path.Match(glob, target)
-	return err == nil && ok
+	return matchSegments(strings.Split(glob, "/"), strings.Split(file, "/"))
+}
+
+func matchSegments(glob, file []string) bool {
+	for len(glob) > 0 {
+		if glob[0] == "**" {
+			for skip := 0; skip <= len(file); skip++ {
+				if matchSegments(glob[1:], file[skip:]) {
+					return true
+				}
+			}
+			return false
+		}
+		if len(file) == 0 {
+			return false
+		}
+		if ok, err := path.Match(glob[0], file[0]); err != nil || !ok {
+			return false
+		}
+		glob, file = glob[1:], file[1:]
+	}
+	return len(file) == 0
 }
 
 func anyGlob(patterns []compiledPattern) func(string) bool {

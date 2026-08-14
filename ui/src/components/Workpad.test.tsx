@@ -384,6 +384,29 @@ describe("Workpad", () => {
     expect(within(pending ?? document.body).getByText("Pending")).toBeInTheDocument();
   });
 
+  it("leaves skipped stages out of the progress count", async () => {
+    await renderWorkpad(
+      buildOrder({
+        id: "o-9",
+        delivery,
+        stages: [
+          buildStage({
+            task_key: "execute",
+            status: "completed",
+            started_at: at(0),
+            completed_at: at(5),
+          }),
+          buildStage({ task_key: "docs", kind: "proof", status: "skipped" }),
+          buildStage({ task_key: "quality", kind: "proof", status: "pending" }),
+        ],
+      }),
+    );
+
+    // One of the two stages that run is done; the skipped docs stage never ran.
+    expect(screen.getByText("1/2", { selector: ".workpad-progress" })).toBeInTheDocument();
+    expect(within(rowFor("docs")).getByText("Skipped")).toBeInTheDocument();
+  });
+
   it("brings the buttons back when the loop refuses or never acts", async () => {
     await renderWorkpad(
       buildOrder({ id: "o-7", stages: [buildStage({ task_key: "execute", status: "review" })] }),

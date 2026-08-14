@@ -37,6 +37,10 @@ type EnforceConfig struct {
 	// {files} replaced by the touched files. Empty skips the step.
 	Format string `toml:"format"`
 	Lint   string `toml:"lint"`
+	// FormatGlob and LintGlob limit each command to the files they match,
+	// by the ratchet's glob rules; empty means every file.
+	FormatGlob string `toml:"format_glob"`
+	LintGlob   string `toml:"lint_glob"`
 	// Ratchet lists the patterns `polaris enforce ratchet` counts. Unset
 	// means DefaultRatchetPatterns; an empty list counts nothing.
 	Ratchet []RatchetPattern `toml:"ratchet"`
@@ -46,7 +50,8 @@ type EnforceConfig struct {
 
 // RatchetPattern is one quick fix the ratchet keeps from growing: a regular
 // expression counted in every file Glob matches. A Glob without a slash
-// matches the file name, one with a slash the repo-relative path.
+// matches the file name; one with a slash matches the repo-relative path,
+// with ** for any number of directories.
 type RatchetPattern struct {
 	Name    string `toml:"name"`
 	Pattern string `toml:"pattern"`
@@ -269,6 +274,7 @@ const (
 	DiagnosticCodeConfigValueNormalized      = "config_value_normalized"
 	DiagnosticCodeProofIOSInvalid            = "proof_ios_invalid"
 	DiagnosticCodeEnforceRatchetInvalid      = "enforce_ratchet_invalid"
+	DiagnosticCodeEnforceGlobInvalid         = "enforce_glob_invalid"
 	DiagnosticCodeLinearTargetConflict       = "tracker_linear_target_conflict"
 	DiagnosticCodeLinearStateUnknown         = "tracker_linear_state_unknown"
 )

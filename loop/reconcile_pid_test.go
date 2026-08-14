@@ -10,6 +10,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/internal/procx"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
@@ -36,9 +37,10 @@ func TestRefreshAdoptedTargetsPrunesDeadPIDs(t *testing.T) {
 		}
 	}
 
-	// Write process.json: alive session gets our PID, dead session gets bogus PID.
-	writeProcessJSON(t, filepath.Join(runtimeDir, "sessions", aliveSessionID), os.Getpid())
-	writeProcessJSON(t, filepath.Join(runtimeDir, "sessions", deadSessionID), 2147483647)
+	// Write process.json: the alive session is this process, the dead one a
+	// bogus PID.
+	writeProcessJSON(t, filepath.Join(runtimeDir, "sessions", aliveSessionID), ownIdentity(t))
+	writeProcessJSON(t, filepath.Join(runtimeDir, "sessions", deadSessionID), procx.Identity{PID: 2147483647, PGID: 2147483647, Start: "1"})
 
 	l := &Loop{
 		projectDir: projectDir,
@@ -126,16 +128,28 @@ func TestRefreshAdoptedTargetsMissingProcessJSONPrunes(t *testing.T) {
 
 	l.refreshAdoptedTargets()
 
-	// Missing process.json means SessionPIDAlive returns false — session is pruned.
+	// Missing process.json means SessionAlive returns false — session is pruned.
 	if len(l.cooks.adoptedTargets) != 0 {
 		t.Fatalf("adoptedTargets = %d, want 0 (missing process.json)", len(l.cooks.adoptedTargets))
 	}
 }
 
-func writeProcessJSON(t *testing.T, sessionDir string, pid int) {
+// ownIdentity identifies the test process, a session that is alive.
+func ownIdentity(t *testing.T) procx.Identity {
+	t.Helper()
+	id, err := procx.Identify(os.Getpid())
+	if err != nil {
+		t.Fatalf("identify test process: %v", err)
+	}
+	return id
+}
+
+func writeProcessJSON(t *testing.T, sessionDir string, id procx.Identity) {
 	t.Helper()
 	meta, _ := json.Marshal(map[string]any{
-		"pid":        pid,
+		"pid":        id.PID,
+		"pgid":       id.PGID,
+		"start":      id.Start,
 		"session_id": filepath.Base(sessionDir),
 		"started_at": time.Now().UTC().Format(time.RFC3339),
 	})

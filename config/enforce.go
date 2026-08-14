@@ -7,12 +7,15 @@ import (
 	"strings"
 )
 
-// normalizeEnforce trims [enforce] commands and drops each ratchet pattern
-// that cannot be counted, with a warning, so one bad entry does not turn
+// normalizeEnforce trims [enforce] commands and their globs, turns off a
+// command whose glob is malformed, and drops each ratchet pattern that
+// cannot be counted, each with a warning, so one bad entry does not turn
 // the others off.
 func normalizeEnforce(enforce *EnforceConfig, diagnostics *[]ConfigDiagnostic) {
 	enforce.Format = strings.TrimSpace(enforce.Format)
 	enforce.Lint = strings.TrimSpace(enforce.Lint)
+	normalizeCommandGlob(diagnostics, "format", &enforce.Format, &enforce.FormatGlob)
+	normalizeCommandGlob(diagnostics, "lint", &enforce.Lint, &enforce.LintGlob)
 
 	kept := make([]RatchetPattern, 0, len(enforce.Ratchet))
 	seen := make(map[string]bool, len(enforce.Ratchet))
@@ -38,6 +41,28 @@ func normalizeEnforce(enforce *EnforceConfig, diagnostics *[]ConfigDiagnostic) {
 		kept = append(kept, p)
 	}
 	enforce.Ratchet = kept
+}
+
+// normalizeCommandGlob trims a command's glob. A malformed glob turns the
+// command off: running it on every file instead could fail on files it was
+// never meant for.
+func normalizeCommandGlob(diagnostics *[]ConfigDiagnostic, name string, command, glob *string) {
+	*glob = strings.TrimSpace(*glob)
+	if *glob == "" {
+		return
+	}
+	if _, err := path.Match(*glob, ""); err == nil {
+		return
+	}
+	field := "enforce." + name + "_glob"
+	*diagnostics = append(*diagnostics, ConfigDiagnostic{
+		FieldPath: field,
+		Message:   fmt.Sprintf("%s %q is malformed; %s ignored", field, *glob, name),
+		Severity:  DiagnosticSeverityWarning,
+		Fix:       fmt.Sprintf("Set %s to a glob such as \"*.swift\" or \"App/**/*.swift\", or remove it to run %s on every file.", field, name),
+		Code:      DiagnosticCodeEnforceGlobInvalid,
+	})
+	*command = ""
 }
 
 // ratchetPatternProblem says why p cannot be counted, or "" when it can.

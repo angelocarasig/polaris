@@ -126,7 +126,7 @@ The checks Polaris enforces in agent sessions. See [`[enforce]`](/reference/conf
 Handle one Claude Code hook event, `pre-tool-use` or `post-tool-use`, read as JSON from stdin. Polaris passes these hooks to every local Claude session it starts, through `--settings`, so you don't run this yourself.
 
 - `pre-tool-use` refuses a Write that creates a markdown file, unless `allow_markdown` is set, the session has `POLARIS_ALLOW_MD=1`, or the file is under `.polaris/state/`.
-- `post-tool-use` runs `format`, then `lint`, on the file an Edit or Write touched, in the session's working directory. When either fails, its output goes back to the agent as a blocking message.
+- `post-tool-use` runs `format`, then `lint`, on the file an Edit or Write touched when it matches `format_glob` or `lint_glob`, in the session's working directory. When either fails, its output goes back to the agent as a blocking message. When they run past 110 seconds together, the edit stands unchecked and the agent is told, without a block.
 
 ```
 polaris enforce hook <event>

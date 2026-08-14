@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/angelocarasig/polaris/internal/procx"
 )
 
 func TestProcessRuntimeRecoverLivePID(t *testing.T) {
@@ -18,9 +20,15 @@ func TestProcessRuntimeRecoverLivePID(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 
-	// Write process.json with our own PID (alive).
+	// Write process.json identifying this process (alive).
+	id, err := procx.Identify(os.Getpid())
+	if err != nil {
+		t.Fatalf("identify: %v", err)
+	}
 	procMeta, _ := json.Marshal(map[string]any{
-		"pid":        os.Getpid(),
+		"pid":        id.PID,
+		"pgid":       id.PGID,
+		"start":      id.Start,
 		"session_id": sessionID,
 		"started_at": time.Now().UTC().Format(time.RFC3339),
 	})
@@ -99,6 +107,40 @@ func TestProcessRuntimeRecoverDeadPIDUpdatesMetaToExited(t *testing.T) {
 	}
 
 	// Verify meta.json was updated to "exited".
+	data, err := os.ReadFile(filepath.Join(sessionDir, "meta.json"))
+	if err != nil {
+		t.Fatalf("read meta.json: %v", err)
+	}
+	if !strings.Contains(string(data), `"status":"exited"`) {
+		t.Fatalf("meta.json not updated to exited: %s", string(data))
+	}
+}
+
+// TestProcessRuntimeRecoverSkipsReusedPID leaves a running session whose PID
+// now belongs to another process: the recorded start time no longer matches,
+// so the session is over and the process is not adopted.
+func TestProcessRuntimeRecoverSkipsReusedPID(t *testing.T) {
+	runtimeDir := t.TempDir()
+	sessionDir := filepath.Join(runtimeDir, "sessions", "cook-reused")
+	if err := os.MkdirAll(sessionDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	procMeta, _ := json.Marshal(map[string]any{"pid": os.Getpid(), "pgid": os.Getpid(), "start": "started-long-ago"})
+	if err := os.WriteFile(filepath.Join(sessionDir, "process.json"), procMeta, 0o644); err != nil {
+		t.Fatalf("write process.json: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(sessionDir, "meta.json"), []byte(`{"session_id":"cook-reused","status":"running"}`), 0o644); err != nil {
+		t.Fatalf("write meta.json: %v", err)
+	}
+
+	rt := &processRuntime{DispatcherRuntime: NewDispatcherRuntime("process", nil, runtimeDir)}
+	recovered, err := rt.Recover(context.Background())
+	if err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	if len(recovered) != 0 {
+		t.Fatalf("recovered %+v, want none", recovered)
+	}
 	data, err := os.ReadFile(filepath.Join(sessionDir, "meta.json"))
 	if err != nil {
 		t.Fatalf("read meta.json: %v", err)

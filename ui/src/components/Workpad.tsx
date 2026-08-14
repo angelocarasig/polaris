@@ -270,10 +270,12 @@ export function Workpad({ order, now }: { order: Order; now: number }) {
   const { delivery } = order;
   const issue = delivery?.issue;
   const pr = delivery?.pr;
-  const stageRows = rows.filter((row) => row.type === "stage");
-  const done = stageRows.filter(
-    ({ stage }) => stage.status === "completed" || stage.status === "skipped",
-  ).length;
+  // A skipped stage completed no run, so it is neither done nor still to
+  // do: progress counts only the stages that run.
+  const stageRows = rows
+    .filter((row): row is WorkpadStageRow => row.type === "stage")
+    .filter(({ stage }) => stage.status !== "skipped");
+  const done = stageRows.filter(({ stage }) => stage.status === "completed").length;
 
   return (
     <section className="workpad" aria-label="Workpad">

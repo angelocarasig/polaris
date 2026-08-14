@@ -62,7 +62,12 @@ func TestRunOnceDirectoryFixtures(t *testing.T) {
 				monitor.claims = stubClaimsReader{claims: input.Claims}
 				monitor.tickets = NewEventTicketMaterializer(runtimeDir)
 
-				metas, err := monitor.RunOnce(context.Background())
+				// The fixtures' sessions are all ones the loop runs.
+				tracked, err := listSessionIDs(runtimeDir)
+				if err != nil {
+					t.Fatalf("list sessions state %s: %v", state.ID, err)
+				}
+				metas, err := monitor.RunOnce(context.Background(), tracked)
 				if err != nil {
 					t.Fatalf("run once state %s: %v", state.ID, err)
 				}

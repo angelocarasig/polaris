@@ -99,12 +99,16 @@ Checks Polaris runs in every local Claude session it starts, as Claude Code hook
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `format` | string | `""` | Run after each Edit or Write, `{files}` replaced by the touched file; empty skips |
+| `format` | string | `""` | Run after each Edit or Write, `{files}` replaced by the touched file (shell-quoted); empty skips |
+| `format_glob` | string | `""` | Run `format` only on matching files; empty means all |
 | `lint` | string | `""` | Run after `format`; a failure blocks the agent with the output; empty skips |
+| `lint_glob` | string | `""` | Run `lint` only on matching files, e.g. `"*.swift"`; empty means all |
 | `allow_markdown` | bool | `false` | Let agents create new markdown files. Otherwise refused unless `POLARIS_ALLOW_MD=1` or under `.polaris/state/` |
 | `ratchet` | array of tables | Swift seeds | `{name, pattern, glob}` entries `polaris enforce ratchet` counts; `ratchet = []` counts nothing |
 
-`pattern` is a Go regular expression, matched per line. A `glob` without a slash matches file names (`"*.swift"`), one with a slash repo-relative paths. The seeds are `asyncAfter`, `Task.sleep` and `discarded try?` in `*.swift`. `polaris enforce ratchet` fails when a count is higher than at the order's base commit.
+`pattern` is a Go regular expression, matched per line. A glob without a slash matches file names (`"*.swift"`); one with a slash matches paths from the repository root segment by segment, with `**` for any number of directories (`"App/**/*.swift"`). A malformed `format_glob` or `lint_glob` turns its command off with a warning. The seeds are `asyncAfter`, `Task.sleep` and `discarded try?` in `*.swift`. `polaris enforce ratchet` fails when a count is higher than at the order's base commit.
+
+`format` and `lint` share 110 s per edit; on timeout the edit stands unchecked and the agent is told, without a block. A `--settings` in `[agents.claude] args` is merged with the hooks into one `--settings`.
 
 ```toml
 [enforce]

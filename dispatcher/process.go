@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/angelocarasig/polaris/internal/procx"
 )
 
 // ProcessHandle wraps an os/exec.Cmd with lifecycle primitives for child
@@ -17,6 +19,9 @@ import (
 // liveness checking, and graceful shutdown.
 type ProcessHandle struct {
 	cmd *exec.Cmd
+	// identity is the child as identified at spawn; signals go through it,
+	// so they never reach a later process that reused the PID.
+	identity procx.Identity
 
 	stdin  io.WriteCloser
 	stdout io.ReadCloser
@@ -30,9 +35,10 @@ type ProcessHandle struct {
 	exited   bool
 }
 
-// processMetadata is written to process.json for crash recovery.
+// processMetadata is written to process.json for crash recovery: the
+// process's identity, so it can be verified before it is signalled.
 type processMetadata struct {
-	PID       int       `json:"pid"`
+	procx.Identity
 	SessionID string    `json:"session_id"`
 	StartedAt time.Time `json:"started_at"`
 }
@@ -46,29 +52,53 @@ func StartProcess(cmd *exec.Cmd) (*ProcessHandle, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create stdin pipe: %w", err)
 	}
-	stdout, err := cmd.StdoutPipe()
+	// Our own pipes, not cmd.StdoutPipe: Wait closes the pipes it creates
+	// as soon as the child exits, throwing away output nobody has read yet.
+	stdout, stdoutW, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("create stdout pipe: %w", err)
 	}
-	stderr, err := cmd.StderrPipe()
+	stderr, stderrW, err := os.Pipe()
 	if err != nil {
+		closeAll(stdout, stdoutW)
 		return nil, fmt.Errorf("create stderr pipe: %w", err)
 	}
+	cmd.Stdout, cmd.Stderr = stdoutW, stderrW
 
-	if err := cmd.Start(); err != nil {
-		return nil, ProcessStartError{Cause: err}
+	startErr := cmd.Start()
+	// The child has its own copies of the write ends now; ours must close,
+	// or the readers would never see the end of the output.
+	closeAll(stdoutW, stderrW)
+	if startErr != nil {
+		closeAll(stdout, stderr)
+		return nil, ProcessStartError{Cause: startErr}
 	}
 
+	// Identify the child before Wait reaps it: until then its PID cannot be
+	// reused. A child that cannot be identified is never signalled.
+	identity, _ := procx.Identify(cmd.Process.Pid)
 	h := &ProcessHandle{
-		cmd:    cmd,
-		stdin:  stdin,
-		stdout: stdout,
-		stderr: stderr,
-		done:   make(chan struct{}),
+		cmd:      cmd,
+		identity: identity,
+		stdin:    stdin,
+		stdout:   stdout,
+		stderr:   stderr,
+		done:     make(chan struct{}),
 	}
 
 	go h.wait()
 	return h, nil
+}
+
+// outputGrace is how long after the child exits its output pipes stay open
+// for readers to finish. A background process the child started can hold
+// the write ends open forever, so the read ends close after it regardless.
+const outputGrace = 2 * time.Second
+
+func closeAll(files ...*os.File) {
+	for _, f := range files {
+		_ = f.Close()
+	}
 }
 
 // Stdin returns the write end of the child's stdin pipe.
@@ -98,14 +128,20 @@ func (h *ProcessHandle) ExitCode() (int, bool) {
 	return h.exitCode, h.exited
 }
 
-// Terminate sends SIGTERM to the process group and returns immediately.
+// Identity is the child process as identified at spawn.
+func (h *ProcessHandle) Identity() procx.Identity { return h.identity }
+
+// Terminate asks the child and its process group to stop and returns
+// immediately. A child that has exited is left alone.
 func (h *ProcessHandle) Terminate() error {
-	return terminateProcess(h.cmd)
+	h.identity.Terminate()
+	return nil
 }
 
-// ForceKill sends SIGKILL to the process group and returns immediately.
+// ForceKill kills the child and its process group and returns immediately.
 func (h *ProcessHandle) ForceKill() error {
-	return forceKillProcess(h.cmd)
+	h.identity.ForceKill()
+	return nil
 }
 
 func (h *ProcessHandle) wait() {
@@ -121,16 +157,20 @@ func (h *ProcessHandle) wait() {
 	}
 	h.mu.Unlock()
 	h.doneOnce.Do(func() { close(h.done) })
+	time.AfterFunc(outputGrace, func() {
+		_ = h.stdout.Close()
+		_ = h.stderr.Close()
+	})
 }
 
 // WriteProcessMetadata writes process.json to the session directory.
-func WriteProcessMetadata(sessionDir, sessionID string, pid int, startedAt time.Time) error {
+func WriteProcessMetadata(sessionDir, sessionID string, id procx.Identity, startedAt time.Time) error {
 	sessionDir = strings.TrimSpace(sessionDir)
 	if sessionDir == "" {
 		return fmt.Errorf("session directory not set")
 	}
 	payload, err := json.Marshal(processMetadata{
-		PID:       pid,
+		Identity:  id,
 		SessionID: sessionID,
 		StartedAt: startedAt.UTC(),
 	})

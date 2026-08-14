@@ -168,7 +168,9 @@ type MiseBuilder interface {
 }
 
 type Monitor interface {
-	RunOnce(ctx context.Context) ([]monitor.SessionMeta, error)
+	// RunOnce refreshes session meta and stops finished sessions that are
+	// still running, only among tracked, the sessions the loop runs.
+	RunOnce(ctx context.Context, tracked []string) ([]monitor.SessionMeta, error)
 }
 
 // GitHub is the delivery boundary to GitHub, implemented by *github.Client.

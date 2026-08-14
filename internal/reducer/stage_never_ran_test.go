@@ -32,3 +32,52 @@ func TestStageCompletedWithoutAttemptSkipsTheStage(t *testing.T) {
 		t.Fatalf("stages = %v, want %v", got, want)
 	}
 }
+
+// TestAdvancingAStageWhoseOnlyRunFailedSkipsIt covers a stage reset after a
+// restart: its only attempt failed with "restart cleared stale dispatch"
+// and the stage went back to pending. Advancing it completes no run, so the
+// stage is skipped and the failed attempt keeps its failure.
+func TestAdvancingAStageWhoseOnlyRunFailedSkipsIt(t *testing.T) {
+	reset := stageNode(0, "verify-ios", "", state.StagePending)
+	reset.Attempts = []state.AttemptNode{{
+		AttemptID: "o-0-attempt-0", SessionID: "s1", Status: state.AttemptFailed, Error: "restart cleared stale dispatch",
+	}}
+	current := state.State{Orders: map[string]state.OrderNode{
+		"o": {OrderID: "o", Status: state.OrderActive, Stages: []state.StageNode{reset, stageNode(1, "test-proof", "", state.StagePending)}},
+	}}
+
+	next := reduceAll(t, current,
+		mustStateEvent(1, ingest.EventStageCompleted, map[string]any{"order_id": "o", "stage_index": 0}, fixtureTime()),
+	)
+	stage := next.Orders["o"].Stages[0]
+	if stage.Status != state.StageSkipped {
+		t.Fatalf("stage status = %q, want skipped", stage.Status)
+	}
+	if got := stage.Attempts[0]; got.Status != state.AttemptFailed || got.Error != "restart cleared stale dispatch" {
+		t.Fatalf("attempt = %+v, want it still failed with its error", got)
+	}
+}
+
+// TestCompletingARetryKeepsTheEarlierFailure completes a stage on its
+// second attempt; the first attempt's failure stays in its history.
+func TestCompletingARetryKeepsTheEarlierFailure(t *testing.T) {
+	retried := stageNode(0, "verify-ios", "", state.StageRunning)
+	retried.Attempts = []state.AttemptNode{
+		{AttemptID: "o-0-attempt-0", SessionID: "s1", Status: state.AttemptFailed, Error: "restart cleared stale dispatch"},
+		{AttemptID: "o-0-attempt-1", SessionID: "s2", Status: state.AttemptRunning},
+	}
+	current := state.State{Orders: map[string]state.OrderNode{
+		"o": {OrderID: "o", Status: state.OrderActive, Stages: []state.StageNode{retried, stageNode(1, "test-proof", "", state.StagePending)}},
+	}}
+
+	next := reduceAll(t, current,
+		mustStateEvent(1, ingest.EventStageCompleted, map[string]any{"order_id": "o", "stage_index": 0}, fixtureTime()),
+	)
+	stage := next.Orders["o"].Stages[0]
+	if stage.Status != state.StageCompleted {
+		t.Fatalf("stage status = %q, want completed", stage.Status)
+	}
+	if got := []state.AttemptStatus{stage.Attempts[0].Status, stage.Attempts[1].Status}; !reflect.DeepEqual(got, []state.AttemptStatus{state.AttemptFailed, state.AttemptCompleted}) {
+		t.Fatalf("attempt statuses = %v, want failed then completed", got)
+	}
+}

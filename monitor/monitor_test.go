@@ -54,7 +54,7 @@ func TestMonitorRunOncePassesSessionIDsToTickets(t *testing.T) {
 	stubTickets := &stubTicketMaterializer{}
 	monitor.tickets = stubTickets
 
-	if _, err := monitor.RunOnce(context.Background()); err != nil {
+	if _, err := monitor.RunOnce(context.Background(), nil); err != nil {
 		t.Fatalf("run once: %v", err)
 	}
 	if len(stubTickets.calledWith) != 2 {

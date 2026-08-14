@@ -98,6 +98,8 @@ path = "~/.claude"
 args = ["--dangerously-skip-permissions", "--verbose"]
 ```
 
+A `--settings` in `args`, a JSON object or a settings file path, is merged with the [`[enforce]`](#enforce) hooks into the one `--settings` a local session gets: your settings and hooks stay, and the enforcement hooks are added after yours. Give `--settings` at most once.
+
 #### `[agents.codex]`
 
 | Field | Type | Default | Description |
@@ -216,12 +218,18 @@ Checks Polaris runs inside every local Claude session it starts, as Claude Code 
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `format` | string | `""` | Shell command run after each Edit or Write, with `{files}` replaced by the touched file. Empty skips it |
+| `format` | string | `""` | Shell command run after each Edit or Write, with `{files}` replaced by the touched file, shell-quoted. Empty skips it |
+| `format_glob` | string | `""` | Run `format` only on files this glob matches. Empty means every file |
 | `lint` | string | `""` | Shell command run after `format`. When it fails, its output goes back to the agent as a blocking message. Empty skips it |
+| `lint_glob` | string | `""` | Run `lint` only on files this glob matches, such as `"*.swift"` for SwiftLint. Empty means every file |
 | `allow_markdown` | bool | `false` | Let agents create new markdown files. Without it, a Write that creates one is refused, unless the session has `POLARIS_ALLOW_MD=1` or the file is under `.polaris/state/` |
 | `ratchet` | array of tables | the Swift seeds | Patterns `polaris enforce ratchet` counts. `ratchet = []` counts nothing |
 
-Each `[[enforce.ratchet]]` entry has a unique `name`, a Go regular expression `pattern` (matched per line: `^` and `$` match at line breaks), and a `glob`. A glob without a slash matches file names, such as `"*.swift"`; one with a slash matches repo-relative paths. An entry missing a field, or with a bad pattern or glob, is ignored with a config warning.
+Globs, here and in the ratchet, follow one rule. A glob without a slash matches the file name in any directory: `"*.swift"`. A glob with a slash matches the path from the repository root (for hooks, from the session's working directory), one segment at a time: `*`, `?` and `[...]` stay inside a segment, and a `**` segment matches any number of directories, including none. So `"App/**/*.swift"` matches `App/Reader.swift` and `App/Screens/Reader/View.swift`, and `"App/*.swift"` matches only the first. A malformed `format_glob` or `lint_glob` turns its command off with a config warning, rather than running it on every file.
+
+`format` and `lint` share 110 seconds per edit. A check that runs out of time does not block the agent: its process group is killed, the edit stands unchecked, and the agent is told to run the check itself. Claude Code kills the hook itself after 120 seconds.
+
+Each `[[enforce.ratchet]]` entry has a unique `name`, a Go regular expression `pattern` (matched per line: `^` and `$` match at line breaks), and a `glob`. An entry missing a field, or with a bad pattern or glob, is ignored with a config warning.
 
 Without `ratchet`, Polaris counts three Swift quick fixes: `asyncAfter` (`\.asyncAfter\(`), `Task.sleep` (`Task\.sleep\(`), and `discarded try?` (a line starting with `try?` or `_ = try?`).
 

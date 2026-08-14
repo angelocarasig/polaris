@@ -6,6 +6,9 @@ package enforce
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
 
 	"github.com/angelocarasig/polaris/internal/shellx"
 )
@@ -16,9 +19,18 @@ const (
 	EventPostToolUse = "post-tool-use"
 )
 
+// HookTimeout is how long Claude Code lets an enforcement hook run before
+// killing it.
+const HookTimeout = 120 * time.Second
+
+// checkTimeout is how long format and lint get together. It ends before
+// HookTimeout, so the hook is still alive to say the check timed out.
+const checkTimeout = HookTimeout - 10*time.Second
+
 type settingsHook struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`
+	Timeout int    `json:"timeout"`
 }
 
 type settingsMatcher struct {
@@ -26,25 +38,65 @@ type settingsMatcher struct {
 	Hooks   []settingsHook `json:"hooks"`
 }
 
-// SessionSettings is the Claude Code --settings JSON that installs the
-// enforcement hooks in a session. Each hook runs polarisBin, the binary of
-// the loop that started the session, so the hooks match its version.
-func SessionSettings(polarisBin string) string {
-	hook := func(matcher, event string) []settingsMatcher {
-		return []settingsMatcher{{
+// enforcementHooks are the hook entries per Claude Code event. Each runs
+// polarisBin, the binary of the loop that started the session, so the hooks
+// match its version.
+func enforcementHooks(polarisBin string) map[string]settingsMatcher {
+	hook := func(matcher, event string) settingsMatcher {
+		return settingsMatcher{
 			Matcher: matcher,
-			Hooks:   []settingsHook{{Type: "command", Command: shellx.Quote(polarisBin) + " enforce hook " + event}},
-		}}
+			Hooks: []settingsHook{{
+				Type:    "command",
+				Command: shellx.Quote(polarisBin) + " enforce hook " + event,
+				Timeout: int(HookTimeout.Seconds()),
+			}},
+		}
 	}
-	settings := map[string]map[string][]settingsMatcher{
-		"hooks": {
-			"PreToolUse":  hook("Write", EventPreToolUse),
-			"PostToolUse": hook("Edit|MultiEdit|Write", EventPostToolUse),
-		},
+	return map[string]settingsMatcher{
+		"PreToolUse":  hook("Write", EventPreToolUse),
+		"PostToolUse": hook("Edit|MultiEdit|Write", EventPostToolUse),
 	}
-	data, err := json.Marshal(settings)
+}
+
+// SessionSettings is the Claude Code --settings JSON that installs the
+// enforcement hooks in a session.
+func SessionSettings(polarisBin string) string {
+	settings, err := MergeSettings("{}", polarisBin)
 	if err != nil {
-		panic("marshal enforcement settings: " + err.Error())
+		panic("merge enforcement hooks into empty settings: " + err.Error())
 	}
-	return string(data)
+	return settings
+}
+
+// MergeSettings adds the enforcement hooks to user, a Claude Code settings
+// JSON object, after any hooks it already has. A session takes one
+// --settings, so this is how a user's settings and the hooks both apply.
+func MergeSettings(user, polarisBin string) (string, error) {
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(user), &settings); err != nil || settings == nil {
+		return "", errors.New("settings are not a JSON object")
+	}
+	hooks := map[string][]json.RawMessage{}
+	if raw, ok := settings["hooks"]; ok {
+		if err := json.Unmarshal(raw, &hooks); err != nil || hooks == nil {
+			return "", errors.New("settings hooks are not a JSON object of hook lists")
+		}
+	}
+	for event, matcher := range enforcementHooks(polarisBin) {
+		entry, err := json.Marshal(matcher)
+		if err != nil {
+			return "", fmt.Errorf("encode %s hook: %w", event, err)
+		}
+		hooks[event] = append(hooks[event], entry)
+	}
+	merged, err := json.Marshal(hooks)
+	if err != nil {
+		return "", fmt.Errorf("encode hooks: %w", err)
+	}
+	settings["hooks"] = merged
+	out, err := json.Marshal(settings)
+	if err != nil {
+		return "", fmt.Errorf("encode settings: %w", err)
+	}
+	return string(out), nil
 }

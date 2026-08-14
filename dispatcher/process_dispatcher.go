@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/angelocarasig/polaris/enforce"
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/filex"
 	"github.com/angelocarasig/polaris/internal/stringx"
@@ -186,7 +185,7 @@ func (d *ProcessDispatcher) startSessionProcess(
 
 	go drainToFile(process.Stderr(), stderrPath)
 
-	if err := WriteProcessMetadata(sessionDir, sessionID, process.PID(), nowUTC()); err != nil {
+	if err := WriteProcessMetadata(sessionDir, sessionID, process.Identity(), nowUTC()); err != nil {
 		_ = process.ForceKill()
 		return nil, nil, fmt.Errorf("write process metadata: %w", err)
 	}
@@ -245,7 +244,12 @@ func (d *ProcessDispatcher) buildCmd(req DispatchRequest, systemPrompt string) (
 		// The enforcement hooks run this loop's polaris binary, which only
 		// exists on this machine, so they go on local sessions alone.
 		if d.polarisBin != "" {
-			args = append(args, "--settings", enforce.SessionSettings(d.polarisBin))
+			rest, settings, err := enforcedSettings(extraArgs, d.polarisBin)
+			if err != nil {
+				return nil, err
+			}
+			args = append(args, "--settings", settings)
+			extraArgs = rest
 		}
 		args = append(args, extraArgs...)
 		return exec.Command(binary, args...), nil

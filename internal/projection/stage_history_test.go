@@ -128,6 +128,14 @@ func TestProjectStageSupersession(t *testing.T) {
 			want:   []*int{intPtr(1), nil},
 		},
 		{
+			name: "completed stage whose only attempt failed re-run later",
+			stages: []state.StageNode{
+				{StageIndex: 0, TaskKey: "verify-ios", Status: state.StageCompleted, Attempts: []state.AttemptNode{{AttemptID: "a", Status: state.AttemptFailed}}},
+				ran(1, "verify-ios", state.StageCompleted, 0),
+			},
+			want: []*int{intPtr(1), nil},
+		},
+		{
 			name:   "skipped stage re-run later",
 			stages: []state.StageNode{{StageIndex: 0, TaskKey: "verify-ios", Status: state.StageSkipped}, ran(1, "verify-ios", state.StageCompleted, 0)},
 			want:   []*int{intPtr(1), nil},
