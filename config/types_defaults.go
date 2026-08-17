@@ -181,6 +181,9 @@ type SkillsConfig struct {
 }
 
 type ConcurrencyConfig struct {
+	// MaxConcurrency is how many tickets (orders) run at once. An order's
+	// role agents do not count toward it; reducer.MaxLiveAgents caps them
+	// per order.
 	MaxConcurrency int `toml:"max_concurrency"`
 }
 
@@ -319,7 +322,7 @@ func DefaultConfig() Config {
 		},
 		Mode: defaultMode,
 		Concurrency: ConcurrencyConfig{
-			MaxConcurrency: 4,
+			MaxConcurrency: defaultMaxConcurrency,
 		},
 		Agents: AgentsConfig{},
 		Runtime: RuntimeConfig{

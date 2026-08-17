@@ -55,6 +55,13 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventRebaseCompleted:        reduceRebaseCompleted,
 	ingest.EventRebaseConflicted:       reduceRebaseConflicted,
 	ingest.EventIssueCreateRequested:   reduceIssueCreateRequested,
+	ingest.EventAgentRequested:         reduceAgentRequested,
+	ingest.EventAgentStarted:           reduceAgentEvent,
+	ingest.EventAgentReported:          reduceAgentEvent,
+	ingest.EventAgentFinished:          reduceAgentEvent,
+	ingest.EventAgentFailed:            reduceAgentEvent,
+	ingest.EventAgentStopped:           reduceAgentEvent,
+	ingest.EventAgentSteered:           reduceAgentEvent,
 }
 
 // Reduce is the default reducer implementation.
@@ -225,7 +232,7 @@ func reduceStageCompleted(current state.State, event ingest.StateEvent) (state.S
 	}
 	payload.StageIndex = dispatchedStageIndex(current, payload)
 	order, stage, ok := current.LookupStage(payload.OrderID, payload.StageIndex)
-	if !ok || order.Status.IsTerminal() || stage.Status.IsTerminal() {
+	if !ok || order.Status.IsTerminal() || stage.Status.IsTerminal() || staleAttemptResult(stage, payload.AttemptID) {
 		return current, nil, nil
 	}
 
@@ -729,6 +736,15 @@ func completedStageStatus(stage state.StageNode) state.StageLifecycleStatus {
 		}
 	}
 	return state.StageSkipped
+}
+
+// staleAttemptResult reports a result for an attempt the stage has moved
+// past: one that already failed, with a later attempt after it. A session
+// a restart gave up on can still report late; the stage belongs to its
+// retry by then.
+func staleAttemptResult(stage state.StageNode, attemptID string) bool {
+	idx, found := attemptIndexByID(stage.Attempts, strings.TrimSpace(attemptID))
+	return found && idx < len(stage.Attempts)-1 && stage.Attempts[idx].Status == state.AttemptFailed
 }
 
 func attemptIndexByID(attempts []state.AttemptNode, attemptID string) (int, bool) {

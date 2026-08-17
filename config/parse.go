@@ -19,7 +19,7 @@ const (
 	defaultRoutingProvider = "claude"
 	defaultRoutingModel    = "claude-opus-5-5"
 	defaultMode            = string(state.RunModeSupervised)
-	defaultMaxConcurrency  = 4
+	defaultMaxConcurrency  = 3
 	defaultRuntimeName     = "process"
 	defaultServerPort      = 3000
 

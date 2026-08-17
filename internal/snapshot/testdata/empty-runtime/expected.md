@@ -28,6 +28,10 @@ source_hash: 2f483067da70e9a3fc0824c7323bb117a283d3c65adc1ca099e0f90ef835d221
     "provider": "",
     "label": ""
   },
+  "links": {
+    "tracker_url": "",
+    "repo_url": ""
+  },
   "issue_creates": []
 }
 ```

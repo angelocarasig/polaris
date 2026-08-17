@@ -68,6 +68,15 @@ const (
 	// EffectTrackerCreate files a new tracker issue. It belongs to no order.
 	EffectTrackerCreate EffectType = "tracker_create"
 
+	// EffectAgentWorktree prepares a sub-branch agent's worktree off its
+	// order branch, before EffectAgentSpawn.
+	EffectAgentWorktree EffectType = "agent_worktree"
+
+	// EffectAgentSpawn starts a queued agent's session. The loop keeps the
+	// session's handle to steer, stop and watch it, so it performs this
+	// itself, as it does EffectDispatch.
+	EffectAgentSpawn EffectType = "agent_spawn"
+
 	// EffectNoopTest is a test-only effect kind. No production handler is
 	// registered for it; tests register one to exercise the executor.
 	EffectNoopTest EffectType = "noop_test"
@@ -78,7 +87,8 @@ const (
 // effect executor never runs them.
 func IsLegacyEffectType(effectType EffectType) bool {
 	switch effectType {
-	case EffectDispatch, EffectWriteProjection, EffectAck, EffectCleanup:
+	case EffectDispatch, EffectWriteProjection, EffectAck, EffectCleanup,
+		EffectAgentWorktree, EffectAgentSpawn:
 		return true
 	default:
 		return false

@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/angelocarasig/polaris/internal/procx"
@@ -24,8 +26,8 @@ type ProcessHandle struct {
 	identity procx.Identity
 
 	stdin  io.WriteCloser
-	stdout io.ReadCloser
-	stderr io.ReadCloser
+	stdout *outputPipe
+	stderr *outputPipe
 
 	done     chan struct{}
 	doneOnce sync.Once
@@ -81,8 +83,8 @@ func StartProcess(cmd *exec.Cmd) (*ProcessHandle, error) {
 		cmd:      cmd,
 		identity: identity,
 		stdin:    stdin,
-		stdout:   stdout,
-		stderr:   stderr,
+		stdout:   &outputPipe{file: stdout},
+		stderr:   &outputPipe{file: stderr},
 		done:     make(chan struct{}),
 	}
 
@@ -90,10 +92,46 @@ func StartProcess(cmd *exec.Cmd) (*ProcessHandle, error) {
 	return h, nil
 }
 
-// outputGrace is how long after the child exits its output pipes stay open
-// for readers to finish. A background process the child started can hold
-// the write ends open forever, so the read ends close after it regardless.
+// outputGrace is how long a pipe may go unread after the child exits before
+// its read end closes. A background process the child started can hold the
+// write end open forever, so a reader would never see the output end; one
+// still taking output keeps the pipe open.
 const outputGrace = 2 * time.Second
+
+// outputPipe is the read end of a child's output pipe. It remembers when
+// it was last read, so it can close once the output goes unread.
+type outputPipe struct {
+	file     *os.File
+	lastRead atomic.Int64 // unix nanoseconds
+}
+
+func (p *outputPipe) Read(b []byte) (int, error) {
+	n, err := p.file.Read(b)
+	if n > 0 {
+		p.lastRead.Store(time.Now().UnixNano())
+	}
+	return n, err
+}
+
+func (p *outputPipe) Close() error { return p.file.Close() }
+
+// closeWhenIdle closes the pipe once it has gone outputGrace without a
+// read since exited.
+func (p *outputPipe) closeWhenIdle(exited time.Time) {
+	if exited.UnixNano() > p.lastRead.Load() {
+		p.lastRead.Store(exited.UnixNano())
+	}
+	var check func()
+	check = func() {
+		idle := time.Since(time.Unix(0, p.lastRead.Load()))
+		if idle >= outputGrace {
+			_ = p.Close()
+			return
+		}
+		time.AfterFunc(outputGrace-idle, check)
+	}
+	time.AfterFunc(outputGrace, check)
+}
 
 func closeAll(files ...*os.File) {
 	for _, f := range files {
@@ -134,14 +172,35 @@ func (h *ProcessHandle) Identity() procx.Identity { return h.identity }
 // Terminate asks the child and its process group to stop and returns
 // immediately. A child that has exited is left alone.
 func (h *ProcessHandle) Terminate() error {
+	if h.identity.Start == "" {
+		return h.stopUnidentifiedChild(false)
+	}
 	h.identity.Terminate()
 	return nil
 }
 
 // ForceKill kills the child and its process group and returns immediately.
 func (h *ProcessHandle) ForceKill() error {
+	if h.identity.Start == "" {
+		return h.stopUnidentifiedChild(true)
+	}
 	h.identity.ForceKill()
 	return nil
+}
+
+// stopUnidentifiedChild stops a child that could not be identified at
+// spawn through cmd.Process, which refuses once Wait has reaped the child,
+// so the signal can only reach our own child. Its process group is left
+// alone: only the identity proves the group is still ours.
+func (h *ProcessHandle) stopUnidentifiedChild(force bool) error {
+	if h.cmd.Process == nil {
+		return nil
+	}
+	err := signalOwnChild(h.cmd.Process, force)
+	if errors.Is(err, os.ErrProcessDone) {
+		return nil
+	}
+	return err
 }
 
 func (h *ProcessHandle) wait() {
@@ -157,10 +216,9 @@ func (h *ProcessHandle) wait() {
 	}
 	h.mu.Unlock()
 	h.doneOnce.Do(func() { close(h.done) })
-	time.AfterFunc(outputGrace, func() {
-		_ = h.stdout.Close()
-		_ = h.stderr.Close()
-	})
+	exited := time.Now()
+	h.stdout.closeWhenIdle(exited)
+	h.stderr.closeWhenIdle(exited)
 }
 
 // WriteProcessMetadata writes process.json to the session directory.

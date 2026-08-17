@@ -109,6 +109,11 @@ type OrderNode struct {
 	Metadata  map[string]string    `json:"metadata"`
 	// Delivery is set for orders delivered as a PR; nil otherwise.
 	Delivery *OrderDeliveryNode `json:"delivery,omitempty"`
+	// Driver is the session that owns the order and runs its agents; nil
+	// until one starts.
+	Driver *DriverNode `json:"driver,omitempty"`
+	// Agents are the role agents run for the order, in request order.
+	Agents []AgentNode `json:"agents,omitempty"`
 }
 
 // StageNode represents a stage within an order.
@@ -230,26 +235,30 @@ func (s State) Clone() State {
 					}
 					stageCopy.Extra = extraCopy
 				}
-				if order.Stages[i].Attempts != nil {
-					attemptsCopy := make([]AttemptNode, len(order.Stages[i].Attempts))
-					for j := range order.Stages[i].Attempts {
-						attemptCopy := order.Stages[i].Attempts[j]
-						if attemptCopy.ExitCode != nil {
-							exitCode := *attemptCopy.ExitCode
-							attemptCopy.ExitCode = &exitCode
-						}
-						attemptsCopy[j] = attemptCopy
-					}
-					stageCopy.Attempts = attemptsCopy
-				}
+				stageCopy.Attempts = cloneAttempts(order.Stages[i].Attempts)
 				stagesCopy[i] = stageCopy
 			}
 			orderCopy.Stages = stagesCopy
 		}
 
+		orderCopy.Driver = CloneDriver(order.Driver)
+		orderCopy.Agents = CloneAgents(order.Agents)
+
 		out.Orders[orderID] = orderCopy
 	}
 
+	return out
+}
+
+func cloneAttempts(attempts []AttemptNode) []AttemptNode {
+	if attempts == nil {
+		return nil
+	}
+	out := make([]AttemptNode, len(attempts))
+	for i, attempt := range attempts {
+		attempt.ExitCode = ClonedExitCode(attempt.ExitCode)
+		out[i] = attempt
+	}
 	return out
 }
 
@@ -414,6 +423,10 @@ func (s *State) Validate() error {
 				}
 				seenAttemptIDs[a.AttemptID] = loc
 			}
+		}
+
+		if err := validateAgents(orderID, order.Agents, seenAttemptIDs); err != nil {
+			return err
 		}
 	}
 

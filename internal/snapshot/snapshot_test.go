@@ -749,6 +749,63 @@ func TestLoadSnapshotStageSessionByCanonicalStatus(t *testing.T) {
 	}
 }
 
+// TestLoadSnapshotExposesDriverAndAgents shows each order's driver and its
+// agents, with each agent's runs.
+func TestLoadSnapshotExposesDriverAndAgents(t *testing.T) {
+	now := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	at := now.Add(-10 * time.Minute)
+	loopState := loop.LoopState{
+		Projection: projection.SnapshotView{
+			Orders: []projection.OrderProjection{{
+				ID:     "ALE-12",
+				Status: string(state.OrderActive),
+				Driver: &state.DriverNode{SessionID: "s-driver", Status: state.AgentRunning},
+				Agents: []state.AgentNode{
+					{
+						ID: "tutor-1", Role: "teacher", Skill: "tutor", Model: "claude-opus-5-5", Effort: "medium",
+						Status: state.AgentRunning, SessionID: "s-tutor", Worktree: "ale-12--tutor-1", Branch: "ale-12--tutor-1",
+						BriefPath: "brief.md", ReportPath: "report.md", Goal: "zoom", RequestedAt: at, StartedAt: at, LastActivity: now,
+						Attempts: []state.AttemptNode{{AttemptID: "ALE-12-agent-tutor-1-0", SessionID: "s-tutor", Status: state.AttemptRunning, StartedAt: at}},
+					},
+					{ID: "student-1", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: state.AgentQueued, RequestedAt: at, LastActivity: at},
+				},
+			}},
+		},
+	}
+
+	snap, err := LoadSnapshot(t.TempDir(), now, loopState)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+	order := snap.Orders[0]
+	if order.Driver == nil || *order.Driver != (DriverView{SessionID: "s-driver", Status: "running"}) {
+		t.Fatalf("driver = %+v, want the running driver session", order.Driver)
+	}
+	want := []AgentView{
+		{
+			ID: "tutor-1", Role: "teacher", Skill: "tutor", Model: "claude-opus-5-5", Effort: "medium",
+			Status: "running", SessionID: "s-tutor", Worktree: "ale-12--tutor-1", Branch: "ale-12--tutor-1",
+			BriefPath: "brief.md", ReportPath: "report.md", Goal: "zoom", RequestedAt: at, StartedAt: at, LastActivity: now,
+			Attempts: []StageAttempt{{AttemptID: "ALE-12-agent-tutor-1-0", SessionID: "s-tutor", Status: "running", StartedAt: at}},
+		},
+		{ID: "student-1", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: "queued", RequestedAt: at, LastActivity: at},
+	}
+	if !reflect.DeepEqual(order.Agents, want) {
+		t.Fatalf("agents = %+v, want %+v", order.Agents, want)
+	}
+
+	// An order without agents shows an empty list, never null.
+	loopState.Projection.Orders[0].Agents = nil
+	loopState.Projection.Orders[0].Driver = nil
+	snap, err = LoadSnapshot(t.TempDir(), now, loopState)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+	if snap.Orders[0].Agents == nil || snap.Orders[0].Driver != nil {
+		t.Fatalf("order = %+v, want no driver and an empty agent list", snap.Orders[0])
+	}
+}
+
 // TestLoadSnapshotPassesStageHistoryThrough keeps the projection's record of
 // a re-run stage: the stage it folds into and the earlier attempts it holds.
 func TestLoadSnapshotPassesStageHistoryThrough(t *testing.T) {

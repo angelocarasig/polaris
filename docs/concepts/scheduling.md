@@ -136,11 +136,11 @@ When the base branch advances, Polaris rebases every open order onto it. An orde
 
 ## Agent concurrency
 
-Multiple orders run in parallel, each in its own worktree under `.polaris/worktrees/`. The `max_concurrency` setting controls how many agent sessions run at once:
+Multiple orders run in parallel, each in its own worktree under `.polaris/worktrees/`. The `max_concurrency` setting controls how many orders (tickets) run at once, 3 by default. An order's role agents don't count toward it; each order runs at most 6 live agents:
 
 ```toml
 [concurrency]
-max_concurrency = 4
+max_concurrency = 3
 ```
 
 Stages within one order never run in parallel, so concurrency is across orders. A failed order keeps its branch, PR and tracker link; `requeue` resumes it on the same branch.

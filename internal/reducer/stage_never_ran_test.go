@@ -58,6 +58,30 @@ func TestAdvancingAStageWhoseOnlyRunFailedSkipsIt(t *testing.T) {
 	}
 }
 
+// TestLateCompletionOfAnEarlierFailedAttemptIsIgnored covers a session that
+// a restart gave up on, its attempt failed and the stage re-run, which then
+// reports completion late. The stage belongs to the retry now: the stale
+// result changes nothing.
+func TestLateCompletionOfAnEarlierFailedAttemptIsIgnored(t *testing.T) {
+	retried := stageNode(0, "verify-ios", "", state.StageRunning)
+	retried.Attempts = []state.AttemptNode{
+		{AttemptID: "o-0-attempt-0", SessionID: "s1", Status: state.AttemptFailed, Error: "restart cleared stale dispatch"},
+		{AttemptID: "o-0-attempt-1", SessionID: "s2", Status: state.AttemptRunning},
+	}
+	current := state.State{Orders: map[string]state.OrderNode{
+		"o": {OrderID: "o", Status: state.OrderActive, Stages: []state.StageNode{retried, stageNode(1, "test-proof", "", state.StagePending)}},
+	}}
+
+	next, effects, err := Reduce(current, mustStateEvent(1, ingest.EventStageCompleted,
+		map[string]any{"order_id": "o", "stage_index": 0, "attempt_id": "o-0-attempt-0", "session_id": "s1"}, fixtureTime()))
+	if err != nil {
+		t.Fatalf("Reduce: %v", err)
+	}
+	if len(effects) != 0 || !reflect.DeepEqual(next.Orders, current.Orders) {
+		t.Fatalf("stale completion changed the order: stages %v", stageKeys(next.Orders["o"].Stages))
+	}
+}
+
 // TestCompletingARetryKeepsTheEarlierFailure completes a stage on its
 // second attempt; the first attempt's failure stays in its history.
 func TestCompletingARetryKeepsTheEarlierFailure(t *testing.T) {

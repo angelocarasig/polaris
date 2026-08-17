@@ -68,15 +68,15 @@ Controls parallel execution limits.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `max_concurrency` | int | `4` | Maximum number of concurrent agent sessions |
+| `max_concurrency` | int | `3` | How many tickets (orders) run at once. An order's role agents don't count toward it: each order runs at most 6 live agents |
 
 ```toml
 [concurrency]
-max_concurrency = 4
+max_concurrency = 3
 ```
 
 ::: warning Cost
-Each agent consumes tokens independently. `max_concurrency = 4` means up to four concurrent API sessions. Start with `max_concurrency = 1` or `2` while you're learning the system, then scale up once you've seen the cost per session on your workload.
+Each session consumes tokens independently. `max_concurrency = 3` means up to three tickets at once, and each can run up to six agents besides its own session. Start with `max_concurrency = 1` or `2` while you're learning the system, then scale up once you've seen the cost per ticket on your workload.
 :::
 
 ---

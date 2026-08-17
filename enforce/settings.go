@@ -76,6 +76,12 @@ func MergeSettings(user, polarisBin string) (string, error) {
 	if err := json.Unmarshal([]byte(user), &settings); err != nil || settings == nil {
 		return "", errors.New("settings are not a JSON object")
 	}
+	if raw, ok := settings["disableAllHooks"]; ok {
+		var disabled bool
+		if err := json.Unmarshal(raw, &disabled); err != nil || disabled {
+			return "", errors.New("settings set disableAllHooks, which would turn the enforcement hooks off; remove it")
+		}
+	}
 	hooks := map[string][]json.RawMessage{}
 	if raw, ok := settings["hooks"]; ok {
 		if err := json.Unmarshal(raw, &hooks); err != nil || hooks == nil {

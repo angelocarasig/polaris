@@ -101,6 +101,18 @@ const (
 	// issue dialog). It plans a tracker_create effect keyed by its request
 	// ID; no order exists until the next sync schedules the issue.
 	EventIssueCreateRequested EventType = "issue_create_requested"
+
+	// Agent events follow one role agent of an order, keyed by order and
+	// agent ID. EventAgentRequested queues it and plans its worktree and
+	// session; the others record its session starting, its report, its
+	// end, and the driver steering or stopping it.
+	EventAgentRequested EventType = "agent_requested"
+	EventAgentStarted   EventType = "agent_started"
+	EventAgentReported  EventType = "agent_reported"
+	EventAgentFinished  EventType = "agent_finished"
+	EventAgentFailed    EventType = "agent_failed"
+	EventAgentStopped   EventType = "agent_stopped"
+	EventAgentSteered   EventType = "agent_steered"
 )
 
 var allEventTypes = []EventType{
@@ -143,6 +155,13 @@ var allEventTypes = []EventType{
 	EventRebaseCompleted,
 	EventRebaseConflicted,
 	EventIssueCreateRequested,
+	EventAgentRequested,
+	EventAgentStarted,
+	EventAgentReported,
+	EventAgentFinished,
+	EventAgentFailed,
+	EventAgentStopped,
+	EventAgentSteered,
 }
 
 var knownEventTypeSet = func() map[EventType]struct{} {

@@ -124,6 +124,8 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 			Status:      order.Status,
 			CompletedAt: orderCompletedAt(order),
 			Delivery:    buildDelivery(runtimeDir, order, backlog, proofStale),
+			Driver:      driverView(order.Driver),
+			Agents:      agentViews(order.Agents),
 		})
 	}
 

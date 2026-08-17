@@ -66,7 +66,8 @@ source_hash: 57fa65db1376e4f3813f5ae58f7895a0d75bf3634c3e3f8e736b6fef676ba09d
           "session_id": "cook-active"
         }
       ],
-      "status": "active"
+      "status": "active",
+      "agents": []
     }
   ],
   "backlog": [],
@@ -83,6 +84,10 @@ source_hash: 57fa65db1376e4f3813f5ae58f7895a0d75bf3634c3e3f8e736b6fef676ba09d
   "tracker": {
     "provider": "",
     "label": ""
+  },
+  "links": {
+    "tracker_url": "",
+    "repo_url": ""
   },
   "issue_creates": []
 }

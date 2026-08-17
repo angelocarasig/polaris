@@ -158,6 +158,8 @@ func projectOrders(s state.State) []OrderProjection {
 			Stages:    projectStages(order.Stages),
 			Status:    projectOrderStatus(order.Status),
 			Delivery:  cloneDelivery(order.Delivery),
+			Driver:    state.CloneDriver(order.Driver),
+			Agents:    state.CloneAgents(order.Agents),
 		})
 	}
 	return orders
@@ -371,6 +373,8 @@ func cloneOrderProjections(orders []OrderProjection) []OrderProjection {
 			Stages:    stageCopy,
 			Status:    order.Status,
 			Delivery:  cloneDelivery(order.Delivery),
+			Driver:    state.CloneDriver(order.Driver),
+			Agents:    state.CloneAgents(order.Agents),
 		})
 	}
 	return cloned

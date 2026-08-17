@@ -40,7 +40,7 @@ Two roles:
 |---|---|---|
 | 1 | truthful-issue-page | ✅ reviewed and merged |
 | 2 | session-enforcement-hooks | ✅ reviewed and merged (follow-ups: hook timeout, file glob, injection test) |
-| 3 | order-agents-model | ☐ |
+| 3 | order-agents-model | ✅ reviewed and merged (phase 4 carries review notes a–g) |
 | 4 | agent-cli | ☐ |
 | 5 | simulator-lease | ☐ |
 | 6 | handover-and-goals | ☐ |

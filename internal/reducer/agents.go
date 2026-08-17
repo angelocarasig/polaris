@@ -1,0 +1,325 @@
+package reducer
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/state"
+)
+
+// MaxLiveAgents is how many agents one order may have queued, running or
+// blocked at once.
+const MaxLiveAgents = 6
+
+// Agent branch modes: work on the order branch itself, or on a sub-branch
+// of it in a worktree of the agent's own.
+const (
+	AgentBranchOrder = "order"
+	AgentBranchSub   = "sub"
+)
+
+// agentIDPattern keeps agent IDs fit for branch and worktree names.
+var agentIDPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// AgentRequestedPayload is the payload of an agent_requested event. Branch
+// is AgentBranchOrder (the default) or AgentBranchSub.
+type AgentRequestedPayload struct {
+	OrderID   string `json:"order_id"`
+	AgentID   string `json:"agent_id"`
+	Role      string `json:"role"`
+	Skill     string `json:"skill"`
+	Model     string `json:"model"`
+	Effort    string `json:"effort"`
+	Branch    string `json:"branch"`
+	BriefPath string `json:"brief_path"`
+	Goal      string `json:"goal"`
+}
+
+// AgentEventPayload is the payload of the other agent events. Each reads
+// only its own fields: agent_started SessionID and Worktree, agent_reported
+// ReportPath and Blocked, agent_failed Error, agent_stopped Reason.
+type AgentEventPayload struct {
+	OrderID    string `json:"order_id"`
+	AgentID    string `json:"agent_id"`
+	SessionID  string `json:"session_id"`
+	Worktree   string `json:"worktree"`
+	ReportPath string `json:"report_path"`
+	// Blocked marks a report the agent cannot go on from without the
+	// driver.
+	Blocked bool   `json:"blocked"`
+	Error   string `json:"error"`
+	Reason  string `json:"reason"`
+}
+
+// AgentEffectPayload is the payload of agent_worktree and agent_spawn: the
+// agent to prepare or start. The loop reads the rest from canonical state.
+type AgentEffectPayload struct {
+	OrderID string `json:"order_id"`
+	AgentID string `json:"agent_id"`
+}
+
+// reduceAgentRequested queues an agent and plans its worktree, for a
+// sub-branch, then its session. A request for an agent ID the order already
+// has changes nothing, whatever the agent's status. A request past
+// MaxLiveAgents is refused.
+func reduceAgentRequested(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
+	var payload AgentRequestedPayload
+	if err := decodeEventPayload(event, &payload); err != nil {
+		return current, nil, fmt.Errorf("reduce agent_requested: %w", err)
+	}
+	order, err := openAgentOrder(current, payload.OrderID)
+	if err != nil {
+		return current, nil, err
+	}
+	id := strings.TrimSpace(payload.AgentID)
+	if _, found := agentIndex(order, id); found {
+		return current, nil, nil
+	}
+	agent, err := newAgent(order, payload, event)
+	if err != nil {
+		return current, nil, err
+	}
+	if live := liveAgents(order); len(live) >= MaxLiveAgents {
+		return current, nil, fmt.Errorf("order %q has %d live agents, the most it may run: %s; wait for one to finish or stop one",
+			order.OrderID, len(live), strings.Join(live, ", "))
+	}
+
+	kinds := []EffectType{EffectAgentSpawn}
+	if strings.TrimSpace(payload.Branch) == AgentBranchSub {
+		kinds = []EffectType{EffectAgentWorktree, EffectAgentSpawn}
+	}
+	effects := make([]Effect, 0, len(kinds))
+	for i, kind := range kinds {
+		effect, err := makeEffect(event, i, kind, AgentEffectPayload{OrderID: order.OrderID, AgentID: agent.ID})
+		if err != nil {
+			return current, nil, fmt.Errorf("reduce agent_requested: %w", err)
+		}
+		effect.EffectID = string(kind) + ":" + order.OrderID + ":" + agent.ID
+		effects = append(effects, effect)
+	}
+
+	next := current.Clone()
+	order = next.Orders[order.OrderID]
+	order.Agents = append(order.Agents, agent)
+	order.UpdatedAt = event.Timestamp
+	next.Orders[order.OrderID] = order
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+	return next, effects, nil
+}
+
+// newAgent builds a queued agent from a request, or says what the request
+// is missing.
+func newAgent(order state.OrderNode, p AgentRequestedPayload, event ingest.StateEvent) (state.AgentNode, error) {
+	id := strings.TrimSpace(p.AgentID)
+	switch {
+	case id == "":
+		return state.AgentNode{}, fmt.Errorf("agent id is empty")
+	case !agentIDPattern.MatchString(id):
+		return state.AgentNode{}, fmt.Errorf("agent id %q has characters other than a-z, 0-9 and -", id)
+	}
+	agent := state.AgentNode{
+		ID:           id,
+		Role:         strings.TrimSpace(p.Role),
+		Skill:        strings.TrimSpace(p.Skill),
+		Model:        strings.TrimSpace(p.Model),
+		Effort:       strings.TrimSpace(p.Effort),
+		Status:       state.AgentQueued,
+		BriefPath:    strings.TrimSpace(p.BriefPath),
+		Goal:         strings.TrimSpace(p.Goal),
+		RequestedAt:  event.Timestamp,
+		LastActivity: event.Timestamp,
+	}
+	for field, value := range map[string]string{"role": agent.Role, "skill": agent.Skill, "model": agent.Model} {
+		if value == "" {
+			return state.AgentNode{}, fmt.Errorf("agent %q has no %s", id, field)
+		}
+	}
+
+	orderBranch := ""
+	if order.Delivery != nil {
+		orderBranch = order.Delivery.Branch
+	}
+	switch mode := strings.TrimSpace(p.Branch); mode {
+	case "", AgentBranchOrder:
+		agent.Branch = orderBranch
+	case AgentBranchSub:
+		if orderBranch == "" {
+			return state.AgentNode{}, fmt.Errorf("order %q has no branch to start agent %q's sub-branch from", order.OrderID, id)
+		}
+		agent.Branch = orderBranch + "--" + id
+	default:
+		return state.AgentNode{}, fmt.Errorf("agent %q branch %q is neither %s nor %s", id, mode, AgentBranchOrder, AgentBranchSub)
+	}
+	return agent, nil
+}
+
+// agentTransition is how one agent event moves an agent: from the statuses
+// it applies to, what it does. Other statuses ignore the event.
+type agentTransition struct {
+	from  []state.AgentStatus
+	apply func(orderID string, a *state.AgentNode, p AgentEventPayload, event ingest.StateEvent)
+}
+
+var agentTransitions = map[ingest.EventType]agentTransition{
+	ingest.EventAgentStarted: {
+		from: []state.AgentStatus{state.AgentQueued},
+		apply: func(orderID string, a *state.AgentNode, p AgentEventPayload, event ingest.StateEvent) {
+			a.Status = state.AgentRunning
+			a.SessionID = strings.TrimSpace(p.SessionID)
+			a.Worktree = strings.TrimSpace(p.Worktree)
+			a.StartedAt = event.Timestamp
+			a.Attempts = append(a.Attempts, state.AttemptNode{
+				AttemptID:    agentAttemptID(orderID, a),
+				SessionID:    a.SessionID,
+				Status:       state.AttemptRunning,
+				StartedAt:    event.Timestamp,
+				WorktreeName: a.Worktree,
+			})
+		},
+	},
+	ingest.EventAgentReported: {
+		from: []state.AgentStatus{state.AgentRunning, state.AgentBlocked},
+		apply: func(_ string, a *state.AgentNode, p AgentEventPayload, _ ingest.StateEvent) {
+			a.ReportPath = strings.TrimSpace(p.ReportPath)
+			if p.Blocked {
+				a.Status = state.AgentBlocked
+			}
+		},
+	},
+	ingest.EventAgentSteered: {
+		from: []state.AgentStatus{state.AgentRunning, state.AgentBlocked},
+		apply: func(_ string, a *state.AgentNode, _ AgentEventPayload, _ ingest.StateEvent) {
+			a.Status = state.AgentRunning
+		},
+	},
+	ingest.EventAgentFinished: {
+		from: []state.AgentStatus{state.AgentRunning, state.AgentBlocked},
+		apply: func(orderID string, a *state.AgentNode, _ AgentEventPayload, event ingest.StateEvent) {
+			a.Status = state.AgentDone
+			endAgentAttempt(orderID, a, state.AttemptNode{Status: state.AttemptCompleted}, event)
+		},
+	},
+	ingest.EventAgentFailed: {
+		from: []state.AgentStatus{state.AgentQueued, state.AgentRunning, state.AgentBlocked},
+		apply: func(orderID string, a *state.AgentNode, p AgentEventPayload, event ingest.StateEvent) {
+			a.Status = state.AgentFailed
+			endAgentAttempt(orderID, a, state.AttemptNode{Status: state.AttemptFailed, Error: strings.TrimSpace(p.Error)}, event)
+		},
+	},
+	ingest.EventAgentStopped: {
+		from: []state.AgentStatus{state.AgentQueued, state.AgentRunning, state.AgentBlocked},
+		apply: func(orderID string, a *state.AgentNode, p AgentEventPayload, event ingest.StateEvent) {
+			a.Status = state.AgentStopped
+			endAgentAttempt(orderID, a, state.AttemptNode{Status: state.AttemptCancelled, Reason: strings.TrimSpace(p.Reason)}, event)
+		},
+	},
+}
+
+// agentAttemptID names the agent's next attempt; attempt IDs are unique
+// across the state.
+func agentAttemptID(orderID string, a *state.AgentNode) string {
+	return fmt.Sprintf("%s-agent-%s-%d", orderID, a.ID, len(a.Attempts))
+}
+
+// reduceAgentEvent applies one of the agent events after agent_requested.
+// An agent that is not in a status the event applies to is left as it is,
+// so a repeated or late event is harmless; an agent the order does not
+// have is an error.
+func reduceAgentEvent(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
+	transition := agentTransitions[ingest.EventType(event.Type)]
+	var payload AgentEventPayload
+	if err := decodeEventPayload(event, &payload); err != nil {
+		return current, nil, fmt.Errorf("reduce %s: %w", event.Type, err)
+	}
+	order, err := openAgentOrder(current, payload.OrderID)
+	if err != nil {
+		return current, nil, err
+	}
+	id := strings.TrimSpace(payload.AgentID)
+	i, found := agentIndex(order, id)
+	if !found {
+		return current, nil, fmt.Errorf("agent %q not found in order %q", id, order.OrderID)
+	}
+	if !agentStatusIn(order.Agents[i].Status, transition.from) {
+		return current, nil, nil
+	}
+
+	next := current.Clone()
+	order = next.Orders[order.OrderID]
+	agent := order.Agents[i]
+	transition.apply(order.OrderID, &agent, payload, event)
+	agent.LastActivity = event.Timestamp
+	order.Agents[i] = agent
+	order.UpdatedAt = event.Timestamp
+	next.Orders[order.OrderID] = order
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+	return next, nil, nil
+}
+
+// endAgentAttempt ends the agent's running attempt with end's status, error
+// and reason. An agent that never started, and so has none, gets an attempt
+// recording why it ended when there is a why, so a spawn failure is kept.
+func endAgentAttempt(orderID string, a *state.AgentNode, end state.AttemptNode, event ingest.StateEvent) {
+	for j := range a.Attempts {
+		attempt := &a.Attempts[j]
+		if attempt.Status == state.AttemptLaunching || attempt.Status == state.AttemptRunning {
+			attempt.Status = end.Status
+			attempt.CompletedAt = event.Timestamp
+			attempt.Error = end.Error
+			attempt.Reason = end.Reason
+			return
+		}
+	}
+	if end.Error == "" && end.Reason == "" {
+		return
+	}
+	end.AttemptID = agentAttemptID(orderID, a)
+	end.CompletedAt = event.Timestamp
+	a.Attempts = append(a.Attempts, end)
+}
+
+// openAgentOrder returns the order an agent event names, which must still
+// be open.
+func openAgentOrder(current state.State, orderID string) (state.OrderNode, error) {
+	orderID = strings.TrimSpace(orderID)
+	order, ok := current.Orders[orderID]
+	if !ok {
+		return state.OrderNode{}, fmt.Errorf("order %q not found", orderID)
+	}
+	if order.Status.IsTerminal() {
+		return state.OrderNode{}, fmt.Errorf("order %q is %s", orderID, order.Status)
+	}
+	return order, nil
+}
+
+func agentIndex(order state.OrderNode, id string) (int, bool) {
+	for i, agent := range order.Agents {
+		if agent.ID == id {
+			return i, true
+		}
+	}
+	return -1, false
+}
+
+// liveAgents names the order's live agents as "id (role, status)".
+func liveAgents(order state.OrderNode) []string {
+	var live []string
+	for _, agent := range order.Agents {
+		if agent.Status.IsLive() {
+			live = append(live, fmt.Sprintf("%s (%s, %s)", agent.ID, agent.Role, agent.Status))
+		}
+	}
+	return live
+}
+
+func agentStatusIn(status state.AgentStatus, statuses []state.AgentStatus) bool {
+	for _, s := range statuses {
+		if s == status {
+			return true
+		}
+	}
+	return false
+}

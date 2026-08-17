@@ -151,6 +151,52 @@ export interface Order {
    * Delivery is set for orders delivered as a PR.
    */
   delivery?: DeliveryView;
+  /**
+   * Driver is the session that owns the order; nil until one starts.
+   */
+  driver?: DriverView;
+  /**
+   * Agents are the role agents run for the order, in request order.
+   */
+  agents: AgentView[];
+}
+/**
+ * DriverView is an order's driver session.
+ */
+export interface DriverView {
+  session_id: string;
+  /**
+   * Status is queued, running, blocked, done, failed or stopped.
+   */
+  status: string;
+}
+/**
+ * AgentView is one role agent of an order: what it is, where it works,
+ * how it is doing and its sessions.
+ */
+export interface AgentView {
+  id: string;
+  role: string;
+  skill: string;
+  model: string;
+  effort?: string;
+  /**
+   * Status is queued, running, blocked, done, failed or stopped.
+   */
+  status: string;
+  session_id?: string;
+  worktree?: string;
+  branch?: string;
+  brief_path?: string;
+  report_path?: string;
+  goal?: string;
+  requested_at: string;
+  started_at?: string;
+  last_activity: string;
+  /**
+   * Attempts are the agent's sessions, oldest first.
+   */
+  attempts?: StageAttempt[];
 }
 /**
  * DeliveryView is what the PR-style review and the workpad show for an

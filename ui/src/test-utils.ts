@@ -48,6 +48,7 @@ export function buildOrder(overrides?: Partial<Order>): Order {
   return {
     id: `order-${Math.random().toString(36).slice(2, 8)}`,
     stages: [buildStage()],
+    agents: [],
     status: "active",
     ...overrides,
   };

@@ -63,6 +63,31 @@ func TestProcessHandleKeepsOutputOfAFastExit(t *testing.T) {
 	}
 }
 
+// TestProcessHandleKeepsOutputWhileItIsRead keeps the output open past the
+// grace period while a slow reader is still taking it: the read ends close
+// after the output goes unread, not at a fixed time after exit.
+func TestProcessHandleKeepsOutputWhileItIsRead(t *testing.T) {
+	h, err := StartProcess(exec.Command("echo", "abcdefghij"))
+	if err != nil {
+		t.Fatalf("StartProcess: %v", err)
+	}
+	<-h.Done()
+
+	var got []byte
+	buf := make([]byte, 1)
+	for {
+		n, err := h.Stdout().Read(buf)
+		got = append(got, buf[:n]...)
+		if err != nil {
+			break
+		}
+		time.Sleep(300 * time.Millisecond) // 11 bytes take 3.3 s, past the grace period.
+	}
+	if string(got) != "abcdefghij\n" {
+		t.Fatalf("stdout = %q, want all of it", got)
+	}
+}
+
 // TestProcessHandleOutputEndsWhenAChildHoldsThePipe ends the output soon
 // after the process exits, even while a background child it started still
 // holds the pipe open.
@@ -167,6 +192,36 @@ func TestWriteProcessMetadata(t *testing.T) {
 	read, err := procx.ReadIdentity(filepath.Join(dir, "process.json"))
 	if err != nil || read != id {
 		t.Fatalf("ReadIdentity = %+v, %v; want %+v", read, err, id)
+	}
+}
+
+// TestProcessHandleStopsItsChildWithoutAnIdentity stops a child that could
+// not be identified at spawn: the handle still owns it until Wait reaps it.
+func TestProcessHandleStopsItsChildWithoutAnIdentity(t *testing.T) {
+	for name, stop := range map[string]func(*ProcessHandle) error{
+		"terminate":  (*ProcessHandle).Terminate,
+		"force kill": (*ProcessHandle).ForceKill,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, err := StartProcess(exec.Command("sleep", "60"))
+			if err != nil {
+				t.Fatalf("StartProcess: %v", err)
+			}
+			h.identity = procx.Identity{}
+			if err := stop(h); err != nil {
+				t.Fatalf("stop: %v", err)
+			}
+			select {
+			case <-h.Done():
+			case <-time.After(10 * time.Second):
+				_ = h.cmd.Process.Kill()
+				t.Fatal("child still running")
+			}
+			// Once reaped, stopping again is a no-op.
+			if err := stop(h); err != nil {
+				t.Fatalf("stop after exit: %v", err)
+			}
+		})
 	}
 }
 

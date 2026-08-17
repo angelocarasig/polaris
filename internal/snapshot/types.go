@@ -131,6 +131,40 @@ type Order struct {
 	CompletedAt time.Time `json:"completed_at,omitzero"`
 	// Delivery is set for orders delivered as a PR.
 	Delivery *DeliveryView `json:"delivery,omitempty"`
+	// Driver is the session that owns the order; nil until one starts.
+	Driver *DriverView `json:"driver,omitempty"`
+	// Agents are the role agents run for the order, in request order.
+	Agents []AgentView `json:"agents"`
+}
+
+// DriverView is an order's driver session.
+type DriverView struct {
+	SessionID string `json:"session_id"`
+	// Status is queued, running, blocked, done, failed or stopped.
+	Status string `json:"status"`
+}
+
+// AgentView is one role agent of an order: what it is, where it works,
+// how it is doing and its sessions.
+type AgentView struct {
+	ID     string `json:"id"`
+	Role   string `json:"role"`
+	Skill  string `json:"skill"`
+	Model  string `json:"model"`
+	Effort string `json:"effort,omitempty"`
+	// Status is queued, running, blocked, done, failed or stopped.
+	Status       string    `json:"status"`
+	SessionID    string    `json:"session_id,omitempty"`
+	Worktree     string    `json:"worktree,omitempty"`
+	Branch       string    `json:"branch,omitempty"`
+	BriefPath    string    `json:"brief_path,omitempty"`
+	ReportPath   string    `json:"report_path,omitempty"`
+	Goal         string    `json:"goal,omitempty"`
+	RequestedAt  time.Time `json:"requested_at"`
+	StartedAt    time.Time `json:"started_at,omitzero"`
+	LastActivity time.Time `json:"last_activity"`
+	// Attempts are the agent's sessions, oldest first.
+	Attempts []StageAttempt `json:"attempts,omitempty"`
 }
 
 // DeliveryView is what the PR-style review and the workpad show for an

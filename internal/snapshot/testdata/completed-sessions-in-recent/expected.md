@@ -64,6 +64,10 @@ source_hash: 1cb77c7d977fa7ad6d286af69ee2c182b1064fb984df3d4c841ae5726389bbdd
     "provider": "",
     "label": ""
   },
+  "links": {
+    "tracker_url": "",
+    "repo_url": ""
+  },
   "issue_creates": []
 }
 ```

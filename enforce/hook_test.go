@@ -369,6 +369,15 @@ func TestMergeSettingsKeepsTheUsersAndAddsTheHooks(t *testing.T) {
 		t.Fatalf("PostToolUse = %+v, want the format and lint hook", post)
 	}
 
+	// Settings that turn every hook off would turn the enforcement hooks off
+	// with them.
+	if _, err := MergeSettings(`{"disableAllHooks":true}`, "/bin/polaris"); err == nil || !strings.Contains(err.Error(), "disableAllHooks") {
+		t.Errorf("MergeSettings with disableAllHooks: err = %v, want it refused", err)
+	}
+	if _, err := MergeSettings(`{"disableAllHooks":false}`, "/bin/polaris"); err != nil {
+		t.Errorf("MergeSettings with disableAllHooks false: %v", err)
+	}
+
 	for _, bad := range []string{`[]`, `not json`, `{"hooks":[]}`} {
 		if _, err := MergeSettings(bad, "/bin/polaris"); err == nil {
 			t.Errorf("MergeSettings(%q) accepted settings it cannot merge", bad)

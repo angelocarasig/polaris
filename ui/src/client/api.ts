@@ -75,6 +75,7 @@ function normalizeOrder(order: Snapshot["orders"][number]): Snapshot["orders"][n
     ...order,
     status,
     stages: (order.stages ?? []).map((stage) => normalizeStage(stage, order.id)),
+    agents: order.agents ?? [],
     plan: order.plan ?? [],
     ...(delivery && {
       delivery: {

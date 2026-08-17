@@ -102,7 +102,8 @@ source_hash: e87e3874133c3621811007af2199e4626c6c7c7874123ea07e86b4b913edbe5a
           "session_id": "cook-a"
         }
       ],
-      "status": "active"
+      "status": "active",
+      "agents": []
     },
     {
       "id": "order-2",
@@ -124,7 +125,8 @@ source_hash: e87e3874133c3621811007af2199e4626c6c7c7874123ea07e86b4b913edbe5a
           "session_id": "cook-b"
         }
       ],
-      "status": "active"
+      "status": "active",
+      "agents": []
     }
   ],
   "backlog": [],
@@ -142,6 +144,10 @@ source_hash: e87e3874133c3621811007af2199e4626c6c7c7874123ea07e86b4b913edbe5a
   "tracker": {
     "provider": "",
     "label": ""
+  },
+  "links": {
+    "tracker_url": "",
+    "repo_url": ""
   },
   "issue_creates": []
 }
