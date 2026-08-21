@@ -53,6 +53,13 @@ func (l *Loop) reconcile(ctx context.Context) error {
 			err,
 		)
 	}
+	if err := l.failAgentsLeftByARestart(); err != nil {
+		return l.classifySystemHard(
+			"reconcile.agents",
+			"reconcile agents left by a restart failed",
+			err,
+		)
+	}
 	if err := l.reconcileFailedOrders(); err != nil {
 		return l.classifySystemHard(
 			"reconcile.failed_orders",

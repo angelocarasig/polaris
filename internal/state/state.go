@@ -93,6 +93,9 @@ type State struct {
 	// MainHeadSHA is the last head of the delivery base branch (main) seen
 	// on the remote. Delivery orders are rebased when it moves.
 	MainHeadSHA string `json:"main_head_sha"`
+	// AgentSessions maps each session an agent has run to its order and
+	// agent, so a session's result or steer finds its agent.
+	AgentSessions map[string]AgentRef `json:"agent_sessions"`
 }
 
 // OrderNode represents an order's canonical state.
@@ -111,9 +114,9 @@ type OrderNode struct {
 	Delivery *OrderDeliveryNode `json:"delivery,omitempty"`
 	// Driver is the session that owns the order and runs its agents; nil
 	// until one starts.
-	Driver *DriverNode `json:"driver,omitempty"`
+	Driver *DriverNode `json:"driver"`
 	// Agents are the role agents run for the order, in request order.
-	Agents []AgentNode `json:"agents,omitempty"`
+	Agents []AgentNode `json:"agents"`
 }
 
 // StageNode represents a stage within an order.
@@ -197,6 +200,13 @@ func (s State) Clone() State {
 		actionNeededCopy := make([]string, len(s.ActionNeeded))
 		copy(actionNeededCopy, s.ActionNeeded)
 		out.ActionNeeded = actionNeededCopy
+	}
+
+	if s.AgentSessions != nil {
+		out.AgentSessions = make(map[string]AgentRef, len(s.AgentSessions))
+		for sessionID, ref := range s.AgentSessions {
+			out.AgentSessions[sessionID] = ref
+		}
 	}
 
 	if s.Orders == nil {
@@ -425,10 +435,10 @@ func (s *State) Validate() error {
 			}
 		}
 
-		if err := validateAgents(orderID, order.Agents, seenAttemptIDs); err != nil {
+		if err := validateAgents(orderID, order, seenAttemptIDs); err != nil {
 			return err
 		}
 	}
 
-	return nil
+	return s.validateAgentSessions()
 }

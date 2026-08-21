@@ -59,7 +59,6 @@ func TestScaleBurstCompletionProcessesAllOrders(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Mode = "auto"
 	cfg.Concurrency.MaxConcurrency = orderCount
-	cfg.Runtime.Process.MaxConcurrent = orderCount
 
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},

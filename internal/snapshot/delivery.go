@@ -180,6 +180,8 @@ func proofViews(runtimeDir, orderID, headSHA string, stageStarts proof.StageStar
 			URL:        proofURL(orderID, item.File),
 			SHA:        item.SHA,
 			Stage:      item.Stage,
+			AgentID:    item.AgentID,
+			SessionID:  item.SessionID,
 			Meta:       item.Meta,
 			Stale:      stale.isStale(runtimeDir, item.SHA, headSHA),
 			Superseded: superseded[i],

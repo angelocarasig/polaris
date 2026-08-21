@@ -10,10 +10,6 @@ import (
 	"github.com/angelocarasig/polaris/internal/state"
 )
 
-// MaxLiveAgents is how many agents one order may have queued, running or
-// blocked at once.
-const MaxLiveAgents = 6
-
 // Agent branch modes: work on the order branch itself, or on a sub-branch
 // of it in a worktree of the agent's own.
 const (
@@ -36,6 +32,8 @@ type AgentRequestedPayload struct {
 	Branch    string `json:"branch"`
 	BriefPath string `json:"brief_path"`
 	Goal      string `json:"goal"`
+	// AllowMarkdown lets the agent create new markdown files.
+	AllowMarkdown bool `json:"allow_markdown"`
 }
 
 // AgentEventPayload is the payload of the other agent events. Each reads
@@ -62,9 +60,10 @@ type AgentEffectPayload struct {
 }
 
 // reduceAgentRequested queues an agent and plans its worktree, for a
-// sub-branch, then its session. A request for an agent ID the order already
-// has changes nothing, whatever the agent's status. A request past
-// MaxLiveAgents is refused.
+// sub-branch, then its session. A request for an agent that failed or was
+// stopped queues it again under the same ID, keeping its earlier sessions;
+// a request for any other agent the order already has changes nothing. A
+// request past state.MaxLiveAgents is refused.
 func reduceAgentRequested(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
 	var payload AgentRequestedPayload
 	if err := decodeEventPayload(event, &payload); err != nil {
@@ -75,16 +74,25 @@ func reduceAgentRequested(current state.State, event ingest.StateEvent) (state.S
 		return current, nil, err
 	}
 	id := strings.TrimSpace(payload.AgentID)
-	if _, found := agentIndex(order, id); found {
-		return current, nil, nil
+	existing, found := agentIndex(order, id)
+	if found {
+		switch order.Agents[existing].Status {
+		case state.AgentFailed, state.AgentStopped:
+		default:
+			return current, nil, nil
+		}
 	}
 	agent, err := newAgent(order, payload, event)
 	if err != nil {
 		return current, nil, err
 	}
-	if live := liveAgents(order); len(live) >= MaxLiveAgents {
+	if live := liveAgents(order); len(live) >= state.MaxLiveAgents {
 		return current, nil, fmt.Errorf("order %q has %d live agents, the most it may run: %s; wait for one to finish or stop one",
 			order.OrderID, len(live), strings.Join(live, ", "))
+	}
+	if writer, busy := orderBranchWriter(order); busy && agent.Branch == writer.Branch && writesCode(agent.Role) {
+		return current, nil, fmt.Errorf("order %q already has a writer on its branch, %s (%s, %s); spawn %s with --branch sub",
+			order.OrderID, writer.ID, writer.Role, writer.Status, agent.ID)
 	}
 
 	kinds := []EffectType{EffectAgentSpawn}
@@ -97,13 +105,17 @@ func reduceAgentRequested(current state.State, event ingest.StateEvent) (state.S
 		if err != nil {
 			return current, nil, fmt.Errorf("reduce agent_requested: %w", err)
 		}
-		effect.EffectID = string(kind) + ":" + order.OrderID + ":" + agent.ID
 		effects = append(effects, effect)
 	}
 
 	next := current.Clone()
 	order = next.Orders[order.OrderID]
-	order.Agents = append(order.Agents, agent)
+	if found {
+		agent.Attempts = order.Agents[existing].Attempts
+		order.Agents[existing] = agent
+	} else {
+		order.Agents = append(order.Agents, agent)
+	}
 	order.UpdatedAt = event.Timestamp
 	next.Orders[order.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
@@ -121,16 +133,17 @@ func newAgent(order state.OrderNode, p AgentRequestedPayload, event ingest.State
 		return state.AgentNode{}, fmt.Errorf("agent id %q has characters other than a-z, 0-9 and -", id)
 	}
 	agent := state.AgentNode{
-		ID:           id,
-		Role:         strings.TrimSpace(p.Role),
-		Skill:        strings.TrimSpace(p.Skill),
-		Model:        strings.TrimSpace(p.Model),
-		Effort:       strings.TrimSpace(p.Effort),
-		Status:       state.AgentQueued,
-		BriefPath:    strings.TrimSpace(p.BriefPath),
-		Goal:         strings.TrimSpace(p.Goal),
-		RequestedAt:  event.Timestamp,
-		LastActivity: event.Timestamp,
+		ID:            id,
+		Role:          strings.TrimSpace(p.Role),
+		Skill:         strings.TrimSpace(p.Skill),
+		Model:         strings.TrimSpace(p.Model),
+		Effort:        strings.TrimSpace(p.Effort),
+		Status:        state.AgentQueued,
+		BriefPath:     strings.TrimSpace(p.BriefPath),
+		Goal:          strings.TrimSpace(p.Goal),
+		AllowMarkdown: p.AllowMarkdown,
+		RequestedAt:   event.Timestamp,
+		LastActivity:  event.Timestamp,
 	}
 	for field, value := range map[string]string{"role": agent.Role, "skill": agent.Skill, "model": agent.Model} {
 		if value == "" {
@@ -234,9 +247,11 @@ func reduceAgentEvent(current state.State, event ingest.StateEvent) (state.State
 	if err := decodeEventPayload(event, &payload); err != nil {
 		return current, nil, fmt.Errorf("reduce %s: %w", event.Type, err)
 	}
-	order, err := openAgentOrder(current, payload.OrderID)
-	if err != nil {
-		return current, nil, err
+	// A session can report after its order ended or left the state; the
+	// order's agents were stopped with it, so the event changes nothing.
+	order, ok := current.Orders[strings.TrimSpace(payload.OrderID)]
+	if !ok || order.Status.IsTerminal() {
+		return current, nil, nil
 	}
 	id := strings.TrimSpace(payload.AgentID)
 	i, found := agentIndex(order, id)
@@ -254,9 +269,48 @@ func reduceAgentEvent(current state.State, event ingest.StateEvent) (state.State
 	agent.LastActivity = event.Timestamp
 	order.Agents[i] = agent
 	order.UpdatedAt = event.Timestamp
+	if agent.SessionID != "" {
+		if next.AgentSessions == nil {
+			next.AgentSessions = map[string]state.AgentRef{}
+		}
+		next.AgentSessions[agent.SessionID] = state.AgentRef{OrderID: order.OrderID, AgentID: agent.ID}
+	}
 	next.Orders[order.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
+}
+
+// stopAgentsOfEndedOrders stops every live agent of an order that has
+// ended, whatever ended it: a cancel, a failure, a merge or a closed PR. It
+// runs after every event, so no path that ends an order can leave its
+// agents running.
+func stopAgentsOfEndedOrders(next state.State, event ingest.StateEvent) state.State {
+	var ended []string
+	for orderID, order := range next.Orders {
+		if order.Status.IsTerminal() && len(liveAgents(order)) > 0 {
+			ended = append(ended, orderID)
+		}
+	}
+	if len(ended) == 0 {
+		return next
+	}
+	// The handler may have returned its input unchanged: copy before
+	// writing, so the caller's state is never touched.
+	next = next.Clone()
+	for _, orderID := range ended {
+		order := next.Orders[orderID]
+		for i := range order.Agents {
+			agent := &order.Agents[i]
+			if !agent.Status.IsLive() {
+				continue
+			}
+			agent.Status = state.AgentStopped
+			agent.LastActivity = event.Timestamp
+			endAgentAttempt(orderID, agent, state.AttemptNode{Status: state.AttemptCancelled, Reason: "order " + string(order.Status)}, event)
+		}
+		next.Orders[orderID] = order
+	}
+	return next
 }
 
 // endAgentAttempt ends the agent's running attempt with end's status, error
@@ -302,6 +356,31 @@ func agentIndex(order state.OrderNode, id string) (int, bool) {
 		}
 	}
 	return -1, false
+}
+
+// readOnlyRoles are the roles whose agents never change the branch they
+// work on, so any number of them may share the order branch.
+var readOnlyRoles = map[string]bool{"gatherer": true, "reviewer": true, "auditor": true, "teacher": true, "profiler": true}
+
+// writesCode reports whether an agent of role may change its branch. A role
+// Polaris does not know counts as a writer.
+func writesCode(role string) bool {
+	return !readOnlyRoles[strings.TrimSpace(role)]
+}
+
+// orderBranchWriter returns the order's live writer on the order branch:
+// at most one, so two agents never edit the same worktree at once.
+func orderBranchWriter(order state.OrderNode) (state.AgentNode, bool) {
+	orderBranch := ""
+	if order.Delivery != nil {
+		orderBranch = order.Delivery.Branch
+	}
+	for _, agent := range order.Agents {
+		if agent.Status.IsLive() && agent.Branch == orderBranch && writesCode(agent.Role) {
+			return agent, true
+		}
+	}
+	return state.AgentNode{}, false
 }
 
 // liveAgents names the order's live agents as "id (role, status)".

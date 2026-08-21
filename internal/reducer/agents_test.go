@@ -41,6 +41,10 @@ func requestAgent(id string, extra map[string]any) map[string]any {
 	return payload
 }
 
+// subBranch puts a requested agent on a sub-branch, where any number of
+// writers may run.
+var subBranch = map[string]any{"branch": "sub"}
+
 func agentEvent(id ingest.EventID, eventType ingest.EventType, payload map[string]any) ingest.StateEvent {
 	return mustStateEvent(id, eventType, payload, fixtureTime().Add(time.Duration(id)*time.Minute))
 }
@@ -111,8 +115,9 @@ func effectOrderIDForTest(t *testing.T, e Effect) string {
 	return payload.OrderID
 }
 
-// Agents are idempotent by ID: a repeated request changes nothing and
-// plans nothing, even after the agent finished.
+// Agents are idempotent by ID: a repeated request for a live agent, or one
+// that finished its work, changes nothing and plans nothing. Only a failed or
+// stopped agent is requested again (TestAgentRetryAfterFailureOrStop).
 func TestAgentRequestedIsIdempotentByID(t *testing.T) {
 	first := reduceAll(t, agentOrder(), agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", nil)))
 	for _, status := range []string{"queued", "done"} {
@@ -138,14 +143,14 @@ func TestAgentRequestedIsIdempotentByID(t *testing.T) {
 // agent frees its place.
 func TestAgentRequestedCapsLiveAgents(t *testing.T) {
 	current := agentOrder()
-	for i := 1; i <= MaxLiveAgents; i++ {
-		current = reduceAll(t, current, agentEvent(ingest.EventID(i), ingest.EventAgentRequested, requestAgent(fmt.Sprintf("student-%d", i), nil)))
+	for i := 1; i <= state.MaxLiveAgents; i++ {
+		current = reduceAll(t, current, agentEvent(ingest.EventID(i), ingest.EventAgentRequested, requestAgent(fmt.Sprintf("student-%d", i), subBranch)))
 	}
 	current = reduceAll(t, current,
 		agentEvent(20, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s1"}),
 	)
 
-	_, _, err := Reduce(current, agentEvent(21, ingest.EventAgentRequested, requestAgent("student-7", nil)))
+	_, _, err := Reduce(current, agentEvent(21, ingest.EventAgentRequested, requestAgent("student-7", subBranch)))
 	if err == nil {
 		t.Fatal("seventh live agent accepted")
 	}
@@ -156,10 +161,41 @@ func TestAgentRequestedCapsLiveAgents(t *testing.T) {
 	}
 
 	current = reduceAll(t, current, agentEvent(22, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "student-1"}))
-	next := reduceAll(t, current, agentEvent(23, ingest.EventAgentRequested, requestAgent("student-7", nil)))
+	next := reduceAll(t, current, agentEvent(23, ingest.EventAgentRequested, requestAgent("student-7", subBranch)))
 	if got := agentByID(t, next, "student-7").Status; got != state.AgentQueued {
 		t.Fatalf("student-7 status = %q, want queued once a place is free", got)
 	}
+}
+
+// TestOneWriterOnTheOrderBranch lets at most one live agent with a writing
+// role work on the order branch; read-only roles share it freely, and a
+// writer on a sub-branch is not counted. The refusal names the live writer
+// and the way out.
+func TestOneWriterOnTheOrderBranch(t *testing.T) {
+	current := reduceAll(t, agentOrder(),
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", nil)),
+		agentEvent(2, ingest.EventAgentRequested, requestAgent("reviewer-1", map[string]any{"role": "reviewer"})),
+		agentEvent(3, ingest.EventAgentRequested, requestAgent("tester-1", map[string]any{"role": "tester", "branch": "sub"})),
+	)
+	for _, role := range []string{"student", "tester", "scribe", "chronicler", "pilot"} {
+		_, _, err := Reduce(current, agentEvent(4, ingest.EventAgentRequested, requestAgent(role+"-9", map[string]any{"role": role})))
+		if err == nil {
+			t.Fatalf("second %s writer on the order branch accepted", role)
+		}
+		for _, want := range []string{"student-1 (student, queued)", "--branch sub"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("%s: err = %q, want it to contain %q", role, err, want)
+			}
+		}
+	}
+	for _, role := range []string{"gatherer", "reviewer", "auditor", "teacher", "profiler"} {
+		reduceAll(t, current, agentEvent(4, ingest.EventAgentRequested, requestAgent(role+"-9", map[string]any{"role": role})))
+	}
+	reduceAll(t, current, agentEvent(4, ingest.EventAgentRequested, requestAgent("scribe-9", map[string]any{"role": "scribe", "branch": "sub"})))
+
+	// Once the writer ends, another may take the order branch.
+	current = reduceAll(t, current, agentEvent(5, ingest.EventAgentStopped, map[string]any{"order_id": agentOrderID, "agent_id": "student-1"}))
+	reduceAll(t, current, agentEvent(6, ingest.EventAgentRequested, requestAgent("pilot-1", map[string]any{"role": "pilot"})))
 }
 
 func TestAgentRequestedRefusals(t *testing.T) {
@@ -320,6 +356,112 @@ func TestAgentLifecycleRecordsItsRun(t *testing.T) {
 	)
 	if got := agentByID(t, failed, "b").Attempts; len(got) != 1 || got[0].Status != state.AttemptFailed || got[0].Error != "spawn: claude not found" {
 		t.Fatalf("failed attempts = %+v, want the spawn error recorded", got)
+	}
+}
+
+// TestAgentRetryAfterFailureOrStop re-requests an agent that failed or was
+// stopped: the same ID is queued again with the new request, keeps its
+// earlier sessions, and plans fresh effects.
+func TestAgentRetryAfterFailureOrStop(t *testing.T) {
+	for _, end := range []ingest.EventType{ingest.EventAgentFailed, ingest.EventAgentStopped} {
+		t.Run(string(end), func(t *testing.T) {
+			ended := reduceAll(t, agentOrder(),
+				agentEvent(1, ingest.EventAgentRequested, requestAgent("a", map[string]any{"branch": "sub"})),
+				agentEvent(2, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "a", "session_id": "s1", "worktree": "w"}),
+				agentEvent(3, end, map[string]any{"order_id": agentOrderID, "agent_id": "a", "error": "exit 1", "reason": "driver stopped it"}),
+			)
+			next, effects, err := Reduce(ended, agentEvent(4, ingest.EventAgentRequested,
+				requestAgent("a", map[string]any{"branch": "sub", "model": "claude-opus-5-5", "brief_path": "brief-2.md"})))
+			if err != nil {
+				t.Fatalf("retry: %v", err)
+			}
+			if err := next.Validate(); err != nil {
+				t.Fatalf("Validate: %v", err)
+			}
+			agent := agentByID(t, next, "a")
+			if agent.Status != state.AgentQueued || agent.Model != "claude-opus-5-5" || agent.BriefPath != "brief-2.md" ||
+				agent.SessionID != "" || agent.Worktree != "" || len(agent.Attempts) != 1 {
+				t.Fatalf("retried agent = %+v, want queued with the new request and its first attempt kept", agent)
+			}
+			_, firstEffects, err := Reduce(agentOrder(), agentEvent(1, ingest.EventAgentRequested, requestAgent("a", map[string]any{"branch": "sub"})))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(effects) != 2 || effects[0].Type != EffectAgentWorktree || effects[1].Type != EffectAgentSpawn ||
+				effects[0].EffectID == firstEffects[0].EffectID || effects[1].EffectID == firstEffects[1].EffectID {
+				t.Fatalf("effects = %+v, want a fresh worktree and spawn, apart from the first request's", effects)
+			}
+
+			next = reduceAll(t, next, agentEvent(5, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "a", "session_id": "s2", "worktree": "w"}))
+			agent = agentByID(t, next, "a")
+			if len(agent.Attempts) != 2 || agent.Attempts[1].AttemptID != "ALE-12-agent-a-1" || agent.Attempts[1].SessionID != "s2" {
+				t.Fatalf("attempts = %+v, want a second attempt for session s2", agent.Attempts)
+			}
+			for _, sid := range []string{"s1", "s2"} {
+				if got := next.AgentSessions[sid]; got != (state.AgentRef{OrderID: agentOrderID, AgentID: "a"}) {
+					t.Fatalf("agent_sessions[%s] = %+v, want agent a", sid, got)
+				}
+			}
+		})
+	}
+}
+
+func TestAgentStartedRecordsItsSession(t *testing.T) {
+	next := reduceAll(t, agentOrder(),
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("a", map[string]any{"allow_markdown": true})),
+		agentEvent(2, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "a", "session_id": "s-a"}),
+	)
+	if got := next.AgentSessions["s-a"]; got != (state.AgentRef{OrderID: agentOrderID, AgentID: "a"}) {
+		t.Fatalf("agent_sessions[s-a] = %+v", got)
+	}
+	if !agentByID(t, next, "a").AllowMarkdown {
+		t.Fatal("allow_markdown not kept")
+	}
+}
+
+// TestOrderEndStopsLiveAgents stops every live agent when its order ends,
+// whatever ended it; finished agents keep their status.
+func TestOrderEndStopsLiveAgents(t *testing.T) {
+	current := reduceAll(t, agentOrder(),
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("running", subBranch)),
+		agentEvent(2, ingest.EventAgentRequested, requestAgent("queued", subBranch)),
+		agentEvent(3, ingest.EventAgentRequested, requestAgent("done", subBranch)),
+		agentEvent(4, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "running", "session_id": "s-r"}),
+		agentEvent(5, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "done", "session_id": "s-d"}),
+		agentEvent(6, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "done"}),
+	)
+	next := reduceAll(t, current, agentEvent(7, ingest.EventOrderCancelled, map[string]any{"order_id": agentOrderID}))
+	if err := next.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	want := map[string]state.AgentStatus{"running": state.AgentStopped, "queued": state.AgentStopped, "done": state.AgentDone}
+	for id, status := range want {
+		if got := agentByID(t, next, id).Status; got != status {
+			t.Errorf("agent %s = %q, want %q", id, got, status)
+		}
+	}
+	running := agentByID(t, next, "running")
+	if last := running.Attempts[len(running.Attempts)-1]; last.Status != state.AttemptCancelled || last.Reason != "order cancelled" {
+		t.Fatalf("running agent's attempt = %+v, want cancelled because the order was", last)
+	}
+}
+
+// Agent events that arrive after the order finished change nothing and are
+// not errors: a session can report after its order was cancelled.
+func TestAgentEventsOnAFinishedOrderAreIgnored(t *testing.T) {
+	current := reduceAll(t, agentOrder(),
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("a", nil)),
+		agentEvent(2, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "a", "session_id": "s-a"}),
+		agentEvent(3, ingest.EventOrderCancelled, map[string]any{"order_id": agentOrderID}),
+	)
+	for _, event := range []ingest.EventType{
+		ingest.EventAgentStarted, ingest.EventAgentReported, ingest.EventAgentFinished,
+		ingest.EventAgentFailed, ingest.EventAgentStopped, ingest.EventAgentSteered,
+	} {
+		next, effects, err := Reduce(current, agentEvent(9, event, map[string]any{"order_id": agentOrderID, "agent_id": "a", "session_id": "s-late"}))
+		if err != nil || len(effects) != 0 || !reflect.DeepEqual(next.Orders, current.Orders) {
+			t.Errorf("%s on a cancelled order: err %v, %d effects, changed %v", event, err, len(effects), !reflect.DeepEqual(next.Orders, current.Orders))
+		}
 	}
 }
 

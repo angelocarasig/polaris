@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -81,6 +82,21 @@ type ControlCommand struct {
 	Labels      []string  `json:"labels,omitempty"`
 	Priority    int       `json:"priority,omitempty"`
 	At          time.Time `json:"at,omitempty"`
+	// AgentID, Role, Effort, BriefPath, Branch, Goal and AllowMarkdown
+	// describe an agent-spawn's agent (Skill and Model too); AgentID alone
+	// names the agent of agent-steer (Prompt is the message), agent-stop
+	// (Prompt is the reason), agent-report and agent-merge.
+	AgentID       string `json:"agent_id,omitempty"`
+	Role          string `json:"role,omitempty"`
+	Effort        string `json:"effort,omitempty"`
+	BriefPath     string `json:"brief_path,omitempty"`
+	Branch        string `json:"branch,omitempty"`
+	Goal          string `json:"goal,omitempty"`
+	AllowMarkdown bool   `json:"allow_markdown,omitempty"`
+	// ReportPath and Blocked are an agent-report's report and whether the
+	// agent cannot go on without the driver.
+	ReportPath string `json:"report_path,omitempty"`
+	Blocked    bool   `json:"blocked,omitempty"`
 }
 
 type ControlAck struct {
@@ -90,6 +106,9 @@ type ControlAck struct {
 	Message string             `json:"message,omitempty"`
 	Failure *ControlAckFailure `json:"failure,omitempty"`
 	At      time.Time          `json:"at"`
+	// Result is what a command that answers with data returned, such as an
+	// agent-spawn's agent ID or an agent-merge's head and conflicts.
+	Result json.RawMessage `json:"result,omitempty"`
 }
 
 type StageResult struct {
@@ -240,6 +259,9 @@ type Loop struct {
 	bootstrapAttempts  int
 	bootstrapExhausted bool
 	bootstrapInFlight  *cookHandle
+
+	// agents holds the sessions of the orders' role agents.
+	agents agentRunner
 
 	schedulePromoted     bool      // set when consumeOrdersNext promotes after a schedule dispatch
 	scheduleNothingUntil time.Time // cooldown: suppress schedule re-spawn until this time

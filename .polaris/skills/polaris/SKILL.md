@@ -124,6 +124,22 @@ Relative paths resolve from the directory you run the command in. Each item is s
 
 Meta schemas: `tests` takes `{passed, failed, skipped, duration_s, coverage_pct, coverage_delta_pct?, failures: [{name, message, file, line}]}`; `docs` takes `{files: [{path, summary}]}`.
 
+### Agents
+
+A driver acts on its order's role agents only through these. They read `POLARIS_ORDER_ID` (or `--order`). Every command that changes anything sends the loop a control command and prints its ack as JSON; a refusal also exits non-zero.
+
+| Command | Description |
+|---------|-------------|
+| `polaris agent spawn --role <r> --skill <s> --model <m> --brief <file>` | Queue an agent; `--effort`, `--goal`, `--id` (default `<role>-<n>`), `--branch sub` for a sub-branch worktree, `--allow-markdown`. At most 6 live agents per order, and one writer (student, tester, scribe, chronicler, pilot) on the order branch; spawn more writers with `--branch sub` |
+| `polaris agent status [id]` | The agents with status, last activity, current action and report path |
+| `polaris agent steer <id> <message>` | Send a message into a running agent's session |
+| `polaris agent stop <id> [--reason <text>]` | Stop an agent and its session |
+| `polaris agent watch [--min 30s --max 10m]` | Wait until an agent changes status or stalls, backing off between checks |
+| `polaris agent merge <id>` | Merge an agent's sub-branch into the order branch; a conflict lists the files |
+| `polaris agent report --summary <file> [--blocked]` | Register the calling agent's report (`POLARIS_AGENT_ID`) |
+
+A failed or stopped agent can be spawned again under the same ID; it keeps its earlier sessions. When the order ends, its live agents stop.
+
 ### Enforcement
 
 Polaris installs Claude Code hooks in every local Claude session it starts. After each Edit or Write they run `[enforce]` `format`, then `lint`, on the file, and a lint failure comes back to the agent as a blocking message. A Write that creates a markdown file is refused unless `allow_markdown` is set, the session has `POLARIS_ALLOW_MD=1`, or the file is under `.polaris/state/`.

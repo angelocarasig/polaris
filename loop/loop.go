@@ -113,6 +113,7 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 			completionOverflow: make([]StageResult, 0, completionBufferSize),
 		},
 		schedulerWakeResults: make(chan schedulerWakeResult, schedulerWakeResultBuffer),
+		agents:               agentRunner{handles: map[state.AgentRef]*agentHandle{}},
 		activeSummary: mise.ActiveSummary{
 			ByTaskKey: map[string]int{},
 			ByStatus:  map[string]int{},
@@ -215,7 +216,7 @@ func (l *Loop) activeSessionsSnapshot() []loopruntime.SessionHandle {
 		}
 		sessions = append(sessions, cook.session)
 	}
-	return sessions
+	return append(sessions, l.agentSessions()...)
 }
 
 func (l *Loop) adoptedSessionIDsSnapshot() []string {
@@ -358,6 +359,7 @@ func (l *Loop) Run(ctx context.Context) error {
 	defer ticker.Stop()
 	cycleTrigger := make(chan struct{}, 1)
 	l.setEffectWake(cycleTrigger)
+	l.agents.wake = cycleTrigger
 	l.external.start(ctx, cycleTrigger)
 	watchErr := make(chan error, 1)
 	go l.forwardRuntimeWatcher(ctx, watcher.Events, watcher.Errors, cycleTrigger, watchErr)
@@ -578,6 +580,9 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if err := l.drainEffects(ctx); err != nil {
+		return false, err
+	}
+	if err := l.runAgents(ctx); err != nil {
 		return false, err
 	}
 	if err := l.reconcileOrphanedStages(); err != nil {

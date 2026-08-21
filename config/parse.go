@@ -160,9 +160,6 @@ func applyDefaultsFromMetadata(config *Config, metadata toml.MetaData, diagnosti
 	if !metadata.IsDefined("runtime", "default") {
 		config.Runtime.Default = defaultRuntimeName
 	}
-	if !metadata.IsDefined("runtime", "process", "max_concurrent") {
-		config.Runtime.Process.MaxConcurrent = 4
-	}
 	if !metadata.IsDefined("runtime", "sprites", "max_concurrent") {
 		config.Runtime.Sprites.MaxConcurrent = 50
 	}
@@ -262,6 +259,8 @@ func removedFieldWarning(fieldPath string) (string, bool) {
 		return "concurrency.merge_backpressure_threshold was removed; runtime uses a fixed internal default", true
 	case hasFieldPrefix(fieldPath, "concurrency.shutdown_timeout"):
 		return "concurrency.shutdown_timeout was removed; shutdown uses a fixed 2s deadline", true
+	case hasFieldPrefix(fieldPath, "runtime.process"):
+		return "runtime.process.max_concurrent was removed; concurrency.max_concurrency tickets, each a driver and its agents, bound local sessions", true
 	default:
 		return "", false
 	}
@@ -344,13 +343,6 @@ func normalizeParsedValues(config *Config, metadata toml.MetaData, diagnostics *
 		}
 	}
 
-	normalizeRuntimeMaxConcurrent(
-		"runtime.process.max_concurrent",
-		metadata.IsDefined("runtime", "process", "max_concurrent"),
-		&config.Runtime.Process.MaxConcurrent,
-		4,
-		diagnostics,
-	)
 	normalizeRuntimeMaxConcurrent(
 		"runtime.sprites.max_concurrent",
 		metadata.IsDefined("runtime", "sprites", "max_concurrent"),

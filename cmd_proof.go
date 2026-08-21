@@ -98,15 +98,17 @@ func newProofAddCmd(app *App) *cobra.Command {
 				return err
 			}
 			item, err := proof.Add(proof.AddRequest{
-				Dir:     dir,
-				OrderID: orderID,
-				Source:  source,
-				Kind:    k,
-				Title:   title,
-				Caption: caption,
-				Stage:   strings.TrimSpace(stage),
-				SHA:     sha,
-				Meta:    meta,
+				Dir:       dir,
+				OrderID:   orderID,
+				Source:    source,
+				Kind:      k,
+				Title:     title,
+				Caption:   caption,
+				Stage:     strings.TrimSpace(stage),
+				SHA:       sha,
+				Meta:      meta,
+				AgentID:   os.Getenv("POLARIS_AGENT_ID"),
+				SessionID: os.Getenv("POLARIS_SESSION_ID"),
 			})
 			if err != nil {
 				return err

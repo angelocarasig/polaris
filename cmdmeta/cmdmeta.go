@@ -73,6 +73,44 @@ func Commands() []Command {
 				{Name: "json", Type: "bool", Desc: "Print as JSON"},
 			}},
 		}},
+		{Name: "agent", Short: "Run an order's role agents: the driver's way to act", Subcommands: []Command{
+			{Name: "spawn", Short: "Queue an agent for the order", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+				{Name: "role", Type: "string", Desc: "Agent role, such as student or tester"},
+				{Name: "skill", Type: "string", Desc: "Skill the agent runs"},
+				{Name: "model", Type: "string", Desc: "Model the agent runs on"},
+				{Name: "effort", Type: "string", Desc: "Reasoning effort: low, medium or high"},
+				{Name: "brief", Type: "string", Desc: "The agent's brief, a file it reads first"},
+				{Name: "branch", Type: "string", Default: "order", Desc: "order to work on the order branch, sub for a sub-branch in a worktree of its own"},
+				{Name: "id", Type: "string", Desc: "Agent ID (default: <role>-<n>)"},
+				{Name: "goal", Type: "string", Desc: "The condition the agent works toward"},
+				{Name: "allow-markdown", Type: "bool", Desc: "Let the agent create new markdown files"},
+			}},
+			{Name: "status", Short: "Print the order's agents, or one agent, as JSON", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+			}},
+			{Name: "steer", Short: "Send a message into a running agent's session", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+			}},
+			{Name: "stop", Short: "Stop an agent and its session", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+				{Name: "reason", Type: "string", Desc: "Why the agent is stopped"},
+			}},
+			{Name: "watch", Short: "Wait until an agent changes status or stalls, backing off between checks", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+				{Name: "min", Type: "string", Default: "30s", Desc: "First wait between checks"},
+				{Name: "max", Type: "string", Default: "10m", Desc: "Longest wait between checks"},
+			}},
+			{Name: "merge", Short: "Merge an agent's sub-branch into the order branch", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+			}},
+			{Name: "report", Short: "Register the calling agent's report", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+				{Name: "id", Type: "string", Desc: "Agent ID (default: $POLARIS_AGENT_ID)"},
+				{Name: "summary", Type: "string", Desc: "The report: what the agent did and found"},
+				{Name: "blocked", Type: "bool", Desc: "The agent cannot go on without the driver"},
+			}},
+		}},
 		{Name: "enforce", Short: "Run the checks Polaris enforces in agent sessions", Subcommands: []Command{
 			{Name: "hook", Short: "Handle a Claude Code hook event (pre-tool-use or post-tool-use) from stdin"},
 			{Name: "ratchet", Short: "Fail when a quick-fix pattern occurs more often than at the base commit", Flags: []Flag{

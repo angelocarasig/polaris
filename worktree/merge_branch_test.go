@@ -1,0 +1,87 @@
+package worktree
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+// mergeFixture is an order worktree on branch "order" and an agent's
+// sub-branch worktree on "order--a", both starting from the same commit.
+func mergeFixture(t *testing.T) (orderWT, subWT string) {
+	t.Helper()
+	dir := setupTestRepo(t)
+	orderWT = createWorktreeWithBranch(t, dir, "order", "order")
+	subWT = createWorktreeWithBranch(t, dir, "order--a", "order--a")
+	return orderWT, subWT
+}
+
+func commitIn(t *testing.T, wt, file, content, message string) {
+	t.Helper()
+	writeFile(t, filepath.Join(wt, file), content)
+	runGitIn(t, wt, "add", file)
+	runGitIn(t, wt, "commit", "-q", "-m", message)
+}
+
+func TestMergeBranchClean(t *testing.T) {
+	orderWT, subWT := mergeFixture(t)
+	commitIn(t, subWT, "zoom.swift", "let zoom = 2\n", "feat: add zoom")
+	before := gitOutputIn(t, orderWT, "rev-parse", "HEAD")
+
+	outcome, err := MergeBranch(context.Background(), orderWT, "order--a", "merge order--a")
+	if err != nil {
+		t.Fatalf("MergeBranch: %v", err)
+	}
+	if outcome.Head == before || outcome.Head != gitOutputIn(t, orderWT, "rev-parse", "HEAD") || len(outcome.Conflicts) != 0 {
+		t.Fatalf("outcome = %+v, want a new head and no conflicts", outcome)
+	}
+	if _, err := os.Stat(filepath.Join(orderWT, "zoom.swift")); err != nil {
+		t.Fatalf("merged file missing: %v", err)
+	}
+	if msg := gitOutputIn(t, orderWT, "log", "-1", "--format=%s"); msg != "merge order--a" {
+		t.Fatalf("merge commit message = %q", msg)
+	}
+
+	// Merging again is a no-op.
+	again, err := MergeBranch(context.Background(), orderWT, "order--a", "merge order--a")
+	if err != nil || again.Head != outcome.Head {
+		t.Fatalf("second merge = %+v, %v; want the same head", again, err)
+	}
+}
+
+// TestMergeBranchConflictLeavesTheWorktreeAsItWas aborts a conflicting merge
+// and names the conflicting files, so the driver can start a resolve.
+func TestMergeBranchConflictLeavesTheWorktreeAsItWas(t *testing.T) {
+	orderWT, subWT := mergeFixture(t)
+	commitIn(t, orderWT, "README.md", "# order side\n", "docs: order side")
+	commitIn(t, subWT, "README.md", "# agent side\n", "docs: agent side")
+	commitIn(t, subWT, "zoom.swift", "let zoom = 2\n", "feat: add zoom")
+	before := gitOutputIn(t, orderWT, "rev-parse", "HEAD")
+
+	outcome, err := MergeBranch(context.Background(), orderWT, "order--a", "merge order--a")
+	var conflict *MergeConflictError
+	if !errors.As(err, &conflict) || conflict.Branch != "order--a" {
+		t.Fatalf("err = %v, want a merge conflict on order--a", err)
+	}
+	if !reflect.DeepEqual(outcome.Conflicts, []string{"README.md"}) {
+		t.Fatalf("conflicts = %v, want [README.md]", outcome.Conflicts)
+	}
+	if head := gitOutputIn(t, orderWT, "rev-parse", "HEAD"); head != before || outcome.Head != before {
+		t.Fatalf("head = %s (outcome %s), want it left at %s", head, outcome.Head, before)
+	}
+	if status := gitOutputIn(t, orderWT, "status", "--porcelain"); status != "" {
+		t.Fatalf("worktree not clean after the aborted merge:\n%s", status)
+	}
+}
+
+func TestMergeBranchUnknownBranch(t *testing.T) {
+	orderWT, _ := mergeFixture(t)
+	_, err := MergeBranch(context.Background(), orderWT, "order--ghost", "merge")
+	var conflict *MergeConflictError
+	if err == nil || errors.As(err, &conflict) {
+		t.Fatalf("err = %v, want a plain error naming the missing branch", err)
+	}
+}

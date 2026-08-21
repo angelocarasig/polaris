@@ -132,7 +132,7 @@ type Order struct {
 	// Delivery is set for orders delivered as a PR.
 	Delivery *DeliveryView `json:"delivery,omitempty"`
 	// Driver is the session that owns the order; nil until one starts.
-	Driver *DriverView `json:"driver,omitempty"`
+	Driver *DriverView `json:"driver"`
 	// Agents are the role agents run for the order, in request order.
 	Agents []AgentView `json:"agents"`
 }
@@ -226,6 +226,10 @@ type ProofView struct {
 	URL   string `json:"url"`
 	SHA   string `json:"sha"`
 	Stage string `json:"stage,omitempty"`
+	// AgentID and SessionID name the agent and session that registered the
+	// item; empty for proof registered outside an agent session.
+	AgentID   string `json:"agent_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 	// Meta holds kind-specific facts; see proof.ProofItem for the schemas.
 	Meta map[string]any `json:"meta,omitempty" tstype:"{ [key: string]: unknown }"`
 	// Stale is true when code changed between SHA and the order's HeadSHA.
@@ -273,6 +277,8 @@ type StageAttempt struct {
 	StartedAt   time.Time `json:"started_at,omitzero"`
 	CompletedAt time.Time `json:"completed_at,omitzero"`
 	Error       string    `json:"error,omitempty"`
+	// Reason is why the run was stopped, or why a stage was parked.
+	Reason string `json:"reason,omitempty"`
 }
 
 // EventLine is a single parsed event in a session trace.

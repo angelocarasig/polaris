@@ -17,11 +17,10 @@ type processRuntime struct {
 }
 
 // NewProcessRuntime adapts a process dispatcher to the Runtime interface with
-// PID-based session recovery.
-func NewProcessRuntime(d dispatcher.Dispatcher, runtimeDir string, maxConcurrent int) Runtime {
-	r := NewDispatcherRuntime("process", d, runtimeDir)
-	r.SetMaxConcurrent(maxConcurrent)
-	return &processRuntime{DispatcherRuntime: r}
+// PID-based session recovery. It has no session cap of its own:
+// concurrency.max_concurrency tickets bound local sessions.
+func NewProcessRuntime(d dispatcher.Dispatcher, runtimeDir string) Runtime {
+	return &processRuntime{DispatcherRuntime: NewDispatcherRuntime("process", d, runtimeDir)}
 }
 
 func (p *processRuntime) Recover(_ context.Context) ([]RecoveredSession, error) {

@@ -171,6 +171,23 @@ func TestProofAddFromWorktreeWritesMainProjectState(t *testing.T) {
 	}
 }
 
+// TestProofAddRecordsTheAgentAndSession stamps each item with the agent and
+// session that made it, so the proof is matched to its maker.
+func TestProofAddRecordsTheAgentAndSession(t *testing.T) {
+	s := newProofSession(t)
+	t.Setenv("POLARIS_AGENT_ID", "tester-1")
+	t.Setenv("POLARIS_SESSION_ID", "s-tester-1")
+	writeTestFile(t, filepath.Join(s.caller, "demo.png"), "png-bytes")
+
+	if _, err := runProofCmd(t, "", "add", "demo.png", "--kind", "screenshot", "--title", "X"); err != nil {
+		t.Fatalf("proof add: %v", err)
+	}
+	it := readTestManifest(t, s.proofDir()).Items[0]
+	if it.AgentID != "tester-1" || it.SessionID != "s-tester-1" {
+		t.Fatalf("item = %+v, want agent tester-1 in session s-tester-1", it)
+	}
+}
+
 func TestProofAddMarksDirtyTree(t *testing.T) {
 	s := newProofSession(t)
 	writeTestFile(t, filepath.Join(s.worktree, "tracked.txt"), "uncommitted")

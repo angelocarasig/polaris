@@ -117,6 +117,78 @@ polaris proof config [flags]
 
 ---
 
+## `polaris agent`
+
+An order's driver session acts on its role agents through these commands. Each takes `--order`, which defaults to `$POLARIS_ORDER_ID`. A command that changes anything writes a control command that the running loop applies, waits up to 60 seconds for the loop's answer, and prints it as JSON: `{"id", "action", "status", "message", "result"}`. When the loop refuses, the command also exits non-zero with the loop's message. If no answer arrives, check that `polaris start` is running for the project.
+
+An order runs at most 6 live (queued, running or blocked) agents. At most one of them may be a writer on the order branch: an agent with the `student`, `tester`, `scribe`, `chronicler` or `pilot` role, or any role Polaris does not know. The read-only roles `gatherer`, `reviewer`, `auditor`, `teacher` and `profiler` share the order branch freely. A second writer is refused with the live writer's name, and must be spawned with `--branch sub`. When the order ends, its live agents are stopped. A failed or stopped agent can be spawned again under the same ID, and it keeps its earlier sessions.
+
+### `polaris agent spawn`
+
+Queue an agent. The loop starts its session on its next cycle, with `POLARIS_ORDER_ID`, `POLARIS_AGENT_ID`, `POLARIS_ROLE`, `POLARIS_BRIEF`, `GH_REPO` and the [enforcement hooks](#polaris-enforce).
+
+```
+polaris agent spawn --role <role> --skill <skill> --model <model> --brief <file> [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--role` | string | — | Agent role, such as `student` or `tester` (required) |
+| `--skill` | string | — | Skill the agent runs (required) |
+| `--model` | string | — | Model it runs on (required) |
+| `--brief` | string | — | The brief it reads first (required) |
+| `--effort` | string | — | Reasoning effort: `low`, `medium` or `high` |
+| `--branch` | string | `order` | `order` works on the order branch in the order's worktree; `sub` works on `<order-branch>--<id>` in a worktree of its own |
+| `--id` | string | `<role>-<n>` | Agent ID: lowercase letters, digits and dashes |
+| `--goal` | string | — | The condition the agent works toward |
+| `--allow-markdown` | bool | `false` | Let the agent create new markdown files |
+
+### `polaris agent status`
+
+Print the order's agents as a JSON list, or one agent with `polaris agent status <id>`: role, skill, model, status, session, branch, worktree, goal, report path, last activity and the session's current action.
+
+### `polaris agent steer`
+
+Send a message into a running agent's session.
+
+```
+polaris agent steer <id> <message>
+```
+
+### `polaris agent stop`
+
+Stop an agent. The loop stops its session.
+
+```
+polaris agent stop <id> [--reason <text>]
+```
+
+### `polaris agent watch`
+
+Wait until an agent's status changes or a running agent stalls, then print what happened: `{"changed": [{"id", "from", "to"}], "stalled": [{"id", "idle_seconds"}], "blocked_waiting": [{"id", "idle_seconds"}], "waited_seconds"}`. It checks after `--min`, then waits twice as long each time, up to `--max`. An agent stalls when it has had no activity for longer than the current wait. A blocked agent waits on the driver, so it is reported, under `blocked_waiting`, only once it has waited longer than `--max`. With no live agents it returns at once with `"no_live_agents": true`. This is the driver's check-in loop.
+
+```
+polaris agent watch [--min 30s] [--max 10m]
+```
+
+### `polaris agent merge`
+
+Merge an agent's sub-branch into the order branch, in the order's worktree, with a merge commit. The result holds the new `head`. A conflict aborts the merge, leaves the worktree as it was, and lists the conflicting files in `result.conflicts`, so the driver can start a resolve.
+
+```
+polaris agent merge <id>
+```
+
+### `polaris agent report`
+
+Register the calling agent's report. The summary is copied to `.polaris/state/orders/<order>/<agent>/report.md`, so it outlives the agent's worktree. `--blocked` marks an agent that cannot go on without the driver.
+
+```
+polaris agent report --summary <file> [--blocked] [--id <agent>]
+```
+
+---
+
 ## `polaris enforce`
 
 The checks Polaris enforces in agent sessions. See [`[enforce]`](/reference/configuration#enforce).

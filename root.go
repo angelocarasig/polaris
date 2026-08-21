@@ -101,6 +101,7 @@ func newRootCmd(app *App) *cobra.Command {
 		newMigrateCmd(app),
 		newProofCmd(app),
 		newEnforceCmd(app),
+		newAgentCmd(app),
 	)
 
 	return root

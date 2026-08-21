@@ -263,19 +263,6 @@ default = "process"
 Delivery orders run on the `process` runtime only. With `default = "sprites"`, Polaris prints a `runtime.default` warning at startup, because sprites stages of a delivery order fail when the session completes.
 :::
 
-#### `[runtime.process]`
-
-Local process runtime. Runs agent CLIs as child processes on the host machine.
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `max_concurrent` | int | `4` | Maximum concurrent process sessions |
-
-```toml
-[runtime.process]
-max_concurrent = 4
-```
-
 #### `[runtime.sprites]`
 
 Cloud runtime using [Sprites](https://sprites.dev) sandboxed environments.
@@ -327,6 +314,7 @@ These keys are no longer read. Polaris warns and ignores them:
 | `[recovery]`, `[monitor]` | Fixed defaults |
 | `concurrency.max_cooks` | `concurrency.max_concurrency` |
 | `concurrency.max_completion_overflow`, `concurrency.merge_backpressure_threshold`, `concurrency.shutdown_timeout` | Fixed internal defaults |
+| `runtime.process.max_concurrent` | `concurrency.max_concurrency`: each ticket runs a driver and at most 6 agents |
 
 ## Common configurations
 

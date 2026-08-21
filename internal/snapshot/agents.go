@@ -23,6 +23,7 @@ func agentViews(agents []state.AgentNode) []AgentView {
 				StartedAt:   attempt.StartedAt,
 				CompletedAt: attempt.CompletedAt,
 				Error:       attempt.Error,
+				Reason:      attempt.Reason,
 			})
 		}
 		out = append(out, AgentView{

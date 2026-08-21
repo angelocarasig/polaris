@@ -74,7 +74,11 @@ func Reduce(current state.State, event ingest.StateEvent) (state.State, []Effect
 	if !ok {
 		return current, nil, fmt.Errorf("event type has no reducer handler: %q", event.Type)
 	}
-	return handler(current, event)
+	next, effects, err := handler(current, event)
+	if err != nil {
+		return current, nil, err
+	}
+	return stopAgentsOfEndedOrders(next, event), effects, nil
 }
 
 // DefaultReducer returns the canonical reducer function.

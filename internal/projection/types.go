@@ -46,8 +46,8 @@ type OrderProjection struct {
 	// Delivery is passed through unchanged from canonical state.
 	Delivery *state.OrderDeliveryNode `json:"delivery,omitempty"`
 	// Driver and Agents are passed through unchanged from canonical state.
-	Driver *state.DriverNode `json:"driver,omitempty"`
-	Agents []state.AgentNode `json:"agents,omitempty"`
+	Driver *state.DriverNode `json:"driver"`
+	Agents []state.AgentNode `json:"agents"`
 }
 
 // StageProjection is the projected view of a stage.

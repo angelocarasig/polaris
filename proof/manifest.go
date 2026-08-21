@@ -99,6 +99,10 @@ type ProofItem struct {
 	Stage     string         `json:"stage,omitempty"`
 	CreatedAt time.Time      `json:"created_at"`
 	Meta      map[string]any `json:"meta,omitempty"`
+	// AgentID and SessionID name the agent and the session that registered
+	// the item; empty for proof registered outside an agent session.
+	AgentID   string `json:"agent_id,omitempty"`
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // ValidateSource checks that path is a regular file acceptable for kind:
@@ -153,6 +157,9 @@ type AddRequest struct {
 	Stage   string
 	SHA     string
 	Meta    map[string]any
+	// AgentID and SessionID name the agent and session registering it.
+	AgentID   string
+	SessionID string
 	// Now stamps CreatedAt; zero means time.Now.
 	Now time.Time
 }
@@ -206,6 +213,8 @@ func Add(req AddRequest) (ProofItem, error) {
 		Stage:     req.Stage,
 		CreatedAt: now.UTC(),
 		Meta:      req.Meta,
+		AgentID:   strings.TrimSpace(req.AgentID),
+		SessionID: strings.TrimSpace(req.SessionID),
 	}
 	if err := copyFileAtomic(req.Source, filepath.Join(req.Dir, item.File)); err != nil {
 		return ProofItem{}, err

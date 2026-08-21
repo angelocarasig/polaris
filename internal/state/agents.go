@@ -20,6 +20,10 @@ const (
 	AgentStopped AgentStatus = "stopped"
 )
 
+// MaxLiveAgents is how many agents one order may have queued, running or
+// blocked at once.
+const MaxLiveAgents = 6
+
 // IsLive reports whether an agent with this status holds one of its
 // order's agent places: queued, running or blocked.
 func (s AgentStatus) IsLive() bool {
@@ -28,6 +32,21 @@ func (s AgentStatus) IsLive() bool {
 		return true
 	}
 	return false
+}
+
+// IsKnown reports whether s is one of the agent statuses.
+func (s AgentStatus) IsKnown() bool {
+	switch s {
+	case AgentQueued, AgentRunning, AgentBlocked, AgentDone, AgentFailed, AgentStopped:
+		return true
+	}
+	return false
+}
+
+// AgentRef names one agent of one order.
+type AgentRef struct {
+	OrderID string `json:"order_id"`
+	AgentID string `json:"agent_id"`
 }
 
 // DriverNode is the session that owns an order.
@@ -54,10 +73,13 @@ type AgentNode struct {
 	BriefPath  string `json:"brief_path"`
 	ReportPath string `json:"report_path"`
 	// Goal is the condition the agent works toward.
-	Goal         string    `json:"goal"`
-	RequestedAt  time.Time `json:"requested_at"`
-	StartedAt    time.Time `json:"started_at"`
-	LastActivity time.Time `json:"last_activity"`
+	Goal string `json:"goal"`
+	// AllowMarkdown lets the agent create new markdown files, which the
+	// enforcement hooks refuse otherwise.
+	AllowMarkdown bool      `json:"allow_markdown"`
+	RequestedAt   time.Time `json:"requested_at"`
+	StartedAt     time.Time `json:"started_at"`
+	LastActivity  time.Time `json:"last_activity"`
 	// Attempts are the agent's sessions, oldest first.
 	Attempts []AttemptNode `json:"attempts"`
 }
@@ -84,10 +106,30 @@ func CloneAgents(agents []AgentNode) []AgentNode {
 	return out
 }
 
-// validateAgents checks an order's agents: unique IDs and known statuses,
-// a running or blocked agent with a running attempt and a finished one
-// with none, and attempt IDs unique across the state.
-func validateAgents(orderID string, agents []AgentNode, seenAttemptIDs map[string]string) error {
+// validateAgents checks an order's driver and agents: a known driver
+// status; unique agent IDs and known statuses; no more than MaxLiveAgents
+// live, and none once the order ended; a running or blocked agent with a
+// running attempt and a finished one with none; attempt IDs unique across
+// the state.
+func validateAgents(orderID string, order OrderNode, seenAttemptIDs map[string]string) error {
+	if order.Driver != nil && !order.Driver.Status.IsKnown() {
+		return fmt.Errorf("order %q driver has unknown status %q", orderID, order.Driver.Status)
+	}
+	live := 0
+	for _, agent := range order.Agents {
+		if !agent.Status.IsLive() {
+			continue
+		}
+		live++
+		if order.Status.IsTerminal() {
+			return fmt.Errorf("order %q is %s but agent %q is %s", orderID, order.Status, agent.ID, agent.Status)
+		}
+	}
+	if live > MaxLiveAgents {
+		return fmt.Errorf("order %q has %d live agents, more than %d", orderID, live, MaxLiveAgents)
+	}
+
+	agents := order.Agents
 	seen := make(map[string]bool, len(agents))
 	for _, agent := range agents {
 		if agent.ID == "" {
@@ -130,4 +172,49 @@ func validateAgents(orderID string, agents []AgentNode, seenAttemptIDs map[strin
 		}
 	}
 	return nil
+}
+
+// validateAgentSessions checks that agent_sessions and the agents agree: each
+// entry names an agent with an attempt in that session, and each agent
+// attempt's session is listed.
+func (s *State) validateAgentSessions() error {
+	for sessionID, ref := range s.AgentSessions {
+		order := s.Orders[ref.OrderID]
+		agent, found := order.agent(ref.AgentID)
+		if !found {
+			return fmt.Errorf("agent session %q names agent %q of order %q, which has no such agent", sessionID, ref.AgentID, ref.OrderID)
+		}
+		ran := false
+		for _, a := range agent.Attempts {
+			if a.SessionID == sessionID {
+				ran = true
+			}
+		}
+		if !ran {
+			return fmt.Errorf("agent session %q names agent %q of order %q, which has no attempt with that session", sessionID, ref.AgentID, ref.OrderID)
+		}
+	}
+	for orderID, order := range s.Orders {
+		for _, agent := range order.Agents {
+			for _, a := range agent.Attempts {
+				if a.SessionID == "" {
+					continue
+				}
+				if ref, ok := s.AgentSessions[a.SessionID]; !ok || ref != (AgentRef{OrderID: orderID, AgentID: agent.ID}) {
+					return fmt.Errorf("agent %q of order %q ran session %q, which agent_sessions does not list", agent.ID, orderID, a.SessionID)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// agent returns the order's agent with id.
+func (o OrderNode) agent(id string) (AgentNode, bool) {
+	for _, a := range o.Agents {
+		if a.ID == id {
+			return a, true
+		}
+	}
+	return AgentNode{}, false
 }

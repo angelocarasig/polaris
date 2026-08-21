@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/internal/paths"
-	"github.com/angelocarasig/polaris/internal/stringx"
 )
 
 const (
@@ -198,33 +197,15 @@ type AgentsConfig struct {
 }
 
 // RuntimeConfig controls the default runtime for spawned cook sessions.
+// The process runtime has no cap of its own: local sessions are bounded by
+// concurrency.max_concurrency tickets, each a driver and its agents.
 type RuntimeConfig struct {
 	Default string        `toml:"default"` // runtime kind, defaults to process
-	Process ProcessConfig `toml:"process"`
 	Sprites SpritesConfig `toml:"sprites"`
 	Cursor  CursorConfig  `toml:"cursor"`
 
 	spritesDefined bool
 	cursorDefined  bool
-}
-
-// MaxConcurrentFor returns the per-runtime concurrency cap for a given runtime name.
-// Returns 0 when unlimited (no per-runtime cap; the global MaxConcurrency ceiling applies).
-func (c RuntimeConfig) MaxConcurrentFor(name string) int {
-	switch stringx.Normalize(name) {
-	case "process":
-		return c.Process.MaxConcurrent
-	case "sprites":
-		return c.Sprites.MaxConcurrent
-	case "cursor":
-		return c.Cursor.MaxConcurrent
-	default:
-		return 0
-	}
-}
-
-type ProcessConfig struct {
-	MaxConcurrent int `toml:"max_concurrent"`
 }
 
 type SpritesConfig struct {
@@ -327,7 +308,6 @@ func DefaultConfig() Config {
 		Agents: AgentsConfig{},
 		Runtime: RuntimeConfig{
 			Default: "process",
-			Process: ProcessConfig{MaxConcurrent: 4},
 			Sprites: SpritesConfig{MaxConcurrent: 50},
 			Cursor:  CursorConfig{MaxConcurrent: 10},
 		},

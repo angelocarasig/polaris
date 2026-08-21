@@ -197,7 +197,7 @@ func defaultDependencies(projectDir, runtimeDir, polarisBin string, cfg config.C
 		},
 	})
 	runtimes := map[string]loopruntime.Runtime{
-		"process": loopruntime.NewProcessRuntime(local, runtimeDir, cfg.Runtime.Process.MaxConcurrent),
+		"process": loopruntime.NewProcessRuntime(local, runtimeDir),
 	}
 	if runtimeEnabled(cfg.AvailableRuntimes(), "sprites") {
 		spriteName := strings.TrimSpace(cfg.Runtime.Sprites.SpriteName)

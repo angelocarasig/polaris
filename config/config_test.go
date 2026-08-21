@@ -32,9 +32,6 @@ func TestDefaultConfigValues(t *testing.T) {
 	if config.Runtime.Default != "process" {
 		t.Fatalf("runtime.default = %q, want process", config.Runtime.Default)
 	}
-	if config.Runtime.Process.MaxConcurrent != 4 {
-		t.Fatalf("runtime.process.max_concurrent default = %d, want 4", config.Runtime.Process.MaxConcurrent)
-	}
 	if config.Runtime.Sprites.MaxConcurrent != 50 {
 		t.Fatalf("runtime.sprites.max_concurrent default = %d, want 50", config.Runtime.Sprites.MaxConcurrent)
 	}
@@ -505,18 +502,12 @@ func TestParsePerRuntimeMaxConcurrent(t *testing.T) {
 provider = "claude"
 model = "claude-sonnet-5-5"
 
-[runtime.process]
-max_concurrent = 8
-
 [runtime.sprites]
 max_concurrent = 100
 sprite_name = "test"
 `))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
-	}
-	if cfg.Runtime.Process.MaxConcurrent != 8 {
-		t.Fatalf("runtime.process.max_concurrent = %d, want 8", cfg.Runtime.Process.MaxConcurrent)
 	}
 	if cfg.Runtime.Sprites.MaxConcurrent != 100 {
 		t.Fatalf("runtime.sprites.max_concurrent = %d, want 100", cfg.Runtime.Sprites.MaxConcurrent)
@@ -560,26 +551,22 @@ default = "tmux"
 	}
 }
 
-func TestMaxConcurrentForLookup(t *testing.T) {
-	rc := RuntimeConfig{
-		Process: ProcessConfig{MaxConcurrent: 4},
-		Sprites: SpritesConfig{MaxConcurrent: 50},
-		Cursor:  CursorConfig{MaxConcurrent: 10},
+// TestLoadWarnsOnRetiredProcessMaxConcurrent ignores the retired local
+// process cap with a warning: max_concurrency tickets bound local sessions.
+func TestLoadWarnsOnRetiredProcessMaxConcurrent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[runtime.process]\nmax_concurrent = 8\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	tests := []struct {
-		name string
-		want int
-	}{
-		{"process", 4},
-		{"Process", 4},
-		{"sprites", 50},
-		{"SPRITES", 50},
-		{"cursor", 10},
-		{"unknown", 0},
+	_, validation, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
 	}
-	for _, tt := range tests {
-		if got := rc.MaxConcurrentFor(tt.name); got != tt.want {
-			t.Errorf("MaxConcurrentFor(%q) = %d, want %d", tt.name, got, tt.want)
+	for _, w := range validation.Warnings() {
+		if w.FieldPath == "runtime.process.max_concurrent" && w.Code == DiagnosticCodeConfigFieldRemoved &&
+			strings.Contains(w.Message, "max_concurrency") {
+			return
 		}
 	}
+	t.Fatalf("warnings = %+v, want runtime.process.max_concurrent reported removed", validation.Warnings())
 }

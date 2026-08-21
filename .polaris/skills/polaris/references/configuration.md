@@ -121,14 +121,6 @@ lint = "swiftlint lint --strict {files}"
 |-------|------|---------|-------------|
 | `default` | string | `"process"` | Default runtime: `"process"`, `"sprites"`, or `"cursor"`. Delivery orders need `process`; `"sprites"` prints a warning |
 
-### `[runtime.process]`
-
-Local process runtime. Runs agent CLIs as child processes.
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `max_concurrent` | int | `4` | Maximum concurrent process sessions |
-
 ### `[runtime.sprites]`
 
 Cloud sandboxes via sprites.dev. Not supported for delivery orders.
@@ -182,4 +174,4 @@ Run at most 2 iOS proof stages at once per Mac (each boots its own simulator; 4 
 
 ## Removed keys
 
-`[adapters]` (use the local tracker or `[tracker.linear]`), `[routing.tags]`, `[recovery]`, `[monitor]`, `concurrency.max_cooks` (use `max_concurrency`), `concurrency.max_completion_overflow`, `concurrency.merge_backpressure_threshold`, `concurrency.shutdown_timeout`. Each prints a warning and is ignored.
+`[adapters]` (use the local tracker or `[tracker.linear]`), `[routing.tags]`, `[recovery]`, `[monitor]`, `concurrency.max_cooks` (use `max_concurrency`), `concurrency.max_completion_overflow`, `concurrency.merge_backpressure_threshold`, `concurrency.shutdown_timeout`, `runtime.process.max_concurrent` (use `max_concurrency`). Each prints a warning and is ignored.

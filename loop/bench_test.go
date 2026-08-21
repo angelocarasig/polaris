@@ -73,7 +73,6 @@ func benchCycleDispatch(b *testing.B, orderCount int) {
 
 	cfg := config.DefaultConfig()
 	cfg.Concurrency.MaxConcurrency = orderCount
-	cfg.Runtime.Process.MaxConcurrent = orderCount
 
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": newMockRuntime()},

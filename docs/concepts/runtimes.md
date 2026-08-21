@@ -13,12 +13,9 @@ No setup required. It works out of the box.
 ```toml
 [runtime]
 default = "process"
-
-[runtime.process]
-max_concurrent = 4
 ```
 
-`max_concurrent` defaults to 4. This caps how many local agent processes run simultaneously, independent of the global `max_concurrency` ceiling.
+It has no session cap of its own. `concurrency.max_concurrency` bounds the tickets that run at once, and each ticket runs a driver session and at most 6 agent sessions.
 
 ## Sprites
 

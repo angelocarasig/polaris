@@ -768,6 +768,13 @@ func TestLoadSnapshotExposesDriverAndAgents(t *testing.T) {
 						Attempts: []state.AttemptNode{{AttemptID: "ALE-12-agent-tutor-1-0", SessionID: "s-tutor", Status: state.AttemptRunning, StartedAt: at}},
 					},
 					{ID: "student-1", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: state.AgentQueued, RequestedAt: at, LastActivity: at},
+					{
+						ID: "student-2", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: state.AgentStopped, RequestedAt: at, LastActivity: now,
+						Attempts: []state.AttemptNode{
+							{AttemptID: "ALE-12-agent-student-2-0", SessionID: "s-1", Status: state.AttemptFailed, StartedAt: at, CompletedAt: at, Error: "exit status 1"},
+							{AttemptID: "ALE-12-agent-student-2-1", SessionID: "s-2", Status: state.AttemptCancelled, StartedAt: at, CompletedAt: now, Reason: "the driver stopped it"},
+						},
+					},
 				},
 			}},
 		},
@@ -789,6 +796,13 @@ func TestLoadSnapshotExposesDriverAndAgents(t *testing.T) {
 			Attempts: []StageAttempt{{AttemptID: "ALE-12-agent-tutor-1-0", SessionID: "s-tutor", Status: "running", StartedAt: at}},
 		},
 		{ID: "student-1", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: "queued", RequestedAt: at, LastActivity: at},
+		{
+			ID: "student-2", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: "stopped", RequestedAt: at, LastActivity: now,
+			Attempts: []StageAttempt{
+				{AttemptID: "ALE-12-agent-student-2-0", SessionID: "s-1", Status: "failed", StartedAt: at, CompletedAt: at, Error: "exit status 1"},
+				{AttemptID: "ALE-12-agent-student-2-1", SessionID: "s-2", Status: "cancelled", StartedAt: at, CompletedAt: now, Reason: "the driver stopped it"},
+			},
+		},
 	}
 	if !reflect.DeepEqual(order.Agents, want) {
 		t.Fatalf("agents = %+v, want %+v", order.Agents, want)

@@ -279,6 +279,12 @@ export interface ProofView {
   sha: string;
   stage?: string;
   /**
+   * AgentID and SessionID name the agent and session that registered the
+   * item; empty for proof registered outside an agent session.
+   */
+  agent_id?: string;
+  session_id?: string;
+  /**
    * Meta holds kind-specific facts; see proof.ProofItem for the schemas.
    */
   meta?: { [key: string]: unknown };
@@ -341,6 +347,10 @@ export interface StageAttempt {
   started_at?: string;
   completed_at?: string;
   error?: string;
+  /**
+   * Reason is why the run was stopped, or why a stage was parked.
+   */
+  reason?: string;
 }
 /**
  * EventLine is a single parsed event in a session trace.

@@ -114,7 +114,6 @@ func TestCycleSkipsCandidateRemovedByAuditMidSpawn(t *testing.T) {
 
 	cfg := config.DefaultConfig()
 	cfg.Concurrency.MaxConcurrency = 2
-	cfg.Runtime.Process.MaxConcurrent = 2
 	rt := newMockRuntime()
 	l := New(projectDir, "polaris", cfg, Dependencies{
 		Runtimes:   map[string]loopruntime.Runtime{"process": rt},

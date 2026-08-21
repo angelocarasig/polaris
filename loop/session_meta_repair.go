@@ -17,11 +17,11 @@ func (l *Loop) runMonitorPass(ctx context.Context) {
 	}
 }
 
-// liveSessionIDs are the sessions the loop runs: its cooks, the sessions
-// it adopted at startup and an in-flight bootstrap. Only these may be
-// signalled.
+// liveSessionIDs are the sessions the loop runs: its cooks, its agents' sessions,
+// the sessions it adopted at startup and an in-flight bootstrap. Only
+// these may be signalled.
 func (l *Loop) liveSessionIDs() []string {
-	ids := l.adoptedSessionIDsSnapshot()
+	ids := append(l.adoptedSessionIDsSnapshot(), l.agentSessionIDs()...)
 	for _, cook := range l.cooks.activeCooksByOrder {
 		ids = append(ids, cook.session.ID())
 	}

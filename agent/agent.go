@@ -1,0 +1,94 @@
+// Package agent reads an order's role agents for the driver: what each is
+// doing, and when one changes or stalls. It only reads state; the driver
+// acts through control commands the loop applies.
+package agent
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/internal/state"
+)
+
+// Status is one agent as the driver sees it.
+type Status struct {
+	ID         string `json:"id"`
+	Role       string `json:"role"`
+	Skill      string `json:"skill"`
+	Model      string `json:"model"`
+	Status     string `json:"status"`
+	SessionID  string `json:"session_id"`
+	Branch     string `json:"branch"`
+	Worktree   string `json:"worktree"`
+	Goal       string `json:"goal"`
+	ReportPath string `json:"report_path"`
+	// LastActivity is the later of the agent's last event and its session's
+	// last output.
+	LastActivity time.Time `json:"last_activity"`
+	// CurrentAction is what the agent's session is doing, from its meta.
+	CurrentAction string `json:"current_action"`
+}
+
+// Read returns the agents of an order, in request order, from canonical
+// state in runtimeDir and each session's meta.json.
+func Read(runtimeDir, orderID string) ([]Status, error) {
+	snapshot, err := reducer.ReadSnapshot(filepath.Join(runtimeDir, "state.snapshot.json"))
+	if err != nil {
+		return nil, err
+	}
+	order, ok := snapshot.State.Orders[orderID]
+	if !ok {
+		return nil, fmt.Errorf("order %q not found", orderID)
+	}
+	statuses := make([]Status, 0, len(order.Agents))
+	for _, a := range order.Agents {
+		s := Status{
+			ID: a.ID, Role: a.Role, Skill: a.Skill, Model: a.Model, Status: string(a.Status),
+			SessionID: a.SessionID, Branch: a.Branch, Worktree: a.Worktree, Goal: a.Goal,
+			ReportPath: a.ReportPath, LastActivity: a.LastActivity,
+		}
+		if a.SessionID != "" {
+			meta, err := readSessionMeta(runtimeDir, a.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			if meta.LastActivity.After(s.LastActivity) {
+				s.LastActivity = meta.LastActivity
+			}
+			s.CurrentAction = meta.CurrentAction
+		}
+		statuses = append(statuses, s)
+	}
+	return statuses, nil
+}
+
+type sessionMeta struct {
+	LastActivity  time.Time `json:"last_activity"`
+	CurrentAction string    `json:"current_action"`
+}
+
+// readSessionMeta reads a session's meta.json; a session the monitor has not
+// written one for yet has none.
+func readSessionMeta(runtimeDir, sessionID string) (sessionMeta, error) {
+	data, err := os.ReadFile(filepath.Join(runtimeDir, "sessions", sessionID, "meta.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return sessionMeta{}, nil
+	}
+	if err != nil {
+		return sessionMeta{}, fmt.Errorf("read session %s meta: %w", sessionID, err)
+	}
+	var meta sessionMeta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return sessionMeta{}, fmt.Errorf("session %s meta is not valid JSON: %w", sessionID, err)
+	}
+	return meta, nil
+}
+
+func isLive(status string) bool {
+	return state.AgentStatus(status).IsLive()
+}

@@ -224,7 +224,11 @@ func appendAcks(path string, acks []ControlAck) error {
 
 func (l *Loop) applyControlCommand(cmd ControlCommand) ControlAck {
 	ack := ControlAck{ID: cmd.ID, Action: cmd.Action, Status: "ok", At: l.deps.Now()}
-	err := l.dispatchControlCommand(cmd)
+	result, isAgent, err := l.dispatchAgentControl(context.Background(), cmd)
+	if !isAgent {
+		err = l.dispatchControlCommand(cmd)
+	}
+	ack.Result = encodeControlResult(result)
 	if err != nil {
 		ack.Status = "error"
 		ack.Message = err.Error()
