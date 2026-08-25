@@ -144,6 +144,9 @@ type IOSProofConfig struct {
 	// Signing is how the skills sign simulator builds: IOSSigningAdhoc
 	// (the default) or IOSSigningNone.
 	Signing string `toml:"signing" json:"signing"`
+	// Simulators is how many clones of the golden simulator may exist at
+	// once, across every order. Agents lease them through `polaris sim`.
+	Simulators int `toml:"simulators" json:"simulators"`
 }
 
 // [proof.ios] signing values.

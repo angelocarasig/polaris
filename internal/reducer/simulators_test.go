@@ -1,0 +1,203 @@
+package reducer
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/state"
+)
+
+// leaseOrder is agentOrder with simulator capacity 2 and four running
+// pilots, p1 to p4, on sub-branches. Its events use IDs 1 to 9.
+func leaseOrder(t *testing.T) state.State {
+	t.Helper()
+	events := []ingest.StateEvent{agentEvent(1, ingest.EventSimCapacitySet, map[string]any{"capacity": 2})}
+	for i := 1; i <= 4; i++ {
+		id := fmt.Sprintf("p%d", i)
+		events = append(events,
+			agentEvent(ingest.EventID(2*i), ingest.EventAgentRequested, requestAgent(id, map[string]any{"role": "pilot", "branch": "sub"})),
+			agentEvent(ingest.EventID(2*i+1), ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": id, "session_id": "s-" + id}),
+		)
+	}
+	return reduceAll(t, agentOrder(), events...)
+}
+
+func simRequest(id ingest.EventID, agentID string) ingest.StateEvent {
+	return agentEvent(id, ingest.EventSimRequested, map[string]any{"order_id": agentOrderID, "agent_id": agentID})
+}
+
+func simLease(id ingest.EventID, eventType ingest.EventType, leaseID string, extra map[string]any) ingest.StateEvent {
+	payload := map[string]any{"lease_id": leaseID}
+	for k, v := range extra {
+		payload[k] = v
+	}
+	return agentEvent(id, eventType, payload)
+}
+
+// leaseStatuses is each lease's holder and status, in queue order.
+func leaseStatuses(s state.State) []string {
+	var out []string
+	for _, lease := range s.Simulators.Leases {
+		holder := lease.AgentID
+		if holder == "" {
+			holder = lease.TaskKey
+		}
+		out = append(out, holder+":"+string(lease.Status))
+	}
+	return out
+}
+
+func reduceValid(t *testing.T, current state.State, events ...ingest.StateEvent) state.State {
+	t.Helper()
+	next := reduceAll(t, current, events...)
+	if err := next.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	return next
+}
+
+// TestSimLeasesHonourTheCapInRequestOrder grants the first two requests a
+// clone and queues the rest in the order they came; a release passes the
+// slot to the longest waiting request.
+func TestSimLeasesHonourTheCapInRequestOrder(t *testing.T) {
+	current := reduceValid(t, leaseOrder(t), simRequest(10, "p1"), simRequest(11, "p2"), simRequest(12, "p3"), simRequest(13, "p4"))
+	if got, want := leaseStatuses(current), []string{"p1:cloning", "p2:cloning", "p3:waiting", "p4:waiting"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases = %v, want %v", got, want)
+	}
+	p1 := current.Simulators.Leases[0]
+	at := simRequest(10, "p1").Timestamp
+	want := state.SimLease{
+		LeaseID: "sim-10", OrderID: agentOrderID, AgentID: "p1", Name: "polaris-ALE-12-p1", Status: state.SimCloning,
+		RequestedAt: at, GrantedAt: at,
+	}
+	if !reflect.DeepEqual(p1, want) {
+		t.Fatalf("p1 lease = %+v, want %+v", p1, want)
+	}
+
+	current = reduceValid(t, current, simLease(14, ingest.EventSimCloned, "sim-10", map[string]any{"udid": "U1"}))
+	if got := current.Simulators.Leases[0]; got.Status != state.SimHeld || got.UDID != "U1" {
+		t.Fatalf("p1 lease after clone = %+v, want held on U1", got)
+	}
+
+	current = reduceValid(t, current, simLease(15, ingest.EventSimReleased, "sim-10", nil))
+	if got, want := leaseStatuses(current), []string{"p2:cloning", "p3:cloning", "p4:waiting"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases after release = %v, want %v", got, want)
+	}
+
+	// A larger capacity grants waiting requests at once.
+	current = reduceValid(t, current, agentEvent(16, ingest.EventSimCapacitySet, map[string]any{"capacity": 3}))
+	if got, want := leaseStatuses(current), []string{"p2:cloning", "p3:cloning", "p4:cloning"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases after capacity 3 = %v, want %v", got, want)
+	}
+}
+
+// TestSimRequestIsIdempotentPerHolder answers a repeat request with the
+// holder's lease; only a failed lease is replaced by a new request.
+func TestSimRequestIsIdempotentPerHolder(t *testing.T) {
+	current := reduceValid(t, leaseOrder(t), simRequest(10, "p1"))
+	next, _, err := Reduce(current, simRequest(11, "p1"))
+	if err != nil || !reflect.DeepEqual(next.Simulators, current.Simulators) {
+		t.Fatalf("repeat request: err %v, leases %v; want no change", err, leaseStatuses(next))
+	}
+
+	failed := reduceValid(t, current, simLease(12, ingest.EventSimCloneFailed, "sim-10", map[string]any{"error": "only 12 GB free"}))
+	if got := failed.Simulators.Leases[0]; got.Status != state.SimFailed || got.Error != "only 12 GB free" {
+		t.Fatalf("failed lease = %+v", got)
+	}
+	retried := reduceValid(t, failed, simRequest(13, "p1"))
+	if got := retried.Simulators.Leases; len(got) != 1 || got[0].LeaseID != "sim-13" || got[0].Status != state.SimCloning {
+		t.Fatalf("leases after retry = %+v, want one new cloning lease", got)
+	}
+}
+
+// TestFailedCloneFreesItsSlot passes the slot of a failed clone to the next
+// waiting request, and ignores a late clone result for a lease that is no
+// longer cloning.
+func TestFailedCloneFreesItsSlot(t *testing.T) {
+	current := reduceValid(t, leaseOrder(t), simRequest(10, "p1"), simRequest(11, "p2"), simRequest(12, "p3"))
+	current = reduceValid(t, current, simLease(13, ingest.EventSimCloneFailed, "sim-10", map[string]any{"error": "clone failed"}))
+	if got, want := leaseStatuses(current), []string{"p1:failed", "p2:cloning", "p3:cloning"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases = %v, want %v", got, want)
+	}
+	for _, event := range []ingest.StateEvent{
+		simLease(14, ingest.EventSimCloned, "sim-10", map[string]any{"udid": "late"}),
+		simLease(15, ingest.EventSimCloned, "sim-99", map[string]any{"udid": "U9"}),
+		simLease(16, ingest.EventSimReleased, "sim-99", nil),
+	} {
+		next, _, err := Reduce(current, event)
+		if err != nil || !reflect.DeepEqual(next.Simulators, current.Simulators) {
+			t.Fatalf("%s event %d: err %v, leases %v; want no change", event.Type, event.ID, err, leaseStatuses(next))
+		}
+	}
+}
+
+// TestSimLeasesAreReclaimedWhenTheirHolderEnds drops the lease of an agent
+// that ends however it ends, a restart included, and of a stage that stops
+// running, and every lease of an order that ends; each freed slot goes to
+// the next waiting request.
+func TestSimLeasesAreReclaimedWhenTheirHolderEnds(t *testing.T) {
+	queued := reduceValid(t, leaseOrder(t), simRequest(10, "p1"), simRequest(11, "p2"), simRequest(12, "p3"))
+	tests := []struct {
+		name  string
+		event ingest.StateEvent
+		want  []string
+	}{
+		{"agent finished", agentEvent(20, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "p1"}),
+			[]string{"p2:cloning", "p3:cloning"}},
+		{"agent stopped", agentEvent(20, ingest.EventAgentStopped, map[string]any{"order_id": agentOrderID, "agent_id": "p2"}),
+			[]string{"p1:cloning", "p3:cloning"}},
+		{"agent failed by a restart", agentEvent(20, ingest.EventAgentFailed, map[string]any{
+			"order_id": agentOrderID, "agent_id": "p3", "error": "a restart of polaris ended the agent's session"}),
+			[]string{"p1:cloning", "p2:cloning"}},
+		{"order cancelled", agentEvent(20, ingest.EventOrderCancelled, map[string]any{"order_id": agentOrderID}), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			next := reduceValid(t, queued, tt.event)
+			if got := leaseStatuses(next); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("leases = %v, want %v", got, tt.want)
+			}
+		})
+	}
+
+	t.Run("stage completed", func(t *testing.T) {
+		current := reduceValid(t, leaseOrder(t),
+			agentEvent(10, ingest.EventSimRequested, map[string]any{"order_id": agentOrderID, "task_key": "drive"}))
+		if got := current.Simulators.Leases[0]; got.TaskKey != "drive" || got.Name != "polaris-ALE-12-drive" {
+			t.Fatalf("stage lease = %+v", got)
+		}
+		next := reduceValid(t, current, agentEvent(11, ingest.EventStageCompleted, map[string]any{
+			"order_id": agentOrderID, "stage_index": 0, "attempt_id": agentOrderID + "-0-attempt-0", "session_id": "s-driver",
+		}))
+		if got := leaseStatuses(next); len(got) != 0 {
+			t.Fatalf("leases = %v, want the stage's lease reclaimed", got)
+		}
+	})
+}
+
+func TestSimRequestRefusals(t *testing.T) {
+	current := reduceValid(t, leaseOrder(t), agentEvent(10, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "p4"}))
+	tests := []struct {
+		name    string
+		payload map[string]any
+		want    string
+	}{
+		{"unknown order", map[string]any{"order_id": "ALE-99", "agent_id": "p1"}, `order "ALE-99" not found`},
+		{"unknown agent", map[string]any{"order_id": agentOrderID, "agent_id": "ghost"}, `agent "ghost" not found in order "ALE-12"`},
+		{"finished agent", map[string]any{"order_id": agentOrderID, "agent_id": "p4"}, `agent "p4" is done`},
+		{"stage not running", map[string]any{"order_id": agentOrderID, "task_key": "verify-ios"}, `order "ALE-12" has no running stage "verify-ios"`},
+		{"no holder", map[string]any{"order_id": agentOrderID}, "names neither an agent nor a stage"},
+		{"two holders", map[string]any{"order_id": agentOrderID, "agent_id": "p1", "task_key": "drive"}, "names both an agent and a stage"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, err := Reduce(current, agentEvent(11, ingest.EventSimRequested, tt.payload))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}

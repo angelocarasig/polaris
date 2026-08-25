@@ -1,0 +1,228 @@
+package loop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/simulator"
+)
+
+// SimulatorDriver clones and deletes simulators: simulator.Simctl on macOS.
+type SimulatorDriver interface {
+	Clone(ctx context.Context, golden, name string) (string, error)
+	Delete(ctx context.Context, udid string) error
+	List(ctx context.Context) ([]simulator.Device, error)
+}
+
+// simRunner holds the clones the loop made, by lease ID, so it can delete
+// each once its lease ends.
+type simRunner struct {
+	clones map[string]simulator.Device
+}
+
+// runSimulators keeps the simulators in step with the leases in canonical
+// state: it records the configured capacity, deletes the clones of leases
+// that ended (released, or reclaimed with their holder), and clones a
+// simulator for each lease given a slot. Leases are read from canonical
+// state each cycle, so a slot granted just before a crash is cloned after
+// the restart.
+func (l *Loop) runSimulators(ctx context.Context) error {
+	if l.deps.Simulators == nil {
+		return nil
+	}
+	if err := l.syncSimCapacity(); err != nil {
+		return err
+	}
+	for leaseID, clone := range l.sims.clones {
+		if lease, ok := l.simLease(leaseID); ok && lease.Status == state.SimHeld {
+			continue
+		}
+		delete(l.sims.clones, leaseID)
+		l.deleteClone(ctx, clone, "its lease ended")
+	}
+
+	changed := false
+	for _, lease := range append([]state.SimLease(nil), l.canonical.Simulators.Leases...) {
+		if lease.Status != state.SimCloning {
+			continue
+		}
+		changed = true
+		ios := l.config.Proof.IOS
+		if ios == nil {
+			if err := l.emitOrderEvent(ingest.EventSimCloneFailed, reducer.SimLeasePayload{
+				LeaseID: lease.LeaseID, Error: "[proof.ios] is not configured in .polaris/config.toml",
+			}); err != nil {
+				return err
+			}
+			continue
+		}
+		udid, err := l.deps.Simulators.Clone(ctx, ios.GoldenSimulator, lease.Name)
+		if err != nil {
+			l.logger.Warn("clone simulator failed", "lease", lease.LeaseID, "name", lease.Name, "error", err)
+			if err := l.emitOrderEvent(ingest.EventSimCloneFailed, reducer.SimLeasePayload{LeaseID: lease.LeaseID, Error: err.Error()}); err != nil {
+				return err
+			}
+			continue
+		}
+		l.sims.clones[lease.LeaseID] = simulator.Device{Name: lease.Name, UDID: udid}
+		l.logger.Info("simulator cloned", "lease", lease.LeaseID, "name", lease.Name, "udid", udid)
+		if err := l.emitOrderEvent(ingest.EventSimCloned, reducer.SimLeasePayload{LeaseID: lease.LeaseID, UDID: udid}); err != nil {
+			return err
+		}
+	}
+	if changed {
+		return l.writeProjectionState()
+	}
+	return nil
+}
+
+// syncSimCapacity records [proof.ios] simulators in canonical state, or 0
+// without [proof.ios].
+func (l *Loop) syncSimCapacity() error {
+	want := 0
+	if ios := l.config.Proof.IOS; ios != nil {
+		want = ios.Simulators
+	}
+	if l.canonical.Simulators.Capacity == want {
+		return nil
+	}
+	return l.emitOrderEvent(ingest.EventSimCapacitySet, reducer.SimCapacityPayload{Capacity: want})
+}
+
+func (l *Loop) deleteClone(ctx context.Context, clone simulator.Device, why string) {
+	if err := l.deps.Simulators.Delete(ctx, clone.UDID); err != nil {
+		l.logger.Warn("delete simulator failed", "name", clone.Name, "udid", clone.UDID, "error", err)
+		return
+	}
+	l.logger.Info("simulator deleted", "name", clone.Name, "udid", clone.UDID, "reason", why)
+}
+
+// sweepSimulators runs at startup. It adopts the clones of held leases, and
+// deletes every other clone of this project's orders: a clone named
+// polaris-<order> or polaris-<order>-<holder> for an order in canonical
+// state, which holds no lease. Simulators of other projects, the golden
+// simulator and every simulator not so named are left alone.
+func (l *Loop) sweepSimulators(ctx context.Context) {
+	ios := l.config.Proof.IOS
+	if l.deps.Simulators == nil || ios == nil {
+		return
+	}
+	devices, err := l.deps.Simulators.List(ctx)
+	if err != nil {
+		l.logger.Warn("list simulators failed; orphan clones are kept", "error", err)
+		return
+	}
+	held := map[simulator.Device]string{}
+	for _, lease := range l.canonical.Simulators.Leases {
+		if lease.Status == state.SimHeld {
+			held[simulator.Device{Name: lease.Name, UDID: lease.UDID}] = lease.LeaseID
+		}
+	}
+	for _, device := range devices {
+		if leaseID, ok := held[device]; ok {
+			l.sims.clones[leaseID] = device
+			continue
+		}
+		if device.Name == ios.GoldenSimulator || !l.ownsCloneName(device.Name) {
+			continue
+		}
+		l.deleteClone(ctx, device, "no lease holds it")
+	}
+}
+
+// ownsCloneName reports whether name is a clone of one of this project's
+// orders.
+func (l *Loop) ownsCloneName(name string) bool {
+	for orderID := range l.canonical.Orders {
+		prefix := state.SimClonePrefix + orderID
+		if name == prefix || strings.HasPrefix(name, prefix+"-") {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *Loop) simLease(leaseID string) (state.SimLease, bool) {
+	for _, lease := range l.canonical.Simulators.Leases {
+		if lease.LeaseID == leaseID {
+			return lease, true
+		}
+	}
+	return state.SimLease{}, false
+}
+
+// simLeaseResult is a lease as sim-acquire answers it.
+type simLeaseResult struct {
+	LeaseID string `json:"lease_id"`
+	Status  string `json:"status"`
+	Name    string `json:"name"`
+	UDID    string `json:"udid"`
+	Error   string `json:"error"`
+	// Behind is the holder ahead of a waiting lease, as order/holder.
+	Behind string `json:"behind"`
+}
+
+// controlSimAcquire requests a simulator for an agent, or for the order's
+// running stage (TaskKey), and answers with the holder's lease.
+func (l *Loop) controlSimAcquire(cmd ControlCommand) (any, error) {
+	if l.config.Proof.IOS == nil {
+		return nil, errors.New("[proof.ios] is not configured in .polaris/config.toml; simulators need it")
+	}
+	if l.deps.Simulators == nil {
+		return nil, errors.New("this machine has no simulators (xcrun simctl is macOS only)")
+	}
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		return nil, err
+	}
+	if err := l.syncSimCapacity(); err != nil {
+		return nil, err
+	}
+	p := reducer.SimRequestedPayload{
+		OrderID: strings.TrimSpace(cmd.OrderID),
+		AgentID: strings.TrimSpace(cmd.AgentID),
+		TaskKey: strings.TrimSpace(cmd.TaskKey),
+	}
+	if err := l.emitOrderEvent(ingest.EventSimRequested, p); err != nil {
+		return nil, err
+	}
+	if err := l.writeProjectionState(); err != nil {
+		return nil, err
+	}
+	holder := p.AgentID
+	if holder == "" {
+		holder = p.TaskKey
+	}
+	for _, lease := range l.canonical.Simulators.Leases {
+		if lease.OrderID == p.OrderID && lease.Holder() == holder {
+			return simLeaseResult{
+				LeaseID: lease.LeaseID, Status: string(lease.Status), Name: lease.Name, UDID: lease.UDID,
+				Error: lease.Error, Behind: l.canonical.Simulators.Behind(lease.LeaseID),
+			}, nil
+		}
+	}
+	return nil, fmt.Errorf("simulator lease for %s/%s not found after the request", p.OrderID, holder)
+}
+
+// controlSimRelease ends a lease. The clone is deleted by the next
+// runSimulators, in this cycle.
+func (l *Loop) controlSimRelease(cmd ControlCommand) (any, error) {
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		return nil, err
+	}
+	leaseID := strings.TrimSpace(cmd.LeaseID)
+	if _, ok := l.simLease(leaseID); !ok {
+		return nil, fmt.Errorf("simulator lease %q not found; it may have been reclaimed when its holder ended", leaseID)
+	}
+	if err := l.emitOrderEvent(ingest.EventSimReleased, reducer.SimLeasePayload{LeaseID: leaseID}); err != nil {
+		return nil, err
+	}
+	if err := l.writeProjectionState(); err != nil {
+		return nil, err
+	}
+	return map[string]string{"lease_id": leaseID}, nil
+}

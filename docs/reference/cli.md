@@ -189,6 +189,42 @@ polaris agent report --summary <file> [--blocked] [--id <agent>]
 
 ---
 
+## `polaris sim`
+
+Lease a clone of the [`[proof.ios]`](/reference/configuration#proof-ios) golden simulator. Every order on the machine shares `simulators` of them (default 2), so agents and stages never clone, boot-share or delete simulators themselves.
+
+A lease belongs to an agent, or outside agents to the order's running stage. The loop gives free slots to waiting leases in request order. For each lease it checks there is at least 20 GB of free disk, runs `xcrun simctl delete unavailable`, and clones the golden simulator as `polaris-<order>-<holder>`. The golden simulator is only ever cloned.
+
+Leases live in canonical state, so they survive a restart. A lease ends when it is released, or when its holder ends: the agent finishes, fails or is stopped, the stage stops running, or the order ends. Polaris then deletes the clone. At startup it also deletes this project's `polaris-<order>…` clones that hold no lease; simulators of other projects are left alone.
+
+### `polaris sim acquire`
+
+Lease a simulator, or queue for one. Without `--wait` it prints the loop's answer: `{"lease_id", "status", "name", "udid", "behind"}`, where `status` is `waiting`, `cloning`, `held` or `failed` and `behind` names the holder ahead in the queue. Acquiring again while the lease lasts answers with the same lease.
+
+With `--wait` it waits until the clone is ready and prints `{"lease_id", "udid", "name"}`. It fails if the clone fails (with the reason, such as too little disk) or the lease is reclaimed. When `--timeout` runs out it releases the lease and fails.
+
+```
+polaris sim acquire [--wait] [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--agent` | string | `$POLARIS_AGENT_ID` | Agent that holds the simulator |
+| `--stage` | string | `$POLARIS_TASK_KEY` | Stage that holds it, when not run by an agent |
+| `--order` | string | `$POLARIS_ORDER_ID` | Order ID |
+| `--wait` | bool | `false` | Wait until the simulator is cloned |
+| `--timeout` | duration | `30m` | How long `--wait` waits |
+
+### `polaris sim release`
+
+Release a lease. Polaris deletes its clone.
+
+```
+polaris sim release <lease>
+```
+
+---
+
 ## `polaris enforce`
 
 The checks Polaris enforces in agent sessions. See [`[enforce]`](/reference/configuration#enforce).

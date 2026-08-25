@@ -125,6 +125,12 @@ func okAck(result string) func(loop.ControlCommand) loop.ControlAck {
 
 func runAgentCmd(t *testing.T, args ...string) (string, error) {
 	t.Helper()
+	return runRootCmd(t, append([]string{"agent"}, args...)...)
+}
+
+// runRootCmd runs polaris with args, returning its stdout.
+func runRootCmd(t *testing.T, args ...string) (string, error) {
+	t.Helper()
 	cwd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +140,7 @@ func runAgentCmd(t *testing.T, args ...string) (string, error) {
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&bytes.Buffer{})
-	root.SetArgs(append([]string{"agent"}, args...))
+	root.SetArgs(args)
 	err = root.Execute()
 	return out.String(), err
 }

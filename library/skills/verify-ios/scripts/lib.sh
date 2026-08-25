@@ -25,15 +25,14 @@ need() {
 	done
 }
 
-# check_order validates POLARIS_ORDER_ID and sets ORDER and SIM_NAME. The
-# whitelist keeps SIM_NAME and every per-order path a single plain name.
+# check_order validates POLARIS_ORDER_ID and sets ORDER. The whitelist keeps
+# every per-order path a single plain name.
 check_order() {
 	ORDER=${POLARIS_ORDER_ID:-}
 	[ -n "$ORDER" ] || die "POLARIS_ORDER_ID is not set: run inside a Polaris session"
 	case "$ORDER" in
 	*[!A-Za-z0-9._-]* | .* | -*) die "POLARIS_ORDER_ID $ORDER is not a safe simulator name" ;;
 	esac
-	SIM_NAME="polaris-$ORDER"
 }
 
 # signing_args sets SIGNING_ARGS to the xcodebuild settings for [proof.ios]
@@ -99,13 +98,7 @@ load_config() {
 	mkdir -p "$WORK"
 }
 
-# sim_udids prints the UDID of every simulator named exactly $1.
-sim_udids() {
-	xcrun simctl list devices --json |
-		jq -r --arg name "$1" '.devices[][] | select(.name == $name) | .udid'
-}
-
-# current_udid prints the order's simulator UDID, recorded by `sim.sh up`.
+# current_udid prints the leased simulator's UDID, recorded by `sim.sh up`.
 current_udid() {
 	[ -s "$WORK/udid" ] || die "no simulator for order $ORDER: run sim.sh up first"
 	cat "$WORK/udid"

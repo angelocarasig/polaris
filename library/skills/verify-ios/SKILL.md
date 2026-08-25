@@ -1,6 +1,6 @@
 ---
 name: verify-ios
-description: iOS proof stage. Builds the order's app, runs a demo flow with AXe on the order's own cloned simulator, records a compressed demo video and key screenshots, and registers them with polaris proof add. Use as the proof stage after execute in projects with [proof.ios] configured, or on '/verify-ios', 'prove the iOS change', 'record an iOS demo'.
+description: iOS proof stage. Builds the order's app, runs a demo flow with AXe on a simulator leased from Polaris, records a compressed demo video and key screenshots, and registers them with polaris proof add. Use as the proof stage after execute in projects with [proof.ios] configured, or on '/verify-ios', 'prove the iOS change', 'record an iOS demo'.
 schedule: "Follow-up stage after execute when the project has [proof.ios] configured"
 stage_kind: proof
 ---
@@ -42,12 +42,13 @@ trap '"$S/sim.sh" down' EXIT
 "$S/sim.sh" up && "$S/build.sh" && "$S/demo.sh" <feature> && "$S/compress.sh"
 ```
 
-- `sim.sh up` clones `golden_simulator` as `polaris-$POLARIS_ORDER_ID`, boots it and waits until AXe can connect. Never boot, change or delete the golden simulator itself.
+- `sim.sh up` leases a simulator with `polaris sim acquire --wait`, boots it and waits until AXe can connect. Polaris clones `golden_simulator` for the lease, and every order shares `[proof.ios] simulators` of them, so `up` may wait behind other orders. `sim.sh down` releases the lease, and Polaris deletes the clone. Never clone, boot, change or delete simulators yourself, the golden one least of all.
 - `build.sh` builds the scheme for the simulator, signed ad hoc by default (`CODE_SIGN_IDENTITY=-`) so entitlements such as App Groups work. `[proof.ios] signing = "none"` builds with `CODE_SIGNING_ALLOWED=NO` instead. It installs and launches the app, and waits for AXe again. On failure it prints the end of `build.log`.
 - `demo.sh` records `raw.mp4` while it runs each chunk of the flow, then saves `screens/<name>.png` at each marker.
 - `compress.sh` writes `demo.mp4`, under 10 MB.
 
 **Failures:**
+- *"could not lease a simulator"*: `polaris sim acquire` printed why: too little free disk (it needs 20 GB), the golden simulator is missing, or the wait ran out. Fail the stage with that message.
 - *"simulator not AXe-ready"*: the machine is overloaded. Fail the stage with that message; do not retry in a loop.
 - *A flow step failed*: look at the last screenshot and `describe-ui`, fix the flow (usually a wrong `--id` or a missing `sleep`), and re-run the whole command.
 - *xcodebuild failed*: that is a real build break. Report it; do not paper over it.

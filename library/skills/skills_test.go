@@ -381,7 +381,10 @@ func (f fakePolaris) setGitHub(t *testing.T, remote, base string) {
 		"  echo '" + config + "'\n" +
 		"  exit 0\n" +
 		"fi\n" +
-		"echo \"$*\" >>'" + f.calls + "'\n"
+		"echo \"$*\" >>'" + f.calls + "'\n" +
+		"if [ \"$1 $2\" = \"sim acquire\" ]; then\n" +
+		"  echo '{\"lease_id\":\"sim-5\",\"udid\":\"LEASED-UDID\",\"name\":\"polaris-ord-1-verify-ios\"}'\n" +
+		"fi\n"
 	if err := os.WriteFile(f.bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -641,6 +644,105 @@ func TestIOSSigningArgs(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestVerifyIOSLeasesItsSimulator runs sim.sh up and down against fake
+// polaris, xcrun and axe. up leases a simulator from Polaris, which clones
+// it, and boots it; it never clones or deletes one itself. down releases
+// the lease and removes the order's build output.
+func TestVerifyIOSLeasesItsSimulator(t *testing.T) {
+	for _, tool := range []string{"bash", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	f := newFakePolaris(t, true)
+	argsFile := fakeXcode(t)
+	xcrunLog := filepath.Join(filepath.Dir(argsFile), "xcrun.log")
+	writeFile(t, filepath.Join(filepath.Dir(argsFile), "xcrun"), "#!/bin/sh\necho \"$*\" >>'"+xcrunLog+"'\n")
+	derived := filepath.Join(f.state, "derived", "ord-1")
+	if err := os.MkdirAll(derived, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	path, err := filepath.Abs(filepath.Join("verify-ios", "scripts", "sim.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(arg string) string {
+		t.Helper()
+		cmd := exec.Command("bash", path, arg)
+		cmd.Dir = t.TempDir()
+		cmd.Env = append(os.Environ(), "POLARIS_BIN="+f.bin, "POLARIS_ORDER_ID=ord-1", "POLARIS_TASK_KEY=verify-ios", "VERIFY_IOS_READY_TIMEOUT=5")
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("sim.sh %s: %v\n%s", arg, err, stderr.String())
+		}
+		return strings.TrimSpace(stdout.String())
+	}
+
+	if udid := run("up"); udid != "LEASED-UDID" {
+		t.Fatalf("sim.sh up printed %q, want the leased udid", udid)
+	}
+	work := filepath.Join(f.state, "verify-ios", "ord-1")
+	for name, want := range map[string]string{"lease": "sim-5", "udid": "LEASED-UDID"} {
+		if data, err := os.ReadFile(filepath.Join(work, name)); err != nil || strings.TrimSpace(string(data)) != want {
+			t.Fatalf("%s file = %q, %v; want %q", name, data, err, want)
+		}
+	}
+	xcrunCalls, _ := os.ReadFile(xcrunLog)
+	if !strings.Contains(string(xcrunCalls), "simctl boot LEASED-UDID") {
+		t.Fatalf("xcrun calls = %q, want the leased simulator booted", xcrunCalls)
+	}
+	for _, forbidden := range []string{"simctl clone", "simctl delete"} {
+		if strings.Contains(string(xcrunCalls), forbidden) {
+			t.Fatalf("sim.sh ran %q itself: %q", forbidden, xcrunCalls)
+		}
+	}
+
+	run("down")
+	calls, err := os.ReadFile(f.calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "sim acquire --wait\nsim release sim-5\n"; string(calls) != want {
+		t.Fatalf("polaris calls = %q, want %q", calls, want)
+	}
+	for _, gone := range []string{filepath.Join(work, "lease"), filepath.Join(work, "udid"), derived} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Fatalf("%s left after sim.sh down", gone)
+		}
+	}
+	// down again, with nothing leased, is harmless.
+	run("down")
+}
+
+// TestXcresultTestsSerially runs xcodebuild test with parallel testing off,
+// so it runs on the leased simulator rather than cloning its own.
+func TestXcresultTestsSerially(t *testing.T) {
+	for _, tool := range []string{"bash", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	f := newFakePolaris(t, true)
+	argsFile := fakeXcode(t)
+	udidDir := filepath.Join(f.state, "verify-ios", "ord-1")
+	if err := os.MkdirAll(udidDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(udidDir, "udid"), "SIM-UDID\n")
+	if _, stderr, err := runTestProof(t, f, t.TempDir(), "xcresult.sh"); err != nil {
+		t.Fatalf("xcresult.sh: %v\n%s", err, stderr)
+	}
+	data, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "\n-parallel-testing-enabled\nNO\n") {
+		t.Fatalf("xcodebuild test args = %q, want -parallel-testing-enabled NO", data)
 	}
 }
 

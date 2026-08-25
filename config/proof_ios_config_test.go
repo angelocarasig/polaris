@@ -33,7 +33,7 @@ func TestProofIOSParse(t *testing.T) {
 workspace = " App.xcworkspace "
 scheme = " App "
 `,
-			want: IOSProofConfig{Workspace: "App.xcworkspace", Scheme: "App", GoldenSimulator: "Golden", Signing: "adhoc"},
+			want: IOSProofConfig{Workspace: "App.xcworkspace", Scheme: "App", GoldenSimulator: "Golden", Signing: "adhoc", Simulators: 2},
 		},
 		{
 			name: "project with every field",
@@ -44,6 +44,7 @@ scheme = "App"
 bundle_id = "com.example.app"
 golden_simulator = "iPhone 17 Golden"
 signing = " None "
+simulators = 3
 `,
 			want: IOSProofConfig{
 				Project:         "ios/App.xcodeproj",
@@ -51,6 +52,7 @@ signing = " None "
 				BundleID:        "com.example.app",
 				GoldenSimulator: "iPhone 17 Golden",
 				Signing:         "none",
+				Simulators:      3,
 			},
 		},
 	}
@@ -85,6 +87,8 @@ func TestProofIOSInvalidWarnsAndDrops(t *testing.T) {
 		{"blank workspace", "[proof.ios]\nworkspace = \" \"\nscheme = \"App\"\n", "set workspace or project"},
 		{"both workspace and project", "[proof.ios]\nworkspace = \"A.xcworkspace\"\nproject = \"A.xcodeproj\"\nscheme = \"App\"\n", "only one of workspace and project"},
 		{"missing scheme", "[proof.ios]\nproject = \"A.xcodeproj\"\n", "scheme is required"},
+		// Polaris deletes polaris-* simulators that hold no lease.
+		{"golden named like a clone", "[proof.ios]\nproject = \"A.xcodeproj\"\nscheme = \"App\"\ngolden_simulator = \"polaris-golden\"\n", "golden_simulator \"polaris-golden\" starts with polaris-"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -141,6 +145,27 @@ func TestProofIOSSigningNormalized(t *testing.T) {
 			if len(diagnostics) != 1 || diagnostics[0].FieldPath != "proof.ios.signing" ||
 				diagnostics[0].Code != DiagnosticCodeConfigValueNormalized {
 				t.Fatalf("diagnostics = %#v, want one normalized proof.ios.signing", diagnostics)
+			}
+		})
+	}
+}
+
+// TestProofIOSSimulatorsBelowOneNormalized falls back to 2 simulators with a
+// warning: with none, every lease would wait forever.
+func TestProofIOSSimulatorsBelowOneNormalized(t *testing.T) {
+	for _, value := range []string{"0", "-1"} {
+		t.Run(value, func(t *testing.T) {
+			payload := "[proof.ios]\nproject = \"A.xcodeproj\"\nscheme = \"App\"\nsimulators = " + value + "\n"
+			cfg, diagnostics, err := parseWithDiagnostics([]byte(payload))
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			if cfg.Proof.IOS.Simulators != 2 {
+				t.Fatalf("Simulators = %d, want 2", cfg.Proof.IOS.Simulators)
+			}
+			if len(diagnostics) != 1 || diagnostics[0].FieldPath != "proof.ios.simulators" ||
+				diagnostics[0].Code != DiagnosticCodeConfigValueNormalized {
+				t.Fatalf("diagnostics = %#v, want one normalized proof.ios.simulators", diagnostics)
 			}
 		})
 	}

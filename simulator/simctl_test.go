@@ -1,0 +1,154 @@
+package simulator
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// fakeTools writes fake xcrun and df scripts. xcrun appends each call's
+// arguments to the returned log, lists the devices in devices.json, and
+// answers a clone with CLONE-UDID unless cloneFails. df reports availableKB
+// free on any path.
+func fakeTools(t *testing.T, availableKB string, devicesJSON string, cloneFails bool) (Simctl, string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("fake tools are shell scripts")
+	}
+	dir := t.TempDir()
+	log := filepath.Join(dir, "xcrun.log")
+	devices := filepath.Join(dir, "devices.json")
+	if err := os.WriteFile(devices, []byte(devicesJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	clone := "echo CLONE-UDID"
+	if cloneFails {
+		clone = "echo 'Invalid device: Golden' >&2; exit 148"
+	}
+	xcrun := "#!/bin/sh\n" +
+		"echo \"$*\" >>'" + log + "'\n" +
+		"case \"$1 $2\" in\n" +
+		"'simctl list') cat '" + devices + "' ;;\n" +
+		"'simctl clone') " + clone + " ;;\n" +
+		"esac\n"
+	df := "#!/bin/sh\n" +
+		"echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'\n" +
+		"echo \"/dev/disk3s1 976490576 1000 " + availableKB + " 93% $2\"\n"
+	for name, script := range map[string]string{"xcrun": xcrun, "df": df} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return Simctl{Xcrun: filepath.Join(dir, "xcrun"), Df: filepath.Join(dir, "df"), DiskPath: dir}, log
+}
+
+func calls(t *testing.T, log string) []string {
+	t.Helper()
+	data, err := os.ReadFile(log)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(data)), "\n")
+}
+
+const twoDevices = `{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-2":[
+	{"name":"Golden","udid":"GOLDEN-UDID","state":"Shutdown"},
+	{"name":"polaris-ALE-12-pilot-1","udid":"OLD-UDID","state":"Booted"}]}}`
+
+// TestCloneChecksDiskAndReplacesALeftover checks free space, clears
+// unavailable simulators, deletes a leftover clone of the same name, then
+// clones the golden simulator.
+func TestCloneChecksDiskAndReplacesALeftover(t *testing.T) {
+	s, log := fakeTools(t, "41943040", twoDevices, false) // 40 GB
+	udid, err := s.Clone(context.Background(), "Golden", "polaris-ALE-12-pilot-1")
+	if err != nil {
+		t.Fatalf("Clone: %v", err)
+	}
+	if udid != "CLONE-UDID" {
+		t.Fatalf("udid = %q", udid)
+	}
+	want := []string{
+		"simctl delete unavailable",
+		"simctl list devices --json",
+		"simctl shutdown OLD-UDID",
+		"simctl delete OLD-UDID",
+		"simctl clone Golden polaris-ALE-12-pilot-1",
+	}
+	if got := calls(t, log); !reflect.DeepEqual(got, want) {
+		t.Fatalf("xcrun calls = %q\nwant %q", got, want)
+	}
+}
+
+// TestCloneRefusesUnderTwentyGBFree refuses before touching any simulator.
+func TestCloneRefusesUnderTwentyGBFree(t *testing.T) {
+	s, log := fakeTools(t, "12582912", twoDevices, false) // 12 GB
+	_, err := s.Clone(context.Background(), "Golden", "polaris-ALE-12-pilot-1")
+	if err == nil {
+		t.Fatal("Clone with 12 GB free succeeded")
+	}
+	for _, want := range []string{"12.0 GB free", "needs 20 GB"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("err = %q, want it to contain %q", err, want)
+		}
+	}
+	if got := calls(t, log); len(got) != 0 {
+		t.Fatalf("xcrun called after the disk check failed: %q", got)
+	}
+}
+
+func TestCloneReportsXcrunsError(t *testing.T) {
+	s, _ := fakeTools(t, "41943040", `{"devices":{}}`, true)
+	_, err := s.Clone(context.Background(), "Golden", "polaris-ALE-12-pilot-1")
+	if err == nil || !strings.Contains(err.Error(), "Invalid device: Golden") {
+		t.Fatalf("err = %v, want xcrun's message", err)
+	}
+}
+
+// TestCloneRefusesANameWithoutThePrefix never clones over, or later
+// deletes, a simulator Polaris does not own.
+func TestCloneRefusesANameWithoutThePrefix(t *testing.T) {
+	s, log := fakeTools(t, "41943040", twoDevices, false)
+	if _, err := s.Clone(context.Background(), "Golden", "Golden"); err == nil {
+		t.Fatal("Clone named Golden succeeded")
+	}
+	if got := calls(t, log); len(got) != 0 {
+		t.Fatalf("xcrun called: %q", got)
+	}
+}
+
+func TestListAndDelete(t *testing.T) {
+	s, log := fakeTools(t, "41943040", twoDevices, false)
+	devices, err := s.List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if want := []Device{{Name: "Golden", UDID: "GOLDEN-UDID"}, {Name: "polaris-ALE-12-pilot-1", UDID: "OLD-UDID"}}; !reflect.DeepEqual(devices, want) {
+		t.Fatalf("devices = %+v", devices)
+	}
+	if err := s.Delete(context.Background(), "OLD-UDID"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	want := []string{"simctl list devices --json", "simctl shutdown OLD-UDID", "simctl delete OLD-UDID"}
+	if got := calls(t, log); !reflect.DeepEqual(got, want) {
+		t.Fatalf("xcrun calls = %q", got)
+	}
+}
+
+// TestFreeBytesParsesDf reads the Available column of POSIX df output.
+func TestFreeBytesParsesDf(t *testing.T) {
+	s, _ := fakeTools(t, "2048", `{}`, false)
+	free, err := FreeBytes(context.Background(), s.Df, s.DiskPath)
+	if err != nil || free != 2048*1024 {
+		t.Fatalf("FreeBytes = %d, %v; want %d", free, err, 2048*1024)
+	}
+	if _, err := FreeBytes(context.Background(), filepath.Join(t.TempDir(), "no-df"), "/"); err == nil {
+		t.Fatal("FreeBytes with a missing df succeeded")
+	}
+}

@@ -97,6 +97,9 @@ type ControlCommand struct {
 	// agent cannot go on without the driver.
 	ReportPath string `json:"report_path,omitempty"`
 	Blocked    bool   `json:"blocked,omitempty"`
+	// LeaseID is the lease a sim-release ends. A sim-acquire names its
+	// holder by AgentID, or TaskKey for the order's running stage.
+	LeaseID string `json:"lease_id,omitempty"`
 }
 
 type ControlAck struct {
@@ -230,6 +233,9 @@ type Dependencies struct {
 	OrdersFile     string
 	OrdersNextFile string
 	StatusFile     string
+	// Simulators clones the simulators that [proof.ios] leases hold; nil
+	// where there are none (outside macOS).
+	Simulators SimulatorDriver
 }
 
 type Loop struct {
@@ -262,6 +268,8 @@ type Loop struct {
 
 	// agents holds the sessions of the orders' role agents.
 	agents agentRunner
+	// sims holds the simulator clones the loop made for leases.
+	sims simRunner
 
 	schedulePromoted     bool      // set when consumeOrdersNext promotes after a schedule dispatch
 	scheduleNothingUntil time.Time // cooldown: suppress schedule re-spawn until this time

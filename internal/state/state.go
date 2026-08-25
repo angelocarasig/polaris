@@ -96,6 +96,9 @@ type State struct {
 	// AgentSessions maps each session an agent has run to its order and
 	// agent, so a session's result or steer finds its agent.
 	AgentSessions map[string]AgentRef `json:"agent_sessions"`
+	// Simulators are the leases on clones of the golden simulator, shared
+	// by every order.
+	Simulators SimulatorPool `json:"simulators"`
 }
 
 // OrderNode represents an order's canonical state.
@@ -201,6 +204,8 @@ func (s State) Clone() State {
 		copy(actionNeededCopy, s.ActionNeeded)
 		out.ActionNeeded = actionNeededCopy
 	}
+
+	out.Simulators = s.Simulators.Clone()
 
 	if s.AgentSessions != nil {
 		out.AgentSessions = make(map[string]AgentRef, len(s.AgentSessions))
@@ -440,5 +445,8 @@ func (s *State) Validate() error {
 		}
 	}
 
-	return s.validateAgentSessions()
+	if err := s.validateAgentSessions(); err != nil {
+		return err
+	}
+	return s.validateSimulators()
 }

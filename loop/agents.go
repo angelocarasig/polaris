@@ -289,10 +289,15 @@ func (l *Loop) agentSessions() []loopruntime.SessionHandle {
 	return sessions
 }
 
-// dispatchAgentControl applies the agent-* control commands. ok is false
-// for any other action. The result is the command's answer for the ack.
-func (l *Loop) dispatchAgentControl(ctx context.Context, cmd ControlCommand) (result any, ok bool, err error) {
+// dispatchResultControl applies the control commands that answer with a
+// result: agent-* and sim-*. ok is false for any other action. The result
+// is the command's answer for the ack.
+func (l *Loop) dispatchResultControl(ctx context.Context, cmd ControlCommand) (result any, ok bool, err error) {
 	switch cmd.Action {
+	case "sim-acquire":
+		result, err = l.controlSimAcquire(cmd)
+	case "sim-release":
+		result, err = l.controlSimRelease(cmd)
 	case "agent-spawn":
 		result, err = l.controlAgentSpawn(cmd)
 	case "agent-steer":

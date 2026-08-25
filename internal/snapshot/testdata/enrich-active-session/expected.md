@@ -67,6 +67,7 @@ source_hash: 57fa65db1376e4f3813f5ae58f7895a0d75bf3634c3e3f8e736b6fef676ba09d
         }
       ],
       "status": "active",
+      "driver": null,
       "agents": []
     }
   ],
@@ -89,6 +90,10 @@ source_hash: 57fa65db1376e4f3813f5ae58f7895a0d75bf3634c3e3f8e736b6fef676ba09d
     "tracker_url": "",
     "repo_url": ""
   },
-  "issue_creates": []
+  "issue_creates": [],
+  "simulators": {
+    "capacity": 0,
+    "leases": []
+  }
 }
 ```

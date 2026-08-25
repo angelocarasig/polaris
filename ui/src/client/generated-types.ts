@@ -74,6 +74,10 @@ export interface Snapshot {
    * IssueCreates are recent New issue requests, oldest first.
    */
   issue_creates: IssueCreateView[];
+  /**
+   * Simulators are the simulator leases shared by every order.
+   */
+  simulators: SimulatorsView;
 }
 /**
  * TrackerView names the loop's tracker ("local" or "linear") and its opt-in
@@ -169,6 +173,37 @@ export interface DriverView {
    * Status is queued, running, blocked, done, failed or stopped.
    */
   status: string;
+}
+/**
+ * SimulatorsView is the shared simulators: how many may exist and every
+ * lease, in queue order.
+ */
+export interface SimulatorsView {
+  capacity: number /* int */;
+  leases: SimLeaseView[];
+}
+/**
+ * SimLeaseView is one lease on a simulator. Holder is the agent ID, or the
+ * task key of the stage that holds it.
+ */
+export interface SimLeaseView {
+  lease_id: string;
+  order_id: string;
+  holder: string;
+  name: string;
+  status: string;
+  udid: string;
+  error: string;
+  requested_at: string;
+  granted_at: string;
+  /**
+   * Behind is the holder a waiting lease waits on, as order/holder.
+   */
+  behind: string;
+  /**
+   * Summary says where the lease is, for a person to read.
+   */
+  summary: string;
 }
 /**
  * AgentView is one role agent of an order: what it is, where it works,

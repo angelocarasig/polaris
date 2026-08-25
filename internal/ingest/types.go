@@ -113,6 +113,17 @@ const (
 	EventAgentFailed    EventType = "agent_failed"
 	EventAgentStopped   EventType = "agent_stopped"
 	EventAgentSteered   EventType = "agent_steered"
+
+	// Simulator events follow the leases on clones of the golden simulator,
+	// shared by every order. EventSimCapacitySet records [proof.ios]
+	// simulators; EventSimRequested queues a lease, which gets a slot in
+	// request order; EventSimCloned and EventSimCloneFailed record the
+	// loop's clone; EventSimReleased ends a lease.
+	EventSimCapacitySet EventType = "sim_capacity_set"
+	EventSimRequested   EventType = "sim_requested"
+	EventSimCloned      EventType = "sim_cloned"
+	EventSimCloneFailed EventType = "sim_clone_failed"
+	EventSimReleased    EventType = "sim_released"
 )
 
 var allEventTypes = []EventType{
@@ -162,6 +173,11 @@ var allEventTypes = []EventType{
 	EventAgentFailed,
 	EventAgentStopped,
 	EventAgentSteered,
+	EventSimCapacitySet,
+	EventSimRequested,
+	EventSimCloned,
+	EventSimCloneFailed,
+	EventSimReleased,
 }
 
 var knownEventTypeSet = func() map[EventType]struct{} {

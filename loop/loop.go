@@ -21,6 +21,7 @@ import (
 	"github.com/angelocarasig/polaris/mise"
 	"github.com/angelocarasig/polaris/monitor"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
+	"github.com/angelocarasig/polaris/simulator"
 	"github.com/angelocarasig/polaris/skill"
 	"github.com/fsnotify/fsnotify"
 )
@@ -114,6 +115,7 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 		},
 		schedulerWakeResults: make(chan schedulerWakeResult, schedulerWakeResultBuffer),
 		agents:               agentRunner{handles: map[state.AgentRef]*agentHandle{}},
+		sims:                 simRunner{clones: map[string]simulator.Device{}},
 		activeSummary: mise.ActiveSummary{
 			ByTaskKey: map[string]int{},
 			ByStatus:  map[string]int{},
@@ -583,6 +585,9 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if err := l.runAgents(ctx); err != nil {
+		return false, err
+	}
+	if err := l.runSimulators(ctx); err != nil {
 		return false, err
 	}
 	if err := l.reconcileOrphanedStages(); err != nil {

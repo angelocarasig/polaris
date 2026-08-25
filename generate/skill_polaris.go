@@ -153,6 +153,18 @@ A driver acts on its order's role agents only through these. They read ` + "`POL
 
 A failed or stopped agent can be spawned again under the same ID; it keeps its earlier sessions. When the order ends, its live agents stop.
 
+### Simulators
+
+Every order shares ` + "`[proof.ios] simulators`" + ` (default 2) clones of the golden simulator. Never clone, boot or delete simulators yourself: lease one.
+
+| Command | Description |
+|---------|-------------|
+| ` + "`polaris sim acquire --wait`" + ` | Lease a simulator for the calling agent (` + "`POLARIS_AGENT_ID`" + `, or the stage's ` + "`POLARIS_TASK_KEY`" + `) and print ` + "`{lease_id, udid, name}`" + ` once Polaris has cloned it. Queues behind other orders when all are taken; ` + "`--timeout`" + ` (default 30m) releases the lease when it runs out |
+| ` + "`polaris sim acquire`" + ` | Lease or queue without waiting; prints the lease's status and the holder it waits behind |
+| ` + "`polaris sim release <lease>`" + ` | Release the lease; Polaris deletes the clone |
+
+A lease ends with its holder: when the agent or stage ends, Polaris releases it and deletes the clone. Run ` + "`xcodebuild test`" + ` with ` + "`-parallel-testing-enabled NO`" + `, so it uses the leased simulator rather than cloning its own.
+
 ### Enforcement
 
 Polaris installs Claude Code hooks in every local Claude session it starts. After each Edit or Write they run ` + "`[enforce]`" + ` ` + "`format`" + `, then ` + "`lint`" + `, on the file, and a lint failure comes back to the agent as a blocking message. A Write that creates a markdown file is refused unless ` + "`allow_markdown`" + ` is set, the session has ` + "`POLARIS_ALLOW_MD=1`" + `, or the file is under ` + "`.polaris/state/`" + `.

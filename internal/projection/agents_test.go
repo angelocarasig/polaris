@@ -37,6 +37,34 @@ func TestProjectPassesDriverAndAgentsThrough(t *testing.T) {
 	}
 }
 
+// TestProjectPassesSimulatorLeasesThrough copies the simulator pool into
+// the snapshot view, and a lease change changes the projection's hash.
+func TestProjectPassesSimulatorLeasesThrough(t *testing.T) {
+	st := state.State{
+		Orders:        map[string]state.OrderNode{},
+		SchemaVersion: statever.Current,
+		LastEventID:   "1",
+		Simulators: state.SimulatorPool{Capacity: 2, Leases: []state.SimLease{
+			{LeaseID: "sim-1", OrderID: "ALE-12", AgentID: "pilot-1", Name: "polaris-ALE-12-pilot-1", Status: state.SimHeld, UDID: "U1"},
+		}},
+	}
+	bundle := mustProject(t, st, mode.ModeState{})
+	if !reflect.DeepEqual(bundle.SnapshotView.Simulators, st.Simulators) {
+		t.Fatalf("simulators = %+v, want %+v", bundle.SnapshotView.Simulators, st.Simulators)
+	}
+	bundle.SnapshotView.Simulators.Leases[0].UDID = "changed"
+	if st.Simulators.Leases[0].UDID != "U1" {
+		t.Fatal("projection shares the leases with canonical state")
+	}
+
+	changed := st.Clone()
+	changed.Simulators.Leases[0].Status = state.SimCloning
+	changed.Simulators.Leases[0].UDID = ""
+	if mustProject(t, changed, mode.ModeState{}).Hash == bundle.Hash {
+		t.Fatal("hash ignores the simulator leases")
+	}
+}
+
 func mustProjectOrder(t *testing.T, order state.OrderNode) OrderProjection {
 	t.Helper()
 	st := state.State{

@@ -78,6 +78,10 @@ source_hash: 2c8b9760f89817558f8bcdf419703d8101f54c3764a45943afad127c064b7310
     "tracker_url": "",
     "repo_url": ""
   },
-  "issue_creates": []
+  "issue_creates": [],
+  "simulators": {
+    "capacity": 0,
+    "leases": []
+  }
 }
 ```

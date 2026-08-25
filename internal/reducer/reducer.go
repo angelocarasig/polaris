@@ -62,6 +62,11 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventAgentFailed:            reduceAgentEvent,
 	ingest.EventAgentStopped:           reduceAgentEvent,
 	ingest.EventAgentSteered:           reduceAgentEvent,
+	ingest.EventSimCapacitySet:         reduceSimCapacitySet,
+	ingest.EventSimRequested:           reduceSimRequested,
+	ingest.EventSimCloned:              reduceSimLeaseEvent,
+	ingest.EventSimCloneFailed:         reduceSimLeaseEvent,
+	ingest.EventSimReleased:            reduceSimLeaseEvent,
 }
 
 // Reduce is the default reducer implementation.
@@ -78,7 +83,7 @@ func Reduce(current state.State, event ingest.StateEvent) (state.State, []Effect
 	if err != nil {
 		return current, nil, err
 	}
-	return stopAgentsOfEndedOrders(next, event), effects, nil
+	return reclaimSimLeases(stopAgentsOfEndedOrders(next, event), event), effects, nil
 }
 
 // DefaultReducer returns the canonical reducer function.

@@ -189,7 +189,8 @@ Turns on the `verify-ios` proof stage, which builds the app, runs a demo flow fr
 | `project` | string | — | `.xcodeproj` path, relative to the project root. Set this or `workspace` |
 | `scheme` | string | — | Shared Xcode scheme to build (required) |
 | `bundle_id` | string | from build settings | App bundle ID. When empty, read from `PRODUCT_BUNDLE_IDENTIFIER` in `xcodebuild -showBuildSettings` |
-| `golden_simulator` | string | `"Golden"` | Simulator each order clones as `polaris-<order>`. Polaris never boots, changes or deletes it |
+| `golden_simulator` | string | `"Golden"` | Simulator Polaris clones for each lease, as `polaris-<order>-<holder>`. Polaris never boots, changes or deletes it. Its name must not start with `polaris-` |
+| `simulators` | int | `2` | How many clones may exist at once, across every order; further leases wait in request order. See [`polaris sim`](/reference/cli#polaris-sim) |
 | `signing` | string | `"adhoc"` | How `verify-ios` and `test-proof` sign simulator builds. `"adhoc"` signs with `CODE_SIGN_IDENTITY=-`, so entitlements such as App Groups are embedded and the app and its test host can launch. `"none"` builds with `CODE_SIGNING_ALLOWED=NO`, for projects that can't be signed ad hoc |
 
 ```toml
@@ -201,7 +202,7 @@ scheme = "App"
 `verify-ios` also needs [AXe](https://github.com/cameroncooke/AXe) 2.2 or newer and `ffmpeg` on `PATH`.
 
 ::: warning Simulator capacity
-Each iOS proof stage boots its own simulator. Run at most 2 at once on one Mac: on a 32 GB machine, 4 pushed swap up by 6 GB and 6 failed. Polaris has no per-skill limit yet, so keep `max_concurrency` low on iOS projects.
+Every simulator is a leased clone, and `simulators` caps how many exist at once across every order. Keep it at 2 on one Mac: on a 32 GB machine, 4 pushed swap up by 6 GB and 6 failed.
 :::
 
 An optional `.polaris/proof/pr-body.md` replaces the PR description's section layout. It's a Go template over the sections `Summary`, `Demo`, `Screenshots`, `Tests`, `Docs`, `Quality` and `Footer`. Polaris appends the footer if you leave it out. The default layout is:

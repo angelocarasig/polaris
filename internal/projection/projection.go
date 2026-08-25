@@ -47,6 +47,7 @@ func Project(s state.State, modeState mode.ModeState) (ProjectionBundle, error) 
 		SchemaVersion:  int(s.SchemaVersion),
 		LastEventID:    s.LastEventID,
 		GeneratedAt:    generatedAt,
+		Simulators:     s.Simulators.Clone(),
 	}
 
 	bundle := ProjectionBundle{
@@ -111,6 +112,7 @@ func ComputeHash(bundle ProjectionBundle) (ProjectionHash, error) {
 			SchemaVersion:  bundle.SnapshotView.SchemaVersion,
 			LastEventID:    bundle.SnapshotView.LastEventID,
 			GeneratedAt:    normalizeTime(bundle.SnapshotView.GeneratedAt),
+			Simulators:     bundle.SnapshotView.Simulators.Clone(),
 		},
 		Version:     bundle.Version,
 		GeneratedAt: normalizeTime(bundle.GeneratedAt),

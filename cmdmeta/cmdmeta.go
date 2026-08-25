@@ -111,6 +111,16 @@ func Commands() []Command {
 				{Name: "blocked", Type: "bool", Desc: "The agent cannot go on without the driver"},
 			}},
 		}},
+		{Name: "sim", Short: "Lease a clone of the golden simulator, shared by every order", Subcommands: []Command{
+			{Name: "acquire", Short: "Lease a simulator, or queue for one", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+				{Name: "agent", Type: "string", Desc: "Agent that holds the simulator (default: $POLARIS_AGENT_ID)"},
+				{Name: "stage", Type: "string", Desc: "Stage that holds the simulator, outside an agent (default: $POLARIS_TASK_KEY)"},
+				{Name: "wait", Type: "bool", Desc: "Wait until the simulator is cloned, then print its udid"},
+				{Name: "timeout", Type: "string", Default: "30m", Desc: "How long --wait waits; the lease is released when it runs out"},
+			}},
+			{Name: "release", Short: "Release a lease and delete its simulator"},
+		}},
 		{Name: "enforce", Short: "Run the checks Polaris enforces in agent sessions", Subcommands: []Command{
 			{Name: "hook", Short: "Handle a Claude Code hook event (pre-tool-use or post-tool-use) from stdin"},
 			{Name: "ratchet", Short: "Fail when a quick-fix pattern occurs more often than at the base commit", Flags: []Flag{

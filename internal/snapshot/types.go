@@ -63,6 +63,8 @@ type Snapshot struct {
 	Links LinksView `json:"links"`
 	// IssueCreates are recent New issue requests, oldest first.
 	IssueCreates []IssueCreateView `json:"issue_creates"`
+	// Simulators are the simulator leases shared by every order.
+	Simulators SimulatorsView `json:"simulators"`
 }
 
 // TrackerView names the loop's tracker ("local" or "linear") and its opt-in
@@ -142,6 +144,31 @@ type DriverView struct {
 	SessionID string `json:"session_id"`
 	// Status is queued, running, blocked, done, failed or stopped.
 	Status string `json:"status"`
+}
+
+// SimulatorsView is the shared simulators: how many may exist and every
+// lease, in queue order.
+type SimulatorsView struct {
+	Capacity int            `json:"capacity"`
+	Leases   []SimLeaseView `json:"leases"`
+}
+
+// SimLeaseView is one lease on a simulator. Holder is the agent ID, or the
+// task key of the stage that holds it.
+type SimLeaseView struct {
+	LeaseID     string    `json:"lease_id"`
+	OrderID     string    `json:"order_id"`
+	Holder      string    `json:"holder"`
+	Name        string    `json:"name"`
+	Status      string    `json:"status"`
+	UDID        string    `json:"udid"`
+	Error       string    `json:"error"`
+	RequestedAt time.Time `json:"requested_at"`
+	GrantedAt   time.Time `json:"granted_at"`
+	// Behind is the holder a waiting lease waits on, as order/holder.
+	Behind string `json:"behind"`
+	// Summary says where the lease is, for a person to read.
+	Summary string `json:"summary"`
 }
 
 // AgentView is one role agent of an order: what it is, where it works,

@@ -68,7 +68,10 @@ if [ -z "$from" ]; then
 	mkdir -p "$RAW" "$DERIVED"
 	log "testing scheme $IOS_SCHEME on $destination (log: $RAW/xcodebuild.log)"
 	rc=0
+	# Parallel testing clones the destination for each worker; tests run
+	# only on the leased simulator, so Polaris's simulator cap holds.
 	xcodebuild test "${source_args[@]}" -scheme "$IOS_SCHEME" -destination "$destination" \
+		-parallel-testing-enabled NO \
 		-derivedDataPath "$DERIVED" -resultBundlePath "$bundle" -enableCodeCoverage YES \
 		"${SIGNING_ARGS[@]}" >"$RAW/xcodebuild.log" 2>&1 || rc=$?
 	if ! xcrun xcresulttool get test-results summary --path "$bundle" --compact \

@@ -1,6 +1,42 @@
 package snapshot
 
-import "github.com/angelocarasig/polaris/internal/state"
+import (
+	"fmt"
+
+	"github.com/angelocarasig/polaris/internal/state"
+)
+
+// simulatorsView converts the simulator pool; its leases are never nil.
+func simulatorsView(pool state.SimulatorPool) SimulatorsView {
+	leases := make([]SimLeaseView, 0, len(pool.Leases))
+	for _, lease := range pool.Leases {
+		view := SimLeaseView{
+			LeaseID:     lease.LeaseID,
+			OrderID:     lease.OrderID,
+			Holder:      lease.Holder(),
+			Name:        lease.Name,
+			Status:      string(lease.Status),
+			UDID:        lease.UDID,
+			Error:       lease.Error,
+			RequestedAt: lease.RequestedAt,
+			GrantedAt:   lease.GrantedAt,
+			Behind:      pool.Behind(lease.LeaseID),
+		}
+		who := lease.OrderID + "/" + view.Holder
+		switch lease.Status {
+		case state.SimHeld:
+			view.Summary = fmt.Sprintf("%s holds %s", who, lease.Name)
+		case state.SimCloning:
+			view.Summary = fmt.Sprintf("%s is getting %s", who, lease.Name)
+		case state.SimFailed:
+			view.Summary = fmt.Sprintf("%s failed to get a simulator: %s", who, lease.Error)
+		default:
+			view.Summary = fmt.Sprintf("%s waiting, behind %s", who, view.Behind)
+		}
+		leases = append(leases, view)
+	}
+	return SimulatorsView{Capacity: pool.Capacity, Leases: leases}
+}
 
 func driverView(driver *state.DriverNode) *DriverView {
 	if driver == nil {

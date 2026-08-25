@@ -96,6 +96,7 @@ export function buildSnapshot(overrides?: Partial<Snapshot>): Snapshot {
     tracker: { provider: "local", label: "" },
     links: { tracker_url: "", repo_url: "" },
     issue_creates: [],
+    simulators: { capacity: 0, leases: [] },
     ...overrides,
   };
 }

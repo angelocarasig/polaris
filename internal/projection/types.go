@@ -101,6 +101,8 @@ type SnapshotView struct {
 	SchemaVersion  int               `json:"schema_version"`
 	LastEventID    string            `json:"last_event_id"`
 	GeneratedAt    time.Time         `json:"generated_at"`
+	// Simulators are the simulator leases and their queue.
+	Simulators state.SimulatorPool `json:"simulators"`
 }
 
 // ProjectionDelta is an incremental websocket update between projection versions.

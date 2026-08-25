@@ -36,7 +36,7 @@ Commit everything first: `polaris proof add` stamps the result with HEAD and fla
   "$V/sim.sh" up && "$S/xcresult.sh"
   ```
 
-  `xcresult.sh` runs `xcodebuild test -enableCodeCoverage YES` into `<state_dir>/derived/$POLARIS_ORDER_ID/tests.xcresult`, signed as `[proof.ios] signing` says (ad hoc by default, so a test host that needs App Group entitlements can launch), then reads it with `xcresulttool get test-results summary|tests` and `xccov view --report --json`. If verify-ios is not installed, pass `--destination 'platform=iOS Simulator,id=<udid>'` for a simulator you created for this order; never test on the golden simulator.
+  `xcresult.sh` runs `xcodebuild test -enableCodeCoverage YES -parallel-testing-enabled NO` (parallel testing would clone simulators past Polaris's cap) into `<state_dir>/derived/$POLARIS_ORDER_ID/tests.xcresult`, signed as `[proof.ios] signing` says (ad hoc by default, so a test host that needs App Group entitlements can launch), then reads it with `xcresulttool get test-results summary|tests` and `xccov view --report --json`. If verify-ios is not installed, lease a simulator with `polaris sim acquire --wait`, pass `--destination 'platform=iOS Simulator,id=<udid>'`, and `polaris sim release <lease>` afterwards; never test on the golden simulator.
 - **none:** `"$S/none.sh"` records that no test runner was detected.
 
 **When a runner exits non-zero:** read the error it prints. A missing tool or an unreadable config is an environment problem: fail the stage with that message. A build break is not a runner error: `gotest` and `xcresult` list it as a failure.

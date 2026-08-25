@@ -820,6 +820,44 @@ func TestLoadSnapshotExposesDriverAndAgents(t *testing.T) {
 	}
 }
 
+// TestLoadSnapshotShowsSimulatorLeases lists the leases and the queue, each
+// with a line a person reads, such as "ALE-12/pilot-1 waiting, behind
+// ALE-9/pilot-1".
+func TestLoadSnapshotShowsSimulatorLeases(t *testing.T) {
+	now := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	at := now.Add(-10 * time.Minute)
+	loopState := loop.LoopState{Projection: projection.SnapshotView{Simulators: state.SimulatorPool{Capacity: 1, Leases: []state.SimLease{
+		{LeaseID: "sim-7", OrderID: "ALE-9", AgentID: "pilot-1", Name: "polaris-ALE-9-pilot-1", Status: state.SimHeld, UDID: "U1", RequestedAt: at, GrantedAt: at},
+		{LeaseID: "sim-8", OrderID: "ALE-11", TaskKey: "verify-ios", Name: "polaris-ALE-11-verify-ios", Status: state.SimFailed, Error: "only 12.0 GB free", RequestedAt: at, GrantedAt: at},
+		{LeaseID: "sim-9", OrderID: "ALE-12", AgentID: "pilot-1", Name: "polaris-ALE-12-pilot-1", Status: state.SimWaiting, RequestedAt: now},
+	}}}}
+
+	snap, err := LoadSnapshot(t.TempDir(), now, loopState)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+	want := SimulatorsView{Capacity: 1, Leases: []SimLeaseView{
+		{LeaseID: "sim-7", OrderID: "ALE-9", Holder: "pilot-1", Name: "polaris-ALE-9-pilot-1", Status: "held", UDID: "U1",
+			RequestedAt: at, GrantedAt: at, Summary: "ALE-9/pilot-1 holds polaris-ALE-9-pilot-1"},
+		{LeaseID: "sim-8", OrderID: "ALE-11", Holder: "verify-ios", Name: "polaris-ALE-11-verify-ios", Status: "failed", Error: "only 12.0 GB free",
+			RequestedAt: at, GrantedAt: at, Summary: "ALE-11/verify-ios failed to get a simulator: only 12.0 GB free"},
+		{LeaseID: "sim-9", OrderID: "ALE-12", Holder: "pilot-1", Name: "polaris-ALE-12-pilot-1", Status: "waiting", Behind: "ALE-9/pilot-1",
+			RequestedAt: now, Summary: "ALE-12/pilot-1 waiting, behind ALE-9/pilot-1"},
+	}}
+	if !reflect.DeepEqual(snap.Simulators, want) {
+		t.Fatalf("simulators = %+v\nwant %+v", snap.Simulators, want)
+	}
+
+	// No leases is an empty list, never null.
+	snap, err = LoadSnapshot(t.TempDir(), now, loop.LoopState{})
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+	if snap.Simulators.Leases == nil {
+		t.Fatal("simulators.leases = null, want []")
+	}
+}
+
 // TestLoadSnapshotPassesStageHistoryThrough keeps the projection's record of
 // a re-run stage: the stage it folds into and the earlier attempts it holds.
 func TestLoadSnapshotPassesStageHistoryThrough(t *testing.T) {

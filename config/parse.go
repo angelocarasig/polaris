@@ -28,6 +28,9 @@ const (
 	defaultGitHubBase           = "main"
 
 	defaultIOSGoldenSimulator = "Golden"
+	// defaultIOSSimulators is the measured safe number of simulators on a
+	// 32 GB Mac (brain: codebase/ios-simulator-capacity).
+	defaultIOSSimulators = 2
 
 	defaultLinearLabel         = "polaris"
 	defaultLinearEligibleState = "Todo"
@@ -117,8 +120,19 @@ func normalizeIOSProof(ios *IOSProofConfig, metadata toml.MetaData, diagnostics 
 		)
 		ios.Signing = IOSSigningAdhoc
 	}
+	if !metadata.IsDefined("proof", "ios", "simulators") {
+		ios.Simulators = defaultIOSSimulators
+	} else if ios.Simulators < 1 {
+		appendNormalizedValueDiagnostic(diagnostics, "proof.ios.simulators",
+			fmt.Sprintf("proof.ios.simulators %d is below 1; using %d", ios.Simulators, defaultIOSSimulators),
+		)
+		ios.Simulators = defaultIOSSimulators
+	}
 
 	switch {
+	case strings.HasPrefix(ios.GoldenSimulator, state.SimClonePrefix):
+		// Polaris deletes every simulator so named that holds no lease.
+		return fmt.Sprintf("golden_simulator %q starts with %s, the prefix of Polaris's clones", ios.GoldenSimulator, state.SimClonePrefix)
 	case ios.Workspace == "" && ios.Project == "":
 		return "set workspace or project"
 	case ios.Workspace != "" && ios.Project != "":

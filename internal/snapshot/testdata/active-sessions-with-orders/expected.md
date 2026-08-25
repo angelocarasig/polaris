@@ -103,6 +103,7 @@ source_hash: e87e3874133c3621811007af2199e4626c6c7c7874123ea07e86b4b913edbe5a
         }
       ],
       "status": "active",
+      "driver": null,
       "agents": []
     },
     {
@@ -126,6 +127,7 @@ source_hash: e87e3874133c3621811007af2199e4626c6c7c7874123ea07e86b4b913edbe5a
         }
       ],
       "status": "active",
+      "driver": null,
       "agents": []
     }
   ],
@@ -149,6 +151,10 @@ source_hash: e87e3874133c3621811007af2199e4626c6c7c7874123ea07e86b4b913edbe5a
     "tracker_url": "",
     "repo_url": ""
   },
-  "issue_creates": []
+  "issue_creates": [],
+  "simulators": {
+    "capacity": 0,
+    "leases": []
+  }
 }
 ```

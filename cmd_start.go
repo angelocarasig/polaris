@@ -23,6 +23,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/statever"
 	"github.com/angelocarasig/polaris/loop"
 	"github.com/angelocarasig/polaris/server"
+	"github.com/angelocarasig/polaris/simulator"
 	charmlog "github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
 )
@@ -111,6 +112,13 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 		// Assigned only when set, so a project without delivery keeps a nil
 		// interface rather than a typed nil client.
 		deps.GitHub = gh
+	}
+	if runtime.GOOS == "darwin" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return fmt.Errorf("find home directory for simulators: %w", err)
+		}
+		deps.Simulators = simulator.Simctl{DiskPath: home}
 	}
 	runtimeLoop := newStartRuntimeLoop(cwd, polarisBin, app.Config, deps)
 	startServer := shouldStartServer(app.Config.Server)
