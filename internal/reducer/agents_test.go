@@ -167,6 +167,99 @@ func TestAgentRequestedCapsLiveAgents(t *testing.T) {
 	}
 }
 
+// TestAnEarlierSessionsExitLeavesTheRetryAlone ignores agent_finished and
+// agent_failed from a session that is not the agent's current one: a
+// stopped agent's old session can exit after the agent was requested again.
+func TestAnEarlierSessionsExitLeavesTheRetryAlone(t *testing.T) {
+	started := map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s1"}
+	retried := reduceAll(t, agentOrder(),
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", nil)),
+		agentEvent(2, ingest.EventAgentStarted, started),
+		agentEvent(3, ingest.EventAgentStopped, map[string]any{"order_id": agentOrderID, "agent_id": "student-1"}),
+		agentEvent(4, ingest.EventAgentRequested, requestAgent("student-1", nil)),
+	)
+	running := reduceAll(t, retried, agentEvent(5, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s2"}))
+	for name, current := range map[string]state.State{"queued retry": retried, "running retry": running} {
+		for _, eventType := range []ingest.EventType{ingest.EventAgentFinished, ingest.EventAgentFailed} {
+			next, _, err := Reduce(current, agentEvent(9, eventType, map[string]any{
+				"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s1", "error": "session s1 ended terminated",
+			}))
+			if err != nil {
+				t.Fatalf("%s, %s: %v", name, eventType, err)
+			}
+			if !reflect.DeepEqual(next.Orders, current.Orders) {
+				t.Fatalf("%s: %s from the old session changed the retry: %+v", name, eventType, agentByID(t, next, "student-1"))
+			}
+		}
+	}
+	// The current session's exit still counts.
+	done := reduceAll(t, running, agentEvent(6, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s2"}))
+	if got := agentByID(t, done, "student-1").Status; got != state.AgentDone {
+		t.Fatalf("status = %q, want done", got)
+	}
+}
+
+// TestOrderLeavingTheStateDropsItsAgentSessions drops the sessions of an
+// order's agents from agent_sessions when the order is removed or
+// archived, so the state stays valid.
+func TestOrderLeavingTheStateDropsItsAgentSessions(t *testing.T) {
+	base := agentOrder()
+	order := base.Orders[agentOrderID]
+	order.Delivery = nil // archive keeps an order with a branch
+	base.Orders[agentOrderID] = order
+	ran := reduceAll(t, base,
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", nil)),
+		agentEvent(2, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s1"}),
+		agentEvent(3, ingest.EventOrderCancelled, map[string]any{"order_id": agentOrderID}),
+	)
+	if _, ok := ran.AgentSessions["s1"]; !ok {
+		t.Fatal("agent_sessions lacks s1 before the order leaves")
+	}
+	for _, eventType := range []ingest.EventType{ingest.EventOrderRemoved, ingest.EventOrderArchived} {
+		next := reduceAll(t, ran, agentEvent(4, eventType, map[string]any{"order_id": agentOrderID}))
+		if _, ok := next.Orders[agentOrderID]; ok {
+			t.Fatalf("%s kept the order", eventType)
+		}
+		if err := next.Validate(); err != nil {
+			t.Fatalf("%s: Validate: %v", eventType, err)
+		}
+		if _, ok := next.AgentSessions["s1"]; ok {
+			t.Fatalf("%s kept s1 in agent_sessions", eventType)
+		}
+	}
+}
+
+// TestFinishingWhileBlockedStaysVisible keeps when an agent blocked on the
+// driver in its record when it finishes still blocked, and notes it on the
+// run; a steer unblocks it and clears the mark.
+func TestFinishingWhileBlockedStaysVisible(t *testing.T) {
+	blockedEvent := agentEvent(3, ingest.EventAgentReported, map[string]any{
+		"order_id": agentOrderID, "agent_id": "student-1", "report_path": "r.md", "blocked": true,
+	})
+	blocked := reduceAll(t, agentOrder(),
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", nil)),
+		agentEvent(2, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s1"}),
+		blockedEvent,
+	)
+	if got := agentByID(t, blocked, "student-1").BlockedAt; !got.Equal(blockedEvent.Timestamp) {
+		t.Fatalf("blocked_at = %v, want %v", got, blockedEvent.Timestamp)
+	}
+
+	done := reduceAll(t, blocked, agentEvent(4, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s1"}))
+	agent := agentByID(t, done, "student-1")
+	if agent.Status != state.AgentDone || !agent.BlockedAt.Equal(blockedEvent.Timestamp) {
+		t.Fatalf("finished agent = %q, blocked_at %v; want done with blocked_at kept", agent.Status, agent.BlockedAt)
+	}
+	if last := agent.Attempts[len(agent.Attempts)-1]; !strings.Contains(last.Reason, "blocked") {
+		t.Fatalf("last run reason = %q, want a note that it finished blocked", last.Reason)
+	}
+
+	steered := reduceAll(t, blocked, agentEvent(4, ingest.EventAgentSteered, map[string]any{"order_id": agentOrderID, "agent_id": "student-1"}))
+	if got := agentByID(t, steered, "student-1"); got.Status != state.AgentRunning || !got.BlockedAt.IsZero() {
+		t.Fatalf("steered agent = %q, blocked_at %v; want running and unblocked", got.Status, got.BlockedAt)
+	}
+}
+
 // TestOneWriterOnTheOrderBranch lets at most one live agent with a writing
 // role work on the order branch; read-only roles share it freely, and a
 // writer on a sub-branch is not counted. The refusal names the live writer

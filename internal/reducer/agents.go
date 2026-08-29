@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/state"
@@ -39,6 +40,8 @@ type AgentRequestedPayload struct {
 // AgentEventPayload is the payload of the other agent events. Each reads
 // only its own fields: agent_started SessionID and Worktree, agent_reported
 // ReportPath and Blocked, agent_failed Error, agent_stopped Reason.
+// agent_finished and agent_failed name the session that ended in
+// SessionID, and are ignored when it is not the agent's current session.
 type AgentEventPayload struct {
 	OrderID    string `json:"order_id"`
 	AgentID    string `json:"agent_id"`
@@ -90,7 +93,7 @@ func reduceAgentRequested(current state.State, event ingest.StateEvent) (state.S
 		return current, nil, fmt.Errorf("order %q has %d live agents, the most it may run: %s; wait for one to finish or stop one",
 			order.OrderID, len(live), strings.Join(live, ", "))
 	}
-	if writer, busy := orderBranchWriter(order); busy && agent.Branch == writer.Branch && writesCode(agent.Role) {
+	if writer, busy := order.OrderBranchWriter(); busy && agent.Branch == writer.Branch && state.WritesCode(agent.Role) {
 		return current, nil, fmt.Errorf("order %q already has a writer on its branch, %s (%s, %s); spawn %s with --branch sub",
 			order.OrderID, writer.ID, writer.Role, writer.Status, agent.ID)
 	}
@@ -195,10 +198,11 @@ var agentTransitions = map[ingest.EventType]agentTransition{
 	},
 	ingest.EventAgentReported: {
 		from: []state.AgentStatus{state.AgentRunning, state.AgentBlocked},
-		apply: func(_ string, a *state.AgentNode, p AgentEventPayload, _ ingest.StateEvent) {
+		apply: func(_ string, a *state.AgentNode, p AgentEventPayload, event ingest.StateEvent) {
 			a.ReportPath = strings.TrimSpace(p.ReportPath)
-			if p.Blocked {
+			if p.Blocked && a.Status != state.AgentBlocked {
 				a.Status = state.AgentBlocked
+				a.BlockedAt = event.Timestamp
 			}
 		},
 	},
@@ -206,13 +210,18 @@ var agentTransitions = map[ingest.EventType]agentTransition{
 		from: []state.AgentStatus{state.AgentRunning, state.AgentBlocked},
 		apply: func(_ string, a *state.AgentNode, _ AgentEventPayload, _ ingest.StateEvent) {
 			a.Status = state.AgentRunning
+			a.BlockedAt = time.Time{}
 		},
 	},
 	ingest.EventAgentFinished: {
 		from: []state.AgentStatus{state.AgentRunning, state.AgentBlocked},
 		apply: func(orderID string, a *state.AgentNode, _ AgentEventPayload, event ingest.StateEvent) {
+			end := state.AttemptNode{Status: state.AttemptCompleted}
+			if a.Status == state.AgentBlocked {
+				end.Reason = "finished while blocked on the driver"
+			}
 			a.Status = state.AgentDone
-			endAgentAttempt(orderID, a, state.AttemptNode{Status: state.AttemptCompleted}, event)
+			endAgentAttempt(orderID, a, end, event)
 		},
 	},
 	ingest.EventAgentFailed: {
@@ -229,6 +238,17 @@ var agentTransitions = map[ingest.EventType]agentTransition{
 			endAgentAttempt(orderID, a, state.AttemptNode{Status: state.AttemptCancelled, Reason: strings.TrimSpace(p.Reason)}, event)
 		},
 	},
+}
+
+// endsSession reports whether event records an agent's session ending.
+// Such an event names the session; one without a session is an agent that
+// never started, such as a spawn failure.
+func endsSession(event ingest.StateEvent) bool {
+	switch ingest.EventType(event.Type) {
+	case ingest.EventAgentFinished, ingest.EventAgentFailed:
+		return true
+	}
+	return false
 }
 
 // agentAttemptID names the agent's next attempt; attempt IDs are unique
@@ -259,6 +279,11 @@ func reduceAgentEvent(current state.State, event ingest.StateEvent) (state.State
 		return current, nil, fmt.Errorf("agent %q not found in order %q", id, order.OrderID)
 	}
 	if !agentStatusIn(order.Agents[i].Status, transition.from) {
+		return current, nil, nil
+	}
+	if endsSession(event) && strings.TrimSpace(payload.SessionID) != "" && strings.TrimSpace(payload.SessionID) != order.Agents[i].SessionID {
+		// An earlier session of an agent that was requested again: its end
+		// says nothing about the retry.
 		return current, nil, nil
 	}
 
@@ -313,6 +338,17 @@ func stopAgentsOfEndedOrders(next state.State, event ingest.StateEvent) state.St
 	return next
 }
 
+// dropOrder takes an order out of next, with its agents' sessions in
+// agent_sessions. Its simulator leases are reclaimed after the event.
+func dropOrder(next *state.State, orderID string) {
+	delete(next.Orders, orderID)
+	for sessionID, ref := range next.AgentSessions {
+		if ref.OrderID == orderID {
+			delete(next.AgentSessions, sessionID)
+		}
+	}
+}
+
 // endAgentAttempt ends the agent's running attempt with end's status, error
 // and reason. An agent that never started, and so has none, gets an attempt
 // recording why it ended when there is a why, so a spawn failure is kept.
@@ -356,31 +392,6 @@ func agentIndex(order state.OrderNode, id string) (int, bool) {
 		}
 	}
 	return -1, false
-}
-
-// readOnlyRoles are the roles whose agents never change the branch they
-// work on, so any number of them may share the order branch.
-var readOnlyRoles = map[string]bool{"gatherer": true, "reviewer": true, "auditor": true, "teacher": true, "profiler": true}
-
-// writesCode reports whether an agent of role may change its branch. A role
-// Polaris does not know counts as a writer.
-func writesCode(role string) bool {
-	return !readOnlyRoles[strings.TrimSpace(role)]
-}
-
-// orderBranchWriter returns the order's live writer on the order branch:
-// at most one, so two agents never edit the same worktree at once.
-func orderBranchWriter(order state.OrderNode) (state.AgentNode, bool) {
-	orderBranch := ""
-	if order.Delivery != nil {
-		orderBranch = order.Delivery.Branch
-	}
-	for _, agent := range order.Agents {
-		if agent.Status.IsLive() && agent.Branch == orderBranch && writesCode(agent.Role) {
-			return agent, true
-		}
-	}
-	return state.AgentNode{}, false
 }
 
 // liveAgents names the order's live agents as "id (role, status)".

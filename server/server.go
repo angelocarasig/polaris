@@ -255,6 +255,10 @@ func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+// controlLockWait bounds the wait for the loop's control lock; the loop
+// holds it only while it reads the control file.
+const controlLockWait = 10 * time.Second
+
 // processControl validates and appends a control command. Shared by REST and WS.
 func (s *Server) processControl(req controlRequest) (loop.ControlAck, error) {
 	action := strings.TrimSpace(req.Action)
@@ -271,7 +275,9 @@ func (s *Server) processControl(req controlRequest) (loop.ControlAck, error) {
 		cmd.ID = fmt.Sprintf("web-%d", cmd.At.UnixNano())
 	}
 
-	if err := loop.AppendControlCommand(s.runtimeDir, cmd); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), controlLockWait)
+	defer cancel()
+	if err := loop.AppendControlCommand(ctx, s.runtimeDir, cmd); err != nil {
 		return loop.ControlAck{}, err
 	}
 

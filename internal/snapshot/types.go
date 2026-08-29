@@ -190,6 +190,9 @@ type AgentView struct {
 	RequestedAt  time.Time `json:"requested_at"`
 	StartedAt    time.Time `json:"started_at,omitzero"`
 	LastActivity time.Time `json:"last_activity"`
+	// BlockedAt is when the agent blocked on the driver, kept when it
+	// ended blocked.
+	BlockedAt time.Time `json:"blocked_at,omitzero"`
 	// Attempts are the agent's sessions, oldest first.
 	Attempts []StageAttempt `json:"attempts,omitempty"`
 }

@@ -221,6 +221,27 @@ func TestRestartReclaimsAndSweepsClones(t *testing.T) {
 	}
 }
 
+// TestStartupFailsALeaseWhoseCloneIsGone fails a held lease when the
+// startup sweep finds no simulator for it: someone deleted the clone.
+func TestStartupFailsALeaseWhoseCloneIsGone(t *testing.T) {
+	env, sims := newSimEnv(t, 2)
+	env.acquire(t, "a")
+	env.acquire(t, "b")
+	env.cycle(t)
+	if err := sims.Delete(context.Background(), "U1"); err != nil {
+		t.Fatal(err)
+	}
+
+	env.loop.sweepSimulators(context.Background())
+	a, _ := env.lease(t, "a")
+	if a.Status != state.SimFailed || a.Error != "clone deleted outside polaris" {
+		t.Fatalf("a's lease = %+v, want failed: clone deleted outside polaris", a)
+	}
+	if b, _ := env.lease(t, "b"); b.Status != state.SimHeld {
+		t.Fatalf("b's lease = %+v, want still held", b)
+	}
+}
+
 func TestSimControlRefusals(t *testing.T) {
 	env, _ := newSimEnv(t, 2)
 	tests := []struct {

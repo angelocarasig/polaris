@@ -64,16 +64,15 @@ func newSimAcquireCmd(app *App) *cobra.Command {
 			if control.AgentID = firstNonEmpty(agentID, os.Getenv("POLARIS_AGENT_ID")); control.AgentID == "" {
 				control.TaskKey = firstNonEmpty(stage, os.Getenv("POLARIS_TASK_KEY"))
 			}
-			checks := []error{checkID("order", orderID, plainIDPattern)}
 			switch {
 			case control.AgentID != "":
-				checks = append(checks, checkID("agent", control.AgentID, agentIDPattern))
+				err = checkID("agent", control.AgentID, agentIDPattern)
 			case control.TaskKey != "":
-				checks = append(checks, checkID("stage", control.TaskKey, plainIDPattern))
+				err = checkID("stage", control.TaskKey, plainIDPattern)
 			default:
-				checks = append(checks, errors.New("holder not set: run inside an agent or stage session, or pass --agent"))
+				err = errors.New("holder not set: run inside an agent or stage session, or pass --agent")
 			}
-			if err := errors.Join(checks...); err != nil {
+			if err != nil {
 				return err
 			}
 

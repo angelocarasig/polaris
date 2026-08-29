@@ -178,6 +178,27 @@ func TestSimLeasesAreReclaimedWhenTheirHolderEnds(t *testing.T) {
 	})
 }
 
+// TestLostCloneFailsItsLease fails a held lease whose clone is gone,
+// freeing its slot for the next waiting lease; a lease not held ignores it.
+func TestLostCloneFailsItsLease(t *testing.T) {
+	current := reduceValid(t, leaseOrder(t),
+		agentEvent(1, ingest.EventSimCapacitySet, map[string]any{"capacity": 1}),
+		simRequest(10, "p1"), simRequest(11, "p2"),
+		simLease(12, ingest.EventSimCloned, "sim-10", map[string]any{"udid": "U1"}),
+	)
+	next, _, err := Reduce(current, simLease(13, ingest.EventSimLost, "sim-11", map[string]any{"error": "gone"}))
+	if err != nil || !reflect.DeepEqual(next.Simulators, current.Simulators) {
+		t.Fatalf("sim_lost for a waiting lease: err %v, leases %v; want no change", err, leaseStatuses(next))
+	}
+	lost := reduceValid(t, current, simLease(13, ingest.EventSimLost, "sim-10", map[string]any{"error": "clone deleted outside polaris"}))
+	if got, want := leaseStatuses(lost), []string{"p1:failed", "p2:cloning"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases = %v, want %v", got, want)
+	}
+	if got := lost.Simulators.Leases[0]; got.Error != "clone deleted outside polaris" || got.UDID != "" {
+		t.Fatalf("lost lease = %+v, want the error and no udid", got)
+	}
+}
+
 func TestSimRequestRefusals(t *testing.T) {
 	current := reduceValid(t, leaseOrder(t), agentEvent(10, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "p4"}))
 	tests := []struct {

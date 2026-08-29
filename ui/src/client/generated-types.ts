@@ -229,6 +229,11 @@ export interface AgentView {
   started_at?: string;
   last_activity: string;
   /**
+   * BlockedAt is when the agent blocked on the driver, kept when it
+   * ended blocked.
+   */
+  blocked_at?: string;
+  /**
    * Attempts are the agent's sessions, oldest first.
    */
   attempts?: StageAttempt[];

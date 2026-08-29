@@ -43,6 +43,8 @@ type fakeWorktree struct {
 	// root, when set, makes Create add the worktree directory under it, so
 	// later dispatches find the worktree and reuse it, and Cleanup remove it.
 	root string
+	// merged holds the branches IsAncestor reports as merged.
+	merged map[string]bool
 	// branches holds the local branches that exist; Create adds its branch
 	// and Cleanup without KeepBranch deletes it.
 	branches       map[string]bool
@@ -157,8 +159,9 @@ func (f *fakeWorktree) MergeBase(name, upstream string) (string, error) {
 	return "", fmt.Errorf("merge base of %s and %s not found: fake worktree", name, upstream)
 }
 
-func (f *fakeWorktree) IsAncestor(string, string, string) (bool, error) {
-	return false, nil
+// IsAncestor reports the branches in merged as merged into any commit.
+func (f *fakeWorktree) IsAncestor(_, ancestor, _ string) (bool, error) {
+	return f.merged[ancestor], nil
 }
 
 // SanitizeMessages records the call and reports no head, which callers

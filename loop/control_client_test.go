@@ -42,6 +42,44 @@ func TestSendControlWaitsForTheLoopsAck(t *testing.T) {
 	}
 }
 
+// TestSendControlTimesOutWhileTheLockIsHeld gives up within its timeout
+// even when it cannot take the control lock.
+func TestSendControlTimesOutWhileTheLockIsHeld(t *testing.T) {
+	runtimeDir := t.TempDir()
+	lock, err := os.OpenFile(filepath.Join(runtimeDir, "control.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := acquireFileLock(lock.Fd()); err != nil {
+		t.Fatal(err)
+	}
+	released := false
+	release := func() {
+		if !released {
+			released = true
+			_ = releaseFileLock(lock.Fd())
+		}
+	}
+	defer release()
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := SendControl(context.Background(), runtimeDir, ControlCommand{Action: "agent-stop"}, 200*time.Millisecond)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "control lock") {
+			t.Fatalf("err = %v, want a timeout on the control lock", err)
+		}
+	case <-time.After(3 * time.Second):
+		release()
+		<-done
+		t.Fatal("SendControl waited for the lock past its timeout")
+	}
+}
+
 func TestSendControlWithoutALoopTimesOut(t *testing.T) {
 	_, err := SendControl(context.Background(), t.TempDir(), ControlCommand{Action: "agent-stop"}, 200*time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), "polaris start") {

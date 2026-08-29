@@ -134,7 +134,7 @@ A driver acts on its order's role agents only through these. They read `POLARIS_
 | `polaris agent status [id]` | The agents with status, last activity, current action and report path |
 | `polaris agent steer <id> <message>` | Send a message into a running agent's session |
 | `polaris agent stop <id> [--reason <text>]` | Stop an agent and its session |
-| `polaris agent watch [--min 30s --max 10m]` | Wait until an agent changes status or stalls, backing off between checks |
+| `polaris agent watch [--min 30s --max 10m] [--since <token>]` | Wait until an agent changes status or stalls, backing off between checks. Each watch carries on from the last (the loop saves its `token`; `--since` overrides it), so it keeps backing off and reports nothing twice |
 | `polaris agent merge <id>` | Merge an agent's sub-branch into the order branch; a conflict lists the files |
 | `polaris agent report --summary <file> [--blocked]` | Register the calling agent's report (`POLARIS_AGENT_ID`) |
 

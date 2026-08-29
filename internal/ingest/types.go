@@ -118,11 +118,13 @@ const (
 	// shared by every order. EventSimCapacitySet records [proof.ios]
 	// simulators; EventSimRequested queues a lease, which gets a slot in
 	// request order; EventSimCloned and EventSimCloneFailed record the
-	// loop's clone; EventSimReleased ends a lease.
+	// loop's clone; EventSimLost fails a held lease whose clone is gone;
+	// EventSimReleased ends a lease.
 	EventSimCapacitySet EventType = "sim_capacity_set"
 	EventSimRequested   EventType = "sim_requested"
 	EventSimCloned      EventType = "sim_cloned"
 	EventSimCloneFailed EventType = "sim_clone_failed"
+	EventSimLost        EventType = "sim_lost"
 	EventSimReleased    EventType = "sim_released"
 )
 
@@ -177,6 +179,7 @@ var allEventTypes = []EventType{
 	EventSimRequested,
 	EventSimCloned,
 	EventSimCloneFailed,
+	EventSimLost,
 	EventSimReleased,
 }
 

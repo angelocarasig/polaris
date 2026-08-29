@@ -66,6 +66,7 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventSimRequested:           reduceSimRequested,
 	ingest.EventSimCloned:              reduceSimLeaseEvent,
 	ingest.EventSimCloneFailed:         reduceSimLeaseEvent,
+	ingest.EventSimLost:                reduceSimLeaseEvent,
 	ingest.EventSimReleased:            reduceSimLeaseEvent,
 }
 

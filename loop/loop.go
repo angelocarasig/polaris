@@ -114,8 +114,12 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 			completionOverflow: make([]StageResult, 0, completionBufferSize),
 		},
 		schedulerWakeResults: make(chan schedulerWakeResult, schedulerWakeResultBuffer),
-		agents:               agentRunner{handles: map[state.AgentRef]*agentHandle{}},
-		sims:                 simRunner{clones: map[string]simulator.Device{}},
+		agents: agentRunner{
+			handles:  map[state.AgentRef]*agentHandle{},
+			retiring: map[string]*retiringSession{},
+			orphans:  map[string]time.Time{},
+		},
+		sims: simRunner{clones: map[string]simulator.Device{}},
 		activeSummary: mise.ActiveSummary{
 			ByTaskKey: map[string]int{},
 			ByStatus:  map[string]int{},

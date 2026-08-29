@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	agentwatch "github.com/angelocarasig/polaris/agent"
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/paths"
@@ -204,6 +205,178 @@ func TestRestartFailsAgentsItCannotSee(t *testing.T) {
 	agent := restarted.agent(t, "a")
 	if agent.Status != state.AgentFailed || !strings.Contains(agent.Attempts[len(agent.Attempts)-1].Error, "restart") {
 		t.Fatalf("agent = %+v, want failed by the restart", agent)
+	}
+}
+
+// TestRetrySurvivesTheOldSessionsExit stops an agent and requests it again
+// under the same ID in one control batch. The old session is stopped, the
+// retry starts at once, and the old session's exit leaves the retry
+// running.
+func TestRetrySurvivesTheOldSessionsExit(t *testing.T) {
+	env := newAgentEnv(t)
+	env.spawn(t, "a", "sub")
+	env.cycle(t)
+	_, old := env.agentCall(t, "a")
+
+	if ack := env.control(t, ControlCommand{Action: "agent-stop", OrderID: "42", AgentID: "a"}); ack.Status != "ok" {
+		t.Fatalf("stop: %s", ack.Message)
+	}
+	env.spawn(t, "a", "sub")
+	env.cycle(t)
+	if old.status != "terminated" {
+		t.Fatalf("old session %q, want terminated", old.status)
+	}
+	_, retry := env.agentCall(t, "a")
+	if retry == old {
+		t.Fatal("the retry did not start while the old session was stopping")
+	}
+	if got := env.agent(t, "a"); got.Status != state.AgentRunning || got.SessionID != retry.id {
+		t.Fatalf("agent = %q on %q, want running on the retry's session %q", got.Status, got.SessionID, retry.id)
+	}
+
+	old.complete("terminated")
+	env.cycle(t)
+	if got := env.agent(t, "a"); got.Status != state.AgentRunning || got.SessionID != retry.id {
+		t.Fatalf("after the old session exited, agent = %q on %q; want the retry still running", got.Status, got.SessionID)
+	}
+	if !containsString(env.loop.liveSessionIDs(), retry.id) || containsString(env.loop.liveSessionIDs(), old.id) {
+		t.Fatalf("live sessions = %v, want the retry's and not the old one", env.loop.liveSessionIDs())
+	}
+}
+
+// TestStageCommitLeavesAWritersFilesAlone does not commit the order
+// worktree at the end of a stage while a writer agent works on the order
+// branch, since the commit would sweep in its unfinished files. A
+// read-only agent does not hold the commit back.
+func TestStageCommitLeavesAWritersFilesAlone(t *testing.T) {
+	for _, tt := range []struct {
+		role       string
+		wantCommit bool
+	}{{"student", false}, {"reviewer", true}} {
+		t.Run(tt.role, func(t *testing.T) {
+			env := newAgentEnv(t)
+			name := orderWorktreeName("42")
+			env.wt.dirty = map[string]bool{name: true}
+			ack := env.control(t, ControlCommand{
+				Action: "agent-spawn", OrderID: "42", AgentID: "w", Role: tt.role, Skill: "learn",
+				Model: "claude-haiku-5-5", BriefPath: "/state/orders/42/w/brief.md", Branch: "order",
+			})
+			if ack.Status != "ok" {
+				t.Fatalf("spawn: %s", ack.Message)
+			}
+			env.cycle(t)
+			var drive *mockSession
+			for i, call := range env.rt.calls {
+				if call.Skill != "schedule" && call.EnvVars["POLARIS_AGENT_ID"] == "" {
+					drive = env.rt.sessions[i]
+				}
+			}
+			if drive == nil {
+				t.Fatal("no drive stage session")
+			}
+			drive.complete("completed")
+			env.cycle(t)
+
+			if got := env.loop.canonical.Orders["42"].Stages[0].Status; got != state.StageCompleted {
+				t.Fatalf("drive stage %q, want completed", got)
+			}
+			if committed := len(env.wt.commits[name]) > 0; committed != tt.wantCommit {
+				t.Fatalf("committed = %v, want %v (commits %v)", committed, tt.wantCommit, env.wt.commits[name])
+			}
+		})
+	}
+}
+
+// TestFinishedAgentWorktreesAreRemoved removes a sub-branch worktree once
+// its agent has ended and its branch is merged into the order branch,
+// deleting the merged branch; and when the order ends, keeping the branch.
+// A worktree is never removed while a session still runs in it.
+func TestFinishedAgentWorktreesAreRemoved(t *testing.T) {
+	env := newAgentEnv(t)
+	env.wt.root = env.loop.projectDir
+	env.spawn(t, "a", "sub")
+	env.spawn(t, "b", "sub")
+	env.cycle(t)
+	nameA, nameB := orderWorktreeName("42")+"--a", orderWorktreeName("42")+"--b"
+	exists := func(name string) bool {
+		_, err := os.Stat(env.loop.worktreePath(name))
+		return err == nil
+	}
+	if !exists(nameA) || !exists(nameB) {
+		t.Fatal("agent worktrees missing after start")
+	}
+
+	_, sessionA := env.agentCall(t, "a")
+	sessionA.complete("completed")
+	env.cycle(t)
+	if !exists(nameA) {
+		t.Fatal("removed a's worktree before its branch was merged")
+	}
+	env.wt.merged = map[string]bool{env.agent(t, "a").Branch: true}
+	env.cycle(t)
+	if exists(nameA) {
+		t.Fatal("a's worktree outlived the merge")
+	}
+	if got := env.wt.cleanupOpts[len(env.wt.cleanupOpts)-1]; !got.Force || got.KeepBranch {
+		t.Fatalf("cleanup opts = %+v, want the merged branch deleted", got)
+	}
+
+	_, sessionB := env.agentCall(t, "b")
+	if err := env.loop.emitOrderEvent(ingest.EventOrderCancelled, map[string]any{"order_id": "42"}); err != nil {
+		t.Fatal(err)
+	}
+	env.cycle(t)
+	if !exists(nameB) {
+		t.Fatal("removed b's worktree while its session was still stopping")
+	}
+	sessionB.complete("terminated")
+	env.cycle(t)
+	if exists(nameB) {
+		t.Fatal("b's worktree outlived its order")
+	}
+	if got := env.wt.cleanupOpts[len(env.wt.cleanupOpts)-1]; !got.KeepBranch {
+		t.Fatalf("cleanup opts = %+v, want b's unmerged branch kept", got)
+	}
+}
+
+// TestGeneratedAgentIDIsASlugOfTheRole makes an ID fit for branch and
+// worktree names from any role.
+func TestGeneratedAgentIDIsASlugOfTheRole(t *testing.T) {
+	env := newAgentEnv(t)
+	for role, want := range map[string]string{"UI Tester": "ui-tester-1", "  pilot ": "pilot-1", "Ünïcode__Role!": "n-code-role-1", "!!!": "agent-1"} {
+		ack := env.control(t, ControlCommand{
+			ID: "spawn-" + want, Action: "agent-spawn", OrderID: "42", Role: role, Skill: "learn",
+			Model: "claude-haiku-5-5", BriefPath: "/b.md", Branch: "sub",
+		})
+		if ack.Status != "ok" {
+			t.Fatalf("role %q: %s", role, ack.Message)
+		}
+		var result map[string]string
+		if err := json.Unmarshal(ack.Result, &result); err != nil || result["agent_id"] != want {
+			t.Fatalf("role %q: result %s, want agent_id %q", role, ack.Result, want)
+		}
+	}
+}
+
+// TestWatchedSavesTheOrdersWatchToken keeps the driver's last watch token
+// with the order's state, so a driver that lost it carries on from it.
+func TestWatchedSavesTheOrdersWatchToken(t *testing.T) {
+	env := newAgentEnv(t)
+	token := agentwatch.Token{Statuses: map[string]string{"a": "running"}, IntervalSeconds: 120}.Encode()
+	if ack := env.control(t, ControlCommand{Action: "agent-watched", OrderID: "42", Value: token}); ack.Status != "ok" {
+		t.Fatalf("agent-watched: %s", ack.Message)
+	}
+	saved, err := agentwatch.ReadSavedToken(env.loop.runtimeDir, "42")
+	if err != nil || saved == nil || saved.IntervalSeconds != 120 || saved.Statuses["a"] != "running" {
+		t.Fatalf("saved token = %+v, %v", saved, err)
+	}
+	for _, cmd := range []ControlCommand{
+		{Action: "agent-watched", OrderID: "42", Value: "garbage!"},
+		{Action: "agent-watched", OrderID: "99", Value: token},
+	} {
+		if ack := env.control(t, cmd); ack.Status != "error" {
+			t.Errorf("%+v accepted", cmd)
+		}
 	}
 }
 

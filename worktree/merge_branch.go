@@ -18,15 +18,32 @@ type MergeOutcome struct {
 // MergeBranch merges branch into the branch checked out at worktreePath with
 // a merge commit named message. A conflict aborts the merge, leaving the
 // worktree as it was, and returns a *MergeConflictError with the conflicting
-// files in the outcome. Merging a branch already merged changes nothing.
+// files in the outcome. Merging a branch already merged changes nothing. A
+// worktree with uncommitted changes is refused, so no change is left out of
+// the merge commit unseen.
 func MergeBranch(ctx context.Context, worktreePath, branch, message string) (MergeOutcome, error) {
 	if _, err := mergeGit(ctx, worktreePath, "rev-parse", "--verify", "--quiet", branch+"^{commit}"); err != nil {
 		return MergeOutcome{}, fmt.Errorf("branch %s not found: %w", branch, err)
 	}
+	status, err := mergeGit(ctx, worktreePath, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+	if err != nil {
+		return MergeOutcome{}, err
+	}
+	if dirty := porcelainPaths(status); len(dirty) > 0 {
+		return MergeOutcome{}, fmt.Errorf("worktree %s has uncommitted changes (%s); commit or remove them, then merge %s",
+			worktreePath, strings.Join(dirty, ", "), branch)
+	}
 	_, mergeErr := mergeGit(ctx, worktreePath, "merge", "--no-ff", "--no-edit", "-m", message, branch)
 	if mergeErr != nil {
-		conflicts, err := mergeGit(ctx, worktreePath, "diff", "--name-only", "--diff-filter=U")
-		if err != nil || strings.TrimSpace(conflicts) == "" {
+		// -z: paths as they are, not quoted or split at spaces.
+		out, err := mergeGit(ctx, worktreePath, "diff", "--name-only", "--diff-filter=U", "-z")
+		var conflicts []string
+		for _, path := range strings.Split(out, "\x00") {
+			if path != "" {
+				conflicts = append(conflicts, path)
+			}
+		}
+		if err != nil || len(conflicts) == 0 {
 			return MergeOutcome{}, fmt.Errorf("merge %s: %w", branch, mergeErr)
 		}
 		if _, err := mergeGit(ctx, worktreePath, "merge", "--abort"); err != nil {
@@ -36,7 +53,7 @@ func MergeBranch(ctx context.Context, worktreePath, branch, message string) (Mer
 		if err != nil {
 			return MergeOutcome{}, err
 		}
-		outcome := MergeOutcome{Head: strings.TrimSpace(head), Conflicts: strings.Fields(conflicts)}
+		outcome := MergeOutcome{Head: strings.TrimSpace(head), Conflicts: conflicts}
 		return outcome, &MergeConflictError{Branch: branch, Err: mergeErr}
 	}
 	head, err := mergeGit(ctx, worktreePath, "rev-parse", "HEAD")
@@ -44,6 +61,25 @@ func MergeBranch(ctx context.Context, worktreePath, branch, message string) (Mer
 		return MergeOutcome{}, err
 	}
 	return MergeOutcome{Head: strings.TrimSpace(head), Conflicts: []string{}}, nil
+}
+
+// porcelainPaths returns the paths of `git status --porcelain=v1 -z`
+// output: "XY path" entries separated by NULs, a rename or copy followed by
+// its source path as an entry of its own.
+func porcelainPaths(out string) []string {
+	var paths []string
+	entries := strings.Split(out, "\x00")
+	for i := 0; i < len(entries); i++ {
+		entry := entries[i]
+		if len(entry) < 4 {
+			continue
+		}
+		paths = append(paths, entry[3:])
+		if entry[0] == 'R' || entry[0] == 'C' {
+			i++
+		}
+	}
+	return paths
 }
 
 func mergeGit(ctx context.Context, dir string, args ...string) (string, error) {

@@ -20,6 +20,9 @@ import (
 // controlWait is how long an agent command waits for the loop's answer.
 const controlWait = 60 * time.Second
 
+// watchSaveWait is how long watch waits for the loop to save its token.
+const watchSaveWait = 10 * time.Second
+
 // newAgentCmd builds `polaris agent`: the driver's only way to act on its
 // order's agents. Commands that change anything send the loop a control
 // command and print its ack as JSON, so the loop stays the single writer.
@@ -45,14 +48,14 @@ func orderFlag(cmd *cobra.Command, order *string) {
 	cmd.Flags().StringVar(order, "order", "", "Order ID (default: $POLARIS_ORDER_ID)")
 }
 
+// resolveOrder returns the order ID from --order or $POLARIS_ORDER_ID. It
+// refuses an ID that is not a plain name, so none can reach a path.
 func resolveOrder(order string) (string, error) {
-	if id := strings.TrimSpace(order); id != "" {
-		return id, nil
+	id := firstNonEmpty(order, os.Getenv("POLARIS_ORDER_ID"))
+	if id == "" {
+		return "", errors.New("order not set: pass --order, or run inside an order session (POLARIS_ORDER_ID)")
 	}
-	if id := strings.TrimSpace(os.Getenv("POLARIS_ORDER_ID")); id != "" {
-		return id, nil
-	}
-	return "", errors.New("order not set: pass --order, or run inside an order session (POLARIS_ORDER_ID)")
+	return id, checkID("order", id, plainIDPattern)
 }
 
 // sendAgentControl sends control to the loop, prints its ack as JSON and
@@ -203,7 +206,7 @@ func newAgentStopCmd(app *App) *cobra.Command {
 }
 
 func newAgentWatchCmd(app *App) *cobra.Command {
-	var order string
+	var order, sinceToken string
 	var first, longest time.Duration
 	cmd := &cobra.Command{
 		Use:   "watch",
@@ -218,10 +221,30 @@ func newAgentWatchCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			read := func() ([]agent.Status, error) { return agent.Read(runtimeDir, orderID) }
-			result, err := agent.Watch(cmd.Context(), read, agent.SystemClock{}, first, longest)
+			// --since overrides the token the loop saved for the order.
+			var since *agent.Token
+			if strings.TrimSpace(sinceToken) != "" {
+				since, err = agent.DecodeToken(sinceToken)
+			} else {
+				since, err = agent.ReadSavedToken(runtimeDir, orderID)
+			}
 			if err != nil {
 				return err
+			}
+			read := func() ([]agent.Status, error) { return agent.Read(runtimeDir, orderID) }
+			result, err := agent.Watch(cmd.Context(), read, agent.SystemClock{}, first, longest, since)
+			if err != nil {
+				return err
+			}
+			// The loop keeps the token for the next watch. Failing to save it
+			// costs only the backoff, so it does not fail the watch.
+			save := loop.ControlCommand{Action: "agent-watched", OrderID: orderID, Value: result.Token}
+			ack, err := loop.SendControl(cmd.Context(), runtimeDir, save, watchSaveWait)
+			if err == nil && ack.Status == "error" {
+				err = errors.New(ack.Message)
+			}
+			if err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: watch token not saved (%v); pass --since to the next watch\n", err)
 			}
 			return printJSON(cmd.OutOrStdout(), result)
 		},
@@ -229,6 +252,7 @@ func newAgentWatchCmd(app *App) *cobra.Command {
 	orderFlag(cmd, &order)
 	cmd.Flags().DurationVar(&first, "min", 30*time.Second, "First wait between checks")
 	cmd.Flags().DurationVar(&longest, "max", 10*time.Minute, "Longest wait between checks")
+	cmd.Flags().StringVar(&sinceToken, "since", "", "The token the last watch printed, to carry on from it")
 	return cmd
 }
 
@@ -264,12 +288,12 @@ func newAgentReportCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			agentID := strings.TrimSpace(id)
-			if agentID == "" {
-				agentID = strings.TrimSpace(os.Getenv("POLARIS_AGENT_ID"))
-			}
+			agentID := firstNonEmpty(id, os.Getenv("POLARIS_AGENT_ID"))
 			if agentID == "" {
 				return errors.New("agent not set: run inside an agent session (POLARIS_AGENT_ID) or pass --id")
+			}
+			if err := checkID("agent", agentID, agentIDPattern); err != nil {
+				return err
 			}
 			callerWD, err := app.callerDir()
 			if err != nil {

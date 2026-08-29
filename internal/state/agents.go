@@ -2,6 +2,7 @@ package state
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -80,6 +81,10 @@ type AgentNode struct {
 	RequestedAt   time.Time `json:"requested_at"`
 	StartedAt     time.Time `json:"started_at"`
 	LastActivity  time.Time `json:"last_activity"`
+	// BlockedAt is when the agent reported it cannot go on without the
+	// driver; zero once a steer unblocks it. An agent that ends blocked
+	// keeps it.
+	BlockedAt time.Time `json:"blocked_at"`
 	// Attempts are the agent's sessions, oldest first.
 	Attempts []AttemptNode `json:"attempts"`
 }
@@ -214,6 +219,32 @@ func (o OrderNode) agent(id string) (AgentNode, bool) {
 	for _, a := range o.Agents {
 		if a.ID == id {
 			return a, true
+		}
+	}
+	return AgentNode{}, false
+}
+
+// readOnlyRoles are the roles whose agents never change the branch they
+// work on, so any number of them may share the order branch.
+var readOnlyRoles = map[string]bool{"gatherer": true, "reviewer": true, "auditor": true, "teacher": true, "profiler": true}
+
+// WritesCode reports whether an agent of role may change its branch. A role
+// Polaris does not know counts as a writer.
+func WritesCode(role string) bool {
+	return !readOnlyRoles[strings.TrimSpace(role)]
+}
+
+// OrderBranchWriter returns the order's live writer on the order branch.
+// There is at most one, so two agents never edit the order worktree at
+// once, and while there is one nothing else commits there.
+func (o OrderNode) OrderBranchWriter() (AgentNode, bool) {
+	orderBranch := ""
+	if o.Delivery != nil {
+		orderBranch = o.Delivery.Branch
+	}
+	for _, agent := range o.Agents {
+		if agent.Status.IsLive() && agent.Branch == orderBranch && WritesCode(agent.Role) {
+			return agent, true
 		}
 	}
 	return AgentNode{}, false

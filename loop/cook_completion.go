@@ -257,10 +257,19 @@ func stageCompletedPayload(cook *cookHandle, headSHA, baseSHA string) map[string
 // was clean. Nothing merges into the integration branch: the order is
 // reviewed as one PR. A land stage's branch is not rewritten: it reports
 // merged only after GitHub squash-merged it with its own message.
+//
+// While a writer agent works on the order branch, the order worktree holds
+// its unfinished files: the stage commits nothing and rewrites no message,
+// and its changes are committed with the next stage after the writer ends.
 func (l *Loop) commitStage(cook *cookHandle) (string, error) {
 	name := strings.TrimSpace(cook.worktreeName)
 	if name == "" {
 		return "", nil
+	}
+	if writer, busy := l.canonical.Orders[cook.orderID].OrderBranchWriter(); busy && name == orderWorktreeName(cook.orderID) {
+		l.logger.Info("stage leaves the order worktree uncommitted while a writer agent works there",
+			"order", cook.orderID, "stage", cook.stageIndex, "agent", writer.ID)
+		return l.deps.Worktree.Head(name)
 	}
 	head, err := l.deps.Worktree.CommitAll(name, stageCommitMessage(cook.orderID, cook.stage.TaskKey))
 	if err != nil || l.isLandStage(cook) {

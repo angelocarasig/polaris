@@ -102,8 +102,9 @@ func (l *Loop) deleteClone(ctx context.Context, clone simulator.Device, why stri
 	l.logger.Info("simulator deleted", "name", clone.Name, "udid", clone.UDID, "reason", why)
 }
 
-// sweepSimulators runs at startup. It adopts the clones of held leases, and
-// deletes every other clone of this project's orders: a clone named
+// sweepSimulators runs at startup. It adopts the clones of held leases,
+// fails a held lease whose clone is gone, and deletes every other clone of
+// this project's orders: a clone named
 // polaris-<order> or polaris-<order>-<holder> for an order in canonical
 // state, which holds no lease. Simulators of other projects, the golden
 // simulator and every simulator not so named are left alone.
@@ -126,12 +127,21 @@ func (l *Loop) sweepSimulators(ctx context.Context) {
 	for _, device := range devices {
 		if leaseID, ok := held[device]; ok {
 			l.sims.clones[leaseID] = device
+			delete(held, device)
 			continue
 		}
 		if device.Name == ios.GoldenSimulator || !l.ownsCloneName(device.Name) {
 			continue
 		}
 		l.deleteClone(ctx, device, "no lease holds it")
+	}
+	// A held lease left without its simulator was deleted by someone else;
+	// its holder cannot use it, so it fails and frees its slot.
+	for device, leaseID := range held {
+		l.logger.Warn("simulator of a held lease is gone", "lease", leaseID, "name", device.Name, "udid", device.UDID)
+		if err := l.emitOrderEvent(ingest.EventSimLost, reducer.SimLeasePayload{LeaseID: leaseID, Error: "clone deleted outside polaris"}); err != nil {
+			l.logger.Warn("record lost simulator failed", "lease", leaseID, "error", err)
+		}
 	}
 }
 

@@ -23,7 +23,7 @@ type SimRequestedPayload struct {
 }
 
 // SimLeasePayload is the payload of the other simulator events. sim_cloned
-// reads UDID, sim_clone_failed Error.
+// reads UDID, sim_clone_failed and sim_lost Error.
 type SimLeasePayload struct {
 	LeaseID string `json:"lease_id"`
 	UDID    string `json:"udid"`
@@ -135,6 +135,12 @@ var simLeaseTransitions = map[ingest.EventType]struct {
 	}},
 	ingest.EventSimCloneFailed: {state.SimCloning, func(l *state.SimLease, p SimLeasePayload) error {
 		l.Status = state.SimFailed
+		l.Error = strings.TrimSpace(p.Error)
+		return nil
+	}},
+	ingest.EventSimLost: {state.SimHeld, func(l *state.SimLease, p SimLeasePayload) error {
+		l.Status = state.SimFailed
+		l.UDID = ""
 		l.Error = strings.TrimSpace(p.Error)
 		return nil
 	}},

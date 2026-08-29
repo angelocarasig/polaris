@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -74,6 +75,47 @@ func TestMergeBranchConflictLeavesTheWorktreeAsItWas(t *testing.T) {
 	}
 	if status := gitOutputIn(t, orderWT, "status", "--porcelain"); status != "" {
 		t.Fatalf("worktree not clean after the aborted merge:\n%s", status)
+	}
+}
+
+// TestMergeBranchNamesConflictingPathsAsTheyAre lists a conflicting path
+// with a space and a non-ASCII letter whole and unquoted.
+func TestMergeBranchNamesConflictingPathsAsTheyAre(t *testing.T) {
+	orderWT, subWT := mergeFixture(t)
+	const name = "read me ü.md"
+	commitIn(t, orderWT, name, "# order side\n", "docs: order side")
+	commitIn(t, subWT, name, "# agent side\n", "docs: agent side")
+
+	outcome, err := MergeBranch(context.Background(), orderWT, "order--a", "merge order--a")
+	var conflict *MergeConflictError
+	if !errors.As(err, &conflict) {
+		t.Fatalf("err = %v, want a MergeConflictError", err)
+	}
+	if want := []string{name}; !reflect.DeepEqual(outcome.Conflicts, want) {
+		t.Fatalf("conflicts = %q, want %q", outcome.Conflicts, want)
+	}
+}
+
+// TestMergeBranchRefusesADirtyWorktree merges nothing into an order
+// worktree with uncommitted changes, and names them: a merge commit would
+// leave them out, half belonging to no commit.
+func TestMergeBranchRefusesADirtyWorktree(t *testing.T) {
+	orderWT, subWT := mergeFixture(t)
+	commitIn(t, subWT, "zoom.swift", "let zoom = 2\n", "feat: add zoom")
+	writeFile(t, filepath.Join(orderWT, "wip.swift"), "let wip = 1\n")
+	before := gitOutputIn(t, orderWT, "rev-parse", "HEAD")
+
+	_, err := MergeBranch(context.Background(), orderWT, "order--a", "merge order--a")
+	if err == nil {
+		t.Fatal("merged into a dirty worktree")
+	}
+	for _, want := range []string{"uncommitted changes", "wip.swift"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("err = %q, want it to contain %q", err, want)
+		}
+	}
+	if head := gitOutputIn(t, orderWT, "rev-parse", "HEAD"); head != before {
+		t.Fatalf("head moved to %s", head)
 	}
 }
 

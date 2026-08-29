@@ -167,8 +167,13 @@ polaris agent stop <id> [--reason <text>]
 
 Wait until an agent's status changes or a running agent stalls, then print what happened: `{"changed": [{"id", "from", "to"}], "stalled": [{"id", "idle_seconds"}], "blocked_waiting": [{"id", "idle_seconds"}], "waited_seconds"}`. It checks after `--min`, then waits twice as long each time, up to `--max`. An agent stalls when it has had no activity for longer than the current wait. A blocked agent waits on the driver, so it is reported, under `blocked_waiting`, only once it has waited longer than `--max`. With no live agents it returns at once with `"no_live_agents": true`. This is the driver's check-in loop.
 
+Every result carries a `token`, which the loop also saves in `.polaris/state/orders/<order>/watch.json`. The next watch starts from the saved token, or from `--since <token>` when given, and carries on where the last left off:
+- It reports at once any status change made between the two calls.
+- It starts at twice the interval the last watch reached, up to `--max`, so repeated calls keep backing off.
+- It does not report again an agent the last watch reported, until the agent shows new activity or `--max` has passed since the report.
+
 ```
-polaris agent watch [--min 30s] [--max 10m]
+polaris agent watch [--min 30s] [--max 10m] [--since <token>]
 ```
 
 ### `polaris agent merge`

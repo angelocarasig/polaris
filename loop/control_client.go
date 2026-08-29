@@ -14,8 +14,9 @@ import (
 )
 
 // AppendControlCommand adds cmd to the runtime directory's control file,
-// under the lock the loop holds while it reads and truncates the file.
-func AppendControlCommand(runtimeDir string, cmd ControlCommand) error {
+// under the lock the loop holds while it reads and truncates the file. It
+// waits for the lock until ctx ends.
+func AppendControlCommand(ctx context.Context, runtimeDir string, cmd ControlCommand) error {
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		return fmt.Errorf("create control directory: %w", err)
 	}
@@ -24,8 +25,19 @@ func AppendControlCommand(runtimeDir string, cmd ControlCommand) error {
 		return fmt.Errorf("open control lock: %w", err)
 	}
 	defer lock.Close()
-	if err := acquireFileLock(lock.Fd()); err != nil {
-		return fmt.Errorf("lock control file: %w", err)
+	for {
+		locked, err := tryAcquireFileLock(lock.Fd())
+		if err != nil {
+			return fmt.Errorf("lock control file: %w", err)
+		}
+		if locked {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("control lock still held when the wait ended (%w); is the loop stuck?", ctx.Err())
+		case <-time.After(20 * time.Millisecond):
+		}
 	}
 	defer func() { _ = releaseFileLock(lock.Fd()) }()
 
@@ -44,8 +56,9 @@ func AppendControlCommand(runtimeDir string, cmd ControlCommand) error {
 	return nil
 }
 
-// SendControl appends cmd for the loop and waits up to timeout for its ack.
-// A command with no ID gets a unique one.
+// SendControl appends cmd for the loop and waits for its ack; timeout
+// bounds the whole send, the wait for the control lock included. A command
+// with no ID gets a unique one.
 func SendControl(ctx context.Context, runtimeDir string, cmd ControlCommand, timeout time.Duration) (ControlAck, error) {
 	if cmd.ID == "" {
 		suffix := make([]byte, 4)
@@ -55,12 +68,11 @@ func SendControl(ctx context.Context, runtimeDir string, cmd ControlCommand, tim
 	if cmd.At.IsZero() {
 		cmd.At = time.Now().UTC()
 	}
-	if err := AppendControlCommand(runtimeDir, cmd); err != nil {
-		return ControlAck{}, err
-	}
-
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	if err := AppendControlCommand(ctx, runtimeDir, cmd); err != nil {
+		return ControlAck{}, err
+	}
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	for {

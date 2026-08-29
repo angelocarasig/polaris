@@ -357,7 +357,7 @@ func reduceOrderRemoved(current state.State, event ingest.StateEvent) (state.Sta
 	}
 
 	next := current.Clone()
-	delete(next.Orders, orderID)
+	dropOrder(&next, orderID)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
 }

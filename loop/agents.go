@@ -2,26 +2,46 @@ package loop
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
+	agentwatch "github.com/angelocarasig/polaris/agent"
+	"github.com/angelocarasig/polaris/internal/filex"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/internal/shellx"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/monitor"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/worktree"
 )
 
+// agentStopGrace is how long a stopped agent session has to exit before it
+// is killed.
+const agentStopGrace = 30 * time.Second
+
 // agentRunner holds the sessions the loop runs for orders' role agents. The
 // loop owns each session's handle, to steer, stop and watch it; canonical
 // state owns everything else.
 type agentRunner struct {
+	// handles holds each agent's current session: the one canonical state
+	// names.
 	handles map[state.AgentRef]*agentHandle
+	// retiring holds sessions being stopped, by session ID: their agent
+	// stopped, ended with its order, or was requested again.
+	retiring map[string]*retiringSession
+	// orphans are sessions of an earlier loop being stopped, by session ID,
+	// with when they were asked to stop. They are signalled only through
+	// their recorded identity.
+	orphans map[string]time.Time
 	// wake starts a cycle when an agent session ends; nil outside Run.
 	wake chan<- struct{}
 }
@@ -29,19 +49,25 @@ type agentRunner struct {
 type agentHandle struct {
 	session  loopruntime.SessionHandle
 	worktree string
-	// stopping is set once the loop asked the session to stop because its
-	// agent is no longer live.
-	stopping bool
+}
+
+type retiringSession struct {
+	session  loopruntime.SessionHandle
+	worktree string
+	stopAt   time.Time
+	killSent bool
 }
 
 // errNoAgentSession is returned when an agent has no session the loop runs.
 var errNoAgentSession = errors.New("has no running session")
 
 // runAgents keeps the agents' sessions in step with canonical state: it
-// records sessions that ended, stops sessions whose agent is no longer live
-// (stopped, or its order ended), and starts the sessions of queued agents.
-// Queued agents are read from canonical state each cycle, so an agent
-// queued just before a crash is started after the restart.
+// records sessions that ended, stops sessions that are no longer their
+// agent's current one (the agent stopped, its order ended, or it was
+// requested again), kills stopped sessions that outlive agentStopGrace, and
+// starts the sessions of queued agents. Queued agents are read from
+// canonical state each cycle, so an agent queued just before a crash is
+// started after the restart.
 func (l *Loop) runAgents(ctx context.Context) error {
 	changed := false
 	for ref, handle := range l.agents.handles {
@@ -58,15 +84,14 @@ func (l *Loop) runAgents(ctx context.Context) error {
 	}
 
 	for ref, handle := range l.agents.handles {
-		agent, ok := l.canonicalAgent(ref)
-		if (ok && agent.Status.IsLive()) || handle.stopping {
+		if agent, ok := l.canonicalAgent(ref); ok && agent.Status.IsLive() && agent.SessionID == handle.session.ID() {
 			continue
 		}
-		handle.stopping = true
-		if err := handle.session.Terminate(); err != nil {
-			l.logger.Warn("stop agent session failed", "order", ref.OrderID, "agent", ref.AgentID, "session", handle.session.ID(), "error", err)
-		}
+		delete(l.agents.handles, ref)
+		l.retireAgentSession(handle)
 	}
+	l.reapStoppedAgentSessions()
+	l.removeFinishedAgentWorktrees()
 
 	if l.state == StateRunning || l.state == StateIdle {
 		for _, ref := range l.queuedAgents() {
@@ -82,18 +107,149 @@ func (l *Loop) runAgents(ctx context.Context) error {
 	return nil
 }
 
-// recordAgentExit records how an agent's session ended. An agent that was
-// stopped meanwhile ignores it.
+// retireAgentSession stops a session that is no longer its agent's
+// current one. Its end is not recorded: the agent has moved on.
+func (l *Loop) retireAgentSession(handle *agentHandle) {
+	session := handle.session
+	l.agents.retiring[session.ID()] = &retiringSession{session: session, worktree: handle.worktree, stopAt: l.deps.Now()}
+	if err := session.Terminate(); err != nil {
+		l.logger.Warn("stop agent session failed", "session", session.ID(), "error", err)
+	}
+}
+
+// removeFinishedAgentWorktrees removes the sub-branch worktrees of agents
+// that have ended and run no session: once the agent's branch is merged
+// into the order branch, deleting the merged branch too; or once the order
+// has ended, keeping the branch, which may hold work nobody merged.
+func (l *Loop) removeFinishedAgentWorktrees() {
+	busy := map[string]bool{}
+	for _, handle := range l.agents.handles {
+		busy[handle.worktree] = true
+	}
+	for _, r := range l.agents.retiring {
+		busy[r.worktree] = true
+	}
+	for orderID, order := range l.canonical.Orders {
+		orderWorktree := orderWorktreeName(orderID)
+		orderBranch := ""
+		if order.Delivery != nil {
+			orderBranch = order.Delivery.Branch
+		}
+		for _, agent := range order.Agents {
+			name := orderWorktree + "--" + agent.ID
+			if agent.Branch == "" || agent.Branch == orderBranch || agent.Status.IsLive() || busy[name] {
+				continue
+			}
+			if _, err := os.Stat(l.worktreePath(name)); err != nil {
+				continue
+			}
+			opts := worktree.CleanupOpts{KeepBranch: true}
+			if !order.Status.IsTerminal() {
+				merged, err := l.deps.Worktree.IsAncestor(orderWorktree, agent.Branch, orderBranch)
+				if err != nil || !merged {
+					continue
+				}
+				// Merged into the order branch, though not into main, which
+				// Cleanup checks without Force.
+				opts = worktree.CleanupOpts{Force: true}
+			}
+			if err := l.deps.Worktree.Cleanup(name, opts); err != nil {
+				l.logger.Warn("remove agent worktree failed", "order", orderID, "agent", agent.ID, "worktree", name, "error", err)
+				continue
+			}
+			l.logger.Info("agent worktree removed", "order", orderID, "agent", agent.ID, "worktree", name, "branch_kept", opts.KeepBranch)
+		}
+	}
+}
+
+// reapStoppedAgentSessions forgets stopped sessions that exited, and kills
+// those still running agentStopGrace after they were asked to stop:
+// retired sessions through their handle, an earlier loop's orphans through
+// their recorded identity.
+func (l *Loop) reapStoppedAgentSessions() {
+	now := l.deps.Now()
+	for id, r := range l.agents.retiring {
+		select {
+		case <-r.session.Done():
+			delete(l.agents.retiring, id)
+			continue
+		default:
+		}
+		if !r.killSent && now.Sub(r.stopAt) >= agentStopGrace {
+			r.killSent = true
+			l.logger.Warn("agent session ignored stop; killing it", "session", id)
+			if err := r.session.ForceKill(); err != nil {
+				l.logger.Warn("kill agent session failed", "session", id, "error", err)
+			}
+		}
+	}
+	for id, stopAt := range l.agents.orphans {
+		if !monitor.SessionAlive(l.runtimeDir, id) {
+			delete(l.agents.orphans, id)
+			continue
+		}
+		if now.Sub(stopAt) >= agentStopGrace {
+			l.logger.Warn("orphan agent session ignored stop; killing it", "session", id)
+			monitor.ForceKillSession(l.runtimeDir, id)
+			delete(l.agents.orphans, id)
+		}
+	}
+}
+
+// stopOrphanSession asks an earlier loop's session to stop, through its
+// recorded identity, and has reapStoppedAgentSessions kill it if it lingers.
+func (l *Loop) stopOrphanSession(sessionID string) {
+	if !monitor.SessionAlive(l.runtimeDir, sessionID) {
+		return
+	}
+	if _, stopping := l.agents.orphans[sessionID]; stopping {
+		return
+	}
+	l.logger.Warn("stopping an agent session left by an earlier loop", "session", sessionID)
+	monitor.TerminateSession(l.runtimeDir, sessionID)
+	l.agents.orphans[sessionID] = l.deps.Now()
+}
+
+// stopUnrecordedLaunches stops the live sessions an earlier loop started
+// under sessionName but never recorded: a crash between starting a session
+// and agent_started leaves one running. They are found by the session ID's
+// prefix, which the runtime derives from the name, and signalled only
+// through their recorded identity. It reports whether any is still alive.
+func (l *Loop) stopUnrecordedLaunches(sessionName string) bool {
+	entries, err := os.ReadDir(filepath.Join(l.runtimeDir, "sessions"))
+	if err != nil {
+		return false
+	}
+	prefix := shellx.SanitizeToken(sessionName, "cook") + "-"
+	tracked := map[string]bool{}
+	for _, id := range l.liveSessionIDs() {
+		tracked[id] = true
+	}
+	alive := false
+	for _, entry := range entries {
+		id := entry.Name()
+		if !entry.IsDir() || !strings.HasPrefix(id, prefix) || tracked[id] || !monitor.SessionAlive(l.runtimeDir, id) {
+			continue
+		}
+		l.stopOrphanSession(id)
+		alive = true
+	}
+	return alive
+}
+
+// recordAgentExit records how an agent's session ended, naming the session
+// so the reducer can tell it from a later one.
 func (l *Loop) recordAgentExit(ref state.AgentRef, session loopruntime.SessionHandle) error {
 	outcome := session.Outcome()
+	payload := reducer.AgentEventPayload{OrderID: ref.OrderID, AgentID: ref.AgentID, SessionID: session.ID()}
 	if outcome.Status == loopruntime.StatusCompleted {
-		return l.emitOrderEvent(ingest.EventAgentFinished, reducer.AgentEventPayload{OrderID: ref.OrderID, AgentID: ref.AgentID})
+		return l.emitOrderEvent(ingest.EventAgentFinished, payload)
 	}
-	reason := fmt.Sprintf("session %s ended %s", session.ID(), outcome.Status)
+	payload.Error = fmt.Sprintf("session %s ended %s", session.ID(), outcome.Status)
 	if outcome.Reason != "" {
-		reason += ": " + outcome.Reason
+		payload.Error += ": " + outcome.Reason
 	}
-	return l.emitOrderEvent(ingest.EventAgentFailed, reducer.AgentEventPayload{OrderID: ref.OrderID, AgentID: ref.AgentID, Error: reason})
+	return l.emitOrderEvent(ingest.EventAgentFailed, payload)
 }
 
 // queuedAgents lists the queued agents with no session, in order ID then
@@ -117,10 +273,16 @@ func (l *Loop) queuedAgents() []state.AgentRef {
 }
 
 // startAgent prepares a queued agent's worktree and starts its session.
-// Either failing fails the agent with the reason, for the driver to see.
+// Either failing fails the agent with the reason, for the driver to see. A
+// session of this attempt that an earlier loop started but never recorded
+// is stopped first, and the agent waits until it is gone.
 func (l *Loop) startAgent(ctx context.Context, ref state.AgentRef) error {
 	order := l.canonical.Orders[ref.OrderID]
 	agent, _ := l.canonicalAgent(ref)
+	if l.stopUnrecordedLaunches(agentSessionName(order.OrderID, agent)) {
+		l.logger.Info("agent waits for an earlier launch to stop", "order", ref.OrderID, "agent", ref.AgentID)
+		return nil
+	}
 	name, err := l.prepareAgentWorktree(order, agent)
 	if err == nil {
 		var session loopruntime.SessionHandle
@@ -210,7 +372,7 @@ func (l *Loop) agentDispatchRequest(order state.OrderNode, agent state.AgentNode
 		provider = "claude"
 	}
 	return loopruntime.DispatchRequest{
-		Name:           orderWorktreeName(order.OrderID) + "-" + agent.ID,
+		Name:           agentSessionName(order.OrderID, agent),
 		Prompt:         prompt.String(),
 		Provider:       provider,
 		Model:          agent.Model,
@@ -223,6 +385,22 @@ func (l *Loop) agentDispatchRequest(order state.OrderNode, agent state.AgentNode
 		Title:          order.Title,
 		EnvVars:        env,
 	}
+}
+
+// agentSessionName names the session of the agent's next attempt. The
+// runtime builds the session ID from it, so it is the prefix of that ID:
+// an attempt launched just before a crash, which never reached canonical
+// state, can be found by it. It is at most 40 characters, so the runtime's
+// 48-character sanitize never cuts the attempt off: the agent ID cut to 20
+// characters, a short hash of the order and the whole agent ID, and the
+// attempt.
+func agentSessionName(orderID string, agent state.AgentNode) string {
+	sum := sha256.Sum256([]byte(orderID + "/" + agent.ID))
+	readable := strings.Trim(shellx.SanitizeToken(agent.ID, "agent"), "-")
+	if len(readable) > 20 {
+		readable = strings.Trim(readable[:20], "-")
+	}
+	return fmt.Sprintf("%s-%s-a%d", readable, hex.EncodeToString(sum[:4]), len(agent.Attempts))
 }
 
 // wakeWhenDone starts a cycle when session ends, so its end is recorded
@@ -241,7 +419,8 @@ func (l *Loop) wakeWhenDone(session loopruntime.SessionHandle) {
 // failAgentsLeftByARestart fails every agent canonical state shows running
 // or blocked when the loop starts: its session belonged to the loop that
 // stopped, which no longer watches it. A session still alive is stopped,
-// verified by its recorded identity. The driver requests the agent again.
+// verified by its recorded identity, and killed if it outlives
+// agentStopGrace. The driver requests the agent again.
 func (l *Loop) failAgentsLeftByARestart() error {
 	for orderID, order := range l.canonical.Orders {
 		for _, agent := range order.Agents {
@@ -252,10 +431,11 @@ func (l *Loop) failAgentsLeftByARestart() error {
 				continue
 			}
 			if agent.SessionID != "" {
-				monitor.TerminateSession(l.runtimeDir, agent.SessionID)
+				l.stopOrphanSession(agent.SessionID)
 			}
 			if err := l.emitOrderEvent(ingest.EventAgentFailed, reducer.AgentEventPayload{
-				OrderID: orderID, AgentID: agent.ID, Error: "a restart of polaris ended the agent's session; request it again",
+				OrderID: orderID, AgentID: agent.ID, SessionID: agent.SessionID,
+				Error: "a restart of polaris ended the agent's session; request it again",
 			}); err != nil {
 				return err
 			}
@@ -273,18 +453,24 @@ func (l *Loop) canonicalAgent(ref state.AgentRef) (state.AgentNode, bool) {
 	return state.AgentNode{}, false
 }
 
+// agentSessionIDs are the agent sessions the loop runs, the retiring ones
+// included.
 func (l *Loop) agentSessionIDs() []string {
-	ids := make([]string, 0, len(l.agents.handles))
-	for _, handle := range l.agents.handles {
-		ids = append(ids, handle.session.ID())
+	sessions := l.agentSessions()
+	ids := make([]string, 0, len(sessions))
+	for _, session := range sessions {
+		ids = append(ids, session.ID())
 	}
 	return ids
 }
 
 func (l *Loop) agentSessions() []loopruntime.SessionHandle {
-	sessions := make([]loopruntime.SessionHandle, 0, len(l.agents.handles))
+	sessions := make([]loopruntime.SessionHandle, 0, len(l.agents.handles)+len(l.agents.retiring))
 	for _, handle := range l.agents.handles {
 		sessions = append(sessions, handle.session)
+	}
+	for _, r := range l.agents.retiring {
+		sessions = append(sessions, r.session)
 	}
 	return sessions
 }
@@ -308,6 +494,8 @@ func (l *Loop) dispatchResultControl(ctx context.Context, cmd ControlCommand) (r
 		err = l.controlAgentReport(cmd)
 	case "agent-merge":
 		result, err = l.controlAgentMerge(ctx, cmd)
+	case "agent-watched":
+		err = l.controlAgentWatched(cmd)
 	default:
 		return nil, false, nil
 	}
@@ -338,11 +526,11 @@ func (l *Loop) controlAgentSpawn(cmd ControlCommand) (any, error) {
 	return map[string]string{"order_id": order.OrderID, "agent_id": id, "status": string(agent.Status)}, nil
 }
 
+// nextAgentID is the first free <role>-<n>, with the role slugged to
+// lowercase letters, digits and dashes so the ID fits branch and worktree
+// names.
 func nextAgentID(order state.OrderNode, role string) string {
-	base := strings.ToLower(strings.TrimSpace(role))
-	if base == "" {
-		base = "agent"
-	}
+	base := shellx.SanitizeToken(role, "agent")
 	taken := map[string]bool{}
 	for _, agent := range order.Agents {
 		taken[agent.ID] = true
@@ -360,12 +548,12 @@ func (l *Loop) controlAgentSteer(cmd ControlCommand) error {
 	if prompt == "" {
 		return errors.New("agent-steer has no message")
 	}
-	ref, _, err := l.liveAgent(cmd)
+	ref, agent, err := l.liveAgent(cmd)
 	if err != nil {
 		return err
 	}
 	handle, running := l.agents.handles[ref]
-	if !running || handle.stopping {
+	if !running || handle.session.ID() != agent.SessionID {
 		return fmt.Errorf("agent %s %w", ref.AgentID, errNoAgentSession)
 	}
 	controller := handle.session.Controller()
@@ -416,6 +604,23 @@ func (l *Loop) controlAgentReport(cmd ControlCommand) error {
 		return err
 	}
 	return l.writeProjectionState()
+}
+
+// controlAgentWatched saves the token of the driver's last watch (Value)
+// with the order's state, where the next watch reads it.
+func (l *Loop) controlAgentWatched(cmd ControlCommand) error {
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		return err
+	}
+	orderID := strings.TrimSpace(cmd.OrderID)
+	if _, ok := l.canonical.Orders[orderID]; !ok {
+		return fmt.Errorf("order %q not found", orderID)
+	}
+	data, err := agentwatch.EncodeSavedToken(cmd.Value)
+	if err != nil {
+		return err
+	}
+	return filex.WriteFileAtomic(agentwatch.TokenPath(l.runtimeDir, orderID), data)
 }
 
 // controlAgentMerge merges an agent's sub-branch into its order branch, in

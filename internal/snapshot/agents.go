@@ -78,6 +78,7 @@ func agentViews(agents []state.AgentNode) []AgentView {
 			RequestedAt:  a.RequestedAt,
 			StartedAt:    a.StartedAt,
 			LastActivity: a.LastActivity,
+			BlockedAt:    a.BlockedAt,
 			Attempts:     attempts,
 		})
 	}

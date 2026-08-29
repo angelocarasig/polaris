@@ -100,6 +100,7 @@ func Commands() []Command {
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
 				{Name: "min", Type: "string", Default: "30s", Desc: "First wait between checks"},
 				{Name: "max", Type: "string", Default: "10m", Desc: "Longest wait between checks"},
+				{Name: "since", Type: "string", Desc: "The token the last watch printed, to carry on from it"},
 			}},
 			{Name: "merge", Short: "Merge an agent's sub-branch into the order branch", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},

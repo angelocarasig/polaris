@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/angelocarasig/polaris/agent"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/statever"
@@ -243,6 +244,46 @@ func TestAgentReportCopiesTheSummaryIntoState(t *testing.T) {
 	}
 }
 
+// TestAgentReportRefusesUnsafeIDs refuses an order or agent ID that is not
+// a plain name before writing anything, so no ID can place the report
+// outside the order's state.
+func TestAgentReportRefusesUnsafeIDs(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		args []string
+	}{
+		{"order", []string{"--order", "../../x", "--id", "student-1"}},
+		{"agent", []string{"--id", "../../x"}},
+		{"absolute agent", []string{"--id", "/tmp/x"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newAgentCLISession(t)
+			writeTestFile(t, filepath.Join(s.caller, "summary.md"), "# done")
+			f := startFakeLoop(t, s.runtimeDir, okAck(`{}`))
+			_, err := runAgentCmd(t, append([]string{"report", "--summary", "summary.md"}, tt.args...)...)
+			if err == nil || !strings.Contains(err.Error(), "not a valid ID") {
+				t.Fatalf("err = %v, want an invalid ID refusal", err)
+			}
+			var written []string
+			_ = filepath.WalkDir(filepath.Dir(s.project), func(path string, d os.DirEntry, _ error) error {
+				if d != nil && !d.IsDir() && filepath.Base(path) == "report.md" {
+					written = append(written, path)
+				}
+				return nil
+			})
+			if len(written) != 0 {
+				t.Fatalf("wrote %v, want nothing", written)
+			}
+			time.Sleep(50 * time.Millisecond)
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if len(f.cmds) != 0 {
+				t.Fatalf("sent %+v, want nothing", f.cmds)
+			}
+		})
+	}
+}
+
 func writeAgentState(t *testing.T, runtimeDir string, agents ...state.AgentNode) {
 	t.Helper()
 	st := state.State{
@@ -287,6 +328,7 @@ func TestAgentWatchReturnsOnAStall(t *testing.T) {
 		LastActivity: time.Now().Add(-time.Hour),
 		Attempts:     []state.AttemptNode{{AttemptID: "42-agent-a-0", SessionID: "s-a", Status: state.AttemptRunning}},
 	})
+	startFakeLoop(t, s.runtimeDir, okAck(`{}`))
 	out, err := runAgentCmd(t, "watch", "--min", "10ms", "--max", "40ms")
 	if err != nil {
 		t.Fatalf("watch: %v", err)
@@ -295,9 +337,62 @@ func TestAgentWatchReturnsOnAStall(t *testing.T) {
 		Stalled []struct {
 			ID string `json:"id"`
 		} `json:"stalled"`
+		Changed []struct {
+			ID string `json:"id"`
+			To string `json:"to"`
+		} `json:"changed"`
+		Token string `json:"token"`
 	}
-	if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.Stalled) != 1 || result.Stalled[0].ID != "a" {
-		t.Fatalf("watch output = %s, want agent a stalled", out)
+	if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.Stalled) != 1 || result.Stalled[0].ID != "a" || result.Token == "" {
+		t.Fatalf("watch output = %s, want agent a stalled and a token", out)
+	}
+
+	// The agent finishes between two watches: the next one, given the
+	// token, reports it at once.
+	writeAgentState(t, s.runtimeDir, state.AgentNode{
+		ID: "a", Role: "student", Skill: "learn", Model: "m", Status: state.AgentDone, SessionID: "s-a",
+		Attempts: []state.AttemptNode{{AttemptID: "42-agent-a-0", SessionID: "s-a", Status: state.AttemptCompleted}},
+	})
+	out, err = runAgentCmd(t, "watch", "--since", result.Token)
+	if err != nil {
+		t.Fatalf("watch --since: %v", err)
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.Changed) != 1 || result.Changed[0].To != "done" {
+		t.Fatalf("watch --since output = %s, want a's change to done", out)
+	}
+	if _, err := runAgentCmd(t, "watch", "--since", "garbage!"); err == nil {
+		t.Fatal("watch accepted a garbage token")
+	}
+}
+
+// TestAgentWatchCarriesOnFromTheSavedToken starts from the order's saved
+// token when --since is not given, and hands the loop its own token to save.
+func TestAgentWatchCarriesOnFromTheSavedToken(t *testing.T) {
+	s := newAgentCLISession(t)
+	saved := agent.Token{Statuses: map[string]string{"a": "running"}, IntervalSeconds: 60}.Encode()
+	writeTestFile(t, filepath.Join(s.runtimeDir, "orders", "42", "watch.json"), `{"token":"`+saved+`"}`)
+	writeAgentState(t, s.runtimeDir, state.AgentNode{
+		ID: "a", Role: "student", Skill: "learn", Model: "m", Status: state.AgentDone, SessionID: "s-a",
+		Attempts: []state.AttemptNode{{AttemptID: "42-agent-a-0", SessionID: "s-a", Status: state.AttemptCompleted}},
+	})
+	f := startFakeLoop(t, s.runtimeDir, okAck(`{}`))
+
+	out, err := runAgentCmd(t, "watch")
+	if err != nil {
+		t.Fatalf("watch: %v", err)
+	}
+	var result struct {
+		Changed []struct {
+			To string `json:"to"`
+		} `json:"changed"`
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.Changed) != 1 || result.Changed[0].To != "done" {
+		t.Fatalf("watch output = %s, want a's change since the saved token", out)
+	}
+	cmd := f.only(t)
+	if cmd.Action != "agent-watched" || cmd.OrderID != "42" || cmd.Value != result.Token {
+		t.Fatalf("command = %+v, want the new token saved", cmd)
 	}
 }
 
