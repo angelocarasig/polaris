@@ -14,6 +14,7 @@ import (
 	"time"
 
 	agentwatch "github.com/angelocarasig/polaris/agent"
+	"github.com/angelocarasig/polaris/dispatcher"
 	"github.com/angelocarasig/polaris/internal/filex"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/reducer"
@@ -77,7 +78,7 @@ func (l *Loop) runAgents(ctx context.Context) error {
 			continue
 		}
 		delete(l.agents.handles, ref)
-		if err := l.recordAgentExit(ref, handle.session); err != nil {
+		if err := l.handleAgentExit(ctx, ref, handle); err != nil {
 			return err
 		}
 		changed = true
@@ -237,6 +238,57 @@ func (l *Loop) stopUnrecordedLaunches(sessionName string) bool {
 	return alive
 }
 
+// maxAgentResumes is how many times an agent whose session ends without a
+// report is resumed before it fails.
+const maxAgentResumes = 3
+
+// handleAgentExit deals with the end of an agent's current session. An
+// agent is done only once it has reported: a session that ended cleanly
+// without a report is resumed, up to maxAgentResumes times, and then fails
+// the agent. A crashed session fails it at once.
+func (l *Loop) handleAgentExit(ctx context.Context, ref state.AgentRef, handle *agentHandle) error {
+	agent, ok := l.canonicalAgent(ref)
+	unreported := ok && agent.Status.IsLive() && agent.SessionID == handle.session.ID() && agent.ReportPath == ""
+	if !unreported || handle.session.Outcome().Status != loopruntime.StatusCompleted {
+		return l.recordAgentExit(ref, handle.session)
+	}
+	if agent.Resumes >= maxAgentResumes {
+		return l.emitOrderEvent(ingest.EventAgentFailed, reducer.AgentEventPayload{
+			OrderID: ref.OrderID, AgentID: ref.AgentID, SessionID: handle.session.ID(),
+			Error: fmt.Sprintf("session ended without a report after %d resumes", agent.Resumes),
+		})
+	}
+	return l.resumeAgent(ctx, ref, agent, handle)
+}
+
+// resumeAgent starts a session that continues the agent's Claude
+// conversation with a reminder that its goal is not met yet. When the
+// ended session recorded no Claude session, the new one starts afresh with
+// the agent's whole prompt and the reminder.
+func (l *Loop) resumeAgent(ctx context.Context, ref state.AgentRef, agent state.AgentNode, handle *agentHandle) error {
+	order := l.canonical.Orders[ref.OrderID]
+	req := l.agentDispatchRequest(order, agent, handle.worktree)
+	if claudeID, err := dispatcher.ClaudeSessionID(l.runtimeDir, handle.session.ID()); err == nil {
+		req.ResumeSessionID = claudeID
+		req.Prompt = goalNotMetPrompt(agent)
+	} else {
+		l.logger.Warn("agent session has no claude session to resume; starting afresh", "order", ref.OrderID, "agent", ref.AgentID, "error", err)
+		req.Prompt += "\n\n" + goalNotMetPrompt(agent)
+	}
+	session, _, err := l.dispatchSession(ctx, req)
+	if err != nil {
+		return l.emitOrderEvent(ingest.EventAgentFailed, reducer.AgentEventPayload{
+			OrderID: ref.OrderID, AgentID: ref.AgentID, SessionID: handle.session.ID(), Error: "resume: " + err.Error(),
+		})
+	}
+	l.agents.handles[ref] = &agentHandle{session: session, worktree: handle.worktree}
+	l.wakeWhenDone(session)
+	l.logger.Info("agent resumed", "order", ref.OrderID, "agent", ref.AgentID, "session", session.ID(), "resumes", agent.Resumes+1)
+	return l.emitOrderEvent(ingest.EventAgentResumed, reducer.AgentEventPayload{
+		OrderID: ref.OrderID, AgentID: ref.AgentID, SessionID: session.ID(), Reason: "exited without a report",
+	})
+}
+
 // recordAgentExit records how an agent's session ended, naming the session
 // so the reducer can tell it from a later one.
 func (l *Loop) recordAgentExit(ref state.AgentRef, session loopruntime.SessionHandle) error {
@@ -344,9 +396,11 @@ func (l *Loop) agentDispatchRequest(order state.OrderNode, agent state.AgentNode
 		fmt.Fprintf(&prompt, "Read your brief at %s before anything else.\n", agent.BriefPath)
 	}
 	if agent.Goal != "" {
-		fmt.Fprintf(&prompt, "Your goal: %s\n", agent.Goal)
+		fmt.Fprintf(&prompt, "\nYour goal: %s\n", agent.Goal)
 	}
-	prompt.WriteString("When you finish, register your report with `polaris agent report --summary <file>`.")
+	prompt.WriteString(criteriaList(agent.Criteria))
+	prompt.WriteString("\nYou are done only when you have registered your report with `polaris agent report --summary <file>` " +
+		"(with `--blocked` if you cannot go on without the driver). Ending without a report counts as not done.")
 
 	env := map[string]string{
 		"POLARIS_PROJECT_DIR": l.projectDir,
@@ -385,6 +439,29 @@ func (l *Loop) agentDispatchRequest(order state.OrderNode, agent state.AgentNode
 		Title:          order.Title,
 		EnvVars:        env,
 	}
+}
+
+// criteriaList is the success criteria as a markdown list after a heading
+// line, or "" without criteria.
+func criteriaList(criteria []string) string {
+	if len(criteria) == 0 {
+		return ""
+	}
+	var out strings.Builder
+	out.WriteString("Success criteria:\n")
+	for _, c := range criteria {
+		fmt.Fprintf(&out, "- %s\n", c)
+	}
+	return out.String()
+}
+
+// goalNotMetPrompt is the turn that resumes an agent whose session ended
+// without a report.
+func goalNotMetPrompt(agent state.AgentNode) string {
+	return "Goal not met yet: your session ended without a report. Your goal: " + agent.Goal + "\n" +
+		criteriaList(agent.Criteria) +
+		"Keep working until it is met, then register your report with `polaris agent report --summary <file>`. " +
+		"If you cannot go on without the driver, report with `--blocked` and say what you need."
 }
 
 // agentSessionName names the session of the agent's next attempt. The
@@ -513,17 +590,41 @@ func (l *Loop) controlAgentSpawn(cmd ControlCommand) (any, error) {
 	if id == "" {
 		id = nextAgentID(order, cmd.Role)
 	}
+	if strings.TrimSpace(cmd.Goal) == "" {
+		return nil, errors.New("agent-spawn has no goal; the brief needs one")
+	}
+	ref := state.AgentRef{OrderID: order.OrderID, AgentID: id}
+	// A request for an agent that is live or done changes nothing, its
+	// brief included.
+	if existing, ok := l.canonicalAgent(ref); ok && existing.Status != state.AgentFailed && existing.Status != state.AgentStopped {
+		return map[string]string{"order_id": order.OrderID, "agent_id": id, "status": string(existing.Status)}, nil
+	}
+	briefPath := agentwatch.BriefPath(l.runtimeDir, order.OrderID, id)
 	if err := l.emitOrderEvent(ingest.EventAgentRequested, reducer.AgentRequestedPayload{
 		OrderID: order.OrderID, AgentID: id, Role: cmd.Role, Skill: cmd.Skill, Model: cmd.Model, Effort: cmd.Effort,
-		Branch: cmd.Branch, BriefPath: cmd.BriefPath, Goal: cmd.Goal, AllowMarkdown: cmd.AllowMarkdown,
+		Branch: cmd.Branch, BriefPath: briefPath, Goal: cmd.Goal, Criteria: cmd.Criteria, AllowMarkdown: cmd.AllowMarkdown,
 	}); err != nil {
 		return nil, err
+	}
+	// The brief is written once the request is accepted, and before the
+	// agent's session starts, later in this cycle.
+	brief := agentwatch.RenderBrief(agentwatch.Brief{
+		OrderID: order.OrderID, AgentID: id, Role: strings.TrimSpace(cmd.Role), Goal: cmd.Goal, Criteria: cmd.Criteria,
+		Inputs: cmd.Inputs, Constraints: cmd.Constraints, Scope: cmd.Scope, ReportFormat: cmd.ReportFormat, Notes: cmd.Notes,
+	})
+	if err := filex.WriteFileAtomic(briefPath, []byte(brief)); err != nil {
+		if stopErr := l.emitOrderEvent(ingest.EventAgentStopped, reducer.AgentEventPayload{
+			OrderID: order.OrderID, AgentID: id, Reason: "brief not written: " + err.Error(),
+		}); stopErr != nil {
+			return nil, stopErr
+		}
+		return nil, fmt.Errorf("write brief for agent %s: %w", id, err)
 	}
 	if err := l.writeProjectionState(); err != nil {
 		return nil, err
 	}
-	agent, _ := l.canonicalAgent(state.AgentRef{OrderID: order.OrderID, AgentID: id})
-	return map[string]string{"order_id": order.OrderID, "agent_id": id, "status": string(agent.Status)}, nil
+	agent, _ := l.canonicalAgent(ref)
+	return map[string]string{"order_id": order.OrderID, "agent_id": id, "status": string(agent.Status), "brief_path": briefPath}, nil
 }
 
 // nextAgentID is the first free <role>-<n>, with the role slugged to

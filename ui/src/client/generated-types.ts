@@ -163,6 +163,11 @@ export interface Order {
    * Agents are the role agents run for the order, in request order.
    */
   agents: AgentView[];
+  /**
+   * Handover are the order's handover documents: the driver's plan and
+   * log, then each agent's brief and report. Never nil.
+   */
+  handover: HandoverFile[];
 }
 /**
  * DriverView is an order's driver session.
@@ -173,6 +178,18 @@ export interface DriverView {
    * Status is queued, running, blocked, done, failed or stopped.
    */
   status: string;
+}
+/**
+ * HandoverFile is one handover document of an order. Kind is plan, log,
+ * brief or report; AgentID names the agent of a brief or report. Path is
+ * relative to the state directory, with forward slashes.
+ */
+export interface HandoverFile {
+  kind: string;
+  agent_id?: string;
+  path: string;
+  bytes: number /* int64 */;
+  updated_at: string;
 }
 /**
  * SimulatorsView is the shared simulators: how many may exist and every

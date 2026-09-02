@@ -77,6 +77,7 @@ describe("SchedulerFeed", () => {
           status: "active",
           stages: [{ provider: "claude", model: "opus", status: "pending", task_key: "schedule" }],
           agents: [],
+          handover: [],
         },
       ],
     });

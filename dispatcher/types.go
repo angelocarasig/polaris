@@ -41,6 +41,9 @@ type DispatchRequest struct {
 	DisplayName          string // stable short name preserved across retries
 	Title                string // queue item title for display
 	RetryCount           int    // attempt number (0 = first try)
+	// ResumeSessionID is a Claude session to continue with --resume: the
+	// new session picks up that conversation, and Prompt is its next turn.
+	ResumeSessionID string
 }
 
 // Validate ensures required request fields are set at the boundary.

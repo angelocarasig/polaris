@@ -260,6 +260,52 @@ func TestFinishingWhileBlockedStaysVisible(t *testing.T) {
 	}
 }
 
+// TestAgentResumedStartsANewRunOfTheSameRequest records a session that
+// exited without a report and the session that resumes it: the agent stays
+// running on the new session, the old run ends with the reason, and the
+// resume is counted. A retry starts the count again.
+func TestAgentResumedStartsANewRunOfTheSameRequest(t *testing.T) {
+	requested := agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", map[string]any{
+		"criteria": []string{"zoom works on every page", "tests pass"},
+	}))
+	running := reduceAll(t, agentOrder(),
+		requested,
+		agentEvent(2, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s1"}),
+	)
+	if got := agentByID(t, running, "student-1").Criteria; !reflect.DeepEqual(got, []string{"zoom works on every page", "tests pass"}) {
+		t.Fatalf("criteria = %q", got)
+	}
+	resumed := reduceAll(t, running, agentEvent(3, ingest.EventAgentResumed, map[string]any{
+		"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s2", "reason": "exited without a report",
+	}))
+	if err := resumed.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	agent := agentByID(t, resumed, "student-1")
+	if agent.Status != state.AgentRunning || agent.SessionID != "s2" || agent.Resumes != 1 || len(agent.Attempts) != 2 {
+		t.Fatalf("agent = %q on %q, resumes %d, %d runs; want running on s2, 1 resume, 2 runs", agent.Status, agent.SessionID, agent.Resumes, len(agent.Attempts))
+	}
+	if first := agent.Attempts[0]; first.Status != state.AttemptFailed || first.Error != "exited without a report" {
+		t.Fatalf("first run = %+v, want failed: exited without a report", first)
+	}
+	if ref := resumed.AgentSessions["s2"]; ref.AgentID != "student-1" {
+		t.Fatalf("agent_sessions[s2] = %+v", ref)
+	}
+	// The old session's late exit leaves the resumed run alone.
+	late := reduceAll(t, resumed, agentEvent(4, ingest.EventAgentFailed, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s1"}))
+	if got := agentByID(t, late, "student-1").Status; got != state.AgentRunning {
+		t.Fatalf("status after the old session's exit = %q, want running", got)
+	}
+
+	retried := reduceAll(t, resumed,
+		agentEvent(5, ingest.EventAgentStopped, map[string]any{"order_id": agentOrderID, "agent_id": "student-1"}),
+		agentEvent(6, ingest.EventAgentRequested, requestAgent("student-1", nil)),
+	)
+	if got := agentByID(t, retried, "student-1").Resumes; got != 0 {
+		t.Fatalf("resumes after a retry = %d, want 0", got)
+	}
+}
+
 // TestOneWriterOnTheOrderBranch lets at most one live agent with a writing
 // role work on the order branch; read-only roles share it freely, and a
 // writer on a sub-branch is not counted. The refusal names the live writer

@@ -73,8 +73,13 @@ type AgentNode struct {
 	Branch     string `json:"branch"`
 	BriefPath  string `json:"brief_path"`
 	ReportPath string `json:"report_path"`
-	// Goal is the condition the agent works toward.
-	Goal string `json:"goal"`
+	// Goal is the condition the agent works toward, and Criteria how its
+	// brief says to tell it is met.
+	Goal     string   `json:"goal"`
+	Criteria []string `json:"criteria"`
+	// Resumes counts the sessions started because the one before exited
+	// without a report, for this request.
+	Resumes int `json:"resumes"`
 	// AllowMarkdown lets the agent create new markdown files, which the
 	// enforcement hooks refuse otherwise.
 	AllowMarkdown bool      `json:"allow_markdown"`
@@ -106,6 +111,9 @@ func CloneAgents(agents []AgentNode) []AgentNode {
 	out := make([]AgentNode, len(agents))
 	for i, agent := range agents {
 		agent.Attempts = cloneAttempts(agent.Attempts)
+		if agent.Criteria != nil {
+			agent.Criteria = append([]string(nil), agent.Criteria...)
+		}
 		out[i] = agent
 	}
 	return out

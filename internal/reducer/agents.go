@@ -33,6 +33,8 @@ type AgentRequestedPayload struct {
 	Branch    string `json:"branch"`
 	BriefPath string `json:"brief_path"`
 	Goal      string `json:"goal"`
+	// Criteria are how the agent's brief says to tell its goal is met.
+	Criteria []string `json:"criteria"`
 	// AllowMarkdown lets the agent create new markdown files.
 	AllowMarkdown bool `json:"allow_markdown"`
 }
@@ -144,6 +146,7 @@ func newAgent(order state.OrderNode, p AgentRequestedPayload, event ingest.State
 		Status:        state.AgentQueued,
 		BriefPath:     strings.TrimSpace(p.BriefPath),
 		Goal:          strings.TrimSpace(p.Goal),
+		Criteria:      trimmedNonEmpty(p.Criteria),
 		AllowMarkdown: p.AllowMarkdown,
 		RequestedAt:   event.Timestamp,
 		LastActivity:  event.Timestamp,
@@ -170,6 +173,18 @@ func newAgent(order state.OrderNode, p AgentRequestedPayload, event ingest.State
 		return state.AgentNode{}, fmt.Errorf("agent %q branch %q is neither %s nor %s", id, mode, AgentBranchOrder, AgentBranchSub)
 	}
 	return agent, nil
+}
+
+// trimmedNonEmpty is values trimmed, without the empty ones; nil when none
+// is left.
+func trimmedNonEmpty(values []string) []string {
+	var out []string
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // agentTransition is how one agent event moves an agent: from the statuses
@@ -211,6 +226,22 @@ var agentTransitions = map[ingest.EventType]agentTransition{
 		apply: func(_ string, a *state.AgentNode, _ AgentEventPayload, _ ingest.StateEvent) {
 			a.Status = state.AgentRunning
 			a.BlockedAt = time.Time{}
+		},
+	},
+	ingest.EventAgentResumed: {
+		from: []state.AgentStatus{state.AgentRunning, state.AgentBlocked},
+		apply: func(orderID string, a *state.AgentNode, p AgentEventPayload, event ingest.StateEvent) {
+			endAgentAttempt(orderID, a, state.AttemptNode{Status: state.AttemptFailed, Error: strings.TrimSpace(p.Reason)}, event)
+			a.Status = state.AgentRunning
+			a.Resumes++
+			a.SessionID = strings.TrimSpace(p.SessionID)
+			a.Attempts = append(a.Attempts, state.AttemptNode{
+				AttemptID:    agentAttemptID(orderID, a),
+				SessionID:    a.SessionID,
+				Status:       state.AttemptRunning,
+				StartedAt:    event.Timestamp,
+				WorktreeName: a.Worktree,
+			})
 		},
 	},
 	ingest.EventAgentFinished: {

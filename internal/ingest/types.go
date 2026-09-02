@@ -113,6 +113,9 @@ const (
 	EventAgentFailed    EventType = "agent_failed"
 	EventAgentStopped   EventType = "agent_stopped"
 	EventAgentSteered   EventType = "agent_steered"
+	// EventAgentResumed records a session started, resuming the agent's
+	// conversation, because the one before exited without a report.
+	EventAgentResumed EventType = "agent_resumed"
 
 	// Simulator events follow the leases on clones of the golden simulator,
 	// shared by every order. EventSimCapacitySet records [proof.ios]
@@ -175,6 +178,7 @@ var allEventTypes = []EventType{
 	EventAgentFailed,
 	EventAgentStopped,
 	EventAgentSteered,
+	EventAgentResumed,
 	EventSimCapacitySet,
 	EventSimRequested,
 	EventSimCloned,

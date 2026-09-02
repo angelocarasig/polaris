@@ -82,17 +82,24 @@ type ControlCommand struct {
 	Labels      []string  `json:"labels,omitempty"`
 	Priority    int       `json:"priority,omitempty"`
 	At          time.Time `json:"at,omitempty"`
-	// AgentID, Role, Effort, BriefPath, Branch, Goal and AllowMarkdown
-	// describe an agent-spawn's agent (Skill and Model too); AgentID alone
-	// names the agent of agent-steer (Prompt is the message), agent-stop
-	// (Prompt is the reason), agent-report and agent-merge.
+	// AgentID, Role, Effort, Branch, Goal and AllowMarkdown describe an
+	// agent-spawn's agent (Skill and Model too); AgentID alone names the
+	// agent of agent-steer (Prompt is the message), agent-stop (Prompt is
+	// the reason), agent-report and agent-merge.
 	AgentID       string `json:"agent_id,omitempty"`
 	Role          string `json:"role,omitempty"`
 	Effort        string `json:"effort,omitempty"`
-	BriefPath     string `json:"brief_path,omitempty"`
 	Branch        string `json:"branch,omitempty"`
 	Goal          string `json:"goal,omitempty"`
 	AllowMarkdown bool   `json:"allow_markdown,omitempty"`
+	// Criteria, Inputs, Constraints, Scope, ReportFormat and Notes are the
+	// rest of an agent-spawn's brief, which the loop writes with Goal.
+	Criteria     []string `json:"criteria,omitempty"`
+	Inputs       []string `json:"inputs,omitempty"`
+	Constraints  []string `json:"constraints,omitempty"`
+	Scope        []string `json:"scope,omitempty"`
+	ReportFormat string   `json:"report_format,omitempty"`
+	Notes        string   `json:"notes,omitempty"`
 	// ReportPath and Blocked are an agent-report's report and whether the
 	// agent cannot go on without the driver.
 	ReportPath string `json:"report_path,omitempty"`

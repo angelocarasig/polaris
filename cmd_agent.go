@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -88,7 +87,8 @@ func printJSON(out io.Writer, v any) error {
 }
 
 func newAgentSpawnCmd(app *App) *cobra.Command {
-	var order, role, skill, model, effort, brief, branch, id, goal string
+	var order, role, skill, model, effort, notesFile, branch, id, goal, reportFormat string
+	var criteria, inputs, constraints, scope []string
 	var allowMarkdown bool
 	cmd := &cobra.Command{
 		Use:   "spawn",
@@ -99,18 +99,29 @@ func newAgentSpawnCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			callerWD, err := app.callerDir()
-			if err != nil {
-				return err
+			if agentID := strings.TrimSpace(id); agentID != "" {
+				if err := checkID("agent", agentID, agentIDPattern); err != nil {
+					return err
+				}
 			}
-			briefPath := resolveAgainst(callerWD, strings.TrimSpace(brief))
-			if info, err := os.Stat(briefPath); err != nil || !info.Mode().IsRegular() {
-				return fmt.Errorf("brief %s is not a file: write the agent's brief first", briefPath)
+			var notes string
+			if strings.TrimSpace(notesFile) != "" {
+				callerWD, err := app.callerDir()
+				if err != nil {
+					return err
+				}
+				data, err := os.ReadFile(resolveAgainst(callerWD, strings.TrimSpace(notesFile)))
+				if err != nil {
+					return fmt.Errorf("read brief notes: %w", err)
+				}
+				notes = string(data)
 			}
 			return sendAgentControl(app, cmd, loop.ControlCommand{
 				Action: "agent-spawn", OrderID: orderID, AgentID: strings.TrimSpace(id), Role: strings.TrimSpace(role),
 				Skill: strings.TrimSpace(skill), Model: strings.TrimSpace(model), Effort: strings.TrimSpace(effort),
-				BriefPath: briefPath, Branch: strings.TrimSpace(branch), Goal: strings.TrimSpace(goal), AllowMarkdown: allowMarkdown,
+				Branch: strings.TrimSpace(branch), Goal: strings.TrimSpace(goal), AllowMarkdown: allowMarkdown,
+				Criteria: criteria, Inputs: inputs, Constraints: constraints, Scope: scope,
+				ReportFormat: strings.TrimSpace(reportFormat), Notes: notes,
 			})
 		},
 	}
@@ -119,12 +130,17 @@ func newAgentSpawnCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&skill, "skill", "", "Skill the agent runs")
 	cmd.Flags().StringVar(&model, "model", "", "Model the agent runs on")
 	cmd.Flags().StringVar(&effort, "effort", "", "Reasoning effort: low, medium or high")
-	cmd.Flags().StringVar(&brief, "brief", "", "The agent's brief, a file it reads first")
 	cmd.Flags().StringVar(&branch, "branch", "order", "order to work on the order branch, sub for a sub-branch in a worktree of its own")
 	cmd.Flags().StringVar(&id, "id", "", "Agent ID (default: <role>-<n>)")
 	cmd.Flags().StringVar(&goal, "goal", "", "The condition the agent works toward")
+	cmd.Flags().StringArrayVar(&criteria, "criterion", nil, "A success criterion; repeat for each")
+	cmd.Flags().StringArrayVar(&inputs, "input", nil, "A path the agent reads first, such as an earlier report; repeat for each")
+	cmd.Flags().StringArrayVar(&constraints, "constraint", nil, "Something the agent must not do; repeat for each")
+	cmd.Flags().StringArrayVar(&scope, "scope", nil, "A file or area the agent works in; repeat for each")
+	cmd.Flags().StringVar(&reportFormat, "report-format", "", "What the report holds (default: a summary with each criterion met or not)")
+	cmd.Flags().StringVar(&notesFile, "brief", "", "A file whose text the brief ends with, as notes")
 	cmd.Flags().BoolVar(&allowMarkdown, "allow-markdown", false, "Let the agent create new markdown files")
-	for _, name := range []string{"role", "skill", "model", "brief"} {
+	for _, name := range []string{"role", "skill", "model", "goal"} {
 		_ = cmd.MarkFlagRequired(name)
 	}
 	return cmd
@@ -307,9 +323,9 @@ func newAgentReportCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// The report lives with the order's state, where it outlives the
-			// agent's worktree.
-			reportPath := filepath.Join(runtimeDir, "orders", orderID, agentID, "report.md")
+			// The report lives with the order's handover documents, beside
+			// the agent's brief, where it outlives the agent's worktree.
+			reportPath := agent.ReportPath(runtimeDir, orderID, agentID)
 			if err := filex.WriteFileAtomic(reportPath, data); err != nil {
 				return fmt.Errorf("store report: %w", err)
 			}

@@ -820,6 +820,60 @@ func TestLoadSnapshotExposesDriverAndAgents(t *testing.T) {
 	}
 }
 
+// TestLoadSnapshotListsTheHandoverFiles lists each order's handover
+// documents: the driver's plan and log, then each agent's brief and report.
+// Other files in the order's folder are left out.
+func TestLoadSnapshotListsTheHandoverFiles(t *testing.T) {
+	runtimeDir := t.TempDir()
+	orderDir := filepath.Join(runtimeDir, "orders", "ALE-12")
+	files := map[string]string{
+		"plan.md":                    "# plan",
+		"log.md":                     "- decided",
+		"watch.json":                 "{}",
+		"agents/tutor-1/brief.md":    "# brief",
+		"agents/student-1/brief.md":  "# brief",
+		"agents/student-1/report.md": "# report, longer",
+		"agents/student-1/notes.txt": "scratch",
+	}
+	for name, content := range files {
+		path := filepath.Join(orderDir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loopState := loop.LoopState{Projection: projection.SnapshotView{Orders: []projection.OrderProjection{
+		{ID: "ALE-12", Status: string(state.OrderActive)},
+		{ID: "ALE-13", Status: string(state.OrderActive)},
+	}}}
+	snap, err := LoadSnapshot(runtimeDir, time.Now(), loopState)
+	if err != nil {
+		t.Fatalf("LoadSnapshot: %v", err)
+	}
+	var got []string
+	for _, f := range snap.Orders[0].Handover {
+		if f.UpdatedAt.IsZero() || f.Bytes == 0 {
+			t.Errorf("%s has no time or size: %+v", f.Path, f)
+		}
+		got = append(got, f.Kind+":"+f.AgentID+":"+f.Path)
+	}
+	want := []string{
+		"plan::orders/ALE-12/plan.md",
+		"log::orders/ALE-12/log.md",
+		"brief:student-1:orders/ALE-12/agents/student-1/brief.md",
+		"report:student-1:orders/ALE-12/agents/student-1/report.md",
+		"brief:tutor-1:orders/ALE-12/agents/tutor-1/brief.md",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("handover = %q\nwant %q", got, want)
+	}
+	if snap.Orders[1].Handover == nil || len(snap.Orders[1].Handover) != 0 {
+		t.Fatalf("order without handover files = %+v, want an empty list", snap.Orders[1].Handover)
+	}
+}
+
 // TestLoadSnapshotShowsSimulatorLeases lists the leases and the queue, each
 // with a line a person reads, such as "ALE-12/pilot-1 waiting, behind
 // ALE-9/pilot-1".

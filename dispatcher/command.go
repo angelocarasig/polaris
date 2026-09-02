@@ -36,6 +36,9 @@ func claudeBaseArgs(req DispatchRequest, systemPrompt string) []string {
 	if strings.TrimSpace(req.ReasoningLevel) != "" {
 		args = append(args, "--effort", req.ReasoningLevel)
 	}
+	if id := strings.TrimSpace(req.ResumeSessionID); id != "" {
+		args = append(args, "--resume", id)
+	}
 	if strings.TrimSpace(systemPrompt) != "" {
 		args = append(args, "--append-system-prompt", systemPrompt)
 	}

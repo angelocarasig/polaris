@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -46,11 +47,19 @@ func (e orderWorktreeEnv) spawn(t *testing.T, id, branch string) {
 	t.Helper()
 	ack := e.control(t, ControlCommand{
 		Action: "agent-spawn", OrderID: "42", AgentID: id, Role: "student", Skill: "learn",
-		Model: "claude-haiku-5-5", Effort: "low", BriefPath: "/state/orders/42/" + id + "/brief.md",
-		Goal: "zoom works", Branch: branch,
+		Model: "claude-haiku-5-5", Effort: "low", Goal: "zoom works", Branch: branch,
 	})
 	if ack.Status != "ok" {
 		t.Fatalf("spawn %s: %s", id, ack.Message)
+	}
+}
+
+// report registers a report for a running agent, so its session's end
+// finishes it.
+func (e orderWorktreeEnv) report(t *testing.T, id string) {
+	t.Helper()
+	if ack := e.control(t, ControlCommand{Action: "agent-report", OrderID: "42", AgentID: id, ReportPath: "/r/" + id + ".md"}); ack.Status != "ok" {
+		t.Fatalf("report %s: %s", id, ack.Message)
 	}
 }
 
@@ -83,7 +92,10 @@ func TestSpawnRunsAnAgentOnASubBranch(t *testing.T) {
 
 	ack := env.control(t, ControlCommand{
 		Action: "agent-spawn", OrderID: "42", Role: "student", Skill: "learn", Model: "claude-haiku-5-5",
-		Effort: "low", BriefPath: "/state/brief.md", Branch: "sub", AllowMarkdown: true,
+		Effort: "low", Branch: "sub", AllowMarkdown: true,
+		Goal: "Pinch zoom works.", Criteria: []string{"zoom works on spreads", "tests pass"},
+		Inputs: []string{"gatherer report"}, Constraints: []string{"no new dependencies"},
+		Scope: []string{"Reader/"}, Notes: "Start with ReaderView.",
 	})
 	if ack.Status != "ok" {
 		t.Fatalf("spawn: %s", ack.Message)
@@ -97,6 +109,23 @@ func TestSpawnRunsAnAgentOnASubBranch(t *testing.T) {
 	if got := env.agent(t, "student-1").Status; got != state.AgentQueued {
 		t.Fatalf("status before the cycle = %q, want queued", got)
 	}
+	// The loop writes the brief from the spawn, where the agent reads it.
+	briefPath := agentwatch.BriefPath(env.loop.runtimeDir, "42", "student-1")
+	brief, err := os.ReadFile(briefPath)
+	if err != nil {
+		t.Fatalf("brief: %v", err)
+	}
+	wantBrief := agentwatch.RenderBrief(agentwatch.Brief{
+		OrderID: "42", AgentID: "student-1", Role: "student", Goal: "Pinch zoom works.",
+		Criteria: []string{"zoom works on spreads", "tests pass"}, Inputs: []string{"gatherer report"},
+		Constraints: []string{"no new dependencies"}, Scope: []string{"Reader/"}, Notes: "Start with ReaderView.",
+	})
+	if string(brief) != wantBrief {
+		t.Fatalf("brief.md:\n%s\nwant:\n%s", brief, wantBrief)
+	}
+	if got := env.agent(t, "student-1"); got.BriefPath != briefPath || !reflect.DeepEqual(got.Criteria, []string{"zoom works on spreads", "tests pass"}) {
+		t.Fatalf("agent brief %q, criteria %q", got.BriefPath, got.Criteria)
+	}
 
 	env.cycle(t)
 	call, session := env.agentCall(t, "student-1")
@@ -107,14 +136,19 @@ func TestSpawnRunsAnAgentOnASubBranch(t *testing.T) {
 	}
 	for key, want := range map[string]string{
 		"POLARIS_ORDER_ID": "42", "POLARIS_AGENT_ID": "student-1", "POLARIS_ROLE": "student",
-		"POLARIS_BRIEF": "/state/brief.md", "POLARIS_ALLOW_MD": "1", "POLARIS_TASK_KEY": "learn",
+		"POLARIS_BRIEF": briefPath, "POLARIS_ALLOW_MD": "1", "POLARIS_TASK_KEY": "learn",
 	} {
 		if got := call.EnvVars[key]; got != want {
 			t.Errorf("env %s = %q, want %q", key, got, want)
 		}
 	}
-	if !strings.Contains(call.Prompt, "/state/brief.md") || strings.Contains(call.Prompt, "[order:") {
-		t.Fatalf("prompt = %q, want the brief named and no order tag", call.Prompt)
+	for _, want := range []string{briefPath, "Pinch zoom works.", "- tests pass", "polaris agent report"} {
+		if !strings.Contains(call.Prompt, want) {
+			t.Fatalf("prompt = %q, want it to contain %q", call.Prompt, want)
+		}
+	}
+	if strings.Contains(call.Prompt, "[order:") {
+		t.Fatalf("prompt = %q has an order tag", call.Prompt)
 	}
 	created := env.wt.createOpts[len(env.wt.createOpts)-1]
 	if env.wt.created[len(env.wt.created)-1] != worktreeName ||
@@ -129,6 +163,7 @@ func TestSpawnRunsAnAgentOnASubBranch(t *testing.T) {
 		t.Fatalf("live sessions %v miss the agent's", env.loop.liveSessionIDs())
 	}
 
+	env.report(t, "student-1")
 	session.complete("completed")
 	env.cycle(t)
 	if got := env.agent(t, "student-1").Status; got != state.AgentDone {
@@ -259,7 +294,7 @@ func TestStageCommitLeavesAWritersFilesAlone(t *testing.T) {
 			env.wt.dirty = map[string]bool{name: true}
 			ack := env.control(t, ControlCommand{
 				Action: "agent-spawn", OrderID: "42", AgentID: "w", Role: tt.role, Skill: "learn",
-				Model: "claude-haiku-5-5", BriefPath: "/state/orders/42/w/brief.md", Branch: "order",
+				Model: "claude-haiku-5-5", Goal: "write the change", Branch: "order",
 			})
 			if ack.Status != "ok" {
 				t.Fatalf("spawn: %s", ack.Message)
@@ -307,6 +342,7 @@ func TestFinishedAgentWorktreesAreRemoved(t *testing.T) {
 	}
 
 	_, sessionA := env.agentCall(t, "a")
+	env.report(t, "a")
 	sessionA.complete("completed")
 	env.cycle(t)
 	if !exists(nameA) {
@@ -346,7 +382,7 @@ func TestGeneratedAgentIDIsASlugOfTheRole(t *testing.T) {
 	for role, want := range map[string]string{"UI Tester": "ui-tester-1", "  pilot ": "pilot-1", "Ünïcode__Role!": "n-code-role-1", "!!!": "agent-1"} {
 		ack := env.control(t, ControlCommand{
 			ID: "spawn-" + want, Action: "agent-spawn", OrderID: "42", Role: role, Skill: "learn",
-			Model: "claude-haiku-5-5", BriefPath: "/b.md", Branch: "sub",
+			Model: "claude-haiku-5-5", Goal: "test it", Branch: "sub",
 		})
 		if ack.Status != "ok" {
 			t.Fatalf("role %q: %s", role, ack.Message)

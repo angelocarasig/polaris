@@ -125,10 +125,14 @@ An order runs at most 6 live (queued, running or blocked) agents. At most one of
 
 ### `polaris agent spawn`
 
-Queue an agent. The loop starts its session on its next cycle, with `POLARIS_ORDER_ID`, `POLARIS_AGENT_ID`, `POLARIS_ROLE`, `POLARIS_BRIEF`, `GH_REPO` and the [enforcement hooks](#polaris-enforce).
+Queue an agent. The loop writes its brief to `.polaris/state/orders/<order>/agents/<agent>/brief.md`. The brief holds the goal, success criteria, inputs, constraints, scope and report format, with the text of `--brief` as notes. Requesting an agent that is live or done again changes nothing, its brief included.
+
+The loop starts the agent's session on its next cycle, with `POLARIS_ORDER_ID`, `POLARIS_AGENT_ID`, `POLARIS_ROLE`, `POLARIS_BRIEF`, `GH_REPO` and the [enforcement hooks](#polaris-enforce). Its first message names the brief, the goal and the criteria.
+
+An agent is done only once it has run `polaris agent report`. When its session ends cleanly without a report, Polaris resumes the Claude conversation (`claude --resume`) with "Goal not met yet" and the criteria. After 3 such resumes the agent fails. A session that crashes fails the agent at once.
 
 ```
-polaris agent spawn --role <role> --skill <skill> --model <model> --brief <file> [flags]
+polaris agent spawn --role <role> --skill <skill> --model <model> --goal <goal> [flags]
 ```
 
 | Flag | Type | Default | Description |
@@ -136,11 +140,16 @@ polaris agent spawn --role <role> --skill <skill> --model <model> --brief <file>
 | `--role` | string | — | Agent role, such as `student` or `tester` (required) |
 | `--skill` | string | — | Skill the agent runs (required) |
 | `--model` | string | — | Model it runs on (required) |
-| `--brief` | string | — | The brief it reads first (required) |
+| `--goal` | string | — | The condition the agent works toward (required) |
+| `--criterion` | string, repeatable | — | A success criterion |
+| `--input` | string, repeatable | — | A path the agent reads first, such as an earlier agent's report |
+| `--constraint` | string, repeatable | — | Something the agent must not do |
+| `--scope` | string, repeatable | — | A file or area the agent works in |
+| `--report-format` | string | a summary with each criterion met or not | What the report holds |
+| `--brief` | string | — | A file whose text ends the brief, as notes |
 | `--effort` | string | — | Reasoning effort: `low`, `medium` or `high` |
 | `--branch` | string | `order` | `order` works on the order branch in the order's worktree; `sub` works on `<order-branch>--<id>` in a worktree of its own |
 | `--id` | string | `<role>-<n>` | Agent ID: lowercase letters, digits and dashes |
-| `--goal` | string | — | The condition the agent works toward |
 | `--allow-markdown` | bool | `false` | Let the agent create new markdown files |
 
 ### `polaris agent status`
@@ -186,7 +195,7 @@ polaris agent merge <id>
 
 ### `polaris agent report`
 
-Register the calling agent's report. The summary is copied to `.polaris/state/orders/<order>/<agent>/report.md`, so it outlives the agent's worktree. `--blocked` marks an agent that cannot go on without the driver.
+Register the calling agent's report. The summary is copied to `.polaris/state/orders/<order>/agents/<agent>/report.md`, beside its brief, so it outlives the agent's worktree. `--blocked` marks an agent that cannot go on without the driver.
 
 ```
 polaris agent report --summary <file> [--blocked] [--id <agent>]

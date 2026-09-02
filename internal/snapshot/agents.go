@@ -2,9 +2,43 @@ package snapshot
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
 
+	"github.com/angelocarasig/polaris/agent"
 	"github.com/angelocarasig/polaris/internal/state"
 )
+
+// handoverFiles lists an order's handover documents that exist: plan.md,
+// log.md, then each agent's brief.md and report.md, by agent ID. Never nil.
+func handoverFiles(runtimeDir, orderID string) []HandoverFile {
+	files := []HandoverFile{}
+	add := func(kind, agentID, path string) {
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return
+		}
+		rel, err := filepath.Rel(runtimeDir, path)
+		if err != nil {
+			return
+		}
+		files = append(files, HandoverFile{Kind: kind, AgentID: agentID, Path: filepath.ToSlash(rel), Bytes: info.Size(), UpdatedAt: info.ModTime().UTC()})
+	}
+	add("plan", "", agent.PlanPath(runtimeDir, orderID))
+	add("log", "", agent.LogPath(runtimeDir, orderID))
+	entries, _ := os.ReadDir(filepath.Join(agent.OrderDir(runtimeDir, orderID), "agents"))
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		id := entry.Name()
+		add("brief", id, agent.BriefPath(runtimeDir, orderID, id))
+		add("report", id, agent.ReportPath(runtimeDir, orderID, id))
+	}
+	return files
+}
 
 // simulatorsView converts the simulator pool; its leases are never nil.
 func simulatorsView(pool state.SimulatorPool) SimulatorsView {

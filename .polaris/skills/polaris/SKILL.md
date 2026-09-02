@@ -130,7 +130,7 @@ A driver acts on its order's role agents only through these. They read `POLARIS_
 
 | Command | Description |
 |---------|-------------|
-| `polaris agent spawn --role <r> --skill <s> --model <m> --brief <file>` | Queue an agent; `--effort`, `--goal`, `--id` (default `<role>-<n>`), `--branch sub` for a sub-branch worktree, `--allow-markdown`. At most 6 live agents per order, and one writer (student, tester, scribe, chronicler, pilot) on the order branch; spawn more writers with `--branch sub` |
+| `polaris agent spawn --role <r> --skill <s> --model <m> --goal <g>` | Queue an agent; Polaris writes its brief from `--goal`, `--criterion`, `--input`, `--constraint`, `--scope` (each repeatable), `--report-format` and `--brief <notes file>`. Also `--effort`, `--id` (default `<role>-<n>`), `--branch sub` for a sub-branch worktree, `--allow-markdown`. At most 6 live agents per order, and one writer (student, tester, scribe, chronicler, pilot) on the order branch; spawn more writers with `--branch sub` |
 | `polaris agent status [id]` | The agents with status, last activity, current action and report path |
 | `polaris agent steer <id> <message>` | Send a message into a running agent's session |
 | `polaris agent stop <id> [--reason <text>]` | Stop an agent and its session |
@@ -139,6 +139,10 @@ A driver acts on its order's role agents only through these. They read `POLARIS_
 | `polaris agent report --summary <file> [--blocked]` | Register the calling agent's report (`POLARIS_AGENT_ID`) |
 
 A failed or stopped agent can be spawned again under the same ID; it keeps its earlier sessions. When the order ends, its live agents stop.
+
+An agent is done only once it has run `polaris agent report`. A session that ends cleanly without a report is resumed with "goal not met yet" and its criteria, up to 3 times; then the agent fails.
+
+Handover documents live in `.polaris/state/orders/<order>/`: the driver's `plan.md` and append-only decision `log.md`, and `agents/<agent>/brief.md` and `report.md` for each agent.
 
 ### Simulators
 

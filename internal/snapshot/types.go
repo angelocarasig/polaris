@@ -137,6 +137,9 @@ type Order struct {
 	Driver *DriverView `json:"driver"`
 	// Agents are the role agents run for the order, in request order.
 	Agents []AgentView `json:"agents"`
+	// Handover are the order's handover documents: the driver's plan and
+	// log, then each agent's brief and report. Never nil.
+	Handover []HandoverFile `json:"handover"`
 }
 
 // DriverView is an order's driver session.
@@ -144,6 +147,17 @@ type DriverView struct {
 	SessionID string `json:"session_id"`
 	// Status is queued, running, blocked, done, failed or stopped.
 	Status string `json:"status"`
+}
+
+// HandoverFile is one handover document of an order. Kind is plan, log,
+// brief or report; AgentID names the agent of a brief or report. Path is
+// relative to the state directory, with forward slashes.
+type HandoverFile struct {
+	Kind      string    `json:"kind"`
+	AgentID   string    `json:"agent_id,omitempty"`
+	Path      string    `json:"path"`
+	Bytes     int64     `json:"bytes"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // SimulatorsView is the shared simulators: how many may exist and every

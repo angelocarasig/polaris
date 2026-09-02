@@ -148,19 +148,23 @@ func runRootCmd(t *testing.T, args ...string) (string, error) {
 
 func TestAgentSpawnQueuesTheAgent(t *testing.T) {
 	s := newAgentCLISession(t)
-	writeTestFile(t, filepath.Join(s.caller, "brief.md"), "# brief")
+	writeTestFile(t, filepath.Join(s.caller, "notes.md"), "Start with ReaderView.\n")
 	f := startFakeLoop(t, s.runtimeDir, okAck(`{"order_id":"42","agent_id":"student-1","status":"queued"}`))
 
 	out, err := runAgentCmd(t, "spawn", "--role", "student", "--skill", "learn", "--model", "claude-haiku-5-5",
-		"--effort", "low", "--brief", "brief.md", "--branch", "sub", "--goal", "zoom works", "--allow-markdown")
+		"--effort", "low", "--branch", "sub", "--goal", "zoom works", "--allow-markdown",
+		"--criterion", "zoom works on spreads", "--criterion", "tests pass", "--input", "gatherer report",
+		"--constraint", "no new dependencies", "--scope", "Reader/", "--report-format", "A list.", "--brief", "notes.md")
 	if err != nil {
 		t.Fatalf("spawn: %v\n%s", err, out)
 	}
 	cmd := f.only(t)
 	want := loop.ControlCommand{
 		ID: cmd.ID, At: cmd.At, Action: "agent-spawn", OrderID: "42", Role: "student", Skill: "learn",
-		Model: "claude-haiku-5-5", Effort: "low", BriefPath: filepath.Join(s.caller, "brief.md"),
-		Branch: "sub", Goal: "zoom works", AllowMarkdown: true,
+		Model: "claude-haiku-5-5", Effort: "low", Branch: "sub", Goal: "zoom works", AllowMarkdown: true,
+		Criteria: []string{"zoom works on spreads", "tests pass"}, Inputs: []string{"gatherer report"},
+		Constraints: []string{"no new dependencies"}, Scope: []string{"Reader/"}, ReportFormat: "A list.",
+		Notes: "Start with ReaderView.\n",
 	}
 	if !reflectEqualJSON(cmd, want) {
 		t.Fatalf("command = %+v\nwant %+v", cmd, want)
@@ -172,22 +176,26 @@ func TestAgentSpawnQueuesTheAgent(t *testing.T) {
 }
 
 func TestAgentSpawnRefusals(t *testing.T) {
-	s := newAgentCLISession(t)
-	if _, err := runAgentCmd(t, "spawn", "--role", "student", "--skill", "learn", "--model", "m", "--brief", "missing.md"); err == nil ||
+	newAgentCLISession(t)
+	if _, err := runAgentCmd(t, "spawn", "--role", "student", "--skill", "learn", "--model", "m", "--goal", "g", "--brief", "missing.md"); err == nil ||
 		!strings.Contains(err.Error(), "missing.md") {
-		t.Fatalf("missing brief: err = %v", err)
+		t.Fatalf("missing notes file: err = %v", err)
 	}
-	writeTestFile(t, filepath.Join(s.caller, "brief.md"), "# brief")
+	if _, err := runAgentCmd(t, "spawn", "--role", "student", "--skill", "learn", "--model", "m"); err == nil ||
+		!strings.Contains(err.Error(), "goal") {
+		t.Fatalf("no goal: err = %v", err)
+	}
+	s := newAgentCLISession(t)
 	startFakeLoop(t, s.runtimeDir, func(loop.ControlCommand) loop.ControlAck {
 		return loop.ControlAck{Status: "error", Message: `order "42" has 6 live agents`}
 	})
-	out, err := runAgentCmd(t, "spawn", "--role", "student", "--skill", "learn", "--model", "m", "--brief", "brief.md")
+	out, err := runAgentCmd(t, "spawn", "--role", "student", "--skill", "learn", "--model", "m", "--goal", "g")
 	if err == nil || !strings.Contains(err.Error(), "6 live agents") || !strings.Contains(out, `"status":"error"`) {
 		t.Fatalf("refused spawn: err %v, out %q; want the loop's refusal printed and returned", err, out)
 	}
 
 	t.Setenv("POLARIS_ORDER_ID", "")
-	if _, err := runAgentCmd(t, "spawn", "--role", "student", "--skill", "learn", "--model", "m", "--brief", "brief.md"); err == nil ||
+	if _, err := runAgentCmd(t, "spawn", "--role", "student", "--skill", "learn", "--model", "m", "--goal", "g"); err == nil ||
 		!strings.Contains(err.Error(), "--order") {
 		t.Fatalf("no order: err = %v", err)
 	}
@@ -230,7 +238,7 @@ func TestAgentReportCopiesTheSummaryIntoState(t *testing.T) {
 		t.Fatalf("report: %v\n%s", err, out)
 	}
 	cmd := f.only(t)
-	wantPath := filepath.Join(s.runtimeDir, "orders", "42", "student-1", "report.md")
+	wantPath := filepath.Join(s.runtimeDir, "orders", "42", "agents", "student-1", "report.md")
 	if cmd.Action != "agent-report" || cmd.AgentID != "student-1" || cmd.ReportPath != wantPath || !cmd.Blocked {
 		t.Fatalf("command = %+v, want a blocked report at %s", cmd, wantPath)
 	}
