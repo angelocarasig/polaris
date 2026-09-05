@@ -20,9 +20,11 @@ type SimulatorDriver interface {
 }
 
 // simRunner holds the clones the loop made, by lease ID, so it can delete
-// each once its lease ends.
+// each once its lease ends, and the clones whose delete failed, by UDID,
+// to try again each cycle.
 type simRunner struct {
-	clones map[string]simulator.Device
+	clones         map[string]simulator.Device
+	pendingDeletes map[string]simulator.Device
 }
 
 // runSimulators keeps the simulators in step with the leases in canonical
@@ -37,6 +39,12 @@ func (l *Loop) runSimulators(ctx context.Context) error {
 	}
 	if err := l.syncSimCapacity(); err != nil {
 		return err
+	}
+	// A delete that fails again is added back, so go over a copy.
+	pending := l.sims.pendingDeletes
+	l.sims.pendingDeletes = map[string]simulator.Device{}
+	for _, clone := range pending {
+		l.deleteClone(ctx, clone, "an earlier delete failed")
 	}
 	for leaseID, clone := range l.sims.clones {
 		if lease, ok := l.simLease(leaseID); ok && lease.Status == state.SimHeld {
@@ -62,6 +70,11 @@ func (l *Loop) runSimulators(ctx context.Context) error {
 			continue
 		}
 		udid, err := l.deps.Simulators.Clone(ctx, ios.GoldenSimulator, lease.Name)
+		if err != nil && ctx.Err() != nil {
+			// The loop is shutting down: the clone was cut short, not
+			// refused. The lease stays cloning for the next loop.
+			return ctx.Err()
+		}
 		if err != nil {
 			l.logger.Warn("clone simulator failed", "lease", lease.LeaseID, "name", lease.Name, "error", err)
 			if err := l.emitOrderEvent(ingest.EventSimCloneFailed, reducer.SimLeasePayload{LeaseID: lease.LeaseID, Error: err.Error()}); err != nil {
@@ -82,21 +95,29 @@ func (l *Loop) runSimulators(ctx context.Context) error {
 }
 
 // syncSimCapacity records [proof.ios] simulators in canonical state, or 0
-// without [proof.ios].
+// without [proof.ios], with this project's tag.
 func (l *Loop) syncSimCapacity() error {
-	want := 0
+	want := reducer.SimCapacityPayload{Project: l.simProject()}
 	if ios := l.config.Proof.IOS; ios != nil {
-		want = ios.Simulators
+		want.Capacity = ios.Simulators
 	}
-	if l.canonical.Simulators.Capacity == want {
+	if pool := l.canonical.Simulators; pool.Capacity == want.Capacity && pool.Project == want.Project {
 		return nil
 	}
-	return l.emitOrderEvent(ingest.EventSimCapacitySet, reducer.SimCapacityPayload{Capacity: want})
+	return l.emitOrderEvent(ingest.EventSimCapacitySet, want)
 }
 
+// simProject is this project's tag in its clones' names.
+func (l *Loop) simProject() string {
+	return state.SimProjectTag(l.projectDir)
+}
+
+// deleteClone deletes a clone. A failed delete is kept and tried again the
+// next cycle.
 func (l *Loop) deleteClone(ctx context.Context, clone simulator.Device, why string) {
 	if err := l.deps.Simulators.Delete(ctx, clone.UDID); err != nil {
-		l.logger.Warn("delete simulator failed", "name", clone.Name, "udid", clone.UDID, "error", err)
+		l.logger.Warn("delete simulator failed; trying again next cycle", "name", clone.Name, "udid", clone.UDID, "error", err)
+		l.sims.pendingDeletes[clone.UDID] = clone
 		return
 	}
 	l.logger.Info("simulator deleted", "name", clone.Name, "udid", clone.UDID, "reason", why)
@@ -104,9 +125,8 @@ func (l *Loop) deleteClone(ctx context.Context, clone simulator.Device, why stri
 
 // sweepSimulators runs at startup. It adopts the clones of held leases,
 // fails a held lease whose clone is gone, and deletes every other clone of
-// this project's orders: a clone named
-// polaris-<order> or polaris-<order>-<holder> for an order in canonical
-// state, which holds no lease. Simulators of other projects, the golden
+// this project: a simulator named with this project's tag that holds no
+// lease, whatever its order. Simulators of other projects, the golden
 // simulator and every simulator not so named are left alone.
 func (l *Loop) sweepSimulators(ctx context.Context) {
 	ios := l.config.Proof.IOS
@@ -130,7 +150,7 @@ func (l *Loop) sweepSimulators(ctx context.Context) {
 			delete(held, device)
 			continue
 		}
-		if device.Name == ios.GoldenSimulator || !l.ownsCloneName(device.Name) {
+		if device.Name == ios.GoldenSimulator || !strings.HasPrefix(device.Name, state.SimProjectPrefix(l.simProject())) {
 			continue
 		}
 		l.deleteClone(ctx, device, "no lease holds it")
@@ -143,18 +163,6 @@ func (l *Loop) sweepSimulators(ctx context.Context) {
 			l.logger.Warn("record lost simulator failed", "lease", leaseID, "error", err)
 		}
 	}
-}
-
-// ownsCloneName reports whether name is a clone of one of this project's
-// orders.
-func (l *Loop) ownsCloneName(name string) bool {
-	for orderID := range l.canonical.Orders {
-		prefix := state.SimClonePrefix + orderID
-		if name == prefix || strings.HasPrefix(name, prefix+"-") {
-			return true
-		}
-	}
-	return false
 }
 
 func (l *Loop) simLease(leaseID string) (state.SimLease, bool) {

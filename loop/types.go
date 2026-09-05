@@ -162,6 +162,8 @@ type WorktreeManager interface {
 	Cleanup(name string, opts ...worktree.CleanupOpts) error
 	// Head returns the commit checked out in the named worktree.
 	Head(name string) (string, error)
+	// Status lists the named worktree's uncommitted and untracked paths.
+	Status(name string) ([]string, error)
 	// CommitAll commits every change in the named worktree and returns its
 	// head. A clean worktree makes no commit.
 	CommitAll(name, message string) (string, error)

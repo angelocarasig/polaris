@@ -119,6 +119,28 @@ func TestMergeBranchRefusesADirtyWorktree(t *testing.T) {
 	}
 }
 
+// TestStatusListsUncommittedPaths lists the worktree's uncommitted and
+// untracked paths, leaving out what CommitAll never commits, such as the
+// settings link Create adds.
+func TestStatusListsUncommittedPaths(t *testing.T) {
+	skipWorktreeIntegrationShort(t)
+	dir := setupTestRepo(t)
+	writeFile(t, filepath.Join(dir, ".claude", "settings.local.json"), "{}")
+	app := &App{Root: dir, Quiet: true}
+	if err := app.Create("order--a", CreateOpts{Branch: "order--a"}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	clean, err := app.Status("order--a")
+	if err != nil || len(clean) != 0 {
+		t.Fatalf("Status of a fresh worktree = %q, %v; want nothing", clean, err)
+	}
+	writeFile(t, filepath.Join(WorktreePath(dir, "order--a"), "wip file.swift"), "let wip = 1\n")
+	dirty, err := app.Status("order--a")
+	if err != nil || !reflect.DeepEqual(dirty, []string{"wip file.swift"}) {
+		t.Fatalf("Status = %q, %v; want the new file", dirty, err)
+	}
+}
+
 func TestMergeBranchUnknownBranch(t *testing.T) {
 	orderWT, _ := mergeFixture(t)
 	_, err := MergeBranch(context.Background(), orderWT, "order--ghost", "merge")

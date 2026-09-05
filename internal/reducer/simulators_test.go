@@ -10,11 +10,14 @@ import (
 	"github.com/angelocarasig/polaris/internal/state"
 )
 
+// testProject is the project tag leaseOrder's clones are named with.
+const testProject = "abcd1234"
+
 // leaseOrder is agentOrder with simulator capacity 2 and four running
 // pilots, p1 to p4, on sub-branches. Its events use IDs 1 to 9.
 func leaseOrder(t *testing.T) state.State {
 	t.Helper()
-	events := []ingest.StateEvent{agentEvent(1, ingest.EventSimCapacitySet, map[string]any{"capacity": 2})}
+	events := []ingest.StateEvent{agentEvent(1, ingest.EventSimCapacitySet, map[string]any{"capacity": 2, "project": testProject})}
 	for i := 1; i <= 4; i++ {
 		id := fmt.Sprintf("p%d", i)
 		events = append(events,
@@ -70,7 +73,7 @@ func TestSimLeasesHonourTheCapInRequestOrder(t *testing.T) {
 	p1 := current.Simulators.Leases[0]
 	at := simRequest(10, "p1").Timestamp
 	want := state.SimLease{
-		LeaseID: "sim-10", OrderID: agentOrderID, AgentID: "p1", Name: "polaris-ALE-12-p1", Status: state.SimCloning,
+		LeaseID: "sim-10", OrderID: agentOrderID, AgentID: "p1", Project: testProject, Name: "polaris-abcd1234-ALE-12-p1", Status: state.SimCloning,
 		RequestedAt: at, GrantedAt: at,
 	}
 	if !reflect.DeepEqual(p1, want) {
@@ -88,7 +91,7 @@ func TestSimLeasesHonourTheCapInRequestOrder(t *testing.T) {
 	}
 
 	// A larger capacity grants waiting requests at once.
-	current = reduceValid(t, current, agentEvent(16, ingest.EventSimCapacitySet, map[string]any{"capacity": 3}))
+	current = reduceValid(t, current, agentEvent(16, ingest.EventSimCapacitySet, map[string]any{"capacity": 3, "project": testProject}))
 	if got, want := leaseStatuses(current), []string{"p2:cloning", "p3:cloning", "p4:cloning"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("leases after capacity 3 = %v, want %v", got, want)
 	}
@@ -166,7 +169,7 @@ func TestSimLeasesAreReclaimedWhenTheirHolderEnds(t *testing.T) {
 	t.Run("stage completed", func(t *testing.T) {
 		current := reduceValid(t, leaseOrder(t),
 			agentEvent(10, ingest.EventSimRequested, map[string]any{"order_id": agentOrderID, "task_key": "drive"}))
-		if got := current.Simulators.Leases[0]; got.TaskKey != "drive" || got.Name != "polaris-ALE-12-drive" {
+		if got := current.Simulators.Leases[0]; got.TaskKey != "drive" || got.Name != "polaris-abcd1234-ALE-12-drive" {
 			t.Fatalf("stage lease = %+v", got)
 		}
 		next := reduceValid(t, current, agentEvent(11, ingest.EventStageCompleted, map[string]any{
@@ -182,7 +185,7 @@ func TestSimLeasesAreReclaimedWhenTheirHolderEnds(t *testing.T) {
 // freeing its slot for the next waiting lease; a lease not held ignores it.
 func TestLostCloneFailsItsLease(t *testing.T) {
 	current := reduceValid(t, leaseOrder(t),
-		agentEvent(1, ingest.EventSimCapacitySet, map[string]any{"capacity": 1}),
+		agentEvent(1, ingest.EventSimCapacitySet, map[string]any{"capacity": 1, "project": testProject}),
 		simRequest(10, "p1"), simRequest(11, "p2"),
 		simLease(12, ingest.EventSimCloned, "sim-10", map[string]any{"udid": "U1"}),
 	)
@@ -196,6 +199,32 @@ func TestLostCloneFailsItsLease(t *testing.T) {
 	}
 	if got := lost.Simulators.Leases[0]; got.Error != "clone deleted outside polaris" || got.UDID != "" {
 		t.Fatalf("lost lease = %+v, want the error and no udid", got)
+	}
+}
+
+// TestALeaseKeepsTheProjectItWasNamedFor keeps a lease's name when the
+// project tag changes, as when the project folder moves; leases requested
+// after are named for the new tag.
+func TestALeaseKeepsTheProjectItWasNamedFor(t *testing.T) {
+	moved := reduceValid(t, leaseOrder(t),
+		simRequest(10, "p1"),
+		agentEvent(11, ingest.EventSimCapacitySet, map[string]any{"capacity": 2, "project": "ffff0000"}),
+		simRequest(12, "p2"),
+	)
+	if got := []string{moved.Simulators.Leases[0].Name, moved.Simulators.Leases[1].Name}; !reflect.DeepEqual(got, []string{
+		"polaris-abcd1234-ALE-12-p1", "polaris-ffff0000-ALE-12-p2",
+	}) {
+		t.Fatalf("names = %q", got)
+	}
+}
+
+// TestSimRequestWithoutAProjectIsRefused refuses a lease before the loop has
+// recorded the project's tag: its clone could not be told apart.
+func TestSimRequestWithoutAProjectIsRefused(t *testing.T) {
+	current := leaseOrder(t)
+	current.Simulators.Project = ""
+	if _, _, err := Reduce(current, simRequest(10, "p1")); err == nil || !strings.Contains(err.Error(), "project") {
+		t.Fatalf("err = %v, want a refusal for the missing project tag", err)
 	}
 }
 

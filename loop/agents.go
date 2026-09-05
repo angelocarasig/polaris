@@ -39,6 +39,9 @@ type agentRunner struct {
 	// retiring holds sessions being stopped, by session ID: their agent
 	// stopped, ended with its order, or was requested again.
 	retiring map[string]*retiringSession
+	// keptDirty are the warnings about agent worktrees an ended order kept
+	// for their uncommitted changes, by worktree name.
+	keptDirty map[string]string
 	// orphans are sessions of an earlier loop being stopped, by session ID,
 	// with when they were asked to stop. They are signalled only through
 	// their recorded identity.
@@ -50,11 +53,14 @@ type agentRunner struct {
 type agentHandle struct {
 	session  loopruntime.SessionHandle
 	worktree string
+	// writer is whether the agent's role may change its branch.
+	writer bool
 }
 
 type retiringSession struct {
 	session  loopruntime.SessionHandle
 	worktree string
+	writer   bool
 	stopAt   time.Time
 	killSent bool
 }
@@ -112,7 +118,7 @@ func (l *Loop) runAgents(ctx context.Context) error {
 // current one. Its end is not recorded: the agent has moved on.
 func (l *Loop) retireAgentSession(handle *agentHandle) {
 	session := handle.session
-	l.agents.retiring[session.ID()] = &retiringSession{session: session, worktree: handle.worktree, stopAt: l.deps.Now()}
+	l.agents.retiring[session.ID()] = &retiringSession{session: session, worktree: handle.worktree, writer: handle.writer, stopAt: l.deps.Now()}
 	if err := session.Terminate(); err != nil {
 		l.logger.Warn("stop agent session failed", "session", session.ID(), "error", err)
 	}
@@ -142,12 +148,22 @@ func (l *Loop) removeFinishedAgentWorktrees() {
 				continue
 			}
 			if _, err := os.Stat(l.worktreePath(name)); err != nil {
+				delete(l.agents.keptDirty, name)
+				continue
+			}
+			// Uncommitted work is never thrown away: the worktree stays until
+			// someone commits or removes it. Once its order has ended nobody
+			// will, so the order's log and the warnings say so.
+			if dirty, err := l.deps.Worktree.Status(name); err != nil || len(dirty) > 0 {
+				l.logger.Warn("agent worktree kept: it has uncommitted changes", "order", orderID, "agent", agent.ID, "worktree", name, "changes", dirty, "error", err)
+				if order.Status.IsTerminal() {
+					l.noteKeptWorktree(orderID, agent.ID, name, dirty)
+				}
 				continue
 			}
 			opts := worktree.CleanupOpts{KeepBranch: true}
 			if !order.Status.IsTerminal() {
-				merged, err := l.deps.Worktree.IsAncestor(orderWorktree, agent.Branch, orderBranch)
-				if err != nil || !merged {
+				if !l.agentBranchMerged(orderWorktree, name, agent) {
 					continue
 				}
 				// Merged into the order branch, though not into main, which
@@ -158,9 +174,70 @@ func (l *Loop) removeFinishedAgentWorktrees() {
 				l.logger.Warn("remove agent worktree failed", "order", orderID, "agent", agent.ID, "worktree", name, "error", err)
 				continue
 			}
+			delete(l.agents.keptDirty, name)
 			l.logger.Info("agent worktree removed", "order", orderID, "agent", agent.ID, "worktree", name, "branch_kept", opts.KeepBranch)
 		}
 	}
+}
+
+// noteKeptWorktree records, once, that an ended order keeps an agent's
+// worktree because it has uncommitted changes: a line in the order's log,
+// and a warning until the worktree is gone.
+func (l *Loop) noteKeptWorktree(orderID, agentID, name string, dirty []string) {
+	if _, noted := l.agents.keptDirty[name]; noted {
+		return
+	}
+	path := l.worktreePath(name)
+	l.agents.keptDirty[name] = fmt.Sprintf("order %s ended, but agent %s's worktree %s has uncommitted changes; commit or remove them, and Polaris removes the worktree", orderID, agentID, path)
+	line := fmt.Sprintf("- %s polaris: kept agent %s's worktree %s: it has uncommitted changes (%s). Commit or remove them, and Polaris removes the worktree.\n",
+		l.deps.Now().UTC().Format(time.RFC3339), agentID, path, strings.Join(dirty, ", "))
+	if err := appendFile(agentwatch.LogPath(l.runtimeDir, orderID), line); err != nil {
+		l.logger.Warn("append to order log failed", "order", orderID, "error", err)
+	}
+}
+
+// keptWorktreeWarnings are the warnings about kept agent worktrees, sorted.
+func (l *Loop) keptWorktreeWarnings() []string {
+	warnings := make([]string, 0, len(l.agents.keptDirty))
+	for _, w := range l.agents.keptDirty {
+		warnings = append(warnings, w)
+	}
+	sort.Strings(warnings)
+	return warnings
+}
+
+// appendFile adds text to the end of the file at path, creating it and its
+// directory when missing.
+func appendFile(path, text string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := file.WriteString(text); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
+}
+
+// agentBranchMerged reports whether an agent's sub-branch holds commits of
+// its own, past the commit it started from, and the order branch holds them
+// all. A branch with none is not merged, though the order branch holds its
+// start.
+func (l *Loop) agentBranchMerged(orderWorktree, agentWorktree string, agent state.AgentNode) bool {
+	head, err := l.deps.Worktree.Head(agentWorktree)
+	if err != nil || agent.BaseSHA == "" || head == agent.BaseSHA {
+		return false
+	}
+	orderHead, err := l.deps.Worktree.Head(orderWorktree)
+	if err != nil {
+		return false
+	}
+	merged, err := l.deps.Worktree.IsAncestor(orderWorktree, head, orderHead)
+	return err == nil && merged
 }
 
 // reapStoppedAgentSessions forgets stopped sessions that exited, and kills
@@ -270,10 +347,10 @@ func (l *Loop) resumeAgent(ctx context.Context, ref state.AgentRef, agent state.
 	req := l.agentDispatchRequest(order, agent, handle.worktree)
 	if claudeID, err := dispatcher.ClaudeSessionID(l.runtimeDir, handle.session.ID()); err == nil {
 		req.ResumeSessionID = claudeID
-		req.Prompt = goalNotMetPrompt(agent)
+		req.Prompt = agentwatch.GoalNotMet(agent.Goal, agent.Criteria)
 	} else {
 		l.logger.Warn("agent session has no claude session to resume; starting afresh", "order", ref.OrderID, "agent", ref.AgentID, "error", err)
-		req.Prompt += "\n\n" + goalNotMetPrompt(agent)
+		req.Prompt += "\n\n" + agentwatch.GoalNotMet(agent.Goal, agent.Criteria)
 	}
 	session, _, err := l.dispatchSession(ctx, req)
 	if err != nil {
@@ -281,7 +358,7 @@ func (l *Loop) resumeAgent(ctx context.Context, ref state.AgentRef, agent state.
 			OrderID: ref.OrderID, AgentID: ref.AgentID, SessionID: handle.session.ID(), Error: "resume: " + err.Error(),
 		})
 	}
-	l.agents.handles[ref] = &agentHandle{session: session, worktree: handle.worktree}
+	l.agents.handles[ref] = &agentHandle{session: session, worktree: handle.worktree, writer: handle.writer}
 	l.wakeWhenDone(session)
 	l.logger.Info("agent resumed", "order", ref.OrderID, "agent", ref.AgentID, "session", session.ID(), "resumes", agent.Resumes+1)
 	return l.emitOrderEvent(ingest.EventAgentResumed, reducer.AgentEventPayload{
@@ -335,16 +412,21 @@ func (l *Loop) startAgent(ctx context.Context, ref state.AgentRef) error {
 		l.logger.Info("agent waits for an earlier launch to stop", "order", ref.OrderID, "agent", ref.AgentID)
 		return nil
 	}
-	name, err := l.prepareAgentWorktree(order, agent)
+	writer := state.WritesCode(agent.Role)
+	if l.writerStillLeaving(order, agent, writer) {
+		l.logger.Info("agent waits for a stopped writer to leave its worktree", "order", ref.OrderID, "agent", ref.AgentID)
+		return nil
+	}
+	name, base, err := l.prepareAgentWorktree(order, agent)
 	if err == nil {
 		var session loopruntime.SessionHandle
 		session, _, err = l.dispatchSession(ctx, l.agentDispatchRequest(order, agent, name))
 		if err == nil {
-			l.agents.handles[ref] = &agentHandle{session: session, worktree: name}
+			l.agents.handles[ref] = &agentHandle{session: session, worktree: name, writer: writer}
 			l.wakeWhenDone(session)
 			l.logger.Info("agent started", "order", ref.OrderID, "agent", ref.AgentID, "session", session.ID(), "worktree", name)
 			return l.emitOrderEvent(ingest.EventAgentStarted, reducer.AgentEventPayload{
-				OrderID: ref.OrderID, AgentID: ref.AgentID, SessionID: session.ID(), Worktree: name,
+				OrderID: ref.OrderID, AgentID: ref.AgentID, SessionID: session.ID(), Worktree: name, BaseSHA: base,
 			})
 		}
 	}
@@ -354,10 +436,32 @@ func (l *Loop) startAgent(ctx context.Context, ref state.AgentRef) error {
 	})
 }
 
+// writerStillLeaving reports whether a writer agent would start in a
+// worktree where a stopped writer's session still runs: one writer at a
+// time, the one leaving included.
+func (l *Loop) writerStillLeaving(order state.OrderNode, agent state.AgentNode, writer bool) bool {
+	if !writer {
+		return false
+	}
+	target := orderWorktreeName(order.OrderID)
+	if order.Delivery == nil || agent.Branch != order.Delivery.Branch {
+		target += "--" + agent.ID
+	}
+	for _, r := range l.agents.retiring {
+		if r.writer && r.worktree == target {
+			return true
+		}
+	}
+	return false
+}
+
 // prepareAgentWorktree returns the worktree an agent runs in. An agent on
 // the order branch shares the order's worktree; one on a sub-branch gets a
 // worktree of its own on that branch, started from the order branch.
-func (l *Loop) prepareAgentWorktree(order state.OrderNode, agent state.AgentNode) (string, error) {
+//
+// It also returns the commit a sub-branch it creates starts from, so the
+// agent's own commits can be told apart; "" when it created nothing.
+func (l *Loop) prepareAgentWorktree(order state.OrderNode, agent state.AgentNode) (name, base string, err error) {
 	orderWorktree := orderWorktreeName(order.OrderID)
 	orderBranch := ""
 	if order.Delivery != nil {
@@ -365,21 +469,25 @@ func (l *Loop) prepareAgentWorktree(order state.OrderNode, agent state.AgentNode
 	}
 	if agent.Branch == "" || agent.Branch == orderBranch {
 		if orderBranch == "" {
-			return "", fmt.Errorf("order %s has no branch yet; its driver starts it", order.OrderID)
+			return "", "", fmt.Errorf("order %s has no branch yet; its driver starts it", order.OrderID)
 		}
 		if _, err := l.ensureWorktree(orderWorktree, orderBranch); err != nil {
-			return "", fmt.Errorf("prepare order worktree %s: %w", orderWorktree, err)
+			return "", "", fmt.Errorf("prepare order worktree %s: %w", orderWorktree, err)
 		}
-		return orderWorktree, nil
+		return orderWorktree, "", nil
 	}
-	name := orderWorktree + "--" + agent.ID
+	name = orderWorktree + "--" + agent.ID
 	if _, err := os.Stat(l.worktreePath(name)); err == nil {
-		return name, nil
+		return name, "", nil
 	}
 	if err := l.deps.Worktree.Create(name, worktree.CreateOpts{Branch: agent.Branch, From: orderBranch}); err != nil && !isWorktreeAlreadyExistsError(err) {
-		return "", fmt.Errorf("create worktree %s on %s: %w", name, agent.Branch, err)
+		return "", "", fmt.Errorf("create worktree %s on %s: %w", name, agent.Branch, err)
 	}
-	return name, nil
+	base, err = l.deps.Worktree.Head(name)
+	if err != nil {
+		return "", "", fmt.Errorf("read start of %s: %w", agent.Branch, err)
+	}
+	return name, base, nil
 }
 
 // agentDispatchRequest is the session request for an agent: its skill and
@@ -398,7 +506,7 @@ func (l *Loop) agentDispatchRequest(order state.OrderNode, agent state.AgentNode
 	if agent.Goal != "" {
 		fmt.Fprintf(&prompt, "\nYour goal: %s\n", agent.Goal)
 	}
-	prompt.WriteString(criteriaList(agent.Criteria))
+	prompt.WriteString(agentwatch.CriteriaList(agent.Criteria))
 	prompt.WriteString("\nYou are done only when you have registered your report with `polaris agent report --summary <file>` " +
 		"(with `--blocked` if you cannot go on without the driver). Ending without a report counts as not done.")
 
@@ -439,29 +547,6 @@ func (l *Loop) agentDispatchRequest(order state.OrderNode, agent state.AgentNode
 		Title:          order.Title,
 		EnvVars:        env,
 	}
-}
-
-// criteriaList is the success criteria as a markdown list after a heading
-// line, or "" without criteria.
-func criteriaList(criteria []string) string {
-	if len(criteria) == 0 {
-		return ""
-	}
-	var out strings.Builder
-	out.WriteString("Success criteria:\n")
-	for _, c := range criteria {
-		fmt.Fprintf(&out, "- %s\n", c)
-	}
-	return out.String()
-}
-
-// goalNotMetPrompt is the turn that resumes an agent whose session ended
-// without a report.
-func goalNotMetPrompt(agent state.AgentNode) string {
-	return "Goal not met yet: your session ended without a report. Your goal: " + agent.Goal + "\n" +
-		criteriaList(agent.Criteria) +
-		"Keep working until it is met, then register your report with `polaris agent report --summary <file>`. " +
-		"If you cannot go on without the driver, report with `--blocked` and say what you need."
 }
 
 // agentSessionName names the session of the agent's next attempt. The

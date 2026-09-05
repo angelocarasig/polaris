@@ -1,7 +1,10 @@
 package state
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"path/filepath"
 	"time"
 )
 
@@ -32,15 +35,33 @@ func (s SimLeaseStatus) HasSlot() bool {
 	return s == SimCloning || s == SimHeld
 }
 
-// SimClonePrefix starts every clone's name. Polaris deletes simulators so
-// named that hold no lease.
+// SimClonePrefix starts every clone's name. The golden simulator must not
+// use it.
 const SimClonePrefix = "polaris-"
+
+// SimProjectTag is a short stable tag for the project at root. Every
+// project on a Mac shares the simulator namespace, so a clone's name
+// carries its project's tag, and a project deletes only clones with its
+// own.
+func SimProjectTag(root string) string {
+	sum := sha256.Sum256([]byte(filepath.Clean(root)))
+	return hex.EncodeToString(sum[:4])
+}
+
+// SimProjectPrefix starts the name of every clone of the project tagged
+// project, and of no other project's.
+func SimProjectPrefix(project string) string {
+	return SimClonePrefix + project + "-"
+}
 
 // SimulatorPool is the leases on clones of the [proof.ios] golden
 // simulator, shared by every order: at most Capacity hold a slot at once,
 // and waiting leases get one in request order.
 type SimulatorPool struct {
 	Capacity int `json:"capacity"`
+	// Project is the project's SimProjectTag, which new leases' clones are
+	// named with.
+	Project string `json:"project"`
 	// Leases are in request order.
 	Leases []SimLease `json:"leases"`
 }
@@ -53,7 +74,11 @@ type SimLease struct {
 	OrderID string `json:"order_id"`
 	AgentID string `json:"agent_id"`
 	TaskKey string `json:"task_key"`
-	// Name is the clone's simulator name, SimCloneName of the holder.
+	// Project is the project tag the clone is named with, the pool's when
+	// the lease was requested.
+	Project string `json:"project"`
+	// Name is the clone's simulator name, SimCloneName of the project and
+	// holder.
 	Name   string         `json:"name"`
 	Status SimLeaseStatus `json:"status"`
 	// UDID is the clone's, once held.
@@ -73,9 +98,10 @@ func (l SimLease) Holder() string {
 	return l.TaskKey
 }
 
-// SimCloneName is the clone's name for holder of order.
-func SimCloneName(orderID, holder string) string {
-	return SimClonePrefix + orderID + "-" + holder
+// SimCloneName is the clone's name for holder of order in the project
+// tagged project.
+func SimCloneName(project, orderID, holder string) string {
+	return SimProjectPrefix(project) + orderID + "-" + holder
 }
 
 // Behind names the holder just ahead of a waiting lease in the queue, as
@@ -122,12 +148,14 @@ func (s *State) validateSimulators() error {
 			return fmt.Errorf("simulator lease %q names both an agent and a stage", id)
 		case lease.Status == SimHeld && lease.UDID == "":
 			return fmt.Errorf("simulator lease %q is held but has no udid", id)
+		case lease.Project == "":
+			return fmt.Errorf("simulator lease %q names no project", id)
 		}
 		order, ok := s.Orders[lease.OrderID]
 		if !ok {
 			return fmt.Errorf("simulator lease %q names order %q, which is not in the state", id, lease.OrderID)
 		}
-		if want := SimCloneName(lease.OrderID, lease.Holder()); lease.Name != want {
+		if want := SimCloneName(lease.Project, lease.OrderID, lease.Holder()); lease.Name != want {
 			return fmt.Errorf("simulator lease %q clone is named %q, not %q", id, lease.Name, want)
 		}
 		seen[id] = true

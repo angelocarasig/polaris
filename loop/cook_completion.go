@@ -16,6 +16,9 @@ import (
 )
 
 func (l *Loop) drainCompletions(ctx context.Context) error {
+	if err := l.releaseHeldCompletions(ctx); err != nil {
+		return err
+	}
 	drainedAny := false
 	for {
 		select {
@@ -77,10 +80,49 @@ func (l *Loop) applyStageResult(ctx context.Context, result StageResult) error {
 	if cook.generation != result.Generation {
 		return nil
 	}
+	if l.holdForOrderBranchWriter(cook, result) {
+		return nil
+	}
 	l.trackCookCompleted(cook, result)
 	delete(l.cooks.activeCooksByOrder, cook.orderID)
 	if err := l.handleCompletion(ctx, cook, result.Status, string(result.Status)); err != nil {
 		return l.failCompletion(ctx, cook, err)
+	}
+	return nil
+}
+
+// holdForOrderBranchWriter holds the result of a stage that finished in the
+// order worktree while a writer agent works there: committing now would
+// sweep the writer's unfinished files into the stage's commit. The stage
+// stays running, its cook active, until the writer ends.
+func (l *Loop) holdForOrderBranchWriter(cook *cookHandle, result StageResult) bool {
+	if result.Status != StageResultCompleted || isScheduleStage(cook.stage) || cook.worktreeName != orderWorktreeName(cook.orderID) {
+		return false
+	}
+	writer, busy := l.canonical.Orders[cook.orderID].OrderBranchWriter()
+	if !busy {
+		return false
+	}
+	if _, held := l.cooks.heldCompletions[cook.orderID]; !held {
+		l.logger.Info("stage finished; its completion waits for the writer agent on the order branch",
+			"order", cook.orderID, "stage", cook.stageIndex, "agent", writer.ID)
+	}
+	l.cooks.heldCompletions[cook.orderID] = result
+	return true
+}
+
+// releaseHeldCompletions applies the held results of orders that no longer
+// have a writer on the order branch: it ended, or the order ended and
+// stopped it.
+func (l *Loop) releaseHeldCompletions(ctx context.Context) error {
+	for orderID, result := range l.cooks.heldCompletions {
+		if _, busy := l.canonical.Orders[orderID].OrderBranchWriter(); busy {
+			continue
+		}
+		delete(l.cooks.heldCompletions, orderID)
+		if err := l.applyStageResult(ctx, result); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -257,19 +299,12 @@ func stageCompletedPayload(cook *cookHandle, headSHA, baseSHA string) map[string
 // was clean. Nothing merges into the integration branch: the order is
 // reviewed as one PR. A land stage's branch is not rewritten: it reports
 // merged only after GitHub squash-merged it with its own message.
-//
-// While a writer agent works on the order branch, the order worktree holds
-// its unfinished files: the stage commits nothing and rewrites no message,
-// and its changes are committed with the next stage after the writer ends.
+// A stage never gets here while a writer agent works on the order branch:
+// holdForOrderBranchWriter holds its completion until the writer ends.
 func (l *Loop) commitStage(cook *cookHandle) (string, error) {
 	name := strings.TrimSpace(cook.worktreeName)
 	if name == "" {
 		return "", nil
-	}
-	if writer, busy := l.canonical.Orders[cook.orderID].OrderBranchWriter(); busy && name == orderWorktreeName(cook.orderID) {
-		l.logger.Info("stage leaves the order worktree uncommitted while a writer agent works there",
-			"order", cook.orderID, "stage", cook.stageIndex, "agent", writer.ID)
-		return l.deps.Worktree.Head(name)
 	}
 	head, err := l.deps.Worktree.CommitAll(name, stageCommitMessage(cook.orderID, cook.stage.TaskKey))
 	if err != nil || l.isLandStage(cook) {

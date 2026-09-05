@@ -1,6 +1,7 @@
 package reducer
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -9,9 +10,12 @@ import (
 	"github.com/angelocarasig/polaris/internal/state"
 )
 
-// SimCapacityPayload is the payload of sim_capacity_set.
+// SimCapacityPayload is the payload of sim_capacity_set: the configured
+// number of simulators, and the project's tag, which new clones are named
+// with.
 type SimCapacityPayload struct {
-	Capacity int `json:"capacity"`
+	Capacity int    `json:"capacity"`
+	Project  string `json:"project"`
 }
 
 // SimRequestedPayload is the payload of sim_requested: the holder, an agent
@@ -45,6 +49,7 @@ func reduceSimCapacitySet(current state.State, event ingest.StateEvent) (state.S
 	}
 	next := current.Clone()
 	next.Simulators.Capacity = payload.Capacity
+	next.Simulators.Project = strings.TrimSpace(payload.Project)
 	grantSimSlots(&next, event)
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
@@ -69,7 +74,10 @@ func reduceSimRequested(current state.State, event ingest.StateEvent) (state.Sta
 	if err := checkSimHolder(current, lease); err != nil {
 		return current, nil, err
 	}
-	lease.Name = state.SimCloneName(lease.OrderID, lease.Holder())
+	if lease.Project = current.Simulators.Project; lease.Project == "" {
+		return current, nil, errors.New("simulator request before the project's tag was recorded; its clone could not be told from other projects'")
+	}
+	lease.Name = state.SimCloneName(lease.Project, lease.OrderID, lease.Holder())
 
 	next := current.Clone()
 	leases := next.Simulators.Leases[:0]

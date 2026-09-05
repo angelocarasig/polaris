@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -128,20 +129,39 @@ func (s Simctl) df() string {
 	return s.Df
 }
 
-// FreeBytes is the space available on path's volume, from POSIX df.
+// FreeBytes is the space available on path's volume, from POSIX df. The
+// filesystem name and the mount point may hold spaces, so the line is read
+// from its Capacity column, "<n>%", which follows three numbers: blocks,
+// used and available.
 func FreeBytes(ctx context.Context, df, path string) (int64, error) {
 	out, err := exec.CommandContext(ctx, df, "-Pk", path).Output()
 	if err != nil {
 		return 0, fmt.Errorf("check free disk space on %s: %w", path, err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	fields := strings.Fields(lines[len(lines)-1])
-	if len(lines) < 2 || len(fields) < 4 {
+	if len(lines) < 2 {
 		return 0, errors.New("df printed no volume line: " + strings.TrimSpace(string(out)))
 	}
-	kb, err := strconv.ParseInt(fields[3], 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("df available %q is not a number", fields[3])
+	fields := strings.Fields(lines[len(lines)-1])
+	for i := 4; i < len(fields); i++ {
+		if !capacityField.MatchString(fields[i]) {
+			continue
+		}
+		numbers := fields[i-3 : i]
+		values := make([]int64, 0, 3)
+		for _, n := range numbers {
+			v, err := strconv.ParseInt(n, 10, 64)
+			if err != nil {
+				break
+			}
+			values = append(values, v)
+		}
+		if len(values) == 3 {
+			return values[2] * 1024, nil
+		}
 	}
-	return kb * 1024, nil
+	return 0, errors.New("df volume line has no capacity column: " + lines[len(lines)-1])
 }
+
+// capacityField is df's Capacity column, such as "93%".
+var capacityField = regexp.MustCompile(`^[0-9]+%$`)

@@ -70,7 +70,10 @@ type AgentNode struct {
 	// Worktree is the worktree its session runs in; empty while queued.
 	Worktree string `json:"worktree"`
 	// Branch is the branch it works on: the order's, or a sub-branch of it.
-	Branch     string `json:"branch"`
+	Branch string `json:"branch"`
+	// BaseSHA is the commit a sub-branch started from; the agent's own
+	// commits are those after it.
+	BaseSHA    string `json:"base_sha"`
 	BriefPath  string `json:"brief_path"`
 	ReportPath string `json:"report_path"`
 	// Goal is the condition the agent works toward, and Criteria how its

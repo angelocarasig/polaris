@@ -90,6 +90,24 @@ func RenderBrief(b Brief) string {
 	return out.String()
 }
 
+// CriteriaList is the success criteria as a markdown list after a heading
+// line, or "" without criteria.
+func CriteriaList(criteria []string) string {
+	if len(criteria) == 0 {
+		return ""
+	}
+	return "Success criteria:\n" + bullets(criteria) + "\n"
+}
+
+// GoalNotMet is what an agent that tried to end without a report is told,
+// by the stop hook or the session that resumes it.
+func GoalNotMet(goal string, criteria []string) string {
+	return "Goal not met yet: you have not registered a report. Your goal: " + strings.TrimSpace(goal) + "\n" +
+		CriteriaList(criteria) +
+		"Keep working until it is met, then register your report with `polaris agent report --summary <file>`. " +
+		"If you cannot go on without the driver, report with `--blocked` and say what you need."
+}
+
 // bullets is a markdown list of the non-empty items, or "None.".
 func bullets(items []string) string {
 	var lines []string

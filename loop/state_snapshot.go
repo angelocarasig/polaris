@@ -194,7 +194,7 @@ func (l *Loop) buildLoopStateSnapshot() *LoopState {
 		ActiveSummary:  l.snapshotActiveSummary(),
 		TotalCostUSD:   totalCost,
 		MaxConcurrency: l.config.Concurrency.MaxConcurrency,
-		Warnings:       append([]string(nil), l.lastMiseWarnings...),
+		Warnings:       append(append([]string(nil), l.lastMiseWarnings...), l.keptWorktreeWarnings()...),
 		Tracker:        l.trackerInfo(),
 		Links:          l.projectLinks(),
 		IssueCreates:   l.issueCreateStatuses(),

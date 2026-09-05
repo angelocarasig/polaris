@@ -21,7 +21,9 @@ type fakeSims struct {
 	mu       sync.Mutex
 	devices  []simulator.Device
 	cloneErr error
-	clones   int
+	// deleteErr makes Delete fail, leaving the device.
+	deleteErr error
+	clones    int
 }
 
 func (f *fakeSims) Clone(_ context.Context, golden, name string) (string, error) {
@@ -39,6 +41,9 @@ func (f *fakeSims) Clone(_ context.Context, golden, name string) (string, error)
 func (f *fakeSims) Delete(_ context.Context, udid string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
 	for i, d := range f.devices {
 		if d.UDID == udid {
 			f.devices = append(f.devices[:i], f.devices[i+1:]...)
@@ -86,6 +91,11 @@ func newSimEnv(t *testing.T, simulators int) (orderWorktreeEnv, *fakeSims) {
 	return env, sims
 }
 
+// cloneName is this project's clone name for holder of order 42.
+func (e orderWorktreeEnv) cloneName(holder string) string {
+	return state.SimCloneName(state.SimProjectTag(e.loop.projectDir), "42", holder)
+}
+
 func (e orderWorktreeEnv) lease(t *testing.T, holder string) (state.SimLease, bool) {
 	t.Helper()
 	for _, lease := range e.loop.canonical.Simulators.Leases {
@@ -115,7 +125,7 @@ func TestAcquireClonesASimulatorForTheAgent(t *testing.T) {
 		t.Fatalf("capacity = %d, want the config's 2", got)
 	}
 	result := env.acquire(t, "a")
-	if result["status"] != "cloning" || result["name"] != "polaris-42-a" || result["lease_id"] == "" {
+	if result["status"] != "cloning" || result["name"] != env.cloneName("a") || result["lease_id"] == "" {
 		t.Fatalf("acquire result = %v", result)
 	}
 	env.cycle(t)
@@ -123,7 +133,7 @@ func TestAcquireClonesASimulatorForTheAgent(t *testing.T) {
 	if lease.Status != state.SimHeld || lease.UDID != "U1" {
 		t.Fatalf("lease = %+v, want held on U1", lease)
 	}
-	if got := sims.names(); !reflect.DeepEqual(got, []string{"Golden", "polaris-42-a"}) {
+	if got := sims.names(); !reflect.DeepEqual(got, []string{"Golden", env.cloneName("a")}) {
 		t.Fatalf("simulators = %v", got)
 	}
 	// Acquiring again answers with the same lease and clones nothing.
@@ -158,7 +168,7 @@ func TestAcquirePastTheCapWaits(t *testing.T) {
 	if lease, _ := env.lease(t, "b"); lease.Status != state.SimHeld {
 		t.Fatalf("b's lease = %+v, want held once a released", lease)
 	}
-	if got := sims.names(); !reflect.DeepEqual(got, []string{"Golden", "polaris-42-b"}) {
+	if got := sims.names(); !reflect.DeepEqual(got, []string{"Golden", env.cloneName("b")}) {
 		t.Fatalf("simulators = %v, want a's clone deleted and b's made", got)
 	}
 }
@@ -193,18 +203,29 @@ func TestAgentEndDeletesItsClone(t *testing.T) {
 }
 
 // TestRestartReclaimsAndSweepsClones reclaims the lease of an agent the
-// restart ended, and deletes this project's polaris-* clones that hold no
-// lease. The golden simulator, other simulators and clones of orders this
-// project does not have are left alone.
+// restart ended, and deletes every clone of this project, named with its
+// tag, that holds no lease, whatever its order. Every other simulator is
+// left alone: the golden one, others by hand, and other projects' clones,
+// even those of an order with the same ID, or one whose ID this project's
+// order ID is a dash-prefix of.
 func TestRestartReclaimsAndSweepsClones(t *testing.T) {
 	env, sims := newSimEnv(t, 2)
 	env.acquire(t, "a")
 	env.cycle(t)
+	ours := state.SimProjectTag(env.loop.projectDir)
+	theirs := state.SimProjectTag("/elsewhere/other-project")
+	kept := []string{
+		"manual-mihon",
+		state.SimCloneName(theirs, "42", "a"),   // same order and holder, other project
+		state.SimCloneName(theirs, "42-1", "b"), // order 42 is a dash-prefix of 42-1
+		"polaris-42-1-b",                        // unnamed project: never ours to judge
+	}
+	for i, name := range kept {
+		sims.devices = append(sims.devices, simulator.Device{Name: name, UDID: fmt.Sprintf("KEEP-%d", i)})
+	}
 	sims.devices = append(sims.devices,
-		simulator.Device{Name: "manual-mihon", UDID: "MIHON"},
-		simulator.Device{Name: "polaris-42", UDID: "LEGACY"},
-		simulator.Device{Name: "polaris-42-old", UDID: "OLD"},
-		simulator.Device{Name: "polaris-99-x", UDID: "OTHER-PROJECT"},
+		simulator.Device{Name: state.SimCloneName(ours, "42", "old"), UDID: "OLD"},
+		simulator.Device{Name: state.SimCloneName(ours, "gone", "x"), UDID: "GONE-ORDER"},
 	)
 
 	restarted := newOrderWorktreeEnvAt(t, env.loop.projectDir)
@@ -216,7 +237,9 @@ func TestRestartReclaimsAndSweepsClones(t *testing.T) {
 	if len(restarted.loop.canonical.Simulators.Leases) != 0 {
 		t.Fatalf("leases = %+v, want a's reclaimed with the agent", restarted.loop.canonical.Simulators.Leases)
 	}
-	if got, want := sims.names(), []string{"Golden", "manual-mihon", "polaris-99-x"}; !reflect.DeepEqual(got, want) {
+	want := append([]string{"Golden"}, kept...)
+	sort.Strings(want)
+	if got := sims.names(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("simulators = %v, want %v", got, want)
 	}
 }
@@ -239,6 +262,47 @@ func TestStartupFailsALeaseWhoseCloneIsGone(t *testing.T) {
 	}
 	if b, _ := env.lease(t, "b"); b.Status != state.SimHeld {
 		t.Fatalf("b's lease = %+v, want still held", b)
+	}
+}
+
+// TestShutdownMidCloneLeavesTheLeaseToClone does not fail a lease whose
+// clone was cut short by the loop shutting down: it is still cloning, so
+// the next loop clones it.
+func TestShutdownMidCloneLeavesTheLeaseToClone(t *testing.T) {
+	env, sims := newSimEnv(t, 2)
+	env.acquire(t, "a")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	sims.cloneErr = ctx.Err()
+	_ = env.loop.runSimulators(ctx)
+	if lease, _ := env.lease(t, "a"); lease.Status != state.SimCloning {
+		t.Fatalf("lease = %+v, want still cloning", lease)
+	}
+}
+
+// TestFailedCloneDeleteIsRetried keeps trying to delete a released lease's
+// clone, and an orphan the startup sweep found, on later cycles.
+func TestFailedCloneDeleteIsRetried(t *testing.T) {
+	env, sims := newSimEnv(t, 2)
+	lease := env.acquire(t, "a")
+	env.cycle(t)
+	sims.deleteErr = errors.New("simctl delete: device busy")
+	sims.devices = append(sims.devices, simulator.Device{Name: env.cloneName("orphan"), UDID: "ORPHAN"})
+	env.loop.sweepSimulators(context.Background())
+	if ack := env.control(t, ControlCommand{Action: "sim-release", LeaseID: lease["lease_id"].(string)}); ack.Status != "ok" {
+		t.Fatalf("release: %s", ack.Message)
+	}
+	env.cycle(t)
+	if got := sims.names(); len(got) != 3 {
+		t.Fatalf("simulators = %v, want both clones still there while delete fails", got)
+	}
+
+	sims.mu.Lock()
+	sims.deleteErr = nil
+	sims.mu.Unlock()
+	env.cycle(t)
+	if got := sims.names(); !reflect.DeepEqual(got, []string{"Golden"}) {
+		t.Fatalf("simulators = %v, want both clones deleted once delete works", got)
 	}
 }
 

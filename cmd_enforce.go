@@ -33,7 +33,11 @@ func newEnforceHookCmd(app *App) *cobra.Command {
 		Short: cmdmeta.Short("enforce", "hook"),
 		Args:  exactTrimmedArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			h := enforce.Hook{Config: app.Config.Enforce, Getenv: os.Getenv}
+			runtimeDir, err := app.RuntimeDir()
+			if err != nil {
+				return err
+			}
+			h := enforce.Hook{Config: app.Config.Enforce, Getenv: os.Getenv, RuntimeDir: runtimeDir}
 			return h.Run(cmd.Context(), strings.TrimSpace(args[0]), cmd.InOrStdin(), cmd.OutOrStdout())
 		},
 	}

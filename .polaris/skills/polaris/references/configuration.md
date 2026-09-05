@@ -161,7 +161,7 @@ Turns on the `verify-ios` proof stage. Omit it in projects without an iOS app. I
 | `project` | string | — | `.xcodeproj` path, relative to the project root (or set `workspace`) |
 | `scheme` | string | required | Shared scheme to build |
 | `bundle_id` | string | from build settings | App bundle ID; when empty, `PRODUCT_BUNDLE_IDENTIFIER` from `xcodebuild -showBuildSettings` |
-| `golden_simulator` | string | `"Golden"` | Simulator Polaris clones for each lease as `polaris-<order>-<holder>`; never modified; must not start with `polaris-` |
+| `golden_simulator` | string | `"Golden"` | Simulator Polaris clones for each lease as `polaris-<project hash>-<order>-<holder>`; never modified; must not start with `polaris-` |
 | `simulators` | int | `2` | Clones that may exist at once across every order; further `polaris sim acquire` leases queue |
 | `signing` | string | `"adhoc"` | Simulator build signing for `verify-ios` and `test-proof`: `"adhoc"` (`CODE_SIGN_IDENTITY=-`, keeps entitlements such as App Groups) or `"none"` (`CODE_SIGNING_ALLOWED=NO`) |
 

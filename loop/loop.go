@@ -105,6 +105,7 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 			activeCooksByOrder: map[string]*cookHandle{},
 			adoptedTargets:     map[string]string{},
 			adoptedSessions:    []string{},
+			heldCompletions:    map[string]StageResult{},
 		},
 		cmds: cmdProcessor{
 			processedIDs: map[string]struct{}{},
@@ -115,11 +116,12 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 		},
 		schedulerWakeResults: make(chan schedulerWakeResult, schedulerWakeResultBuffer),
 		agents: agentRunner{
-			handles:  map[state.AgentRef]*agentHandle{},
-			retiring: map[string]*retiringSession{},
-			orphans:  map[string]time.Time{},
+			handles:   map[state.AgentRef]*agentHandle{},
+			retiring:  map[string]*retiringSession{},
+			keptDirty: map[string]string{},
+			orphans:   map[string]time.Time{},
 		},
-		sims: simRunner{clones: map[string]simulator.Device{}},
+		sims: simRunner{clones: map[string]simulator.Device{}, pendingDeletes: map[string]simulator.Device{}},
 		activeSummary: mise.ActiveSummary{
 			ByTaskKey: map[string]int{},
 			ByStatus:  map[string]int{},
@@ -589,6 +591,10 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if err := l.runAgents(ctx); err != nil {
+		return false, err
+	}
+	// An agent that just ended may free a stage held for it.
+	if err := l.releaseHeldCompletions(ctx); err != nil {
 		return false, err
 	}
 	if err := l.runSimulators(ctx); err != nil {

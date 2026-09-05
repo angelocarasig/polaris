@@ -60,14 +60,16 @@ func calls(t *testing.T, log string) []string {
 
 const twoDevices = `{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-2":[
 	{"name":"Golden","udid":"GOLDEN-UDID","state":"Shutdown"},
-	{"name":"polaris-ALE-12-pilot-1","udid":"OLD-UDID","state":"Booted"}]}}`
+	{"name":"polaris-abcd1234-ALE-12-pilot-1","udid":"OLD-UDID","state":"Booted"},
+	{"name":"polaris-ffff0000-ALE-12-pilot-1","udid":"OTHER-PROJECT-UDID","state":"Booted"}]}}`
 
 // TestCloneChecksDiskAndReplacesALeftover checks free space, clears
 // unavailable simulators, deletes a leftover clone of the same name, then
-// clones the golden simulator.
+// clones the golden simulator. Another project's clone of the same order
+// and holder is left alone.
 func TestCloneChecksDiskAndReplacesALeftover(t *testing.T) {
 	s, log := fakeTools(t, "41943040", twoDevices, false) // 40 GB
-	udid, err := s.Clone(context.Background(), "Golden", "polaris-ALE-12-pilot-1")
+	udid, err := s.Clone(context.Background(), "Golden", "polaris-abcd1234-ALE-12-pilot-1")
 	if err != nil {
 		t.Fatalf("Clone: %v", err)
 	}
@@ -79,7 +81,7 @@ func TestCloneChecksDiskAndReplacesALeftover(t *testing.T) {
 		"simctl list devices --json",
 		"simctl shutdown OLD-UDID",
 		"simctl delete OLD-UDID",
-		"simctl clone Golden polaris-ALE-12-pilot-1",
+		"simctl clone Golden polaris-abcd1234-ALE-12-pilot-1",
 	}
 	if got := calls(t, log); !reflect.DeepEqual(got, want) {
 		t.Fatalf("xcrun calls = %q\nwant %q", got, want)
@@ -89,7 +91,7 @@ func TestCloneChecksDiskAndReplacesALeftover(t *testing.T) {
 // TestCloneRefusesUnderTwentyGBFree refuses before touching any simulator.
 func TestCloneRefusesUnderTwentyGBFree(t *testing.T) {
 	s, log := fakeTools(t, "12582912", twoDevices, false) // 12 GB
-	_, err := s.Clone(context.Background(), "Golden", "polaris-ALE-12-pilot-1")
+	_, err := s.Clone(context.Background(), "Golden", "polaris-abcd1234-ALE-12-pilot-1")
 	if err == nil {
 		t.Fatal("Clone with 12 GB free succeeded")
 	}
@@ -105,7 +107,7 @@ func TestCloneRefusesUnderTwentyGBFree(t *testing.T) {
 
 func TestCloneReportsXcrunsError(t *testing.T) {
 	s, _ := fakeTools(t, "41943040", `{"devices":{}}`, true)
-	_, err := s.Clone(context.Background(), "Golden", "polaris-ALE-12-pilot-1")
+	_, err := s.Clone(context.Background(), "Golden", "polaris-abcd1234-ALE-12-pilot-1")
 	if err == nil || !strings.Contains(err.Error(), "Invalid device: Golden") {
 		t.Fatalf("err = %v, want xcrun's message", err)
 	}
@@ -129,7 +131,11 @@ func TestListAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if want := []Device{{Name: "Golden", UDID: "GOLDEN-UDID"}, {Name: "polaris-ALE-12-pilot-1", UDID: "OLD-UDID"}}; !reflect.DeepEqual(devices, want) {
+	if want := []Device{
+		{Name: "Golden", UDID: "GOLDEN-UDID"},
+		{Name: "polaris-abcd1234-ALE-12-pilot-1", UDID: "OLD-UDID"},
+		{Name: "polaris-ffff0000-ALE-12-pilot-1", UDID: "OTHER-PROJECT-UDID"},
+	}; !reflect.DeepEqual(devices, want) {
 		t.Fatalf("devices = %+v", devices)
 	}
 	if err := s.Delete(context.Background(), "OLD-UDID"); err != nil {
@@ -138,6 +144,26 @@ func TestListAndDelete(t *testing.T) {
 	want := []string{"simctl list devices --json", "simctl shutdown OLD-UDID", "simctl delete OLD-UDID"}
 	if got := calls(t, log); !reflect.DeepEqual(got, want) {
 		t.Fatalf("xcrun calls = %q", got)
+	}
+}
+
+// TestFreeBytesReadsAroundSpaces finds the Available column when the
+// filesystem name or the mount point has spaces in it.
+func TestFreeBytesReadsAroundSpaces(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake df is a shell script")
+	}
+	dir := t.TempDir()
+	df := filepath.Join(dir, "df")
+	script := "#!/bin/sh\n" +
+		"echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'\n" +
+		"echo 'map auto home 976490576 1000 4096 1% /Volumes/My Disk'\n"
+	if err := os.WriteFile(df, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	free, err := FreeBytes(context.Background(), df, dir)
+	if err != nil || free != 4096*1024 {
+		t.Fatalf("FreeBytes = %d, %v; want %d", free, err, 4096*1024)
 	}
 }
 

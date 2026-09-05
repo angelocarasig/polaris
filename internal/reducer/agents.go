@@ -45,10 +45,13 @@ type AgentRequestedPayload struct {
 // agent_finished and agent_failed name the session that ended in
 // SessionID, and are ignored when it is not the agent's current session.
 type AgentEventPayload struct {
-	OrderID    string `json:"order_id"`
-	AgentID    string `json:"agent_id"`
-	SessionID  string `json:"session_id"`
-	Worktree   string `json:"worktree"`
+	OrderID   string `json:"order_id"`
+	AgentID   string `json:"agent_id"`
+	SessionID string `json:"session_id"`
+	Worktree  string `json:"worktree"`
+	// BaseSHA is, on agent_started, the commit a new sub-branch started
+	// from.
+	BaseSHA    string `json:"base_sha"`
 	ReportPath string `json:"report_path"`
 	// Blocked marks a report the agent cannot go on from without the
 	// driver.
@@ -116,7 +119,12 @@ func reduceAgentRequested(current state.State, event ingest.StateEvent) (state.S
 	next := current.Clone()
 	order = next.Orders[order.OrderID]
 	if found {
+		// A retry keeps its sessions, and the start of the sub-branch it
+		// works on again.
 		agent.Attempts = order.Agents[existing].Attempts
+		if agent.Branch == order.Agents[existing].Branch {
+			agent.BaseSHA = order.Agents[existing].BaseSHA
+		}
 		order.Agents[existing] = agent
 	} else {
 		order.Agents = append(order.Agents, agent)
@@ -201,6 +209,9 @@ var agentTransitions = map[ingest.EventType]agentTransition{
 			a.Status = state.AgentRunning
 			a.SessionID = strings.TrimSpace(p.SessionID)
 			a.Worktree = strings.TrimSpace(p.Worktree)
+			if base := strings.TrimSpace(p.BaseSHA); base != "" {
+				a.BaseSHA = base
+			}
 			a.StartedAt = event.Timestamp
 			a.Attempts = append(a.Attempts, state.AttemptNode{
 				AttemptID:    agentAttemptID(orderID, a),

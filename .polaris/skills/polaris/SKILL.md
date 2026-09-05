@@ -140,7 +140,7 @@ A driver acts on its order's role agents only through these. They read `POLARIS_
 
 A failed or stopped agent can be spawned again under the same ID; it keeps its earlier sessions. When the order ends, its live agents stop.
 
-An agent is done only once it has run `polaris agent report`. A session that ends cleanly without a report is resumed with "goal not met yet" and its criteria, up to 3 times; then the agent fails.
+An agent is done only once it has run `polaris agent report`. A stop hook keeps it working until then; a session that still ends cleanly without a report is resumed with "goal not met yet" and its criteria, up to 3 times; then the agent fails.
 
 Handover documents live in `.polaris/state/orders/<order>/`: the driver's `plan.md` and append-only decision `log.md`, and `agents/<agent>/brief.md` and `report.md` for each agent.
 

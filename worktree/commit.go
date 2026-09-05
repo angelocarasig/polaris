@@ -104,6 +104,25 @@ func (a *App) CommitAll(name, message string) (string, error) {
 	return a.Head(name)
 }
 
+// Status lists the named worktree's uncommitted and untracked paths, left
+// out what CommitAll never commits.
+func (a *App) Status(name string) ([]string, error) {
+	wtPath, err := a.existingWorktreePath(name)
+	if err != nil {
+		return nil, err
+	}
+	args := []string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."}
+	for _, path := range commitExcludes {
+		args = append(args, ":(exclude)"+path)
+	}
+	// Untrimmed: a status entry can start with a space.
+	out, err := mergeGit(context.Background(), wtPath, args...)
+	if err != nil {
+		return nil, fmt.Errorf("status of worktree %s: %w", name, err)
+	}
+	return porcelainPaths(out), nil
+}
+
 // gitIgnores reports whether the worktree at wtPath ignores path. When git
 // can't tell, it reports false, so the caller keeps its exclude.
 func (a *App) gitIgnores(wtPath, path string) bool {

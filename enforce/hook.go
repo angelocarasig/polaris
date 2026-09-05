@@ -28,6 +28,9 @@ type Hook struct {
 	Getenv func(string) string
 	// Timeout bounds format and lint together; zero means checkTimeout.
 	Timeout time.Duration
+	// RuntimeDir is the project's state directory, where the stop hook
+	// reads the agent.
+	RuntimeDir string
 }
 
 // toolCall is the part of a Claude Code hook's stdin JSON the handlers read.
@@ -72,8 +75,11 @@ type postToolUseNote struct {
 // Run reads one hook event's JSON from r and writes its decision to w.
 // Nothing is written when the tool call is fine.
 func (h Hook) Run(ctx context.Context, event string, r io.Reader, w io.Writer) error {
+	if event == EventStop {
+		return h.runStop(r, w)
+	}
 	if event != EventPreToolUse && event != EventPostToolUse {
-		return fmt.Errorf("unknown hook event %q: use %s or %s", event, EventPreToolUse, EventPostToolUse)
+		return fmt.Errorf("unknown hook event %q: use %s, %s or %s", event, EventPreToolUse, EventPostToolUse, EventStop)
 	}
 	var in toolCall
 	if err := json.NewDecoder(r).Decode(&in); err != nil {

@@ -17,7 +17,12 @@ import (
 const (
 	EventPreToolUse  = "pre-tool-use"
 	EventPostToolUse = "post-tool-use"
+	// EventStop keeps an agent that has not reported from ending its turn.
+	EventStop = "stop"
 )
+
+// stopHookTimeout bounds the stop hook, which only reads state.
+const stopHookTimeout = 10 * time.Second
 
 // HookTimeout is how long Claude Code lets an enforcement hook run before
 // killing it.
@@ -42,19 +47,21 @@ type settingsMatcher struct {
 // polarisBin, the binary of the loop that started the session, so the hooks
 // match its version.
 func enforcementHooks(polarisBin string) map[string]settingsMatcher {
-	hook := func(matcher, event string) settingsMatcher {
+	hook := func(matcher, event string, timeout time.Duration) settingsMatcher {
 		return settingsMatcher{
 			Matcher: matcher,
 			Hooks: []settingsHook{{
 				Type:    "command",
 				Command: shellx.Quote(polarisBin) + " enforce hook " + event,
-				Timeout: int(HookTimeout.Seconds()),
+				Timeout: int(timeout.Seconds()),
 			}},
 		}
 	}
 	return map[string]settingsMatcher{
-		"PreToolUse":  hook("Write", EventPreToolUse),
-		"PostToolUse": hook("Edit|MultiEdit|Write", EventPostToolUse),
+		"PreToolUse":  hook("Write", EventPreToolUse, HookTimeout),
+		"PostToolUse": hook("Edit|MultiEdit|Write", EventPostToolUse, HookTimeout),
+		// Stop has no matcher; the hook lets every session but an agent's go.
+		"Stop": hook("", EventStop, stopHookTimeout),
 	}
 }
 

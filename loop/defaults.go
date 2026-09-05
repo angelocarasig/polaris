@@ -31,6 +31,7 @@ type noOpWorktree struct{}
 func (noOpWorktree) Create(string, ...worktree.CreateOpts) error   { return nil }
 func (noOpWorktree) Cleanup(string, ...worktree.CleanupOpts) error { return nil }
 func (noOpWorktree) Head(string) (string, error)                   { return "", nil }
+func (noOpWorktree) Status(string) ([]string, error)               { return nil, nil }
 func (noOpWorktree) CommitAll(string, string) (string, error)      { return "", nil }
 func (noOpWorktree) MergeBase(string, string) (string, error)      { return "", nil }
 func (noOpWorktree) BranchExists(string) bool                      { return false }

@@ -298,12 +298,13 @@ func TestHookRejectsUnknownEvent(t *testing.T) {
 	}
 }
 
-func TestSessionSettingsInstallBothHooks(t *testing.T) {
+func TestSessionSettingsInstallTheHooks(t *testing.T) {
 	raw := SessionSettings("/opt/polaris dev/polaris")
 	settings := decodeSettings(t, raw)
 	want := map[string][2]string{
 		"PreToolUse":  {"Write", "'/opt/polaris dev/polaris' enforce hook pre-tool-use"},
 		"PostToolUse": {"Edit|MultiEdit|Write", "'/opt/polaris dev/polaris' enforce hook post-tool-use"},
+		"Stop":        {"", "'/opt/polaris dev/polaris' enforce hook stop"},
 	}
 	if len(settings.Hooks) != len(want) {
 		t.Fatalf("hooks = %+v, want %d events", settings.Hooks, len(want))
@@ -314,8 +315,13 @@ func TestSessionSettingsInstallBothHooks(t *testing.T) {
 			entries[0].Hooks[0].Type != "command" || entries[0].Hooks[0].Command != w[1] {
 			t.Fatalf("%s = %+v, want matcher %q running %q", event, entries, w[0], w[1])
 		}
-		if got := entries[0].Hooks[0].Timeout; got != int(HookTimeout.Seconds()) {
-			t.Fatalf("%s timeout = %d, want %v", event, got, HookTimeout)
+		// The stop hook only reads state; the edit checks run format and lint.
+		timeout := HookTimeout
+		if event == "Stop" {
+			timeout = stopHookTimeout
+		}
+		if got := entries[0].Hooks[0].Timeout; got != int(timeout.Seconds()) {
+			t.Fatalf("%s timeout = %d, want %v", event, got, timeout)
 		}
 	}
 	// The checks give up before Claude Code would kill the hook, so the hook

@@ -207,9 +207,9 @@ polaris agent report --summary <file> [--blocked] [--id <agent>]
 
 Lease a clone of the [`[proof.ios]`](/reference/configuration#proof-ios) golden simulator. Every order on the machine shares `simulators` of them (default 2), so agents and stages never clone, boot-share or delete simulators themselves.
 
-A lease belongs to an agent, or outside agents to the order's running stage. The loop gives free slots to waiting leases in request order. For each lease it checks there is at least 20 GB of free disk, runs `xcrun simctl delete unavailable`, and clones the golden simulator as `polaris-<order>-<holder>`. The golden simulator is only ever cloned.
+A lease belongs to an agent, or outside agents to the order's running stage. The loop gives free slots to waiting leases in request order. For each lease it checks there is at least 20 GB of free disk, runs `xcrun simctl delete unavailable`, and clones the golden simulator as `polaris-<project>-<order>-<holder>`. `<project>` is a short hash of the project folder, so two projects never share a clone name. The golden simulator is only ever cloned.
 
-Leases live in canonical state, so they survive a restart. A lease ends when it is released, or when its holder ends: the agent finishes, fails or is stopped, the stage stops running, or the order ends. Polaris then deletes the clone. At startup it also deletes this project's `polaris-<order>…` clones that hold no lease; simulators of other projects are left alone.
+Leases live in canonical state, so they survive a restart. A lease ends when it is released, or when its holder ends: the agent finishes, fails or is stopped, the stage stops running, or the order ends. Polaris then deletes the clone. At startup it also deletes this project's clones (`polaris-<project>-…`) that hold no lease, and fails a held lease whose clone was deleted by hand. Other projects' clones and all other simulators are left alone.
 
 ### `polaris sim acquire`
 
@@ -245,10 +245,11 @@ The checks Polaris enforces in agent sessions. See [`[enforce]`](/reference/conf
 
 ### `polaris enforce hook`
 
-Handle one Claude Code hook event, `pre-tool-use` or `post-tool-use`, read as JSON from stdin. Polaris passes these hooks to every local Claude session it starts, through `--settings`, so you don't run this yourself.
+Handle one Claude Code hook event, `pre-tool-use`, `post-tool-use` or `stop`, read as JSON from stdin. Polaris passes these hooks to every local Claude session it starts, through `--settings`, so you don't run this yourself.
 
 - `pre-tool-use` refuses a Write that creates a markdown file, unless `allow_markdown` is set, the session has `POLARIS_ALLOW_MD=1`, or the file is under `.polaris/state/`.
 - `post-tool-use` runs `format`, then `lint`, on the file an Edit or Write touched when it matches `format_glob` or `lint_glob`, in the session's working directory. When either fails, its output goes back to the agent as a blocking message. When they run past 110 seconds together, the edit stands unchecked and the agent is told, without a block.
+- `stop` keeps an agent (`POLARIS_AGENT_ID`) that is live and has not run `polaris agent report` from ending its turn: it blocks the stop with "Goal not met yet", the agent's goal and criteria. It lets every other session stop, and a session already continuing because of a stop hook (`stop_hook_active`), so Claude Code's own cap on continuations holds. An agent whose session still ends without a report is resumed by the loop, at most 3 times.
 
 ```
 polaris enforce hook <event>

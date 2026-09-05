@@ -244,9 +244,9 @@ func TestRestartFailsAgentsItCannotSee(t *testing.T) {
 }
 
 // TestRetrySurvivesTheOldSessionsExit stops an agent and requests it again
-// under the same ID in one control batch. The old session is stopped, the
-// retry starts at once, and the old session's exit leaves the retry
-// running.
+// under the same ID in one control batch. The old session is stopped; the
+// retry, a writer in the same worktree, waits until the old session has
+// left and then runs; the old session's exit does not end it.
 func TestRetrySurvivesTheOldSessionsExit(t *testing.T) {
 	env := newAgentEnv(t)
 	env.spawn(t, "a", "sub")
@@ -261,33 +261,34 @@ func TestRetrySurvivesTheOldSessionsExit(t *testing.T) {
 	if old.status != "terminated" {
 		t.Fatalf("old session %q, want terminated", old.status)
 	}
-	_, retry := env.agentCall(t, "a")
-	if retry == old {
-		t.Fatal("the retry did not start while the old session was stopping")
-	}
-	if got := env.agent(t, "a"); got.Status != state.AgentRunning || got.SessionID != retry.id {
-		t.Fatalf("agent = %q on %q, want running on the retry's session %q", got.Status, got.SessionID, retry.id)
+	if got := env.agent(t, "a").Status; got != state.AgentQueued {
+		t.Fatalf("retry = %q while the old session still stops, want queued", got)
 	}
 
 	old.complete("terminated")
 	env.cycle(t)
+	_, retry := env.agentCall(t, "a")
+	if retry == old {
+		t.Fatal("the retry did not start once the old session left")
+	}
 	if got := env.agent(t, "a"); got.Status != state.AgentRunning || got.SessionID != retry.id {
-		t.Fatalf("after the old session exited, agent = %q on %q; want the retry still running", got.Status, got.SessionID)
+		t.Fatalf("after the old session exited, agent = %q on %q; want the retry running on %q", got.Status, got.SessionID, retry.id)
 	}
 	if !containsString(env.loop.liveSessionIDs(), retry.id) || containsString(env.loop.liveSessionIDs(), old.id) {
 		t.Fatalf("live sessions = %v, want the retry's and not the old one", env.loop.liveSessionIDs())
 	}
 }
 
-// TestStageCommitLeavesAWritersFilesAlone does not commit the order
-// worktree at the end of a stage while a writer agent works on the order
-// branch, since the commit would sweep in its unfinished files. A
-// read-only agent does not hold the commit back.
-func TestStageCommitLeavesAWritersFilesAlone(t *testing.T) {
+// TestStageCompletionWaitsForTheOrderBranchWriter holds a finished stage
+// running while a writer agent works on the order branch, since committing
+// then would sweep in the writer's unfinished files; once the writer ends,
+// the stage commits everything and completes. A read-only agent does not
+// hold it back.
+func TestStageCompletionWaitsForTheOrderBranchWriter(t *testing.T) {
 	for _, tt := range []struct {
-		role       string
-		wantCommit bool
-	}{{"student", false}, {"reviewer", true}} {
+		role string
+		held bool
+	}{{"student", true}, {"reviewer", false}} {
 		t.Run(tt.role, func(t *testing.T) {
 			env := newAgentEnv(t)
 			name := orderWorktreeName("42")
@@ -311,67 +312,183 @@ func TestStageCommitLeavesAWritersFilesAlone(t *testing.T) {
 			}
 			drive.complete("completed")
 			env.cycle(t)
+			env.cycle(t)
 
-			if got := env.loop.canonical.Orders["42"].Stages[0].Status; got != state.StageCompleted {
-				t.Fatalf("drive stage %q, want completed", got)
+			stage := func() state.StageLifecycleStatus { return env.loop.canonical.Orders["42"].Stages[0].Status }
+			if !tt.held {
+				if stage() != state.StageCompleted || len(env.wt.commits[name]) == 0 {
+					t.Fatalf("stage %q, commits %v; want completed and committed at once", stage(), env.wt.commits[name])
+				}
+				return
 			}
-			if committed := len(env.wt.commits[name]) > 0; committed != tt.wantCommit {
-				t.Fatalf("committed = %v, want %v (commits %v)", committed, tt.wantCommit, env.wt.commits[name])
+			if stage() != state.StageRunning || len(env.wt.commits[name]) != 0 {
+				t.Fatalf("stage %q, commits %v; want held running and uncommitted while the writer works", stage(), env.wt.commits[name])
+			}
+
+			_, writer := env.agentCall(t, "w")
+			env.report(t, "w")
+			writer.complete("completed")
+			env.cycle(t)
+			if stage() != state.StageCompleted || len(env.wt.commits[name]) == 0 {
+				t.Fatalf("stage %q, commits %v; want completed and committed once the writer ended", stage(), env.wt.commits[name])
 			}
 		})
 	}
 }
 
 // TestFinishedAgentWorktreesAreRemoved removes a sub-branch worktree once
-// its agent has ended and its branch is merged into the order branch,
-// deleting the merged branch; and when the order ends, keeping the branch.
-// A worktree is never removed while a session still runs in it.
+// its agent has ended and its branch, holding commits of its own, is merged
+// into the order branch, deleting the merged branch; and when the order
+// ends, keeping the branch. It never removes a worktree a session still
+// runs in, or one with uncommitted changes, and a branch with no commits of
+// its own is not merged, however it compares.
 func TestFinishedAgentWorktreesAreRemoved(t *testing.T) {
 	env := newAgentEnv(t)
 	env.wt.root = env.loop.projectDir
-	env.spawn(t, "a", "sub")
-	env.spawn(t, "b", "sub")
+	for _, id := range []string{"a", "b", "c"} {
+		env.spawn(t, id, "sub")
+	}
 	env.cycle(t)
-	nameA, nameB := orderWorktreeName("42")+"--a", orderWorktreeName("42")+"--b"
-	exists := func(name string) bool {
-		_, err := os.Stat(env.loop.worktreePath(name))
+	name := func(id string) string { return orderWorktreeName("42") + "--" + id }
+	exists := func(id string) bool {
+		_, err := os.Stat(env.loop.worktreePath(name(id)))
 		return err == nil
 	}
-	if !exists(nameA) || !exists(nameB) {
-		t.Fatal("agent worktrees missing after start")
+	for _, id := range []string{"a", "b", "c"} {
+		if !exists(id) {
+			t.Fatalf("%s's worktree missing after start", id)
+		}
+		if got, want := env.agent(t, id).BaseSHA, name(id)+"-sha-0"; got != want {
+			t.Fatalf("%s's base = %q, want its branch's start %q", id, got, want)
+		}
 	}
+	lastCleanup := func() worktree.CleanupOpts { return env.wt.cleanupOpts[len(env.wt.cleanupOpts)-1] }
 
+	// a commits, reports and ends.
+	env.wt.commits = map[string][]string{name("a"): {"feat: zoom"}}
 	_, sessionA := env.agentCall(t, "a")
 	env.report(t, "a")
 	sessionA.complete("completed")
 	env.cycle(t)
-	if !exists(nameA) {
+	if !exists("a") {
 		t.Fatal("removed a's worktree before its branch was merged")
 	}
-	env.wt.merged = map[string]bool{env.agent(t, "a").Branch: true}
+	env.wt.merged = map[string]bool{name("a") + "-sha-1": true}
+	env.wt.dirty = map[string]bool{name("a"): true}
 	env.cycle(t)
-	if exists(nameA) {
+	if !exists("a") {
+		t.Fatal("removed a's worktree with uncommitted changes")
+	}
+	env.wt.dirty = nil
+	env.cycle(t)
+	if exists("a") {
 		t.Fatal("a's worktree outlived the merge")
 	}
-	if got := env.wt.cleanupOpts[len(env.wt.cleanupOpts)-1]; !got.Force || got.KeepBranch {
+	if got := lastCleanup(); !got.Force || got.KeepBranch {
 		t.Fatalf("cleanup opts = %+v, want the merged branch deleted", got)
 	}
 
+	// c fails without a commit: its head is its start, which the order
+	// branch holds, but that is no merge.
+	env.wt.merged[name("c")+"-sha-0"] = true
+	_, sessionC := env.agentCall(t, "c")
+	sessionC.complete("failed")
+	env.cycle(t)
+	if !exists("c") {
+		t.Fatal("removed c's worktree as merged, though it has no commits")
+	}
+
+	// The order ends: b's session is still stopping and its worktree dirty.
 	_, sessionB := env.agentCall(t, "b")
 	if err := env.loop.emitOrderEvent(ingest.EventOrderCancelled, map[string]any{"order_id": "42"}); err != nil {
 		t.Fatal(err)
 	}
+	env.wt.dirty = map[string]bool{name("b"): true}
 	env.cycle(t)
-	if !exists(nameB) {
+	if !exists("b") {
 		t.Fatal("removed b's worktree while its session was still stopping")
+	}
+	if exists("c") {
+		t.Fatal("c's clean worktree outlived its order")
+	}
+	if got := lastCleanup(); !got.KeepBranch {
+		t.Fatalf("cleanup opts = %+v, want c's branch kept", got)
 	}
 	sessionB.complete("terminated")
 	env.cycle(t)
-	if exists(nameB) {
-		t.Fatal("b's worktree outlived its order")
+	if !exists("b") {
+		t.Fatal("removed b's dirty worktree when its order ended")
 	}
-	if got := env.wt.cleanupOpts[len(env.wt.cleanupOpts)-1]; !got.KeepBranch {
-		t.Fatalf("cleanup opts = %+v, want b's unmerged branch kept", got)
+	// The kept worktree is written in the order's log, once, and warned
+	// about in the snapshot until it is gone.
+	pathB := env.loop.worktreePath(name("b"))
+	env.cycle(t)
+	logMD, err := os.ReadFile(agentwatch.LogPath(env.loop.runtimeDir, "42"))
+	if err != nil {
+		t.Fatalf("order log: %v", err)
+	}
+	if n := strings.Count(string(logMD), pathB); n != 1 {
+		t.Fatalf("log.md names b's worktree %d times, want once:\n%s", n, logMD)
+	}
+	if warnings := env.loop.State().Warnings; !anyContains(warnings, pathB) {
+		t.Fatalf("warnings = %q, want one naming %s", warnings, pathB)
+	}
+	env.wt.dirty = nil
+	env.cycle(t)
+	if exists("b") {
+		t.Fatal("b's worktree outlived its order once clean")
+	}
+	if warnings := env.loop.State().Warnings; anyContains(warnings, pathB) {
+		t.Fatalf("warnings = %q still name the removed worktree", warnings)
+	}
+}
+
+// anyContains reports whether any item of list contains s.
+func anyContains(list []string, s string) bool {
+	for _, v := range list {
+		if strings.Contains(v, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestNewWriterWaitsForTheStoppedOneToLeave keeps a writer queued while a
+// stopped writer's session, still stopping, works in the same worktree, so
+// two writers never edit it at once; a read-only agent need not wait.
+func TestNewWriterWaitsForTheStoppedOneToLeave(t *testing.T) {
+	env := newAgentEnv(t)
+	spawnOnOrderBranch := func(id, role string) {
+		t.Helper()
+		ack := env.control(t, ControlCommand{
+			ID: "spawn-" + id, Action: "agent-spawn", OrderID: "42", AgentID: id, Role: role, Skill: "learn",
+			Model: "claude-haiku-5-5", Goal: "work", Branch: "order",
+		})
+		if ack.Status != "ok" {
+			t.Fatalf("spawn %s: %s", id, ack.Message)
+		}
+	}
+	spawnOnOrderBranch("w1", "student")
+	env.cycle(t)
+	_, old := env.agentCall(t, "w1")
+
+	if ack := env.control(t, ControlCommand{Action: "agent-stop", OrderID: "42", AgentID: "w1"}); ack.Status != "ok" {
+		t.Fatalf("stop: %s", ack.Message)
+	}
+	spawnOnOrderBranch("w2", "student")
+	spawnOnOrderBranch("r1", "reviewer")
+	env.cycle(t)
+	if got := env.agent(t, "w2").Status; got != state.AgentQueued {
+		t.Fatalf("w2 = %q while w1's session still stops, want queued", got)
+	}
+	if got := env.agent(t, "r1").Status; got != state.AgentRunning {
+		t.Fatalf("r1 = %q, want a reviewer started at once", got)
+	}
+
+	old.complete("terminated")
+	env.cycle(t)
+	if got := env.agent(t, "w2").Status; got != state.AgentRunning {
+		t.Fatalf("w2 = %q after w1's session left, want running", got)
 	}
 }
 
