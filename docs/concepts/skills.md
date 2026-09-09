@@ -61,13 +61,13 @@ The scheduler does not parse these strings mechanically. It reads them as prose 
 
 | `stage_kind` | Meaning |
 | --- | --- |
-| `work` | Changes the code (`plan`, `execute`, `reflect`). The default when it's omitted |
-| `proof` | Produces proof for the PR (`verify-ios`, `test-proof`, `docs`, `quality`). Proof stages run again after each rework round and after a rebase, so the reviewer never sees out-of-date proof |
-| `revise` | Addresses review comments. Polaris adds it when you request changes |
+| `work` | Changes the code (`reflect`). The default when it's omitted |
+| `proof` | Produces proof for the PR (`docs`). Proof stages run again after each rework round and after a rebase, so the reviewer never sees out-of-date proof |
+| `drive` | Runs the whole order through role agents and finishes with `polaris order ready`. The shared `schedule` skill makes it an order's only stage, and Polaris adds it again when you request changes |
 | `land` | Rebases, re-checks and merges an approved PR. Polaris adds it when you approve |
 | `resolve` | Resolves rebase conflicts. Polaris adds it when the branch stops rebasing cleanly |
 
-A skill with a `stage_kind` but no `schedule:` is registered as a stage that only Polaris adds. The scheduler never sees it. That's how `revise`, `land` and `resolve` work.
+A skill with a `stage_kind` but no `schedule:` is registered as a stage, but isn't listed to the scheduler as a task type. That's how `land` and `resolve` work, which only Polaris adds, and `drive`, which only the shared `schedule` skill writes.
 
 ```yaml
 ---
@@ -102,7 +102,7 @@ This means you can override any shared skill. Put your replacement in `.polaris/
 
 ## The shared skills library
 
-The Polaris repository keeps its delivery skills in `library/skills/`: `schedule`, `plan`, `execute`, `verify-ios`, `test-proof`, `docs`, `quality`, `reflect`, `revise`, `land` and `resolve`. Link them into `~/.polaris/skills` from a checkout of the repo:
+The Polaris repository keeps its delivery skills in `library/skills/`: `schedule`, `drive`, `land` and `resolve` as stages, the role skills the driver's agents use (such as `pilot` and `test`), and `docs` and `reflect`. Link them into `~/.polaris/skills` from a checkout of the repo:
 
 ```sh
 polaris skills install --from <polaris checkout>/library/skills
@@ -116,4 +116,4 @@ Skills with scripts get their own folder in the session environment as `POLARIS_
 
 Skills compose naturally. You can call skills from other skills. For example, if you want your `review` skill to use the `debugging` skill, you can ask your agent to include it. `Skill(name)` seems to work best as a way to reliably get skills invoked.
 
-If you want skills to be scheduled in a certain order, you specify that in the `schedule:` field. For example, you can say that a `review` skill should always follow `execute`. See [Scheduling > Composition](/concepts/scheduling#composition) for how the `schedule` skill composes stages.
+If you want skills to be scheduled in a certain order, you specify that in the `schedule:` field. For example, you can say that a `review` skill should always follow `implement`. See [Scheduling > Composition](/concepts/scheduling#composition) for how the `schedule` skill composes stages.

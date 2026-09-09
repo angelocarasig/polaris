@@ -7,12 +7,20 @@ import "time"
 type StageKind string
 
 const (
-	StageKindWork    StageKind = "work"
-	StageKindProof   StageKind = "proof"
-	StageKindRevise  StageKind = "revise"
+	StageKindWork  StageKind = "work"
+	StageKindProof StageKind = "proof"
+	// StageKindDrive is the driver: the one stage of a delivery order,
+	// which runs the order's agents, and runs again on each rework round.
+	StageKindDrive   StageKind = "drive"
 	StageKindLand    StageKind = "land"
 	StageKindResolve StageKind = "resolve"
 )
+
+// RewritesBranch reports whether a stage of this kind rebases the order
+// branch, so no writer agent may work on it at the same time.
+func (k StageKind) RewritesBranch() bool {
+	return k == StageKindLand || k == StageKindResolve
+}
 
 // OrderDeliveryNode records an order's branch, PR and tracker link.
 // The proof manifest path is derived from paths.Layout.ProofState, not stored.

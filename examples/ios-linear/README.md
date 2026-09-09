@@ -20,10 +20,10 @@ The `.polaris/` folder of an iOS app whose backlog lives in Linear. Every stage 
 
 ## How It Works
 
-1. The scheduler picks up Linear issues in `Todo` with the `polaris` label and writes one order per issue: `execute`, `verify-ios`, `test-proof`, `docs`, `quality`, `reflect`.
-2. Polaris moves the issue to In Progress when the first stage starts, and opens a draft PR after the first commit.
-3. `verify-ios` runs the flow in `.polaris/proof/flows/` whose name matches the feature, or writes a new one, and records the demo. `test-proof` attaches `xcodebuild test` results.
-4. When the last stage finishes, Polaris publishes the PR body with the proof, marks the PR ready and moves the issue to In Review.
+1. The scheduler picks up Linear issues in `Todo` with the `polaris` label and writes one order per issue, each with one `drive` stage.
+2. Polaris moves the issue to In Progress when the driver starts, and opens a draft PR after the first commit.
+3. The driver's `pilot` agent runs the flow in `.polaris/proof/flows/` whose name matches the feature, or writes a new one, and records the demo. Its `test` agent attaches `xcodebuild test` results.
+4. When the driver runs `polaris order ready`, Polaris publishes the PR body with the proof, marks the PR ready and moves the issue to In Review.
 5. Move the issue to **Merging** to approve, or to **Rework** with PR comments to request changes. Polaris polls Linear and GitHub every 30 seconds.
 
 ## Writing flows

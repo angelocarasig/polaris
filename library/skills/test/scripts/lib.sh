@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2034 # load_config sets globals for the sourcing scripts.
 # Shared helpers for the test-proof scripts. Source it; do not run it.
 # Written for the macOS system bash (3.2): no associative arrays or mapfile.
-# Follows verify-ios/scripts/lib.sh; skills are linked one by one, so a
+# Follows pilot/scripts/lib.sh; skills are linked one by one, so a
 # skill cannot rely on another skill's files being installed next to it.
 
 set -euo pipefail
@@ -28,7 +28,7 @@ need() {
 # signing_args sets SIGNING_ARGS to the xcodebuild settings for [proof.ios]
 # signing $1. adhoc signs the simulator build with "-", so entitlements such
 # as App Groups are embedded; an unsigned test host that needs them crashes
-# before XCTest connects. none turns signing off. verify-ios/scripts/lib.sh
+# before XCTest connects. none turns signing off. pilot/scripts/lib.sh
 # has the same function: keep them in step.
 signing_args() {
 	case "$1" in

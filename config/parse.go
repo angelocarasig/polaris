@@ -76,7 +76,7 @@ func parseWithDiagnostics(data []byte) (Config, []ConfigDiagnostic, error) {
 	normalizeParsedValues(&config, metadata, &diagnostics)
 	if problem := normalizeIOSProof(config.Proof.IOS, metadata, &diagnostics); problem != "" {
 		// A section that cannot drive xcodebuild is dropped with a warning,
-		// so the project still starts and verify-ios reports it unconfigured.
+		// so the project still starts and the pilot skill reports it unconfigured.
 		diagnostics = append(diagnostics, ConfigDiagnostic{
 			FieldPath: "proof.ios",
 			Message:   problem + "; [proof.ios] ignored",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -310,6 +311,9 @@ func TestStageCompletionWaitsForTheOrderBranchWriter(t *testing.T) {
 			if drive == nil {
 				t.Fatal("no drive stage session")
 			}
+			if ack := env.control(t, ControlCommand{ID: "ready", Action: "order-ready", OrderID: "42"}); ack.Status != "ok" {
+				t.Fatalf("order-ready: %s", ack.Message)
+			}
 			drive.complete("completed")
 			env.cycle(t)
 			env.cycle(t)
@@ -334,6 +338,111 @@ func TestStageCompletionWaitsForTheOrderBranchWriter(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestHeldStageIsNotRepairedEveryCycle keeps the session meta repair off a
+// stage whose completion is held for the order-branch writer: its session
+// meta reads exited, but the stage already finished, so the repair must not
+// forward it to the scheduler, enqueue its completion again or kill it.
+func TestHeldStageIsNotRepairedEveryCycle(t *testing.T) {
+	env, drive := newHeldDriveEnv(t)
+	env.writeSessionMeta(t, drive.id, `{"status":"exited"}`)
+	for range 3 {
+		if err := env.loop.enqueueTerminalActiveCompletions(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case result := <-env.loop.completionBuf.completions:
+		t.Fatalf("the held stage's completion was enqueued again: %+v", result)
+	default:
+	}
+	if drive.status != "completed" {
+		t.Fatalf("held drive session status = %q, want it left completed, not killed", drive.status)
+	}
+}
+
+// TestIdleWriterReleasesAHeldStage bounds the hold: a writer whose session
+// keeps working keeps the stage held, but once it has had no activity for
+// heldWriterIdleLimit it fails with the reason, and the stage completes.
+func TestIdleWriterReleasesAHeldStage(t *testing.T) {
+	env, _ := newHeldDriveEnv(t)
+	_, writer := env.agentCall(t, "w")
+	start := time.Now()
+	stage := func() state.StageLifecycleStatus { return env.loop.canonical.Orders["42"].Stages[0].Status }
+
+	env.writeSessionMeta(t, writer.id, fmt.Sprintf(`{"status":"running","last_activity":%q}`, start.Add(heldWriterIdleLimit).Format(time.RFC3339Nano)))
+	env.loop.deps.Now = func() time.Time { return start.Add(heldWriterIdleLimit + time.Minute) }
+	env.cycle(t)
+	if got := env.agent(t, "w"); got.Status != state.AgentRunning || stage() != state.StageRunning {
+		t.Fatalf("writer %q, stage %q; want a writer with recent output left running and the stage held", got.Status, stage())
+	}
+
+	env.loop.deps.Now = func() time.Time { return start.Add(2*heldWriterIdleLimit + time.Minute) }
+	env.cycle(t)
+	got := env.agent(t, "w")
+	reason := ""
+	if n := len(got.Attempts); n > 0 {
+		reason = got.Attempts[n-1].Error
+	}
+	if got.Status != state.AgentFailed || !strings.Contains(reason, "no activity for") || !strings.Contains(reason, "finished stage waited") {
+		t.Fatalf("writer %q (%q); want failed for its idleness while the stage waited", got.Status, reason)
+	}
+	if stage() != state.StageCompleted {
+		t.Fatalf("stage %q, want completed once the idle writer failed", stage())
+	}
+	if writer.status != "terminated" {
+		t.Fatalf("idle writer's session %q, want it stopped", writer.status)
+	}
+}
+
+// newHeldDriveEnv starts order 42 with a writer on the order branch and its
+// drive stage finished by order ready, so the stage's completion is held
+// for the writer.
+func newHeldDriveEnv(t *testing.T) (orderWorktreeEnv, *mockSession) {
+	t.Helper()
+	env := newAgentEnv(t)
+	env.wt.dirty = map[string]bool{orderWorktreeName("42"): true}
+	env.spawn(t, "w", "order")
+	env.cycle(t)
+	drive := env.driveSession(t)
+	if ack := env.control(t, ControlCommand{ID: "ready", Action: "order-ready", OrderID: "42"}); ack.Status != "ok" {
+		t.Fatalf("order-ready: %s", ack.Message)
+	}
+	drive.complete("completed")
+	env.cycle(t)
+	env.cycle(t)
+	if _, held := env.loop.cooks.heldCompletions["42"]; !held {
+		t.Fatal("the drive stage's completion is not held for the writer")
+	}
+	return env, drive
+}
+
+// writeSessionMeta writes a session's meta.json as the monitor would.
+func (e orderWorktreeEnv) writeSessionMeta(t *testing.T, sessionID, meta string) {
+	t.Helper()
+	dir := filepath.Join(e.loop.runtimeDir, "sessions", sessionID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "meta.json"), []byte(meta), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// driveSession returns the session of order 42's drive stage.
+func (e orderWorktreeEnv) driveSession(t *testing.T) *mockSession {
+	t.Helper()
+	var drive *mockSession
+	for i, call := range e.rt.calls {
+		if call.Skill != "schedule" && call.EnvVars["POLARIS_AGENT_ID"] == "" {
+			drive = e.rt.sessions[i]
+		}
+	}
+	if drive == nil {
+		t.Fatal("no drive stage session")
+	}
+	return drive
 }
 
 // TestFinishedAgentWorktreesAreRemoved removes a sub-branch worktree once

@@ -4,40 +4,51 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"github.com/angelocarasig/polaris/agent"
 	"github.com/angelocarasig/polaris/internal/state"
 )
 
+// maxHandoverFiles caps the handover documents listed for one order, so a
+// long-running order cannot grow every snapshot without bound.
+const maxHandoverFiles = 50
+
 // handoverFiles lists an order's handover documents that exist: plan.md,
-// log.md, then each agent's brief.md and report.md, by agent ID. Never nil.
-func handoverFiles(runtimeDir, orderID string) []HandoverFile {
-	files := []HandoverFile{}
-	add := func(kind, agentID, path string) {
+// log.md, then the brief.md and report.md of each of the order's agents, in
+// request order. Only those paths are stat'ed. Past maxHandoverFiles, the
+// oldest agents' files are left out. Never nil.
+func handoverFiles(runtimeDir, orderID string, agents []state.AgentNode) []HandoverFile {
+	stat := func(kind, agentID, path string) (HandoverFile, bool) {
 		info, err := os.Stat(path)
 		if err != nil || !info.Mode().IsRegular() {
-			return
+			return HandoverFile{}, false
 		}
 		rel, err := filepath.Rel(runtimeDir, path)
 		if err != nil {
+			return HandoverFile{}, false
+		}
+		return HandoverFile{Kind: kind, AgentID: agentID, Path: filepath.ToSlash(rel), Bytes: info.Size(), UpdatedAt: info.ModTime().UTC()}, true
+	}
+	var driverFiles, agentFiles []HandoverFile
+	add := func(list *[]HandoverFile, kind, agentID, path string) {
+		if len(driverFiles)+len(agentFiles) >= maxHandoverFiles {
 			return
 		}
-		files = append(files, HandoverFile{Kind: kind, AgentID: agentID, Path: filepath.ToSlash(rel), Bytes: info.Size(), UpdatedAt: info.ModTime().UTC()})
-	}
-	add("plan", "", agent.PlanPath(runtimeDir, orderID))
-	add("log", "", agent.LogPath(runtimeDir, orderID))
-	entries, _ := os.ReadDir(filepath.Join(agent.OrderDir(runtimeDir, orderID), "agents"))
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
+		if f, ok := stat(kind, agentID, path); ok {
+			*list = append(*list, f)
 		}
-		id := entry.Name()
-		add("brief", id, agent.BriefPath(runtimeDir, orderID, id))
-		add("report", id, agent.ReportPath(runtimeDir, orderID, id))
 	}
-	return files
+	add(&driverFiles, "plan", "", agent.PlanPath(runtimeDir, orderID))
+	add(&driverFiles, "log", "", agent.LogPath(runtimeDir, orderID))
+	// Newest agent first, report before brief, so the cap drops the oldest;
+	// then reversed into request order.
+	for i := len(agents) - 1; i >= 0; i-- {
+		add(&agentFiles, "report", agents[i].ID, agent.ReportPath(runtimeDir, orderID, agents[i].ID))
+		add(&agentFiles, "brief", agents[i].ID, agent.BriefPath(runtimeDir, orderID, agents[i].ID))
+	}
+	slices.Reverse(agentFiles)
+	return append(append([]HandoverFile{}, driverFiles...), agentFiles...)
 }
 
 // simulatorsView converts the simulator pool; its leases are never nil.

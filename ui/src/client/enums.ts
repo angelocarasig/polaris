@@ -50,7 +50,7 @@ export function isLiveStageStatus(status: StageStatus): boolean {
 
 // state.StageKind in internal/state/delivery.go. The snapshot omits the
 // kind for work stages.
-export const STAGE_KINDS = ["work", "proof", "revise", "land", "resolve"] as const;
+export const STAGE_KINDS = ["work", "proof", "drive", "land", "resolve"] as const;
 export type StageKind = (typeof STAGE_KINDS)[number];
 
 export function isStageKind(value: string): value is StageKind {

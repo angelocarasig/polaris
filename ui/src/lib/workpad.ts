@@ -124,8 +124,8 @@ function proofByStage(stages: Stage[], proof: ProofView[]): Map<number, ProofChi
 }
 
 // workpadRows lays an order out as its workpad checklist: one row per
-// current stage, with a round separator before each revise stage, as the
-// tracker workpad comment does. A stage a later stage re-ran has no row of
+// current stage, with a round separator before each rework drive stage (one
+// with a review round), as the tracker workpad comment does. A stage a later stage re-ran has no row of
 // its own; its attempts are in the re-run's earlier attempts.
 export function workpadRows(order: Order, now: number): WorkpadRow[] {
   const proof = proofByStage(order.stages, order.delivery?.proof ?? []);
@@ -135,7 +135,7 @@ export function workpadRows(order: Order, now: number): WorkpadRow[] {
       continue;
     }
     const kind = stage.kind ?? "work";
-    if (kind === "revise") {
+    if (kind === "drive" && (stage.review_round ?? 0) > 0) {
       rows.push({ type: "round", key: `round:${key}`, round: stage.review_round ?? 0 });
     }
     rows.push({

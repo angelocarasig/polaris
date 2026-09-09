@@ -32,7 +32,7 @@ Evidence a stage registers with `polaris proof add`: a demo video, screenshots, 
 
 ## Review round
 
-One pass of review on an order's PR. Requesting changes starts a new round: a `revise` stage, then the proof stages again.
+One pass of review on an order's PR. Requesting changes starts a new round: a new `drive` stage for a drive order, or a new run of the order's first work stage, then the proof stages again.
 
 ## Routing
 
@@ -52,11 +52,11 @@ A markdown file (`SKILL.md`) that teaches an agent how to do something. The body
 
 ## Stage kind
 
-The `stage_kind:` frontmatter field: `work`, `proof`, `revise`, `land` or `resolve`. It tells Polaris a skill's role in delivery. See [Skills](/concepts/skills#the-stage-kind-field).
+The `stage_kind:` frontmatter field: `work`, `proof`, `drive`, `land` or `resolve`. It tells Polaris a skill's role in delivery. See [Skills](/concepts/skills#the-stage-kind-field).
 
 ## Stages
 
-Steps within an order that execute sequentially. The library pipeline is execute, then proof stages (verify-ios, test-proof, docs, quality), then reflect. See [Scheduling > Stages](/concepts/scheduling#stages).
+Steps within an order that execute sequentially. With the shared library, an order has one stage, `drive`, whose driver runs the pipeline through role agents. See [Scheduling > Stages](/concepts/scheduling#stages).
 
 ## Tracker
 

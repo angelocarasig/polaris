@@ -103,6 +103,7 @@ func newRootCmd(app *App) *cobra.Command {
 		newEnforceCmd(app),
 		newAgentCmd(app),
 		newSimCmd(app),
+		newOrderCmd(app),
 	)
 
 	return root

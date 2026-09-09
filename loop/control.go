@@ -257,6 +257,8 @@ func (l *Loop) dispatchControlCommand(cmd ControlCommand) error {
 		return l.controlKill(cmd.Name)
 	case "steer":
 		return l.controlSteer(cmd.Target, cmd.Prompt)
+	case "order-ready":
+		return l.controlOrderReady(cmd)
 	case "mode":
 		return l.controlMode(cmd.Value)
 	case "enqueue":

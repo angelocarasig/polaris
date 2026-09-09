@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/state"
@@ -24,6 +25,7 @@ type fakeSims struct {
 	// deleteErr makes Delete fail, leaving the device.
 	deleteErr error
 	clones    int
+	deletes   int
 }
 
 func (f *fakeSims) Clone(_ context.Context, golden, name string) (string, error) {
@@ -41,6 +43,7 @@ func (f *fakeSims) Clone(_ context.Context, golden, name string) (string, error)
 func (f *fakeSims) Delete(_ context.Context, udid string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.deletes++
 	if f.deleteErr != nil {
 		return f.deleteErr
 	}
@@ -50,7 +53,13 @@ func (f *fakeSims) Delete(_ context.Context, udid string) error {
 			return nil
 		}
 	}
-	return errors.New("no simulator " + udid)
+	return fmt.Errorf("simctl delete %s: %w", udid, simulator.ErrNoDevice)
+}
+
+func (f *fakeSims) deleteCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.deletes
 }
 
 func (f *fakeSims) List(context.Context) ([]simulator.Device, error) {
@@ -300,9 +309,63 @@ func TestFailedCloneDeleteIsRetried(t *testing.T) {
 	sims.mu.Lock()
 	sims.deleteErr = nil
 	sims.mu.Unlock()
+	later := time.Now().Add(time.Hour)
+	env.loop.deps.Now = func() time.Time { return later }
 	env.cycle(t)
 	if got := sims.names(); !reflect.DeepEqual(got, []string{"Golden"}) {
 		t.Fatalf("simulators = %v, want both clones deleted once delete works", got)
+	}
+}
+
+// TestFailedCloneDeleteBacksOff waits longer before each retry of a delete
+// that keeps failing, rather than trying every cycle.
+func TestFailedCloneDeleteBacksOff(t *testing.T) {
+	env, sims := newSimEnv(t, 2)
+	lease := env.acquire(t, "a")
+	env.cycle(t)
+	start := time.Now()
+	env.loop.deps.Now = func() time.Time { return start }
+	sims.mu.Lock()
+	sims.deleteErr = errors.New("simctl delete: device busy")
+	sims.mu.Unlock()
+	if ack := env.control(t, ControlCommand{Action: "sim-release", LeaseID: lease["lease_id"].(string)}); ack.Status != "ok" {
+		t.Fatalf("release: %s", ack.Message)
+	}
+	at := func(after time.Duration, wantDeletes int) {
+		t.Helper()
+		env.loop.deps.Now = func() time.Time { return start.Add(after) }
+		env.cycle(t)
+		if got := sims.deleteCalls(); got != wantDeletes {
+			t.Fatalf("after %s: %d deletes, want %d", after, got, wantDeletes)
+		}
+	}
+	at(0, 1)
+	at(0, 1)
+	at(simDeleteRetry-time.Second, 1)
+	at(simDeleteRetry, 2)
+	at(2*simDeleteRetry, 2)
+	at(3*simDeleteRetry, 3)
+}
+
+// TestCloneAlreadyGoneCountsAsDeleted treats a delete refused because the
+// device no longer exists (deleted outside Polaris) as done: it is not
+// tried again.
+func TestCloneAlreadyGoneCountsAsDeleted(t *testing.T) {
+	env, sims := newSimEnv(t, 2)
+	lease := env.acquire(t, "a")
+	env.cycle(t)
+	sims.mu.Lock()
+	sims.devices = sims.devices[:1]
+	sims.mu.Unlock()
+	if ack := env.control(t, ControlCommand{Action: "sim-release", LeaseID: lease["lease_id"].(string)}); ack.Status != "ok" {
+		t.Fatalf("release: %s", ack.Message)
+	}
+	env.cycle(t)
+	later := time.Now().Add(time.Hour)
+	env.loop.deps.Now = func() time.Time { return later }
+	env.cycle(t)
+	if got := sims.deleteCalls(); got != 1 || len(env.loop.sims.pendingDeletes) != 0 {
+		t.Fatalf("%d deletes, %d pending; want the gone clone deleted once and nothing left to retry", got, len(env.loop.sims.pendingDeletes))
 	}
 }
 

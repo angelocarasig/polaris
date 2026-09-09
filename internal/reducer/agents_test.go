@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -335,6 +336,111 @@ func TestOneWriterOnTheOrderBranch(t *testing.T) {
 	// Once the writer ends, another may take the order branch.
 	current = reduceAll(t, current, agentEvent(5, ingest.EventAgentStopped, map[string]any{"order_id": agentOrderID, "agent_id": "student-1"}))
 	reduceAll(t, current, agentEvent(6, ingest.EventAgentRequested, requestAgent("pilot-1", map[string]any{"role": "pilot"})))
+}
+
+// TestNoOrderBranchWriterWhileTheBranchIsRewritten refuses a writer on the
+// order branch while land or resolve runs, or a rebase is in flight, since
+// each rewrites the branch under it; read-only agents and sub-branch writers
+// are still accepted.
+func TestNoOrderBranchWriterWhileTheBranchIsRewritten(t *testing.T) {
+	landing := agentOrder()
+	order := landing.Orders[agentOrderID]
+	order.Status = state.OrderLanding
+	order.Stages[0].Status = state.StageCompleted
+	land := stageNode(1, "land", "", state.StageRunning)
+	land.Kind = state.StageKindLand
+	order.Stages = append(order.Stages, land)
+	landing.Orders[agentOrderID] = order
+
+	resolving := agentOrder()
+	order = resolving.Orders[agentOrderID]
+	order.Stages[0].Status = state.StageCompleted
+	resolve := stageNode(1, "resolve", "", state.StageDispatching)
+	resolve.Kind = state.StageKindResolve
+	order.Stages = append(order.Stages, resolve)
+	resolving.Orders[agentOrderID] = order
+
+	rebasing := agentOrder()
+	order = rebasing.Orders[agentOrderID]
+	order.Stages[0].Status = state.StageCompleted
+	order.Delivery.SyncPending = true
+	rebasing.Orders[agentOrderID] = order
+
+	for name, tc := range map[string]struct {
+		current state.State
+		want    string
+	}{
+		"land":    {landing, "land stage"},
+		"resolve": {resolving, "resolve stage"},
+		"rebase":  {rebasing, "rebase"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := Reduce(tc.current, agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", nil)))
+			if err == nil {
+				t.Fatal("a writer on the order branch was accepted while the branch is rewritten")
+			}
+			for _, want := range []string{tc.want, "--branch sub"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("err = %q, want it to contain %q", err, want)
+				}
+			}
+			reduceAll(t, tc.current, agentEvent(1, ingest.EventAgentRequested, requestAgent("reviewer-1", map[string]any{"role": "reviewer"})))
+			reduceAll(t, tc.current, agentEvent(1, ingest.EventAgentRequested, requestAgent("student-2", subBranch)))
+		})
+	}
+
+	// A rebase deferred while a stage runs is not in flight: the driver may
+	// still start writers.
+	deferred := agentOrder()
+	order = deferred.Orders[agentOrderID]
+	order.Delivery.SyncPending = true
+	deferred.Orders[agentOrderID] = order
+	reduceAll(t, deferred, agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", nil)))
+}
+
+// TestRebaseWaitsForTheOrderBranchWriter defers the rebase of an order
+// whose writer works on the order branch, as for a running stage, and
+// starts it once the writer ends.
+func TestRebaseWaitsForTheOrderBranchWriter(t *testing.T) {
+	current := agentOrder()
+	order := current.Orders[agentOrderID]
+	order.Stages[0].Status = state.StageCompleted
+	order.Status = state.OrderInReview
+	current.Orders[agentOrderID] = order
+	current.MainHeadSHA = "base"
+	current = reduceAll(t, current,
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", nil)),
+		agentEvent(2, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-1", "worktree": "ale-12"}),
+	)
+
+	next, effects, err := Reduce(current, agentEvent(3, ingest.EventMainAdvanced, map[string]any{"new_base_sha": "main-2"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !next.Orders[agentOrderID].Delivery.SyncPending || hasEffect(effects, EffectRebaseOrder) {
+		t.Fatalf("sync pending %v, effects %v; want the rebase owed but not started while the writer runs",
+			next.Orders[agentOrderID].Delivery.SyncPending, effectTypes(effects))
+	}
+
+	_, effects, err = Reduce(next, agentEvent(4, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-1"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasEffect(effects, EffectRebaseOrder) {
+		t.Fatalf("effects %v after the writer ended, want the owed rebase", effectTypes(effects))
+	}
+}
+
+func hasEffect(effects []Effect, kind EffectType) bool {
+	return slices.Contains(effectTypes(effects), kind)
+}
+
+func effectTypes(effects []Effect) []EffectType {
+	kinds := make([]EffectType, 0, len(effects))
+	for _, e := range effects {
+		kinds = append(kinds, e.Type)
+	}
+	return kinds
 }
 
 func TestAgentRequestedRefusals(t *testing.T) {

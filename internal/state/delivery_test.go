@@ -22,7 +22,7 @@ func deliveryState() State {
 				Stages: []StageNode{
 					{StageIndex: 0, TaskKey: "execute", Status: StageCompleted},
 					{StageIndex: 1, TaskKey: "verify-ios", Status: StageCompleted, Kind: StageKindProof},
-					{StageIndex: 2, TaskKey: "revise", Status: StageCompleted, Kind: StageKindRevise, ReviewRound: 1},
+					{StageIndex: 2, TaskKey: "drive", Status: StageCompleted, Kind: StageKindDrive, ReviewRound: 1},
 				},
 				Delivery: &OrderDeliveryNode{
 					Branch:            "polaris/order-d",

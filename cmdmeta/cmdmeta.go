@@ -117,6 +117,11 @@ func Commands() []Command {
 				{Name: "blocked", Type: "bool", Desc: "The agent cannot go on without the driver"},
 			}},
 		}},
+		{Name: "order", Short: "Act on an order as a whole: the driver's last step", Subcommands: []Command{
+			{Name: "ready", Short: "Finish the order: its drive stage completes and its PR goes to review", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+			}},
+		}},
 		{Name: "sim", Short: "Lease a clone of the golden simulator, shared by every order", Subcommands: []Command{
 			{Name: "acquire", Short: "Lease a simulator, or queue for one", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},

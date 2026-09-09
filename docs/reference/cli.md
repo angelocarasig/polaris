@@ -203,6 +203,18 @@ polaris agent report --summary <file> [--blocked] [--id <agent>]
 
 ---
 
+## `polaris order`
+
+### `polaris order ready`
+
+The driver's last step. It tells the loop the order is done: the drive stage completes when the driver's session ends, and the delivery flow publishes the PR and moves the tracker issue to In Review. A driver session that ends without `polaris order ready` fails its drive stage. The order defaults to `$POLARIS_ORDER_ID`. Like the agent commands, it prints the loop's answer as JSON and exits non-zero on a refusal, such as an order with no running drive stage.
+
+```
+polaris order ready [--order <id>]
+```
+
+---
+
 ## `polaris sim`
 
 Lease a clone of the [`[proof.ios]`](/reference/configuration#proof-ios) golden simulator. Every order on the machine shares `simulators` of them (default 2), so agents and stages never clone, boot-share or delete simulators themselves.
@@ -249,7 +261,7 @@ Handle one Claude Code hook event, `pre-tool-use`, `post-tool-use` or `stop`, re
 
 - `pre-tool-use` refuses a Write that creates a markdown file, unless `allow_markdown` is set, the session has `POLARIS_ALLOW_MD=1`, or the file is under `.polaris/state/`.
 - `post-tool-use` runs `format`, then `lint`, on the file an Edit or Write touched when it matches `format_glob` or `lint_glob`, in the session's working directory. When either fails, its output goes back to the agent as a blocking message. When they run past 110 seconds together, the edit stands unchecked and the agent is told, without a block.
-- `stop` keeps an agent (`POLARIS_AGENT_ID`) that is live and has not run `polaris agent report` from ending its turn: it blocks the stop with "Goal not met yet", the agent's goal and criteria. It lets every other session stop, and a session already continuing because of a stop hook (`stop_hook_active`), so Claude Code's own cap on continuations holds. An agent whose session still ends without a report is resumed by the loop, at most 3 times.
+- `stop` keeps an agent (`POLARIS_AGENT_ID`) that is live and has not run `polaris agent report` from ending its turn: it blocks the stop with "Goal not met yet", the agent's goal and criteria. It also keeps a driver, the session of an order's running `drive` stage, from ending its turn until `polaris order ready` has been recorded for that session, with "Order not ready yet". It lets every other session stop, and a session already continuing because of a stop hook (`stop_hook_active`), so Claude Code's own cap on continuations holds. An agent whose session still ends without a report is resumed by the loop, at most 3 times.
 
 ```
 polaris enforce hook <event>

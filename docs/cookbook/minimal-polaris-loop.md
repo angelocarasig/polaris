@@ -27,7 +27,7 @@ model = "claude-sonnet-5-5"
 paths = [".polaris/skills", "~/.polaris/skills"]
 ```
 
-`~/.polaris/skills` is where `polaris skills install` links the shared library. This loop needs three of its skills: `land`, which merges a PR you approve, `revise`, which addresses the comments when you request changes, and `resolve`, which fixes rebase conflicts. Everything else comes from `.polaris/skills/`.
+`~/.polaris/skills` is where `polaris skills install` links the shared library. This loop needs two of its skills: `land`, which merges a PR you approve, and `resolve`, which fixes rebase conflicts. When you request changes, the order's own work stage runs again with your comments. Everything else comes from `.polaris/skills/`.
 
 `.polaris/.gitignore` keeps runtime state out of git:
 

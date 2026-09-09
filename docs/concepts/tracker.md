@@ -87,7 +87,7 @@ The review page in the web UI sets tracker states for you:
 | Button | Tracker state | What happens next |
 | --- | --- | --- |
 | Approve | `merging` | Polaris adds a `land` stage, which rebases, re-checks and squash-merges the PR |
-| Request changes | `rework` | Polaris posts your comment on the PR, then adds a `revise` stage that addresses every comment and re-runs the proof stages |
+| Request changes | `rework` | Polaris posts your comment on the PR, then adds a stage that addresses every comment: a new `drive` stage for a drive order, or a new run of the order's first work stage |
 | Close | `cancelled` | Polaris closes the PR and the order ends |
 
 With Linear you can make the same decisions in Linear itself: move the issue to Merging, or to Rework after leaving comments on the PR.

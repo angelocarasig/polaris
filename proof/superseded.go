@@ -20,13 +20,13 @@ func (s StageStarts) Note(taskKey string, start time.Time) {
 // Superseded reports, for each item, whether a later run of the same stage
 // replaced it. The PR body and the review UI both use it, so they show the
 // same items. One run can hold several items, such as the screenshots of a
-// single verify-ios stage, so items are superseded by runs, never by their
+// single pilot run, so items are superseded by runs, never by their
 // siblings:
 //
 //   - Items of one (kind, stage) are grouped by the SHA they were registered
-//     at, since a rerun usually follows a new commit (a revise stage or a
+//     at, since a rerun usually follows a new commit (a rework round or a
 //     rebase). Only the newest item's SHA group is current.
-//   - A rerun at the same SHA (a retry, a revise with nothing to commit, a
+//   - A rerun at the same SHA (a retry, a rework with nothing to commit, a
 //     no-op rebase) is caught by time: an item registered before its stage's
 //     latest attempt started is superseded, but only once that attempt has
 //     registered an item of the same kind. Until then a running retry would

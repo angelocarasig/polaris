@@ -20,6 +20,9 @@ const (
 	// blockedReasonSyncPending holds an order until its rebase onto a new
 	// main head reports, so no stage runs in a worktree being rebased.
 	blockedReasonSyncPending blockedReason = "sync_pending"
+	// blockedReasonWriter holds a land or resolve stage, which rewrites the
+	// order branch, while a writer agent works on it.
+	blockedReasonWriter blockedReason = "order_branch_writer"
 )
 
 // PlanDispatches scans canonical state and returns dispatch candidates plus
@@ -85,6 +88,17 @@ func PlanDispatches(s state.State, maxConcurrent int, blockedOrders map[string]s
 				Reason:     string(blockedReasonSyncPending),
 			})
 			continue
+		}
+
+		if stage.Kind.RewritesBranch() {
+			if _, writing := order.OrderBranchWriter(); writing {
+				plan.Blocked = append(plan.Blocked, BlockedCandidate{
+					OrderID:    orderID,
+					StageIndex: stageIndex,
+					Reason:     string(blockedReasonWriter),
+				})
+				continue
+			}
 		}
 
 		if blockedOrders != nil {

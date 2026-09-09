@@ -138,7 +138,8 @@ type Order struct {
 	// Agents are the role agents run for the order, in request order.
 	Agents []AgentView `json:"agents"`
 	// Handover are the order's handover documents: the driver's plan and
-	// log, then each agent's brief and report. Never nil.
+	// log, then each agent's brief and report, at most 50, the newest
+	// agents' kept. Never nil.
 	Handover []HandoverFile `json:"handover"`
 }
 

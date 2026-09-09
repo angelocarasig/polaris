@@ -116,6 +116,9 @@ const (
 	// EventAgentResumed records a session started, resuming the agent's
 	// conversation, because the one before exited without a report.
 	EventAgentResumed EventType = "agent_resumed"
+	// EventDriverReady records `polaris order ready`: the driver session
+	// named finished the order, so its drive stage completes when it ends.
+	EventDriverReady EventType = "driver_ready"
 
 	// Simulator events follow the leases on clones of the golden simulator,
 	// shared by every order. EventSimCapacitySet records [proof.ios]
@@ -179,6 +182,7 @@ var allEventTypes = []EventType{
 	EventAgentStopped,
 	EventAgentSteered,
 	EventAgentResumed,
+	EventDriverReady,
 	EventSimCapacitySet,
 	EventSimRequested,
 	EventSimCloned,

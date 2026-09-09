@@ -303,6 +303,55 @@ func TestPlanDispatches(t *testing.T) {
 			wantRemaining: 0,
 		},
 		{
+			name: "land and resolve wait for a live writer on the order branch",
+			input: state.State{
+				Orders: map[string]state.OrderNode{
+					"order-a": {
+						OrderID: "order-a",
+						Status:  state.OrderLanding,
+						Stages: []state.StageNode{
+							{StageIndex: 0, Status: state.StageCompleted},
+							{StageIndex: 1, Status: state.StagePending, Kind: state.StageKindLand, TaskKey: "land"},
+						},
+						Delivery: &state.OrderDeliveryNode{Branch: "polaris/order-a"},
+						Agents:   []state.AgentNode{{ID: "student-1", Role: "student", Status: state.AgentRunning, Branch: "polaris/order-a"}},
+					},
+					"order-b": {
+						OrderID: "order-b",
+						Status:  state.OrderPending,
+						Stages: []state.StageNode{
+							{StageIndex: 0, Status: state.StageCompleted},
+							{StageIndex: 1, Status: state.StagePending, Kind: state.StageKindResolve, TaskKey: "resolve"},
+						},
+						Delivery: &state.OrderDeliveryNode{Branch: "polaris/order-b"},
+						Agents:   []state.AgentNode{{ID: "pilot-1", Role: "pilot", Status: state.AgentQueued, Branch: "polaris/order-b"}},
+					},
+					// A read-only agent, or a writer on a sub-branch, holds nothing.
+					"order-c": {
+						OrderID: "order-c",
+						Status:  state.OrderLanding,
+						Stages: []state.StageNode{
+							{StageIndex: 0, Status: state.StagePending, Kind: state.StageKindLand, TaskKey: "land"},
+						},
+						Delivery: &state.OrderDeliveryNode{Branch: "polaris/order-c"},
+						Agents: []state.AgentNode{
+							{ID: "reviewer-1", Role: "reviewer", Status: state.AgentRunning, Branch: "polaris/order-c"},
+							{ID: "student-1", Role: "student", Status: state.AgentRunning, Branch: "polaris/order-c--student-1"},
+						},
+					},
+				},
+			},
+			maxConcurrent: 3,
+			wantCand: []DispatchCandidate{
+				{OrderID: "order-c", StageIndex: 0, Runtime: "process"},
+			},
+			wantBlocked: []BlockedCandidate{
+				{OrderID: "order-a", StageIndex: 1, Reason: "order_branch_writer"},
+				{OrderID: "order-b", StageIndex: 1, Reason: "order_branch_writer"},
+			},
+			wantRemaining: 2,
+		},
+		{
 			name: "in_review order is skipped and does not use capacity",
 			input: state.State{
 				Orders: map[string]state.OrderNode{

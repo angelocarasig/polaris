@@ -15,21 +15,52 @@ import (
 // matches the limit orderx applies to scheduled stages.
 const extraPromptMaxRunes = 1000
 
-// SynthesizeRework returns the order's stages followed by a revise stage for
-// the next review round and a fresh clone of each proof task. The
-// revise prompt carries the round, PR number and review request time, so the
-// revise skill can re-read the full feedback from GitHub; summary is trimmed
-// to keep the prompt within extraPromptMaxRunes. order must have Delivery.
+// SynthesizeRework returns the order's stages followed by the stage that
+// addresses the review for the next review round, then a fresh clone of
+// each proof task. An order the scheduler gave a drive stage re-enters the
+// driver, with the review feedback as its requirements; an order with its
+// own pipeline runs its first work stage again. The prompt says it is a
+// rework and carries the round, PR number and review request time, so the
+// stage can re-read the full feedback from GitHub; summary is trimmed to
+// keep the prompt within extraPromptMaxRunes. order must have Delivery.
 func SynthesizeRework(order state.OrderNode, summary string) []state.StageNode {
 	round := order.Delivery.ReviewRound + 1
-	stages := appendStage(cloneStageNodes(order.Stages), state.StageNode{
-		Kind:        state.StageKindRevise,
-		TaskKey:     "revise",
-		Skill:       "revise",
-		ExtraPrompt: reworkPrompt(round, order.Delivery.PRNumber, order.Delivery.ReviewRequestedAt, summary),
-		ReviewRound: round,
-	})
+	stages := cloneStageNodes(order.Stages)
+	if source, ok := reworkSource(order.Stages); ok {
+		stages = appendStage(stages, state.StageNode{
+			Kind:        source.Kind,
+			TaskKey:     source.TaskKey,
+			Skill:       source.Skill,
+			Provider:    source.Provider,
+			Model:       source.Model,
+			Runtime:     source.Runtime,
+			ExtraPrompt: reworkPrompt(round, order.Delivery.PRNumber, order.Delivery.ReviewRequestedAt, summary),
+			ReviewRound: round,
+		})
+	}
 	return appendProofClones(stages, order.Stages, round)
+}
+
+// reworkSource is the stage a rework runs again: the order's drive stage,
+// or else its first work stage. Only round 0's stages count, so a rework
+// stage is never the source of the next.
+func reworkSource(stages []state.StageNode) (state.StageNode, bool) {
+	var work []state.StageNode
+	for _, stage := range stages {
+		if stage.ReviewRound != 0 {
+			continue
+		}
+		if stage.Kind == state.StageKindDrive {
+			return stage, true
+		}
+		if stage.Kind == "" || stage.Kind == state.StageKindWork {
+			work = append(work, stage)
+		}
+	}
+	if len(work) == 0 {
+		return state.StageNode{}, false
+	}
+	return work[0], true
 }
 
 // SynthesizeLand returns the order's stages followed by a land stage for the
@@ -108,7 +139,7 @@ func renumberAttempts(stage *state.StageNode, orderID string, from, to int) {
 // "round N · PR #<n> · feedback since <RFC3339 UTC> · <summary>". The revise
 // skill compares the timestamp as a string against GitHub's UTC times.
 func reworkPrompt(round, prNumber int, since time.Time, summary string) string {
-	prefix := fmt.Sprintf("round %d · PR #%d · feedback since %s · ", round, prNumber, since.UTC().Format(time.RFC3339))
+	prefix := fmt.Sprintf("rework round %d · PR #%d · feedback since %s · ", round, prNumber, since.UTC().Format(time.RFC3339))
 	summary = strings.Join(strings.Fields(summary), " ")
 	return strings.TrimSpace(prefix + truncateRunes(summary, extraPromptMaxRunes-utf8.RuneCountInString(prefix)))
 }

@@ -46,6 +46,10 @@ type agentRunner struct {
 	// with when they were asked to stop. They are signalled only through
 	// their recorded identity.
 	orphans map[string]time.Time
+	// resumeLater holds agents whose session ended without a report while
+	// the loop could start no session (paused, draining or stopping), with
+	// that ended session. They are resumed once it runs again.
+	resumeLater map[state.AgentRef]*agentHandle
 	// wake starts a cycle when an agent session ends; nil outside Run.
 	wake chan<- struct{}
 }
@@ -100,7 +104,14 @@ func (l *Loop) runAgents(ctx context.Context) error {
 	l.reapStoppedAgentSessions()
 	l.removeFinishedAgentWorktrees()
 
-	if l.state == StateRunning || l.state == StateIdle {
+	if l.canStartAgents(ctx) {
+		for ref, handle := range l.agents.resumeLater {
+			delete(l.agents.resumeLater, ref)
+			if err := l.handleAgentExit(ctx, ref, handle); err != nil {
+				return err
+			}
+			changed = true
+		}
 		for _, ref := range l.queuedAgents() {
 			if err := l.startAgent(ctx, ref); err != nil {
 				return err
@@ -112,6 +123,12 @@ func (l *Loop) runAgents(ctx context.Context) error {
 		return l.writeProjectionState()
 	}
 	return nil
+}
+
+// canStartAgents reports whether the loop may start agent sessions now: it
+// is running or idle, not paused, draining or stopping.
+func (l *Loop) canStartAgents(ctx context.Context) bool {
+	return ctx.Err() == nil && (l.state == StateRunning || l.state == StateIdle)
 }
 
 // retireAgentSession stops a session that is no longer its agent's
@@ -322,7 +339,8 @@ const maxAgentResumes = 3
 // handleAgentExit deals with the end of an agent's current session. An
 // agent is done only once it has reported: a session that ended cleanly
 // without a report is resumed, up to maxAgentResumes times, and then fails
-// the agent. A crashed session fails it at once.
+// the agent. A crashed session fails it at once. While the loop can start
+// no session, the resume waits in resumeLater.
 func (l *Loop) handleAgentExit(ctx context.Context, ref state.AgentRef, handle *agentHandle) error {
 	agent, ok := l.canonicalAgent(ref)
 	unreported := ok && agent.Status.IsLive() && agent.SessionID == handle.session.ID() && agent.ReportPath == ""
@@ -335,7 +353,17 @@ func (l *Loop) handleAgentExit(ctx context.Context, ref state.AgentRef, handle *
 			Error: fmt.Sprintf("session ended without a report after %d resumes", agent.Resumes),
 		})
 	}
+	if !l.canStartAgents(ctx) {
+		l.waitToResume(ref, handle)
+		return nil
+	}
 	return l.resumeAgent(ctx, ref, agent, handle)
+}
+
+// waitToResume leaves an agent to be resumed once the loop runs again.
+func (l *Loop) waitToResume(ref state.AgentRef, handle *agentHandle) {
+	l.agents.resumeLater[ref] = handle
+	l.logger.Info("agent ended without a report; resuming it once the loop runs", "order", ref.OrderID, "agent", ref.AgentID, "state", l.state)
 }
 
 // resumeAgent starts a session that continues the agent's Claude
@@ -353,6 +381,11 @@ func (l *Loop) resumeAgent(ctx context.Context, ref state.AgentRef, agent state.
 		req.Prompt += "\n\n" + agentwatch.GoalNotMet(agent.Goal, agent.Criteria)
 	}
 	session, _, err := l.dispatchSession(ctx, req)
+	if err != nil && ctx.Err() != nil {
+		// The loop is stopping; that is no fault of the agent's.
+		l.waitToResume(ref, handle)
+		return nil
+	}
 	if err != nil {
 		return l.emitOrderEvent(ingest.EventAgentFailed, reducer.AgentEventPayload{
 			OrderID: ref.OrderID, AgentID: ref.AgentID, SessionID: handle.session.ID(), Error: "resume: " + err.Error(),
@@ -429,6 +462,11 @@ func (l *Loop) startAgent(ctx context.Context, ref state.AgentRef) error {
 				OrderID: ref.OrderID, AgentID: ref.AgentID, SessionID: session.ID(), Worktree: name, BaseSHA: base,
 			})
 		}
+	}
+	if ctx.Err() != nil {
+		// The loop is stopping; the agent stays queued for the next run.
+		l.logger.Info("agent start interrupted by the loop stopping", "order", ref.OrderID, "agent", ref.AgentID, "error", err)
+		return nil
 	}
 	l.logger.Warn("agent start failed", "order", ref.OrderID, "agent", ref.AgentID, "error", err)
 	return l.emitOrderEvent(ingest.EventAgentFailed, reducer.AgentEventPayload{

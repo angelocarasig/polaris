@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # checks.sh [-- <runner args>]: run the project's tests on HEAD with the
-# runner test-proof picks (its detect.sh and runner scripts), and keep the
+# runner the test skill picks (its detect.sh and runner scripts), and keep the
 # result as <state_dir>/land/<order>/tests.json, stamped with HEAD in
 # tests.sha, for merge.sh's baseline. Prints the runner and the totals.
 # Exits 0 when no test failed, 1 when some did or no results were produced.
@@ -17,16 +17,16 @@ load_config
 require_clean
 
 [ -n "${POLARIS_SKILL_DIR:-}" ] || die "POLARIS_SKILL_DIR is not set: run inside a Polaris session"
-TP=$(dirname "$POLARIS_SKILL_DIR")/test-proof/scripts
-[ -x "$TP/detect.sh" ] || die "the test-proof skill is not installed next to land ($TP)"
+TP=$(dirname "$POLARIS_SKILL_DIR")/test/scripts
+[ -x "$TP/detect.sh" ] || die "the test skill is not installed next to land ($TP)"
 
 rm -f "$WORK/tests.json" "$WORK/tests.sha"
 head=$(git_wt rev-parse HEAD)
 runner=$("$TP/detect.sh")
 log "running $runner on $head"
 if [ "$runner" = xcresult ]; then
-	V=$(dirname "$POLARIS_SKILL_DIR")/verify-ios/scripts
-	[ -x "$V/sim.sh" ] || die "xcresult needs the verify-ios skill's sim.sh ($V)"
+	V=$(dirname "$POLARIS_SKILL_DIR")/pilot/scripts
+	[ -x "$V/sim.sh" ] || die "xcresult needs the pilot skill's sim.sh ($V)"
 	trap '"$V/sim.sh" down' EXIT
 	"$V/sim.sh" up
 fi

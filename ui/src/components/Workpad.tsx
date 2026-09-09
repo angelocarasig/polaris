@@ -21,7 +21,7 @@ const STATUS: Record<StageStatus, { label: string; tone: string }> = {
 const KIND_LABEL: Record<StageKind, string> = {
   work: "Work",
   proof: "Proof",
-  revise: "Revise",
+  drive: "Drive",
   land: "Land",
   resolve: "Resolve",
 };
@@ -259,7 +259,7 @@ function StageRow({ order, row }: { order: Order; row: WorkpadStageRow }) {
 }
 
 // Workpad is an order's progress checklist: each stage with its kind,
-// status, time and proof, and a round marker before each revise stage. It
+// status, time and proof, and a round marker before each rework drive stage. It
 // matches the workpad comment Polaris keeps on the tracker issue. `now`
 // times the running stage; pass the snapshot's time so it moves with it.
 export function Workpad({ order, now }: { order: Order; now: number }) {

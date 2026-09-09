@@ -55,7 +55,7 @@ so the reviewer sees them in the PR.
 4. If tests fail because of this order's change, fix the cause and commit.
 ```
 
-`polaris proof add` is how a stage attaches evidence to the PR. Polaris renders `tests` proof as a results table in the PR description. `stage_kind: proof` makes the stage run again after every rework round and rebase, so the results always match the code under review. The library's `test-proof` skill does the same with scripts for `go test`, vitest, jest and `xcodebuild test`, including coverage change against the base.
+`polaris proof add` is how a stage attaches evidence to the PR. Polaris renders `tests` proof as a results table in the PR description. `stage_kind: proof` makes the stage run again after every rework round and rebase, so the results always match the code under review. The library's `test` skill does the same with scripts for `go test`, vitest, jest and `xcodebuild test`, including coverage change against the base.
 
 ### Changelog
 
@@ -124,4 +124,4 @@ polaris start
 4. Changelog records the change. Polaris publishes the proof in the PR description and marks it ready for review.
 5. With `max_concurrency = 2`, a second order can start while the first is mid-pipeline.
 
-Request changes on the PR, and a `revise` stage from the shared library addresses your comments on the same branch.
+Request changes on the PR, and the order's first work stage runs again on the same branch with your comments, followed by the proof stages.

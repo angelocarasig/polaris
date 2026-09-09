@@ -124,7 +124,7 @@ type ProofConfig struct {
 	IOS *IOSProofConfig `toml:"ios"`
 }
 
-// IOSProofConfig is the [proof.ios] section read by the verify-ios skill
+// IOSProofConfig is the [proof.ios] section read by the pilot and test skills
 // through `polaris proof config --json`. Parsing validates it: exactly one of
 // Workspace and Project is set, and Scheme is set. An invalid section becomes
 // a proof_ios_invalid warning and is dropped (Proof.IOS is nil).

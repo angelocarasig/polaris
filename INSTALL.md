@@ -6,7 +6,7 @@ Polaris is a skill-based agent orchestration framework. You write skills (markdo
 
 The scheduler reads `.polaris/state/mise.json` (project state: backlog, active agents, history, registered skills) and writes `.polaris/state/orders-next.json`. One tracker issue is one order, one branch and one PR. Each order's stages run one at a time in the order's own worktree and commit to its branch: implementation, then proof (tests, docs, an iOS demo), then a quality review.
 
-When the stages finish, Polaris publishes the proof in the PR description and the order waits in review. Approving it (the tracker state Merging) runs a `land` stage that rebases, re-checks and squash-merges the PR. Requesting changes (Rework, with PR comments) runs a `revise` stage on the same branch.
+When the driver runs `polaris order ready`, Polaris publishes the proof in the PR description and the order waits in review. Approving it (the tracker state Merging) runs a `land` stage that rebases, re-checks and squash-merges the PR. Requesting changes (Rework, with PR comments) runs a new `drive` stage on the same branch.
 
 ## The `schedule` frontmatter field
 
@@ -49,7 +49,7 @@ Verify: `polaris --version` prints a version string.
 
 **Skip if:** `~/.polaris/skills/land/SKILL.md` exists.
 
-The delivery skills (`schedule`, `plan`, `execute`, `verify-ios`, `test-proof`, `docs`, `quality`, `reflect`, `revise`, `land`, `resolve`) live in the Polaris repository's `library/skills/`. Clone it once, or pull an existing clone, then link them:
+The delivery skills (`schedule`, `drive`, `land`, `resolve`, and the role skills the driver's agents use) live in the Polaris repository's `library/skills/`. Clone it once, or pull an existing clone, then link them:
 
 ```sh
 git clone https://github.com/angelocarasig/polaris ~/polaris
@@ -154,7 +154,7 @@ For iOS projects, also check that `axe` (2.2 or newer) and `ffmpeg` are on PATH,
 
 **Skip if:** the user doesn't want to customize the pipeline.
 
-A skill in `.polaris/skills/<name>/` replaces the shared one with the same name. The usual one to customize is `execute`: copy `~/.polaris/skills/execute/` into `.polaris/skills/execute/` and adapt its verification commands and conventions to this project.
+A skill in `.polaris/skills/<name>/` replaces the shared one with the same name. The usual one to customize is `test`: copy `~/.polaris/skills/test/` into `.polaris/skills/test/` and adapt how it runs this project's tests.
 
 Start by understanding how your human works. Read the conversation history in `~/.claude/` and `~/.codex/` for this project. Look at what commands they run, how they test, how they review code. Existing code, CI config and test commands fill in the rest.
 

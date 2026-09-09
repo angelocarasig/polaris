@@ -86,18 +86,16 @@ Stages run one at a time, in order, all in the order's worktree. Each stage star
 ```json
 {
   "stages": [
-    { "do": "execute", "with": "codex", "model": "gpt-5.4" },
-    { "do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5" },
-    { "do": "docs", "with": "claude", "model": "claude-sonnet-5-5" },
-    { "do": "quality", "with": "claude", "model": "claude-opus-5-5" },
-    { "do": "reflect", "with": "claude", "model": "claude-opus-5-5" }
+    { "do": "implement", "with": "codex", "model": "gpt-5.4" },
+    { "do": "tests", "with": "claude", "model": "claude-sonnet-5-5" },
+    { "do": "review", "with": "claude", "model": "claude-opus-5-5" }
   ]
 }
 ```
 
 Each stage can use a different provider and model. In this example a coding model does the implementation, then cheaper and stronger models prove and review it. The scheduler decides these assignments when writing orders.
 
-The shared skills library's `schedule` skill composes every order from the same delivery pipeline: `plan` (for issues labelled `needs-plan`), `execute`, `verify-ios` (when the project has `[proof.ios]`), `test-proof`, `docs`, `quality` and `reflect`.
+The shared skills library's `schedule` skill writes one stage instead: `drive`. Polaris runs an order's stages as the scheduler wrote them, so a project with its own pipeline keeps it. The driver runs on Claude Opus and works through a pipeline of role agents (gather, design review, teacher and student pairs, audit and code review, verification, docs and chronicle) with `polaris agent`, then finishes with `polaris order ready`.
 
 ### Proof
 
@@ -125,10 +123,10 @@ The scheduling agent can override defaults per stage when writing orders. See [R
 When an order's last stage finishes, Polaris publishes the PR body, attaches the proof, marks the PR ready and moves the issue to In Review. The order is now `in_review`: neither running nor finished. What happens next depends on the tracker state you set (see [Modes](/concepts/modes) and [Tracker](/concepts/tracker#review-decisions)):
 
 - **Approve** (`merging`): Polaris adds a `land` stage. It rebases the branch onto its base, re-runs the checks, waits for CI, refuses while a review thread is unresolved, and squash-merges. Polaris marks the order done only when GitHub reports the PR merged.
-- **Request changes** (`rework`): Polaris adds a `revise` stage that reads the PR comments, fixes or answers each one, and commits on the same branch. The proof stages run again, then the PR returns to review.
+- **Request changes** (`rework`): Polaris adds a stage for the review round that addresses the PR comments on the same branch: a new `drive` stage for a drive order, whose driver turns the comments into requirements, or a new run of the order's first work stage otherwise. The proof stages run again, then the PR returns to review.
 - **Close**: Polaris closes the PR and cancels the order.
 
-The `revise`, `land` and `resolve` skills have a `stage_kind` instead of a `schedule:` field. Polaris adds them itself; the scheduler never does.
+The `drive`, `land` and `resolve` skills have a `stage_kind` instead of a `schedule:` field, so the scheduler doesn't see them as task types. Polaris adds `land` and `resolve` itself; `drive` is the one stage the shared `schedule` skill writes.
 
 ### When `main` moves
 

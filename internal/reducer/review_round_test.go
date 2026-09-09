@@ -181,14 +181,14 @@ func TestReviewReworkTwiceThenApprove(t *testing.T) {
 
 	s.rework(0, "rename the flag")
 	s.requireStatus(state.OrderActive, 1)
-	s.requireStages("execute:completed", "test-proof:completed", "revise:pending", "test-proof:pending")
+	s.requireStages("execute:completed", "test-proof:completed", "execute:pending", "test-proof:pending")
 	assertEffectTypes(t, s.effects)
 	order := s.order()
 	if order.Delivery.LastExternalState != "rework" || order.Delivery.LastExternalRound != 0 {
 		t.Fatalf("delivery = %+v, want last external rework in round 0", *order.Delivery)
 	}
-	if want := "round 1 · PR #7 · feedback since 2026-02-28T18:30:00Z · rename the flag"; order.Stages[2].ExtraPrompt != want {
-		t.Fatalf("revise prompt = %q, want %q", order.Stages[2].ExtraPrompt, want)
+	if want := "rework round 1 · PR #7 · feedback since 2026-02-28T18:30:00Z · rename the flag"; order.Stages[2].ExtraPrompt != want {
+		t.Fatalf("rework prompt = %q, want %q", order.Stages[2].ExtraPrompt, want)
 	}
 
 	s.completeRemaining()
@@ -198,10 +198,10 @@ func TestReviewReworkTwiceThenApprove(t *testing.T) {
 
 	s.rework(1, "add a test")
 	s.requireStatus(state.OrderActive, 2)
-	s.requireStages("execute:completed", "test-proof:completed", "revise:completed", "test-proof:completed",
-		"revise:pending", "test-proof:pending")
-	if want := "round 2 · PR #7 · feedback since " + reviewAt.UTC().Format(time.RFC3339) + " · add a test"; s.order().Stages[4].ExtraPrompt != want {
-		t.Fatalf("revise prompt = %q, want %q", s.order().Stages[4].ExtraPrompt, want)
+	s.requireStages("execute:completed", "test-proof:completed", "execute:completed", "test-proof:completed",
+		"execute:pending", "test-proof:pending")
+	if want := "rework round 2 · PR #7 · feedback since " + reviewAt.UTC().Format(time.RFC3339) + " · add a test"; s.order().Stages[4].ExtraPrompt != want {
+		t.Fatalf("rework prompt = %q, want %q", s.order().Stages[4].ExtraPrompt, want)
 	}
 
 	s.completeRemaining()

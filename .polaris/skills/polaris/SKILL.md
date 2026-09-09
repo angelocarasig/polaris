@@ -16,9 +16,9 @@ Skills that run themselves. Write skills with a `schedule:` field describing whe
 
 1. **Brief** — Polaris gathers project state into `.polaris/state/mise.json` (backlog, active agents, history, capacity, registered skills)
 2. **Schedule** — the scheduler agent reads mise, writes `.polaris/state/orders-next.json`
-3. **Dispatch** — Polaris promotes orders and spawns agent sessions
-4. **Execute** — each order's stages run one at a time in the order's own worktree and commit to its branch. Commit messages are one line, `<type>: <subject>`, with no AI attribution (see the `ai-attribution` skill); Polaris removes trailers and bodies before it pushes
-5. **Review** — Polaris opens the order's PR with its proof; approval (tracker state Merging) adds a `land` stage that squash-merges it, rework (Rework) adds a `revise` stage
+3. **Dispatch** — Polaris promotes each order with one stage, `drive`, and starts its driver session (Opus, high effort)
+4. **Drive** — the driver runs the order's role agents through `polaris agent` in the order's worktree and sub-branches, then runs `polaris order ready`. Commit messages are one line, `<type>: <subject>`, with no AI attribution (see the `ai-attribution` skill); Polaris removes trailers and bodies before it pushes
+5. **Review** — Polaris opens the order's PR with its proof; approval (tracker state Merging) adds a `land` stage that squash-merges it, rework (Rework) re-enters the driver with the review comments as requirements
 
 ## Skills
 
@@ -137,10 +137,11 @@ A driver acts on its order's role agents only through these. They read `POLARIS_
 | `polaris agent watch [--min 30s --max 10m] [--since <token>]` | Wait until an agent changes status or stalls, backing off between checks. Each watch carries on from the last (the loop saves its `token`; `--since` overrides it), so it keeps backing off and reports nothing twice |
 | `polaris agent merge <id>` | Merge an agent's sub-branch into the order branch; a conflict lists the files |
 | `polaris agent report --summary <file> [--blocked]` | Register the calling agent's report (`POLARIS_AGENT_ID`) |
+| `polaris order ready` | The driver's last step: its drive stage completes when its session ends, and the order goes to review. A driver session that ends without it fails the stage |
 
 A failed or stopped agent can be spawned again under the same ID; it keeps its earlier sessions. When the order ends, its live agents stop.
 
-An agent is done only once it has run `polaris agent report`. A stop hook keeps it working until then; a session that still ends cleanly without a report is resumed with "goal not met yet" and its criteria, up to 3 times; then the agent fails.
+An agent is done only once it has run `polaris agent report`. A stop hook keeps it working until then; a session that still ends cleanly without a report is resumed with "goal not met yet" and its criteria, up to 3 times; then the agent fails. The same hook keeps a driver working until it has run `polaris order ready`.
 
 Handover documents live in `.polaris/state/orders/<order>/`: the driver's `plan.md` and append-only decision `log.md`, and `agents/<agent>/brief.md` and `report.md` for each agent.
 

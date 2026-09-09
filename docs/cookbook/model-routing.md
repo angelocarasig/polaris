@@ -25,11 +25,10 @@ The scheduler can set `with` (the provider) and `model` directly per stage in `.
       "id": "5",
       "title": "Refactor utils to use new date library",
       "stages": [
-        { "do": "execute", "with": "codex", "model": "gpt-5.4" },
-        { "do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5" },
-        { "do": "docs", "with": "claude", "model": "claude-sonnet-5-5" },
+        { "do": "implement", "with": "codex", "model": "gpt-5.4" },
+        { "do": "tests", "with": "claude", "model": "claude-sonnet-5-5" },
         {
-          "do": "quality",
+          "do": "review",
           "with": "claude",
           "model": "claude-opus-5-5",
           "extra_prompt": "Check the refactor for timezone edge cases"
@@ -40,4 +39,4 @@ The scheduler can set `with` (the provider) and `model` directly per stage in `.
 }
 ```
 
-This gives the scheduler full control, and allows you to define your own criteria for routing tasks to the right model. The shared library's `schedule` skill ships a default model per pipeline stage in its `references/model-routing.md`: opus for planning, implementation and review, sonnet for `test-proof` and `docs`, whose scripts do most of the work.
+This gives the scheduler full control, and allows you to define your own criteria for routing tasks to the right model. The shared library's orders don't use this: Polaris runs their one `drive` stage on Claude Opus, and the driver picks each agent's model from the role table in the `drive` skill.

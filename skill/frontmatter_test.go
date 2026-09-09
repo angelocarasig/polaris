@@ -70,7 +70,7 @@ func TestParseFrontmatterStageKind(t *testing.T) {
 }
 
 func TestParseFrontmatterAcceptsEveryStageKind(t *testing.T) {
-	for _, kind := range []string{"work", "proof", "revise", "land", "resolve"} {
+	for _, kind := range []string{"work", "proof", "drive", "land", "resolve"} {
 		content := []byte("---\nname: x\nstage_kind: " + kind + "\n---\n")
 		if _, _, err := ParseFrontmatter(content); err != nil {
 			t.Errorf("stage_kind %q: %v", kind, err)

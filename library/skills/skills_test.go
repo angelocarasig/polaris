@@ -50,20 +50,22 @@ func TestLibrarySkillsParse(t *testing.T) {
 	}
 }
 
-// TestLibraryStageKinds pins each delivery skill's stage_kind. quality is a
-// proof stage so it runs again after rework.
+// TestLibraryStageKinds pins each skill's stage_kind and whether the
+// scheduler sees it. drive is the one stage of every delivery order, which
+// Polaris adds itself; role skills are no stages at all.
 func TestLibraryStageKinds(t *testing.T) {
-	want := map[string]string{
-		"schedule": "",
-		"plan":     "work",
-		"execute":  "work",
-		"reflect":  "work",
-		"quality":  "proof",
-		// verify-ios runs again after rework, so each round's proof is fresh.
-		"verify-ios": "proof",
-		"test-proof": "proof",
+	want := map[string]struct {
+		kind        string
+		schedulable bool
+	}{
+		"schedule": {"", true},
+		"drive":    {"drive", false},
+		"land":     {"land", false},
+		"resolve":  {"resolve", false},
+		"pilot":    {"", false},
+		"test":     {"", false},
 	}
-	for name, kind := range want {
+	for name, w := range want {
 		data, err := os.ReadFile(filepath.Join(name, "SKILL.md"))
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -74,19 +76,21 @@ func TestLibraryStageKinds(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if fm.StageKind != kind {
-			t.Errorf("%s: stage_kind = %q, want %q", name, fm.StageKind, kind)
+		if fm.StageKind != w.kind || fm.IsTaskType() != w.schedulable {
+			t.Errorf("%s: stage_kind %q, schedulable %v; want %q, %v", name, fm.StageKind, fm.IsTaskType(), w.kind, w.schedulable)
 		}
-		if !fm.IsTaskType() {
-			t.Errorf("%s: missing schedule frontmatter; the scheduler must still see it", name)
+	}
+	for _, gone := range []string{"execute", "plan", "quality", "revise", "verify-ios", "test-proof"} {
+		if _, err := os.Stat(gone); err == nil {
+			t.Errorf("%s: the old pipeline's stage skill is still here", gone)
 		}
 	}
 }
 
-// TestDocsAndReviseRegistration checks that docs is a schedulable proof stage
-// and that revise is registered for the reducer but hidden from the
-// scheduler, which must never add a rework stage itself.
-func TestDocsAndReviseRegistration(t *testing.T) {
+// TestDocsAndDriveRegistration checks that docs is a schedulable proof stage
+// and that drive is registered for Polaris but hidden from the scheduler,
+// which never builds an order's stages itself.
+func TestDocsAndDriveRegistration(t *testing.T) {
 	r := skill.Resolver{SearchPaths: []string{"."}}
 	names := func(metas []skill.SkillMeta) map[string]skill.Frontmatter {
 		out := make(map[string]skill.Frontmatter, len(metas))
@@ -110,13 +114,49 @@ func TestDocsAndReviseRegistration(t *testing.T) {
 	} else if fm.StageKind != "proof" {
 		t.Errorf("docs: stage_kind = %q, want proof so it runs again after rework", fm.StageKind)
 	}
-	if _, ok := schedulable["revise"]; ok {
-		t.Error("revise: schedulable; only the reducer may add it")
+	if _, ok := schedulable["drive"]; ok {
+		t.Error("drive: schedulable; only Polaris may add it")
 	}
-	if fm, ok := stages["revise"]; !ok {
-		t.Error("revise: not registered")
-	} else if fm.StageKind != "revise" {
-		t.Errorf("revise: stage_kind = %q, want revise", fm.StageKind)
+	if fm, ok := stages["drive"]; !ok {
+		t.Error("drive: not registered")
+	} else if fm.StageKind != "drive" {
+		t.Errorf("drive: stage_kind = %q, want drive", fm.StageKind)
+	}
+}
+
+// TestDriveContract pins what the drive skill must tell the driver: it
+// edits no product code, keeps its plan and append-only log, briefs every
+// agent with a goal and criteria, checks in with watch, ranks steers above
+// its plan, follows the pipeline and its roles' models, stays within the
+// caps, leaves simulators to polaris sim, escalates rather than patches,
+// re-enters on rework and finishes with polaris order ready.
+func TestDriveContract(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("drive", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, needle := range []string{
+		"**You never edit product code**",
+		"`plan.md`: yours", "`log.md`: yours, append-only",
+		"Every agent gets a goal and criteria", "--goal", "--criterion",
+		"`polaris agent watch`", "Polaris keeps your place between calls",
+		"**A steer outranks `plan.md`.**",
+		"| 1 | gatherer | `gather` | claude-opus-5-5 | medium |",
+		"| 2 | reviewer | `review-design` |",
+		"| 3 | teacher ⇄ student | `tutor`, `learn` | claude-opus-5-5, claude-haiku-5-5 | medium, low |",
+		"| 4 | auditor ‖ reviewer | `audit`, `review-code` |",
+		"| 5 | pilot ‖ tester ‖ profiler | `pilot`, `test`, `profile` |",
+		"| 6 | scribe | `scribe` |", "| 7 | chronicler | `chronicle` |",
+		"at most 3 work units",
+		"Polaris refuses a 7th live agent", "`polaris sim`",
+		"**\"It would be a larger change\" is a stop sign",
+		"`rework round N`",
+		"run step 6, then step 7", "`polaris order ready`",
+	} {
+		if !strings.Contains(text, needle) {
+			t.Errorf("drive/SKILL.md no longer contains %q", needle)
+		}
 	}
 }
 
@@ -180,26 +220,14 @@ func TestAIAttributionContract(t *testing.T) {
 	}
 }
 
-// TestDocsAndReviseContracts pins the commands and markers other parts of
-// Polaris depend on: the docs proof registration, and the reply marker that
-// keeps revise from treating Polaris's own comments as feedback.
-func TestDocsAndReviseContracts(t *testing.T) {
+// TestDocsContract pins the commands other parts of Polaris depend on: the
+// docs proof registration.
+func TestDocsContract(t *testing.T) {
 	want := map[string][]string{
 		"docs": {
 			"--kind docs",
 			"--meta-json",
 			"No docs impact: ",
-			"stage_yield",
-		},
-		"revise": {
-			"gh pr view \"$PR\" --json comments,reviews",
-			"repos/$GH_REPO/pulls/$PR/comments\" --paginate",
-			`-F owner="${GH_REPO%/*}" -F repo="${GH_REPO#*/}"`,
-			"reviewThreads(",
-			"isResolved",
-			"pulls/$PR/comments/<thread>/replies",
-			"<!-- polaris:reply -->",
-			"contains(\\\"<!-- polaris:\\\") | not",
 			"stage_yield",
 		},
 	}
@@ -218,7 +246,7 @@ func TestDocsAndReviseContracts(t *testing.T) {
 
 	// The repository comes from GH_REPO, never from gh's guess at the
 	// checkout's remotes, which can be an upstream project (gate 54).
-	for _, name := range []string{"revise/SKILL.md", "land/scripts/threads.sh"} {
+	for _, name := range []string{"drive/SKILL.md", "land/scripts/threads.sh"} {
 		data, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -236,7 +264,7 @@ func runSplitFlow(t *testing.T, flow string) (stdout, stderr, out string, err er
 	if _, lookErr := exec.LookPath("bash"); lookErr != nil {
 		t.Skip("bash not installed")
 	}
-	script, absErr := filepath.Abs(filepath.Join("verify-ios", "scripts", "split-flow.sh"))
+	script, absErr := filepath.Abs(filepath.Join("pilot", "scripts", "split-flow.sh"))
 	if absErr != nil {
 		t.Fatal(absErr)
 	}
@@ -398,7 +426,7 @@ func runTestProof(t *testing.T, f fakePolaris, worktree, script string, args ...
 			t.Skipf("%s not installed", tool)
 		}
 	}
-	path, absErr := filepath.Abs(filepath.Join("test-proof", "scripts", script))
+	path, absErr := filepath.Abs(filepath.Join("test", "scripts", script))
 	if absErr != nil {
 		t.Fatal(absErr)
 	}
@@ -444,7 +472,7 @@ func TestTestProofGolden(t *testing.T) {
 					t.Skipf("%s not installed", tool)
 				}
 			}
-			dir := filepath.Join("test-proof", "testdata", tc.name)
+			dir := filepath.Join("test", "testdata", tc.name)
 			f := newFakePolaris(t, false)
 			if tc.base != "" {
 				baseline, err := os.ReadFile(filepath.Join(dir, "baseline.json"))
@@ -505,7 +533,7 @@ func TestTestProofGolden(t *testing.T) {
 // proof add as a tests item with a summary title and the Meta file.
 func TestTestProofRegister(t *testing.T) {
 	f := newFakePolaris(t, false)
-	input, err := filepath.Abs(filepath.Join("test-proof", "testdata", "gotest", "input"))
+	input, err := filepath.Abs(filepath.Join("test", "testdata", "gotest", "input"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -588,7 +616,7 @@ func TestIOSSigningArgs(t *testing.T) {
 		{"none", unsigned, adhoc},
 	}
 	for _, tt := range tests {
-		for _, script := range []string{"verify-ios/scripts/build.sh", "test-proof/scripts/xcresult.sh"} {
+		for _, script := range []string{"pilot/scripts/build.sh", "test/scripts/xcresult.sh"} {
 			t.Run(tt.signing+"/"+filepath.Base(script), func(t *testing.T) {
 				f := newFakePolaris(t, true)
 				f.signing = tt.signing
@@ -666,7 +694,7 @@ func TestVerifyIOSLeasesItsSimulator(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	path, err := filepath.Abs(filepath.Join("verify-ios", "scripts", "sim.sh"))
+	path, err := filepath.Abs(filepath.Join("pilot", "scripts", "sim.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -755,7 +783,7 @@ func fakeXcode(t *testing.T) string {
 	t.Helper()
 	bin := t.TempDir()
 	argsFile := filepath.Join(bin, "xcodebuild-args.txt")
-	summary, err := filepath.Abs(filepath.Join("test-proof", "testdata", "xcresult", "input", "summary.json"))
+	summary, err := filepath.Abs(filepath.Join("test", "testdata", "xcresult", "input", "summary.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1258,7 +1286,7 @@ func TestLandRebase(t *testing.T) {
 	})
 }
 
-// TestLandChecks checks checks.sh runs test-proof's runner on HEAD and
+// TestLandChecks checks checks.sh runs the test skill's runner on HEAD and
 // stamps the result with it.
 func TestLandChecks(t *testing.T) {
 	e := newLandEnv(t)
@@ -1614,18 +1642,6 @@ func TestLandStartMerged(t *testing.T) {
 	}
 }
 
-// pipelineRank is the delivery pipeline's stage order. A stage may repeat
-// (one execute per plan phase) but never runs before a lower-ranked one.
-var pipelineRank = map[string]int{
-	"plan":       0,
-	"execute":    1,
-	"verify-ios": 2,
-	"test-proof": 3,
-	"docs":       4,
-	"quality":    5,
-	"reflect":    6,
-}
-
 // scheduleExampleOrders parses every json block in the schedule skill's
 // examples the way the loop parses orders-next.json.
 func scheduleExampleOrders(t *testing.T) []orderx.Order {
@@ -1652,44 +1668,12 @@ func scheduleExampleOrders(t *testing.T) []orderx.Order {
 	return orders
 }
 
-// TestScheduleExamplesPipeline checks that every example order uses only
-// stages the scheduler can see, never a reducer-synthesised one, and that
-// delivery orders follow the pipeline: work, then proof (verify-ios,
-// test-proof, docs), then quality and reflect.
-func TestScheduleExamplesPipeline(t *testing.T) {
-	r := skill.Resolver{SearchPaths: []string{"."}}
-	taskTypes, err := r.DiscoverTaskTypes()
-	if err != nil {
-		t.Fatalf("discover task types: %v", err)
-	}
-	// meditate is a project skill, not a library one.
-	schedulable := map[string]bool{"meditate": true}
-	for _, m := range taskTypes {
-		schedulable[m.Name] = true
-	}
+// TestScheduleExamplesDrive checks that every example order has the one
+// stage Polaris runs, drive, so the scheduler is never shown a stage list.
+func TestScheduleExamplesDrive(t *testing.T) {
 	for _, order := range scheduleExampleOrders(t) {
-		last, seen := -1, map[string]bool{}
-		for i, stage := range order.Stages {
-			if !schedulable[stage.TaskKey] {
-				t.Errorf("order %q stage %d: %q is not a schedulable task type", order.ID, i, stage.TaskKey)
-			}
-			seen[stage.TaskKey] = true
-			rank, ok := pipelineRank[stage.TaskKey]
-			if !ok {
-				continue
-			}
-			if rank < last {
-				t.Errorf("order %q stage %d: %s runs after a later pipeline stage", order.ID, i, stage.TaskKey)
-			}
-			last = rank
-		}
-		if !seen["execute"] {
-			continue
-		}
-		for _, name := range []string{"test-proof", "docs", "quality", "reflect"} {
-			if !seen[name] {
-				t.Errorf("order %q: delivery pipeline is missing %s", order.ID, name)
-			}
+		if len(order.Stages) != 1 || order.Stages[0].TaskKey != "drive" {
+			t.Errorf("order %q stages = %+v, want the one drive stage", order.ID, order.Stages)
 		}
 	}
 }
@@ -1732,25 +1716,15 @@ func TestScheduleExamplesRationaleIsReviewerSummary(t *testing.T) {
 func TestSchedulePipelineContracts(t *testing.T) {
 	want := map[string][]string{
 		"schedule/SKILL.md": {
-			"`needs-plan`",
 			"`blocked_by`",
 			"Never amend `in_review` or `landing` orders",
 			"The order `id` is the issue `id`, exactly",
 			"slug `id`",
 			"no tracker effects",
-			"polaris proof config --json",
-			"Never schedule `revise`, `land` or `resolve`",
+			"`{\"do\": \"drive\", \"runtime\": \"process\"}`",
+			"Never schedule `land` or `resolve`",
 			"**`rationale` is for the reviewer.**",
 			"Leave scheduling mechanics out of it",
-		},
-		"quality/SKILL.md": {
-			`git diff "$BASE"...HEAD`,
-			"polaris proof list",
-			"--kind quality",
-			"stage_message",
-			// Staleness follows the review page's prose rule, not "sha != HEAD".
-			`git diff --name-only --no-renames <sha> HEAD | grep -v -i -e '\.md$' -e '^\.polaris/brain/'`,
-			"parks the stage for human review",
 		},
 		"reflect/SKILL.md": {
 			`[ -n "$POLARIS_WORKTREE" ] && [ "$POLARIS_WORKTREE" != "$POLARIS_PROJECT_DIR" ]`,
@@ -1779,7 +1753,7 @@ func TestSchedulePipelineContracts(t *testing.T) {
 	}
 	for _, path := range []string{
 		"schedule/SKILL.md", "schedule/references/examples.md",
-		"schedule/references/events.md", "quality/SKILL.md",
+		"schedule/references/events.md", "drive/SKILL.md",
 	} {
 		data, err := os.ReadFile(path)
 		if err != nil {

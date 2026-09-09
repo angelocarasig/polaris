@@ -453,7 +453,7 @@ func TestSynthesizeReproveClonesProofInCurrentRound(t *testing.T) {
 			{StageIndex: 0, TaskKey: "execute", Status: state.StageCompleted},
 			{StageIndex: 1, TaskKey: "test-proof", Kind: state.StageKindProof, Status: state.StageCompleted,
 				Attempts: []state.AttemptNode{{AttemptID: "a1", Status: state.AttemptCompleted}}},
-			{StageIndex: 2, TaskKey: "revise", Kind: state.StageKindRevise, Status: state.StageCompleted, ReviewRound: 1},
+			{StageIndex: 2, TaskKey: "drive", Kind: state.StageKindDrive, Status: state.StageCompleted, ReviewRound: 1},
 			{StageIndex: 3, TaskKey: "test-proof", Kind: state.StageKindProof, Status: state.StageCompleted, ReviewRound: 1},
 		},
 		Delivery: &state.OrderDeliveryNode{ReviewRound: 1},

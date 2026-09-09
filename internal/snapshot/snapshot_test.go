@@ -3,6 +3,7 @@ package snapshot
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -533,7 +534,7 @@ func TestLoadSnapshotPassesDeliveryStateThrough(t *testing.T) {
 					Status: string(state.OrderInReview),
 					Stages: []projection.StageProjection{
 						{TaskKey: "execute", Status: "completed"},
-						{TaskKey: "revise", Status: "completed", Kind: string(state.StageKindRevise), ReviewRound: 1},
+						{TaskKey: "drive", Status: "completed", Kind: string(state.StageKindDrive), ReviewRound: 1},
 					},
 					Delivery: &state.OrderDeliveryNode{
 						Branch:            "polaris/order-d",
@@ -587,8 +588,8 @@ func TestLoadSnapshotPassesDeliveryStateThrough(t *testing.T) {
 	if !reflect.DeepEqual(got.Delivery, want) {
 		t.Errorf("delivery = %s, want %s", mustJSON(t, got.Delivery), mustJSON(t, want))
 	}
-	if got.Stages[1].Kind != "revise" || got.Stages[1].ReviewRound != 1 {
-		t.Errorf("revise stage kind/round = %q/%d, want revise/1", got.Stages[1].Kind, got.Stages[1].ReviewRound)
+	if got.Stages[1].Kind != "drive" || got.Stages[1].ReviewRound != 1 {
+		t.Errorf("rework stage kind/round = %q/%d, want drive/1", got.Stages[1].Kind, got.Stages[1].ReviewRound)
 	}
 
 	plain := snap.Orders[1]
@@ -821,8 +822,9 @@ func TestLoadSnapshotExposesDriverAndAgents(t *testing.T) {
 }
 
 // TestLoadSnapshotListsTheHandoverFiles lists each order's handover
-// documents: the driver's plan and log, then each agent's brief and report.
-// Other files in the order's folder are left out.
+// documents: the driver's plan and log, then each of the order's agents'
+// brief and report, in request order. Other files in the order's folder,
+// and folders of agents the order does not have, are left out.
 func TestLoadSnapshotListsTheHandoverFiles(t *testing.T) {
 	runtimeDir := t.TempDir()
 	orderDir := filepath.Join(runtimeDir, "orders", "ALE-12")
@@ -834,6 +836,7 @@ func TestLoadSnapshotListsTheHandoverFiles(t *testing.T) {
 		"agents/student-1/brief.md":  "# brief",
 		"agents/student-1/report.md": "# report, longer",
 		"agents/student-1/notes.txt": "scratch",
+		"agents/stray-1/brief.md":    "# not an agent of the order",
 	}
 	for name, content := range files {
 		path := filepath.Join(orderDir, filepath.FromSlash(name))
@@ -845,7 +848,7 @@ func TestLoadSnapshotListsTheHandoverFiles(t *testing.T) {
 		}
 	}
 	loopState := loop.LoopState{Projection: projection.SnapshotView{Orders: []projection.OrderProjection{
-		{ID: "ALE-12", Status: string(state.OrderActive)},
+		{ID: "ALE-12", Status: string(state.OrderActive), Agents: []state.AgentNode{{ID: "tutor-1"}, {ID: "student-1"}}},
 		{ID: "ALE-13", Status: string(state.OrderActive)},
 	}}}
 	snap, err := LoadSnapshot(runtimeDir, time.Now(), loopState)
@@ -862,15 +865,54 @@ func TestLoadSnapshotListsTheHandoverFiles(t *testing.T) {
 	want := []string{
 		"plan::orders/ALE-12/plan.md",
 		"log::orders/ALE-12/log.md",
+		"brief:tutor-1:orders/ALE-12/agents/tutor-1/brief.md",
 		"brief:student-1:orders/ALE-12/agents/student-1/brief.md",
 		"report:student-1:orders/ALE-12/agents/student-1/report.md",
-		"brief:tutor-1:orders/ALE-12/agents/tutor-1/brief.md",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("handover = %q\nwant %q", got, want)
 	}
 	if snap.Orders[1].Handover == nil || len(snap.Orders[1].Handover) != 0 {
 		t.Fatalf("order without handover files = %+v, want an empty list", snap.Orders[1].Handover)
+	}
+}
+
+// TestHandoverListingIsCapped lists at most maxHandoverFiles documents,
+// keeping the plan, the log and the newest agents' files.
+func TestHandoverListingIsCapped(t *testing.T) {
+	runtimeDir := t.TempDir()
+	orderDir := filepath.Join(runtimeDir, "orders", "ALE-12")
+	write := func(name string) {
+		path := filepath.Join(orderDir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("plan.md")
+	write("log.md")
+	var agents []state.AgentNode
+	for i := range maxHandoverFiles {
+		id := fmt.Sprintf("student-%d", i+1)
+		agents = append(agents, state.AgentNode{ID: id})
+		write("agents/" + id + "/brief.md")
+		write("agents/" + id + "/report.md")
+	}
+	files := handoverFiles(runtimeDir, "ALE-12", agents)
+	if len(files) != maxHandoverFiles {
+		t.Fatalf("%d handover files, want the cap of %d", len(files), maxHandoverFiles)
+	}
+	if files[0].Kind != "plan" || files[1].Kind != "log" {
+		t.Fatalf("first files = %+v, %+v; want the plan and the log", files[0], files[1])
+	}
+	newest := agents[len(agents)-1].ID
+	if last := files[len(files)-1]; last.AgentID != newest || last.Kind != "report" {
+		t.Fatalf("last file = %+v, want the newest agent %s's report", last, newest)
+	}
+	if third := files[2]; third.Kind != "brief" {
+		t.Fatalf("first agent file = %+v, want a brief", third)
 	}
 }
 

@@ -62,7 +62,7 @@ describe("fetchSnapshot", () => {
           status: "active",
           stages: [
             { ...stage, task_key: "execute", status: "review", kind: "work", note: "blocked" },
-            { ...stage, task_key: "revise", status: "dispatching", kind: "revise" },
+            { ...stage, task_key: "drive", status: "dispatching", kind: "drive" },
             { ...stage, task_key: "later", status: "paused", kind: "audit" },
           ],
         },
@@ -74,7 +74,7 @@ describe("fetchSnapshot", () => {
     const stages = result.orders[0]?.stages ?? [];
     expect(stages.map((s) => [s.status, s.kind])).toEqual([
       ["review", "work"],
-      ["dispatching", "revise"],
+      ["dispatching", "drive"],
       ["pending", undefined],
     ]);
     expect(stages[0]?.note).toBe("blocked");

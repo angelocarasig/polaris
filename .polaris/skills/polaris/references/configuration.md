@@ -153,7 +153,7 @@ Parsed, but not wired to dispatch.
 
 ## `[proof.ios]`
 
-Turns on the `verify-ios` proof stage. Omit it in projects without an iOS app. It needs exactly one of `workspace` and `project`, and `scheme`; otherwise Polaris prints a `proof.ios` config warning and ignores the section. Flows always come from `.polaris/proof/flows/`.
+Turns on iOS proof by the `pilot` agent. Omit it in projects without an iOS app. It needs exactly one of `workspace` and `project`, and `scheme`; otherwise Polaris prints a `proof.ios` config warning and ignores the section. Flows always come from `.polaris/proof/flows/`.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -163,7 +163,7 @@ Turns on the `verify-ios` proof stage. Omit it in projects without an iOS app. I
 | `bundle_id` | string | from build settings | App bundle ID; when empty, `PRODUCT_BUNDLE_IDENTIFIER` from `xcodebuild -showBuildSettings` |
 | `golden_simulator` | string | `"Golden"` | Simulator Polaris clones for each lease as `polaris-<project hash>-<order>-<holder>`; never modified; must not start with `polaris-` |
 | `simulators` | int | `2` | Clones that may exist at once across every order; further `polaris sim acquire` leases queue |
-| `signing` | string | `"adhoc"` | Simulator build signing for `verify-ios` and `test-proof`: `"adhoc"` (`CODE_SIGN_IDENTITY=-`, keeps entitlements such as App Groups) or `"none"` (`CODE_SIGNING_ALLOWED=NO`) |
+| `signing` | string | `"adhoc"` | Simulator build signing for the `pilot` and `test` skills: `"adhoc"` (`CODE_SIGN_IDENTITY=-`, keeps entitlements such as App Groups) or `"none"` (`CODE_SIGNING_ALLOWED=NO`) |
 
 ```toml
 [proof.ios]

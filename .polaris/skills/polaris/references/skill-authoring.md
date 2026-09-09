@@ -11,11 +11,12 @@ tracker (.polaris/todos.md or [tracker.linear])
   ↓ read each cycle
 state/mise.json        ← backlog + task_types[] + recent_events + resources
   ↓ schedule skill reads mise, writes orders
-state/orders-next.json ← one order per tracker issue, with staged pipelines
+state/orders-next.json ← one order per tracker issue
   ↓ loop validates and promotes
 order branch + worktree ← stages run one at a time, each commits to the branch
+                          (a drive stage runs role agents and ends with polaris order ready)
   ↓ last stage finishes
-PR in review           ← Merging adds land (merge), Rework adds revise
+PR in review           ← Merging adds land (merge), Rework adds a stage for the round
 ```
 
 The `schedule` skill is the only writer of `orders-next.json`. Skills influence scheduling through their `schedule` frontmatter field — the scheduler reads these from `task_types` in mise.
@@ -58,11 +59,11 @@ stage_kind: proof
 
 - `name` + `description`: Required. Description is the primary trigger mechanism.
 - `schedule`: Optional. Presence makes this a **task type** discoverable by the scheduling loop.
-- `stage_kind`: Optional delivery role: `work` (the default), `proof` (re-runs after each rework round and rebase), or `revise`, `land`, `resolve` (stages only Polaris adds; give them no `schedule`). Any other value fails skill discovery.
+- `stage_kind`: Optional delivery role: `work` (the default), `proof` (re-runs after each rework round and rebase), or `drive`, `land`, `resolve` (stages only Polaris adds; give them no `schedule`). Any other value fails skill discovery.
 
 ### Two Kinds of Skills
 
-**Task-type skills** have a `schedule` field and appear in `mise.json` as `task_types`. The scheduler places them as stages in orders. Examples: execute, quality, reflect, meditate.
+**Task-type skills** have a `schedule` field and appear in `mise.json` as `task_types`. The scheduler places them as stages in orders. Examples: reflect, meditate.
 
 **Domain/workflow skills** have no `schedule` field. They're loaded alongside task-type skills to provide context. Examples: go-best-practices, react-best-practices, polaris.
 
@@ -76,23 +77,20 @@ Three positioning patterns:
 
 | Pattern | When | Schedule hint |
 |---------|------|---------------|
-| **Follow-up stage** | Runs after another stage in the same order | `"Follow-up stage after execute. Cross-provider review preferred."` |
+| **Follow-up stage** | Runs after another stage in the same order | `"Follow-up stage after implement. Cross-provider review preferred."` |
 | **Standalone order** | Own order, triggered by conditions | `"Standalone order when [condition]. [constraints]."` |
 | **Primary stage** | The main work of an order | `"When backlog items [condition]"` |
 
-Real examples from this project:
+Examples:
 
 ```yaml
-# quality — follow-up
-schedule: "Follow-up stage after execute."
-
-# reflect — follow-up
-schedule: "Follow-up stage after quality — capture learnings from the completed execute→quality cycle."
+# review — follow-up
+schedule: "Follow-up stage after implement."
 
 # meditate — standalone
 schedule: "Standalone single-stage order after several reflect cycles have accumulated. Expensive — don't over-schedule."
 
-# execute — primary
+# implement — primary
 schedule: "When backlog items with linked plans are ready for implementation"
 ```
 
@@ -112,7 +110,7 @@ Run `polaris schema orders` for the canonical schema. Polaris parses `orders-nex
     "plan": ["linked plan paths"],
     "rationale": "why scheduled, citing a principle",
     "stages": [{
-      "do": "execute",
+      "do": "drive",
       "with": "claude",
       "model": "claude-opus-5-5",
       "runtime": "process",
@@ -129,35 +127,24 @@ The order `id` links the order to its tracker issue, branch and PR. Delivery ord
 
 Stages always run one at a time, in order, in the order's worktree, and all commit to the order's branch.
 
-**Delivery pipeline**: the shared library's `schedule` skill uses plan (for `needs-plan` issues), execute, verify-ios (with `[proof.ios]`), test-proof, docs, quality, reflect:
+**Delivery orders**: the shared library's `schedule` skill gives each order the single stage `drive` (a skill with `stage_kind: drive`), which Polaris runs on Claude Opus at high effort. The driver runs the pipeline through `polaris agent` and finishes with `polaris order ready`:
+```json
+[{"do": "drive", "runtime": "process"}]
+```
+
+Polaris runs stages as the scheduler wrote them, so a project's own skills can form a pipeline instead:
 ```json
 [
-  {"do": "execute", "with": "claude", "model": "claude-opus-5-5"},
-  {"do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5"},
-  {"do": "docs", "with": "claude", "model": "claude-sonnet-5-5"},
-  {"do": "quality", "with": "claude", "model": "claude-opus-5-5"},
-  {"do": "reflect", "with": "claude", "model": "claude-opus-5-5"}
+  {"do": "implement", "with": "claude", "model": "claude-opus-5-5"},
+  {"do": "review", "with": "claude", "model": "claude-opus-5-5"}
 ]
 ```
 
-**Prepended stage**: add before execute when preconditions apply:
-```json
-[
-  {"do": "plan", "with": "claude"},
-  {"do": "execute", "with": "claude", "extra_prompt": "Implement the plan the previous stage wrote."}
-]
-```
-
-**Single-stage standalone**: for periodic/event-driven tasks:
-```json
-[{"do": "meditate", "with": "claude", "runtime": "process"}]
-```
-
-Never schedule `revise`, `land` or `resolve`: Polaris adds them after review and rebases.
+Never schedule `land` or `resolve`: Polaris adds them itself. On rework, Polaris adds a new `drive` stage to a drive order, or runs a work order's first work stage again.
 
 ## Full orders-next.json Examples
 
-### Backlog item with a plan: one execute per remaining phase, then proof
+### Backlog item with a plan
 
 ```json
 {
@@ -166,18 +153,13 @@ Never schedule `revise`, `land` or `resolve`: Polaris adds them after review and
       "id": "49",
       "title": "implement work orders redesign",
       "plan": [".polaris/brain/plans/49-work-orders-redesign/overview.md"],
-      "rationale": "foundation-before-feature: core infra needed by all other work",
+      "rationale": "Redesigns work orders so every later feature builds on one order model.",
       "stages": [
         {
-          "do": "execute",
-          "with": "claude",
-          "model": "claude-opus-5-5",
-          "extra_prompt": "Phase 2 of the work orders redesign. Read .polaris/brain/plans/49-work-orders-redesign/phase-2.md for the full brief. Phase 1 (schema types) is complete."
-        },
-        { "do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5" },
-        { "do": "docs", "with": "claude", "model": "claude-sonnet-5-5" },
-        { "do": "quality", "with": "claude", "model": "claude-opus-5-5" },
-        { "do": "reflect", "with": "claude", "model": "claude-opus-5-5" }
+          "do": "drive",
+          "runtime": "process",
+          "extra_prompt": "Phase 1 (schema types) is complete; phase 2 is next."
+        }
       ]
     }
   ]
@@ -192,67 +174,8 @@ Never schedule `revise`, `land` or `resolve`: Polaris adds them after review and
     {
       "id": "73",
       "title": "fix login timeout on slow connections",
-      "rationale": "high-priority bug, straightforward fix",
-      "stages": [
-        {
-          "do": "execute",
-          "with": "claude",
-          "model": "claude-sonnet-5-5",
-          "prompt": "Fix the login timeout bug. The HTTP client in auth/client.go uses a 5s timeout which is too short for users on slow connections. Increase to 30s and add a configurable timeout option."
-        },
-        { "do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5" },
-        { "do": "docs", "with": "claude", "model": "claude-sonnet-5-5" },
-        { "do": "quality", "with": "claude", "model": "claude-opus-5-5" },
-        { "do": "reflect", "with": "claude", "model": "claude-opus-5-5" }
-      ]
-    }
-  ]
-}
-```
-
-### Item labelled `needs-plan`
-
-The plan stage writes the plan on the order branch, so it lands in the same PR as its implementation.
-
-```json
-{
-  "orders": [
-    {
-      "id": "81",
-      "title": "add real-time collaboration",
-      "rationale": "complex feature, needs plan before implementation",
-      "stages": [
-        { "do": "plan", "with": "claude", "model": "claude-opus-5-5" },
-        {
-          "do": "execute",
-          "with": "claude",
-          "model": "claude-opus-5-5",
-          "extra_prompt": "Implement the plan the previous stage wrote under .polaris/brain/plans/."
-        },
-        { "do": "test-proof", "with": "claude", "model": "claude-sonnet-5-5" },
-        { "do": "docs", "with": "claude", "model": "claude-sonnet-5-5" },
-        { "do": "quality", "with": "claude", "model": "claude-opus-5-5" },
-        { "do": "reflect", "with": "claude", "model": "claude-opus-5-5" }
-      ]
-    }
-  ]
-}
-```
-
-### Standalone meditate order
-
-Not tied to a tracker issue. It still gets its own branch and PR when it changes files.
-
-```json
-{
-  "orders": [
-    {
-      "id": "meditate-1",
-      "title": "audit brain vault after recent reflects",
-      "rationale": "3 reflects accumulated, time to consolidate",
-      "stages": [
-        { "do": "meditate", "with": "claude", "model": "claude-opus-5-5", "runtime": "process" }
-      ]
+      "rationale": "Stops logins timing out for users on slow connections.",
+      "stages": [{ "do": "drive", "runtime": "process" }]
     }
   ]
 }

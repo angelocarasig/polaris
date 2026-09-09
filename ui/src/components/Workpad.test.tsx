@@ -139,7 +139,7 @@ describe("Workpad", () => {
     expect(screen.queryByRole("listitem", { name: /Review round/ })).not.toBeInTheDocument();
   });
 
-  it("marks review round 2 before its revise stage, with proof on the latest run", async () => {
+  it("marks review round 2 before its drive stage, with proof on the latest run", async () => {
     const proof = [
       buildProofItem({ id: "old", kind: "screenshot", stage: "verify-ios", superseded: true }),
       buildProofItem({ id: "s1", kind: "screenshot", stage: "verify-ios" }),
@@ -152,7 +152,7 @@ describe("Workpad", () => {
         status: "in_review",
         delivery: { ...delivery, review_round: 2, proof },
         stages: [
-          buildStage({ task_key: "execute", status: "completed", started_at: at(0) }),
+          buildStage({ task_key: "drive", kind: "drive", status: "completed", started_at: at(0) }),
           buildStage({
             task_key: "verify-ios",
             kind: "proof",
@@ -160,8 +160,8 @@ describe("Workpad", () => {
             started_at: at(5),
           }),
           buildStage({
-            task_key: "revise",
-            kind: "revise",
+            task_key: "drive",
+            kind: "drive",
             status: "completed",
             review_round: 2,
             started_at: at(10),
@@ -189,8 +189,10 @@ describe("Workpad", () => {
       .filter((li) => li.parentElement?.tagName === "OL");
     const round = screen.getByRole("listitem", { name: "Review round 2" });
     expect(round).toHaveTextContent("Round 2");
-    // The separator sits right before the revise stage.
-    expect(items[items.indexOf(round) + 1]).toHaveTextContent("revise");
+    // The separator sits right before the rework drive stage; the first
+    // drive stage, round 0, has none.
+    expect(items[items.indexOf(round) + 1]).toHaveTextContent("drive");
+    expect(screen.getAllByRole("listitem", { name: /Review round/ })).toHaveLength(1);
     expect(screen.getByText("Round 2", { selector: ".workpad-meta" })).toBeInTheDocument();
 
     // The first verify-ios run's proof was superseded; only the rerun has chips.
@@ -355,8 +357,8 @@ describe("Workpad", () => {
           }),
           buildStage({ task_key: "docs", kind: "proof", status: "skipped" }),
           buildStage({
-            task_key: "revise",
-            kind: "revise",
+            task_key: "drive",
+            kind: "drive",
             status: "running",
             review_round: 1,
             started_at: at(10),

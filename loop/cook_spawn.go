@@ -100,6 +100,9 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 		RetryCount:           opts.attempt,
 		EnvVars:              l.cookSessionEnv(cand, stage),
 	}
+	if l.isDriveStage(stage) {
+		req.Provider, req.Model, req.ReasoningLevel = "claude", driveModel, driveEffort
+	}
 	attemptID := dispatchAttemptID(cand.OrderID, cand.StageIndex, opts.attempt)
 	l.emitEvent(ingest.EventDispatchRequested, map[string]any{
 		"order_id":    cand.OrderID,

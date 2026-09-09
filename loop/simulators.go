@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/reducer"
@@ -21,11 +22,26 @@ type SimulatorDriver interface {
 
 // simRunner holds the clones the loop made, by lease ID, so it can delete
 // each once its lease ends, and the clones whose delete failed, by UDID,
-// to try again each cycle.
+// to try again later.
 type simRunner struct {
 	clones         map[string]simulator.Device
-	pendingDeletes map[string]simulator.Device
+	pendingDeletes map[string]pendingDelete
 }
+
+// pendingDelete is a clone whose delete failed: how many times, and when
+// to try again.
+type pendingDelete struct {
+	clone    simulator.Device
+	failures int
+	retryAt  time.Time
+}
+
+// simDeleteRetry is the wait before retrying a failed clone delete. It
+// doubles with each failure, up to simDeleteRetryMax.
+const (
+	simDeleteRetry    = 30 * time.Second
+	simDeleteRetryMax = 30 * time.Minute
+)
 
 // runSimulators keeps the simulators in step with the leases in canonical
 // state: it records the configured capacity, deletes the clones of leases
@@ -40,18 +56,20 @@ func (l *Loop) runSimulators(ctx context.Context) error {
 	if err := l.syncSimCapacity(); err != nil {
 		return err
 	}
-	// A delete that fails again is added back, so go over a copy.
-	pending := l.sims.pendingDeletes
-	l.sims.pendingDeletes = map[string]simulator.Device{}
-	for _, clone := range pending {
-		l.deleteClone(ctx, clone, "an earlier delete failed")
+	now := l.deps.Now()
+	for udid, pending := range l.sims.pendingDeletes {
+		if now.Before(pending.retryAt) {
+			continue
+		}
+		delete(l.sims.pendingDeletes, udid)
+		l.deleteClone(ctx, pending.clone, pending.failures, "an earlier delete failed")
 	}
 	for leaseID, clone := range l.sims.clones {
 		if lease, ok := l.simLease(leaseID); ok && lease.Status == state.SimHeld {
 			continue
 		}
 		delete(l.sims.clones, leaseID)
-		l.deleteClone(ctx, clone, "its lease ended")
+		l.deleteClone(ctx, clone, 0, "its lease ended")
 	}
 
 	changed := false
@@ -112,12 +130,21 @@ func (l *Loop) simProject() string {
 	return state.SimProjectTag(l.projectDir)
 }
 
-// deleteClone deletes a clone. A failed delete is kept and tried again the
-// next cycle.
-func (l *Loop) deleteClone(ctx context.Context, clone simulator.Device, why string) {
-	if err := l.deps.Simulators.Delete(ctx, clone.UDID); err != nil {
-		l.logger.Warn("delete simulator failed; trying again next cycle", "name", clone.Name, "udid", clone.UDID, "error", err)
-		l.sims.pendingDeletes[clone.UDID] = clone
+// deleteClone deletes a clone whose delete has failed failures times
+// before. A clone that no longer exists is as good as deleted. Any other
+// failure is kept and tried again after simDeleteRetry, doubled for each
+// earlier failure up to simDeleteRetryMax.
+func (l *Loop) deleteClone(ctx context.Context, clone simulator.Device, failures int, why string) {
+	err := l.deps.Simulators.Delete(ctx, clone.UDID)
+	if errors.Is(err, simulator.ErrNoDevice) {
+		l.logger.Info("simulator already gone", "name", clone.Name, "udid", clone.UDID, "reason", why)
+		return
+	}
+	if err != nil {
+		wait := simDeleteRetry << min(failures, 10)
+		wait = min(wait, simDeleteRetryMax)
+		l.logger.Warn("delete simulator failed; trying again later", "name", clone.Name, "udid", clone.UDID, "retry_in", wait, "error", err)
+		l.sims.pendingDeletes[clone.UDID] = pendingDelete{clone: clone, failures: failures + 1, retryAt: l.deps.Now().Add(wait)}
 		return
 	}
 	l.logger.Info("simulator deleted", "name", clone.Name, "udid", clone.UDID, "reason", why)
@@ -153,7 +180,7 @@ func (l *Loop) sweepSimulators(ctx context.Context) {
 		if device.Name == ios.GoldenSimulator || !strings.HasPrefix(device.Name, state.SimProjectPrefix(l.simProject())) {
 			continue
 		}
-		l.deleteClone(ctx, device, "no lease holds it")
+		l.deleteClone(ctx, device, 0, "no lease holds it")
 	}
 	// A held lease left without its simulator was deleted by someone else;
 	// its holder cannot use it, so it fails and frees its slot.

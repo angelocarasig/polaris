@@ -34,7 +34,40 @@ func proofOrder(round int) state.OrderNode {
 	}
 }
 
-func TestSynthesizeReworkAppendsReviseAndProofClones(t *testing.T) {
+// TestSynthesizeReworkReentersTheDriver appends, to an order the scheduler
+// gave a drive stage, a drive stage that re-enters the driver with the
+// review feedback as its requirements.
+func TestSynthesizeReworkReentersTheDriver(t *testing.T) {
+	order := proofOrder(0)
+	order.Stages = []state.StageNode{{StageIndex: 0, TaskKey: "drive", Skill: "drive", Provider: "claude", Model: "m", Runtime: "process",
+		Kind: state.StageKindDrive, Status: state.StageCompleted}}
+
+	stages := SynthesizeRework(order, "fix the flaky test")
+
+	if len(stages) != 2 {
+		t.Fatalf("stage count = %d, want 2", len(stages))
+	}
+	want := state.StageNode{
+		StageIndex:  1,
+		TaskKey:     "drive",
+		Skill:       "drive",
+		Provider:    "claude",
+		Model:       "m",
+		Runtime:     "process",
+		Kind:        state.StageKindDrive,
+		Status:      state.StagePending,
+		ReviewRound: 1,
+		ExtraPrompt: "rework round 1 · PR #42 · feedback since 2026-11-28T03:04:05Z · fix the flaky test",
+	}
+	if !reflect.DeepEqual(stages[1], want) {
+		t.Fatalf("drive stage = %+v\nwant %+v", stages[1], want)
+	}
+}
+
+// TestSynthesizeReworkRerunsTheOrdersOwnWorkStage gives an order with its
+// own pipeline a fresh run of its first work stage, carrying the review
+// feedback, then a fresh clone of each proof stage: no drive stage.
+func TestSynthesizeReworkRerunsTheOrdersOwnWorkStage(t *testing.T) {
 	order := proofOrder(0)
 	original := cloneStageNodes(order.Stages)
 
@@ -46,18 +79,16 @@ func TestSynthesizeReworkAppendsReviseAndProofClones(t *testing.T) {
 	if len(stages) != 6 {
 		t.Fatalf("stage count = %d, want 6", len(stages))
 	}
-	revise := stages[3]
 	want := state.StageNode{
 		StageIndex:  3,
-		TaskKey:     "revise",
-		Skill:       "revise",
-		Kind:        state.StageKindRevise,
+		TaskKey:     "execute",
+		Skill:       "execute",
 		Status:      state.StagePending,
 		ReviewRound: 1,
-		ExtraPrompt: "round 1 · PR #42 · feedback since 2026-11-28T03:04:05Z · fix the flaky test",
+		ExtraPrompt: "rework round 1 · PR #42 · feedback since 2026-11-28T03:04:05Z · fix the flaky test",
 	}
-	if !reflect.DeepEqual(revise, want) {
-		t.Fatalf("revise stage = %+v\nwant %+v", revise, want)
+	if !reflect.DeepEqual(stages[3], want) {
+		t.Fatalf("rework stage = %+v\nwant %+v", stages[3], want)
 	}
 	for i, source := range []state.StageNode{original[1], original[2]} {
 		clone := stages[4+i]
@@ -86,7 +117,7 @@ func TestSynthesizeReworkClonesOnlyOriginalProof(t *testing.T) {
 			t.Fatalf("stage %d = %+v, want round 2 at index %d", 6+i, stage, 6+i)
 		}
 	}
-	if !strings.HasPrefix(stages[6].ExtraPrompt, "round 2 · PR #42 · ") {
+	if !strings.HasPrefix(stages[6].ExtraPrompt, "rework round 2 · PR #42 · ") {
 		t.Fatalf("extra_prompt = %q, want round 2", stages[6].ExtraPrompt)
 	}
 }
@@ -100,7 +131,7 @@ func TestReworkPromptTrimsSummaryToLimit(t *testing.T) {
 	if got := utf8.RuneCountInString(prompt); got > extraPromptMaxRunes {
 		t.Fatalf("extra_prompt has %d runes, want at most %d", got, extraPromptMaxRunes)
 	}
-	if !strings.HasPrefix(prompt, "round 3 · PR #1234 · feedback since 2026-11-28T03:04:05Z · é feedback é") {
+	if !strings.HasPrefix(prompt, "rework round 3 · PR #1234 · feedback since 2026-11-28T03:04:05Z · é feedback é") {
 		t.Fatalf("extra_prompt prefix = %q", prompt[:80])
 	}
 	if strings.Contains(prompt, "\n") || !strings.HasSuffix(prompt, "…") {
@@ -110,7 +141,7 @@ func TestReworkPromptTrimsSummaryToLimit(t *testing.T) {
 
 func TestReworkPromptKeepsShortSummary(t *testing.T) {
 	prompt := reworkPrompt(1, 7, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), "  rename  the flag ")
-	if want := "round 1 · PR #7 · feedback since 2026-01-02T03:04:05Z · rename the flag"; prompt != want {
+	if want := "rework round 1 · PR #7 · feedback since 2026-01-02T03:04:05Z · rename the flag"; prompt != want {
 		t.Fatalf("extra_prompt = %q, want %q", prompt, want)
 	}
 }

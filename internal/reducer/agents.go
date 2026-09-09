@@ -98,9 +98,15 @@ func reduceAgentRequested(current state.State, event ingest.StateEvent) (state.S
 		return current, nil, fmt.Errorf("order %q has %d live agents, the most it may run: %s; wait for one to finish or stop one",
 			order.OrderID, len(live), strings.Join(live, ", "))
 	}
-	if writer, busy := order.OrderBranchWriter(); busy && agent.Branch == writer.Branch && state.WritesCode(agent.Role) {
-		return current, nil, fmt.Errorf("order %q already has a writer on its branch, %s (%s, %s); spawn %s with --branch sub",
-			order.OrderID, writer.ID, writer.Role, writer.Status, agent.ID)
+	if onOrderBranch := order.Delivery != nil && agent.Branch == order.Delivery.Branch; onOrderBranch && state.WritesCode(agent.Role) {
+		if writer, busy := order.OrderBranchWriter(); busy {
+			return current, nil, fmt.Errorf("order %q already has a writer on its branch, %s (%s, %s); spawn %s with --branch sub",
+				order.OrderID, writer.ID, writer.Role, writer.Status, agent.ID)
+		}
+		if rewrite := branchRewrite(order); rewrite != "" {
+			return current, nil, fmt.Errorf("order %q cannot take a writer on its branch while %s; spawn %s with --branch sub, or wait until it ends",
+				order.OrderID, rewrite, agent.ID)
+		}
 	}
 
 	kinds := []EffectType{EffectAgentSpawn}
@@ -344,7 +350,18 @@ func reduceAgentEvent(current state.State, event ingest.StateEvent) (state.State
 	}
 	next.Orders[order.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
-	return next, nil, nil
+
+	// main moved while the order-branch writer worked; now that it has
+	// ended, the rebase it was waiting for can start.
+	writer, wasWriting := current.Orders[order.OrderID].OrderBranchWriter()
+	if !wasWriting || writer.ID != agent.ID || agent.Status.IsLive() || !owesRebase(order) {
+		return next, nil, nil
+	}
+	effects := newEffectBatch(event)
+	if err := effects.rebaseOrder(order, next.MainHeadSHA); err != nil {
+		return current, nil, fmt.Errorf("reduce %s rebase: %w", event.Type, err)
+	}
+	return next, effects.effects, nil
 }
 
 // stopAgentsOfEndedOrders stops every live agent of an order that has
@@ -378,6 +395,37 @@ func stopAgentsOfEndedOrders(next state.State, event ingest.StateEvent) state.St
 		next.Orders[orderID] = order
 	}
 	return next
+}
+
+// DriverReadyPayload is the payload of driver_ready.
+type DriverReadyPayload struct {
+	OrderID   string `json:"order_id"`
+	SessionID string `json:"session_id"`
+}
+
+// reduceDriverReady records that the driver session named finished its
+// order. The loop completes the drive stage when that session ends; a later
+// drive stage runs another session, which must say so again.
+func reduceDriverReady(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
+	var p DriverReadyPayload
+	if err := decodeEventPayload(event, &p); err != nil {
+		return current, nil, fmt.Errorf("reduce driver_ready: %w", err)
+	}
+	order, err := openAgentOrder(current, p.OrderID)
+	if err != nil {
+		return current, nil, err
+	}
+	sessionID := strings.TrimSpace(p.SessionID)
+	if sessionID == "" {
+		return current, nil, fmt.Errorf("driver_ready for order %q names no session", order.OrderID)
+	}
+	next := current.Clone()
+	order = next.Orders[order.OrderID]
+	order.Driver = &state.DriverNode{SessionID: sessionID, Status: state.AgentDone}
+	order.UpdatedAt = event.Timestamp
+	next.Orders[order.OrderID] = order
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+	return next, nil, nil
 }
 
 // dropOrder takes an order out of next, with its agents' sessions in
@@ -434,6 +482,24 @@ func agentIndex(order state.OrderNode, id string) (int, bool) {
 		}
 	}
 	return -1, false
+}
+
+// branchRewrite says what is rebasing the order branch: a busy land or
+// resolve stage, or a rebase onto main in flight (owed with no stage
+// running, so planned). Empty when nothing is.
+func branchRewrite(order state.OrderNode) string {
+	for _, stage := range order.Stages {
+		switch stage.Status {
+		case state.StageDispatching, state.StageRunning, state.StageReview:
+			if stage.Kind.RewritesBranch() {
+				return fmt.Sprintf("its %s stage is %s", stage.Kind, stage.Status)
+			}
+		}
+	}
+	if order.Delivery != nil && order.Delivery.SyncPending && !hasBusyStage(order) {
+		return "a rebase onto main is in flight"
+	}
+	return ""
 }
 
 // liveAgents names the order's live agents as "id (role, status)".

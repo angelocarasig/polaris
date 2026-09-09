@@ -63,7 +63,7 @@ It prints `OPEN <number> <base> <branch>`. If it prints `MERGED <number> <sha>`,
 "$S/checks.sh"
 ```
 
-It runs the same test runner `test-proof` picks (`go test`, vitest or jest, `xcodebuild test`, or none) on HEAD, and keeps the result for the coverage baseline. Give it a long timeout. If the project's tests need extra arguments, pass them as `test-proof` does, after `--` (for example `"$S/checks.sh" -- -- -tags integration ./...`). Failures listed as `FAIL …` lines count as a check failure (step 3).
+It runs the same test runner the `test` skill's scripts pick (`go test`, vitest or jest, `xcodebuild test`, or none) on HEAD, and keeps the result for the coverage baseline. Give it a long timeout. If the project's tests need extra arguments, pass them after `--` (for example `"$S/checks.sh" -- -- -tags integration ./...`). Failures listed as `FAIL …` lines count as a check failure (step 3).
 
 ## 3. Wait for CI and fix failures
 

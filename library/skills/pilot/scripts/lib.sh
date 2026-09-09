@@ -38,7 +38,7 @@ check_order() {
 # signing_args sets SIGNING_ARGS to the xcodebuild settings for [proof.ios]
 # signing $1. adhoc signs the simulator build with "-", so entitlements such
 # as App Groups are embedded; an unsigned app that needs them crashes on
-# launch. none turns signing off. test-proof/scripts/lib.sh has the same
+# launch. none turns signing off. test/scripts/lib.sh has the same
 # function: keep them in step.
 signing_args() {
 	case "$1" in

@@ -34,7 +34,7 @@ const STAGE_STATUS: Record<StageStatus, { label: string; tone: string }> = {
 const KIND_LABEL: Record<StageKind, string> = {
   work: "Work",
   proof: "Proof",
-  revise: "Revise",
+  drive: "Drive",
   land: "Land",
   resolve: "Resolve",
 };

@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,6 +70,52 @@ func TestAgentThatEndsWithoutAReportIsResumed(t *testing.T) {
 	env.cycle(t)
 	if got := env.agent(t, "a").Status; got != state.AgentDone {
 		t.Fatalf("status after reporting = %q, want done", got)
+	}
+}
+
+// TestNoResumeWhileTheLoopCannotRun leaves an agent whose session ended
+// without a report alone while the loop is paused, draining or shutting
+// down (its context cancelled): no session starts, and the agent is not
+// failed. Once the loop runs again, it is resumed.
+func TestNoResumeWhileTheLoopCannotRun(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, tc := range map[string]struct {
+		state State
+		ctx   context.Context
+	}{
+		"paused":    {StatePaused, context.Background()},
+		"draining":  {StateDraining, context.Background()},
+		"cancelled": {StateRunning, cancelled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newAgentEnv(t)
+			spawnWithCriteria(t, env, "a")
+			env.cycle(t)
+			_, first := env.agentCall(t, "a")
+			calls := len(env.rt.calls)
+
+			first.complete("completed")
+			env.loop.state = tc.state
+			for range 2 {
+				if err := env.loop.runAgents(tc.ctx); err != nil {
+					t.Fatalf("runAgents: %v", err)
+				}
+			}
+			if agent := env.agent(t, "a"); agent.Status != state.AgentRunning || agent.Resumes != 0 || len(env.rt.calls) != calls {
+				t.Fatalf("agent %q, resumes %d, %d new sessions; want it left running for later, unresumed",
+					agent.Status, agent.Resumes, len(env.rt.calls)-calls)
+			}
+
+			env.loop.state = StateRunning
+			if err := env.loop.runAgents(context.Background()); err != nil {
+				t.Fatalf("runAgents: %v", err)
+			}
+			_, second := env.agentCall(t, "a")
+			if agent := env.agent(t, "a"); second == first || agent.Status != state.AgentRunning || agent.Resumes != 1 || agent.SessionID != second.id {
+				t.Fatalf("agent %q on %q, resumes %d; want it resumed once the loop runs", agent.Status, agent.SessionID, agent.Resumes)
+			}
+		})
 	}
 }
 

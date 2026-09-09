@@ -165,7 +165,8 @@ export interface Order {
   agents: AgentView[];
   /**
    * Handover are the order's handover documents: the driver's plan and
-   * log, then each agent's brief and report. Never nil.
+   * log, then each agent's brief and report, at most 50, the newest
+   * agents' kept. Never nil.
    */
   handover: HandoverFile[];
 }

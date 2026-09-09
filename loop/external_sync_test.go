@@ -233,9 +233,9 @@ func TestExternalSyncReworkReadsFeedbackOnce(t *testing.T) {
 	if order.Delivery.ReviewRound != 1 {
 		t.Fatalf("review round = %d, want 1", order.Delivery.ReviewRound)
 	}
-	revise := order.Stages[2]
-	if revise.Kind != state.StageKindRevise || !strings.HasSuffix(revise.ExtraPrompt, "@me a.go:4: nil check; @me please rename it") {
-		t.Fatalf("revise stage = %+v, want the filtered feedback", revise)
+	rework := order.Stages[2]
+	if rework.ReviewRound != 1 || !strings.HasSuffix(rework.ExtraPrompt, "@me a.go:4: nil check; @me please rename it") {
+		t.Fatalf("rework stage = %+v, want the filtered feedback", rework)
 	}
 	h.syncIdle("rework")
 	if calls := callsOf(h.gh, "LineComments"); calls != 1 {

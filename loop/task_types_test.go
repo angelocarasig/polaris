@@ -21,6 +21,11 @@ func testLoopRegistry() taskreg.Registry {
 			Frontmatter: skill.Frontmatter{Schedule: "When a planned item is ready"},
 		},
 		{
+			Name:        "drive",
+			Path:        "/skills/drive",
+			Frontmatter: skill.Frontmatter{StageKind: "drive"},
+		},
+		{
 			Name:        "reflect",
 			Path:        "/skills/reflect",
 			Frontmatter: skill.Frontmatter{Schedule: "After cook completes"},

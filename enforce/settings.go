@@ -17,7 +17,8 @@ import (
 const (
 	EventPreToolUse  = "pre-tool-use"
 	EventPostToolUse = "post-tool-use"
-	// EventStop keeps an agent that has not reported from ending its turn.
+	// EventStop keeps an agent that has not reported, and a driver that has
+	// not run `polaris order ready`, from ending its turn.
 	EventStop = "stop"
 )
 
@@ -60,7 +61,8 @@ func enforcementHooks(polarisBin string) map[string]settingsMatcher {
 	return map[string]settingsMatcher{
 		"PreToolUse":  hook("Write", EventPreToolUse, HookTimeout),
 		"PostToolUse": hook("Edit|MultiEdit|Write", EventPostToolUse, HookTimeout),
-		// Stop has no matcher; the hook lets every session but an agent's go.
+		// Stop has no matcher; the hook lets every session but an agent's
+		// and a driver's go.
 		"Stop": hook("", EventStop, stopHookTimeout),
 	}
 }

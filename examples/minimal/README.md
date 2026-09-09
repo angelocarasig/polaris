@@ -20,7 +20,7 @@ The smallest Polaris setup: one schedule skill, one execute skill and a two-item
 4. With a github.com remote, Polaris pushes the branch and opens a PR. The order then waits in review.
 5. You approve or request rework from the review page in the web UI. On approval, the library `land` skill merges the PR.
 
-Approval, rework and conflicts run the `land`, `revise` and `resolve` skills from the shared library. Run `polaris skills install --from <polaris checkout>/library/skills` once to link them into `~/.polaris/skills`, which this config searches after `.polaris/skills`.
+Approval and conflicts run the `land` and `resolve` skills from the shared library; rework runs this example's own work stage again with your comments. Run `polaris skills install --from <polaris checkout>/library/skills` once to link them into `~/.polaris/skills`, which this config searches after `.polaris/skills`.
 
 ## Running
 

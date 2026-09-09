@@ -22,6 +22,9 @@ import (
 // app installed grows to several GB, and a full disk corrupts simulators.
 const MinFreeBytes = 20 << 30
 
+// ErrNoDevice is a delete refused because the simulator does not exist.
+var ErrNoDevice = errors.New("no such simulator")
+
 // Simctl runs xcrun simctl.
 type Simctl struct {
 	// Xcrun and Df are the commands; empty means "xcrun" and "df".
@@ -77,11 +80,15 @@ func (s Simctl) Clone(ctx context.Context, golden, name string) (string, error) 
 	return udid, nil
 }
 
-// Delete shuts a simulator down and deletes it.
+// Delete shuts a simulator down and deletes it. A simulator that does not
+// exist fails with ErrNoDevice.
 func (s Simctl) Delete(ctx context.Context, udid string) error {
 	// A simulator that is not booted refuses to shut down; delete it anyway.
 	_, _ = s.simctl(ctx, "shutdown", udid)
 	_, err := s.simctl(ctx, "delete", udid)
+	if err != nil && strings.Contains(err.Error(), "Invalid device") {
+		return fmt.Errorf("%w: %w", ErrNoDevice, err)
+	}
 	return err
 }
 

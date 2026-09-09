@@ -57,7 +57,7 @@ git clone https://github.com/angelocarasig/polaris ~/polaris
 polaris skills install --from ~/polaris/library/skills
 ```
 
-That gives you `schedule`, `plan`, `execute`, `verify-ios`, `test-proof`, `docs`, `quality` and `reflect`, plus `revise`, `land` and `resolve`, which Polaris adds after review. A skill with the same name in your project's `.polaris/skills/` wins over the shared one.
+That gives you `schedule` and `drive`, the role skills the driver's agents use, and `land` and `resolve`, which Polaris adds after review. A skill with the same name in your project's `.polaris/skills/` wins over the shared one.
 
 ## The `.polaris/` folder
 
@@ -128,7 +128,7 @@ In `supervised` mode (the default) you approve each PR. In `auto` mode Polaris a
 ## Review the output
 
 - **Board**: the web UI opens on a board of tracker issues by state. Click a card for the issue's page: its stages, its workpad and its PR.
-- **Review page**: the PR's conversation with the demo video, screenshots, test results and docs summary, plus a Files changed tab. **Approve** moves the issue to Merging. **Request changes** posts your comment on the PR and moves it to Rework, and a `revise` stage addresses it.
+- **Review page**: the PR's conversation with the demo video, screenshots, test results and docs summary, plus a Files changed tab. **Approve** moves the issue to Merging. **Request changes** posts your comment on the PR and moves it to Rework, and a new `drive` stage addresses it (with the shared library's `schedule` skill).
 - **GitHub**: the same PR, with the same proof attached. With Linear you can approve by moving the issue to Merging there.
 - **New issue**: file a tracker issue from the board without leaving Polaris.
 

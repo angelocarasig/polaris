@@ -6,7 +6,7 @@ Example projects showing Polaris setups. Everything Polaris reads lives in each 
 
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or [Codex CLI](https://github.com/openai/codex)
 - Polaris installed (see [INSTALL.md](../INSTALL.md))
-- The shared skills library linked into `~/.polaris/skills`: `polaris skills install --from <polaris checkout>/library/skills`. It provides the `land`, `revise` and `resolve` stages Polaris adds after review.
+- The shared skills library linked into `~/.polaris/skills`: `polaris skills install --from <polaris checkout>/library/skills`. It provides the `land` and `resolve` stages Polaris adds after review.
 - For PRs: a github.com remote and `gh` 2.99 or newer, logged in
 
 ## Projects

@@ -24,7 +24,7 @@ A typical brain looks like:
       phase-01-parser.md
 ```
 
-Plans live in `.polaris/brain/plans/`. The local tracker links a backlog item to a plan with `[[plans/<id>-<name>/overview]]`, and the scheduler gives the order one `execute` stage per unfinished phase.
+Plans live in `.polaris/brain/plans/`. The local tracker links a backlog item to a plan with `[[plans/<id>-<name>/overview]]`, and the scheduler puts the plan on the order, where its driver reads it.
 
 ## Brain edits are reviewed
 

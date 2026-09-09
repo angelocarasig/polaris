@@ -108,6 +108,14 @@ func GoalNotMet(goal string, criteria []string) string {
 		"If you cannot go on without the driver, report with `--blocked` and say what you need."
 }
 
+// DriverNotReady is what a driver hears when it ends its turn before
+// finishing its order.
+func DriverNotReady() string {
+	return "Order not ready yet: you have not run `polaris order ready`. Keep driving: check in with `polaris agent watch`, " +
+		"finish the pipeline in your plan.md, then run `polaris order ready`. " +
+		"If an escalation leaves the ticket undeliverable, write the reason in log.md and end your turn again."
+}
+
 // bullets is a markdown list of the non-empty items, or "None.".
 func bullets(items []string) string {
 	var lines []string

@@ -652,7 +652,7 @@ func TestProjectPassesDeliveryStateThrough(t *testing.T) {
 				UpdatedAt: now,
 				Stages: []state.StageNode{
 					{StageIndex: 0, Skill: "execute", Status: state.StageCompleted},
-					{StageIndex: 1, Skill: "revise", Status: state.StageCompleted, Kind: state.StageKindRevise, ReviewRound: 1},
+					{StageIndex: 1, Skill: "drive", Status: state.StageCompleted, Kind: state.StageKindDrive, ReviewRound: 1},
 				},
 				Delivery: delivery,
 			},
@@ -681,8 +681,8 @@ func TestProjectPassesDeliveryStateThrough(t *testing.T) {
 			t.Fatalf("%s: delivery shares the canonical state pointer", name)
 		}
 		revise := order.Stages[1]
-		if revise.Kind != string(state.StageKindRevise) || revise.ReviewRound != 1 {
-			t.Fatalf("%s: revise stage kind/round = %q/%d, want revise/1", name, revise.Kind, revise.ReviewRound)
+		if revise.Kind != string(state.StageKindDrive) || revise.ReviewRound != 1 {
+			t.Fatalf("%s: rework stage kind/round = %q/%d, want drive/1", name, revise.Kind, revise.ReviewRound)
 		}
 		if order.Stages[0].Kind != "" || order.Stages[0].ReviewRound != 0 {
 			t.Fatalf("%s: work stage kind/round = %q/%d, want empty/0", name, order.Stages[0].Kind, order.Stages[0].ReviewRound)

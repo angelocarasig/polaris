@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	agentwatch "github.com/angelocarasig/polaris/agent"
 	"github.com/angelocarasig/polaris/event"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/reducer"
@@ -111,6 +112,39 @@ func (l *Loop) holdForOrderBranchWriter(cook *cookHandle, result StageResult) bo
 	return true
 }
 
+// heldWriterIdleLimit is how long an order-branch writer may go without
+// activity while a finished stage is held for it.
+const heldWriterIdleLimit = 30 * time.Minute
+
+// failIdleHeldWriters fails the order-branch writer a held stage waits for
+// once it has had no activity for heldWriterIdleLimit, so a stuck writer
+// cannot hold the stage forever. Its session is stopped as a failed agent's.
+func (l *Loop) failIdleHeldWriters() error {
+	for orderID := range l.cooks.heldCompletions {
+		writer, busy := l.canonical.Orders[orderID].OrderBranchWriter()
+		if !busy {
+			continue
+		}
+		last, err := agentwatch.LastActivity(l.runtimeDir, writer)
+		if err != nil {
+			l.logger.Warn("read held writer's activity failed", "order", orderID, "agent", writer.ID, "error", err)
+			continue
+		}
+		idle := l.deps.Now().Sub(last)
+		if idle <= heldWriterIdleLimit {
+			continue
+		}
+		l.logger.Warn("order-branch writer idle while a finished stage waits; failing it", "order", orderID, "agent", writer.ID, "idle", idle)
+		if err := l.emitOrderEvent(ingest.EventAgentFailed, reducer.AgentEventPayload{
+			OrderID: orderID, AgentID: writer.ID,
+			Error: fmt.Sprintf("no activity for %s while the order's finished stage waited for it; failed so the stage can complete", idle.Round(time.Minute)),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // releaseHeldCompletions applies the held results of orders that no longer
 // have a writer on the order branch: it ended, or the order ended and
 // stopped it.
@@ -174,6 +208,11 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
 	if resultStatus == StageResultCompleted {
 		if isScheduleStage(cook.stage) {
 			return l.handleScheduleCompletion(cook)
+		}
+		// The driver's session ending is not the order finishing: only
+		// `polaris order ready` says it is.
+		if l.isDriveStage(cook.stage) && !l.driverFinished(cook) {
+			return l.failStage(ctx, cook, "the driver's session ended without `polaris order ready`; the order is not done")
 		}
 		blocked, msg := l.processStageMessage(cook)
 		if blocked {

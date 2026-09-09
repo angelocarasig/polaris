@@ -11,7 +11,7 @@
 #                         optionally tests.json and coverage.json
 #   --base <sha>          the commit to compare coverage with
 #   --destination <spec>  xcodebuild -destination (default: id=<UDID> of the
-#                         order's simulator from verify-ios's `sim.sh up`)
+#                         order's simulator from the pilot skill's `sim.sh up`)
 
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -54,7 +54,7 @@ if [ -z "$from" ]; then
 	if [ -z "$destination" ]; then
 		udid_file="$STATE_DIR/verify-ios/$ORDER/udid"
 		[ -s "$udid_file" ] ||
-			die "no simulator for order $ORDER: run verify-ios's sim.sh up first, or pass --destination"
+			die "no simulator for order $ORDER: run the pilot skill's sim.sh up first, or pass --destination"
 		destination="id=$(cat "$udid_file")"
 	fi
 	refuse_golden_destination "$destination"

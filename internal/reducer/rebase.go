@@ -49,8 +49,9 @@ type RebaseConflictedPayload struct {
 
 // reduceMainAdvanced records a new main head and plans catching every open
 // delivery order up with it:
-//   - an order with a stage running is marked SyncPending, and rebases when
-//     the stage completes
+//   - an order with a stage running, or a writer agent on its branch, is
+//     marked SyncPending, and rebases when the stage completes or the writer
+//     ends
 //   - an order in review, or active or pending between stages, is marked
 //     SyncPending and rebased now; dispatch waits for the result
 //   - a landing order is left alone, because land rebases itself
@@ -91,7 +92,7 @@ func reduceMainAdvanced(current state.State, event ingest.StateEvent) (state.Sta
 			order.Delivery.SyncPending = true
 			order.UpdatedAt = event.Timestamp
 			next.Orders[id] = order
-			if hasBusyStage(order) {
+			if rebaseWaits(order) {
 				continue
 			}
 			if err := effects.rebaseOrder(order, head); err != nil {
@@ -104,7 +105,7 @@ func reduceMainAdvanced(current state.State, event ingest.StateEvent) (state.Sta
 	for _, id := range slices.Compact(replan) {
 		order, ok := current.Orders[strings.TrimSpace(id)]
 		if !ok || !HasOrderBranch(order) || order.Status.IsTerminal() ||
-			!order.Delivery.SyncPending || hasBusyStage(order) {
+			!order.Delivery.SyncPending || rebaseWaits(order) {
 			continue
 		}
 		if err := effects.rebaseOrder(order, head); err != nil {
@@ -124,10 +125,17 @@ func FollowsMain(order state.OrderNode) bool {
 	return HasOrderBranch(order) && !order.Status.IsTerminal() && order.Status != state.OrderLanding
 }
 
-// owesRebase reports whether order was marked SyncPending while a stage ran
-// and, now that none runs, must be rebased.
+// owesRebase reports whether order was marked SyncPending while a stage or
+// an order-branch writer ran and, now that none runs, must be rebased.
 func owesRebase(order state.OrderNode) bool {
-	return FollowsMain(order) && order.Delivery.SyncPending && !hasBusyStage(order)
+	return FollowsMain(order) && order.Delivery.SyncPending && !rebaseWaits(order)
+}
+
+// rebaseWaits reports whether a rebase of order must wait: a stage is busy
+// in its worktree, or a writer agent works on its branch.
+func rebaseWaits(order state.OrderNode) bool {
+	_, writing := order.OrderBranchWriter()
+	return hasBusyStage(order) || writing
 }
 
 // reduceRebaseCompleted records a rebased order branch and clears

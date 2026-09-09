@@ -1,6 +1,6 @@
 ---
 name: schedule
-description: Orders scheduler. Reads .polaris/state/mise.json, writes .polaris/state/orders-next.json. Schedules work orders based on backlog state, plan phases, session history, and task type schedules. Triggers when orders are empty, after backlog changes, when the loop re-evaluates, or when /schedule is invoked.
+description: Orders scheduler. Reads .polaris/state/mise.json, writes .polaris/state/orders-next.json. Picks which backlog issues get orders, each run by a driver, based on backlog state, plans and session history. Triggers when orders are empty, after backlog changes, when the loop re-evaluates, or when /schedule is invoked.
 schedule: "When orders are empty, after backlog changes, or when session history suggests re-evaluation"
 ---
 
@@ -14,31 +14,13 @@ Operate fully autonomously. Never ask the user to choose or pause for confirmati
 
 ## One Plan at a Time
 
-This is the cardinal scheduling rule. Pick the highest-priority plan with remaining phases and schedule all of them. Do not spread work across multiple plans — finishing one plan end-to-end produces shippable results; advancing many plans one phase each produces nothing usable. If the current plan is blocked, idle (empty orders) rather than context-switching to a different plan. Exception: infrastructure orders can run alongside a plan's phases.
+This is the cardinal scheduling rule. Pick the highest-priority plan with unfinished issues and schedule those issues. Do not spread work across multiple plans: finishing one plan end-to-end produces shippable results; advancing many plans a little each produces nothing usable. If the current plan is blocked, idle (empty orders) rather than context-switching to a different plan. Exception: infrastructure orders can run alongside a plan's issues.
 
 ## Orders Model
 
-**One tracker issue = one order = one branch = one PR.** Output is `{orders: [...]}`. Each order is a pipeline of stages that run one at a time, in order, in the order's own worktree, and commit to the order's branch. Polaris opens a draft PR after the first commit and pushes after each stage. When the last stage finishes, the order goes to review: the PR carries every stage's commits and proof.
+**One tracker issue = one order = one branch = one PR.** Output is `{orders: [...]}`. Every order has one stage, `{"do": "drive", "runtime": "process"}`: Polaris starts a driver for it that runs the whole pipeline. You decide **which** issues get orders and in what order, never how they are built. When the driver finishes, the order goes to review.
 
-Each stage has a `do` field (a task key from `task_types` in mise). Stages never run in parallel.
-
-## Delivery Pipeline
-
-Compose every issue order from these stages, in this order:
-
-| # | `do` | Include when |
-|---|------|--------------|
-| 1 | `plan` | The issue's `labels` contain `needs-plan` and it has no `plan` field |
-| 2 | `execute` | Always. One stage per remaining plan phase, or one stage for an unplanned issue |
-| 3 | `verify-ios` | `polaris proof config --json` shows a non-null `ios` (the project has `[proof.ios]`) |
-| 4 | `test-proof` | Always |
-| 5 | `docs` | Always |
-| 6 | `quality` | Always |
-| 7 | `reflect` | Always. Its brain notes are committed on the order branch, so they're reviewed in the same PR |
-
-Run `polaris proof config --json` once per schedule run to decide on `verify-ios`.
-
-**Never schedule `revise`, `land` or `resolve`.** They aren't in `task_types`: Polaris adds them itself when a reviewer requests rework, approves, or the branch stops rebasing cleanly. Proof stages (`verify-ios`, `test-proof`, `docs`, `quality`) re-run automatically after each rework round.
+**Never schedule `land` or `resolve`.** Polaris adds them itself when a reviewer approves or the branch stops rebasing cleanly, and re-enters the driver when a reviewer asks for rework.
 
 ## Which Issues to Schedule
 
@@ -51,24 +33,13 @@ Backlog items always have `id`, `title` and `state` (`todo`, `in_progress`, `in_
 - **The order `id` is the issue `id`, exactly** (a string such as `"42"` or `"ENG-123"`). No prefixes, suffixes or slugs: Polaris links the order to its tracker issue through this ID.
 - **Skip blocked issues:** any item with a non-empty `blocked_by`, or with state `blocked`. Schedule it once its blockers are gone.
 - **Never amend `in_review` or `landing` orders.** Leave out every item in state `in_review`, `merging` or `rework`: the reviewer and Polaris own those orders now, and the reducer ignores amendments to them.
-- **`todo` items** get a new order. **`in_progress` items** already have one; re-proposing the same ID amends its not-yet-started stages, so include it only to change its remaining pipeline on purpose. Leaving an order out of `orders-next.json` never removes it.
+- **`todo` items** get a new order. **`in_progress` items** already have one; leave them out. Leaving an order out of `orders-next.json` never removes it.
 
-**Items with plans:** When a backlog item has a `plan` field (a relative path like `.polaris/brain/plans/29-foo/overview.md`), read the plan overview and phase files. Add one `execute` stage per remaining unfinished phase (each unchecked `- [ ]` item), in phase order, then the proof stages. Populate `order.plan` with the plan path(s). Use `extra_prompt` on each execute stage to inject the phase brief and any cross-phase dependencies.
+**Items with plans:** when a backlog item has a `plan` field (a relative path like `.polaris/brain/plans/29-foo/overview.md`), put it in `order.plan` so the driver reads it. Say in `extra_prompt` which parts are unfinished, if the plan shows it.
 
-**Items labelled `needs-plan`:** start the pipeline with a `plan` stage. Give the `execute` stage after it an `extra_prompt` telling it to implement the plan the previous stage wrote under `.polaris/brain/plans/`. The plan lands in the same PR as its implementation.
+## Infrastructure Orders
 
-**Other items:** a single `execute` stage, using the item's title and description as the prompt context, then the proof stages.
-
-## Infrastructure and Standalone Orders
-
-Orders that serve no single issue (shared infrastructure, maintenance, brain upkeep) use a descriptive slug `id` (for example `"infra-shared-types"` or `"meditate-2026-11-29"`) that can't collide with an issue ID. They have no tracker issue, so they cause no tracker effects: nothing is claimed, moved or marked done. They still go through the normal delivery path: their own branch, PR and review.
-
-- **Shared infrastructure:** when several plans depend on common infrastructure (shared types, utilities, base packages), propose an infra order before the plan's phases, with the same pipeline from `execute` on.
-- **Meditate:** schedule a standalone single-stage `meditate` order when its `schedule` hint in `task_types` says so. Its brain changes are reviewed in their own PR.
-
-## Follow-Up and Standalone Stages
-
-Each task type's `schedule` field describes when and how to schedule it — as a follow-up stage within an order, as a standalone order, or both. Read these hints from `task_types` in mise; for the stages in the delivery pipeline, the table above sets their order.
+An order that serves no single issue, such as shared infrastructure several issues depend on, uses a descriptive slug `id` (for example `"infra-shared-types"`) that can't collide with an issue ID. It has no tracker issue, so it causes no tracker effects: nothing is claimed, moved or marked done. It still gets its own driver, branch, PR and review.
 
 **Nothing to schedule:** When no backlog items are actionable (all blocked, all in review, all done, etc.), still write `orders-next.json` with an empty orders array (`{"orders":[]}`). This signals to the loop that scheduling ran but found nothing — preventing hot-loop re-spawns.
 
@@ -94,30 +65,21 @@ Events are context, not commands. Consider them alongside backlog state and sess
 - After external events like `ci.failed` — consider scheduling an investigation or fix order if it seems actionable.
 - After `registry.rebuilt` — new task types may be available; check `task_types` for scheduling opportunities.
 
-Don't react mechanically to every event. Use judgment: a single stage failure in a long pipeline is normal; three consecutive failures of the same order suggests a deeper problem.
+Don't react mechanically to every event. Use judgment: one failed driver can be a fluke; three consecutive failures of the same order suggest a deeper problem.
 
 ## Scheduling Heuristics
 
-- **Cheapest mode**: Prefer the lowest-cost provider/model that can handle the task.
 - **Reasoned placement**: Place every order by a named rule or principle. Say which in your session output, not in the order.
 - **Timebox failures**: If an item has failed 2+ times in `recent_history`, deschedule or split it.
-
-## Model Routing
-
-See [references/model-routing.md](references/model-routing.md) for model selection, including a default per pipeline stage.
-
-## Runtime Routing
-
-Always set `"runtime": "process"` on all stages. Delivery orders run only on the `process` runtime. Always include `"runtime"` on scheduled stages so dispatch routing is explicit.
 
 ## Output
 
 Write valid JSON to `.polaris/state/orders-next.json` matching `polaris schema orders`.
 
-**`rationale` is for the reviewer.** It becomes the Summary of the order's PR and of its Polaris review page, and the cook reads it as context. Write one or two sentences on what the order delivers and why it matters, from the issue's title and description. Leave scheduling mechanics out of it: priority, blockers, pipeline shape, proof config and model choice.
+**`rationale` is for the reviewer.** It becomes the Summary of the order's PR and of its Polaris review page, and the driver reads it as context. Write one or two sentences on what the order delivers and why it matters, from the issue's title and description. Leave scheduling mechanics out of it: priority, blockers, pipeline shape, proof config and model choice.
 
 - Good: `"Adds a --dry-run flag to polaris migrate that prints the planned moves without touching files, so users can check a migration first."`
-- Bad: `"small single-concern item; standard delivery pipeline, no verify-ios since proof.ios is null; sonnet per cheapest-mode"`
+- Bad: `"small single-concern item; standard delivery pipeline, no pilot since proof.ios is null; one drive stage per the skill"`
 
 See [references/examples.md](references/examples.md) for order JSON examples and `extra_prompt` field usage.
 

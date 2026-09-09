@@ -2,6 +2,7 @@ package simulator
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -34,6 +35,7 @@ func fakeTools(t *testing.T, availableKB string, devicesJSON string, cloneFails 
 		"case \"$1 $2\" in\n" +
 		"'simctl list') cat '" + devices + "' ;;\n" +
 		"'simctl clone') " + clone + " ;;\n" +
+		"'simctl delete') case \"$3\" in GONE*) echo \"Invalid device: $3\" >&2; exit 148 ;; esac ;;\n" +
 		"esac\n"
 	df := "#!/bin/sh\n" +
 		"echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'\n" +
@@ -144,6 +146,12 @@ func TestListAndDelete(t *testing.T) {
 	want := []string{"simctl list devices --json", "simctl shutdown OLD-UDID", "simctl delete OLD-UDID"}
 	if got := calls(t, log); !reflect.DeepEqual(got, want) {
 		t.Fatalf("xcrun calls = %q", got)
+	}
+
+	// A device that no longer exists is reported as such, not as a failure
+	// to retry.
+	if err := s.Delete(context.Background(), "GONE-UDID"); !errors.Is(err, ErrNoDevice) {
+		t.Fatalf("Delete of a gone device = %v, want ErrNoDevice", err)
 	}
 }
 

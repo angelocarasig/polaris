@@ -25,7 +25,7 @@ The `test` and `changelog` skills have `schedule` frontmatter, which registers t
 
 Stages run one at a time in the order's worktree. When the last one finishes, the order goes to review. With `max_concurrency = 2`, two orders can be mid-pipeline at once, each on its own branch.
 
-As in the [minimal example](../minimal/), approval and rework need the shared library's `land`, `revise` and `resolve` skills in `~/.polaris/skills`.
+As in the [minimal example](../minimal/), approval and conflicts need the shared library's `land` and `resolve` skills in `~/.polaris/skills`.
 
 ## Running
 

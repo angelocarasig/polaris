@@ -58,6 +58,10 @@ func (l *Loop) steer(target string, prompt string) error {
 		}
 		return l.steerCook(cook, prompt)
 	}
+	// An order ID steers the order's running stage: its driver.
+	if cook, ok := l.cooks.activeCooksByOrder[target]; ok && cook.session != nil {
+		return l.steerCook(cook, prompt)
+	}
 	return errors.New("session not found")
 }
 

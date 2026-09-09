@@ -5,12 +5,12 @@ provider = "claude"
 model = "claude-opus-5-5"
 
 [skills]
-# Every stage comes from the shared library: schedule, plan, execute,
-# verify-ios, test-proof, docs, quality, reflect, revise, land and resolve.
+# Every stage comes from the shared library: schedule, drive, land and
+# resolve, and the role skills the driver's agents use.
 paths = [".polaris/skills", "~/.polaris/skills"]
 
 [concurrency]
-# Each iOS proof stage boots its own simulator; keep this low.
+# [proof.ios] simulators caps how many simulators run at once.
 max_concurrency = 2
 
 [tracker.linear]

@@ -33,9 +33,13 @@ func (l *Loop) liveSessionIDs() []string {
 
 // enqueueTerminalActiveCompletions bridges monitor-derived terminal statuses
 // back into loop stage completion handling when a process remains alive after
-// writing a terminal canonical event.
+// writing a terminal canonical event. A stage whose completion is held for
+// the order-branch writer has already finished, so it is skipped.
 func (l *Loop) enqueueTerminalActiveCompletions(ctx context.Context) error {
 	for _, cook := range l.cooks.activeCooksByOrder {
+		if _, held := l.cooks.heldCompletions[cook.orderID]; held {
+			continue
+		}
 		metaStatus, ok, err := l.readSessionStatus(cook.session.ID())
 		if err != nil {
 			return err

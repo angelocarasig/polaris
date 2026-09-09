@@ -13,9 +13,9 @@ type Frontmatter struct {
 	Description string `yaml:"description"`
 	Model       string `yaml:"model,omitempty"`
 	Schedule    string `yaml:"schedule,omitempty"`
-	// StageKind is the skill's delivery role: work, proof, revise, land or
+	// StageKind is the skill's delivery role: work, proof, drive, land or
 	// resolve. A skill with a stage kind but no schedule is a registered
-	// stage that only the reducer adds; the scheduler never sees it.
+	// stage that only Polaris adds; the scheduler never sees it.
 	StageKind string `yaml:"stage_kind,omitempty"`
 }
 
@@ -24,7 +24,7 @@ type Frontmatter struct {
 var stageKinds = map[string]struct{}{
 	"work":    {},
 	"proof":   {},
-	"revise":  {},
+	"drive":   {},
 	"land":    {},
 	"resolve": {},
 }
@@ -42,7 +42,7 @@ func validateStageKind(kind string) error {
 		return nil
 	}
 	if _, ok := stageKinds[kind]; !ok {
-		return fmt.Errorf("invalid stage_kind %q: want work, proof, revise, land or resolve", kind)
+		return fmt.Errorf("invalid stage_kind %q: want work, proof, drive, land or resolve", kind)
 	}
 	return nil
 }

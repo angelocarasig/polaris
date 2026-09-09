@@ -116,12 +116,13 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 		},
 		schedulerWakeResults: make(chan schedulerWakeResult, schedulerWakeResultBuffer),
 		agents: agentRunner{
-			handles:   map[state.AgentRef]*agentHandle{},
-			retiring:  map[string]*retiringSession{},
-			keptDirty: map[string]string{},
-			orphans:   map[string]time.Time{},
+			handles:     map[state.AgentRef]*agentHandle{},
+			retiring:    map[string]*retiringSession{},
+			keptDirty:   map[string]string{},
+			orphans:     map[string]time.Time{},
+			resumeLater: map[state.AgentRef]*agentHandle{},
 		},
-		sims: simRunner{clones: map[string]simulator.Device{}, pendingDeletes: map[string]simulator.Device{}},
+		sims: simRunner{clones: map[string]simulator.Device{}, pendingDeletes: map[string]pendingDelete{}},
 		activeSummary: mise.ActiveSummary{
 			ByTaskKey: map[string]int{},
 			ByStatus:  map[string]int{},
@@ -588,6 +589,9 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if err := l.drainEffects(ctx); err != nil {
+		return false, err
+	}
+	if err := l.failIdleHeldWriters(); err != nil {
 		return false, err
 	}
 	if err := l.runAgents(ctx); err != nil {

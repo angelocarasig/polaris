@@ -50,21 +50,39 @@ func Read(runtimeDir, orderID string) ([]Status, error) {
 		s := Status{
 			ID: a.ID, Role: a.Role, Skill: a.Skill, Model: a.Model, Status: string(a.Status),
 			SessionID: a.SessionID, Branch: a.Branch, Worktree: a.Worktree, Goal: a.Goal,
-			ReportPath: a.ReportPath, LastActivity: a.LastActivity,
+			ReportPath: a.ReportPath,
 		}
-		if a.SessionID != "" {
-			meta, err := readSessionMeta(runtimeDir, a.SessionID)
-			if err != nil {
-				return nil, err
-			}
-			if meta.LastActivity.After(s.LastActivity) {
-				s.LastActivity = meta.LastActivity
-			}
-			s.CurrentAction = meta.CurrentAction
+		meta, err := agentSessionMeta(runtimeDir, a)
+		if err != nil {
+			return nil, err
 		}
+		s.LastActivity, s.CurrentAction = meta.LastActivity, meta.CurrentAction
 		statuses = append(statuses, s)
 	}
 	return statuses, nil
+}
+
+// LastActivity is the later of the agent's last event and its session's
+// last output.
+func LastActivity(runtimeDir string, a state.AgentNode) (time.Time, error) {
+	meta, err := agentSessionMeta(runtimeDir, a)
+	return meta.LastActivity, err
+}
+
+// agentSessionMeta reads the agent's session meta, with LastActivity raised
+// to the agent's last event when that is later.
+func agentSessionMeta(runtimeDir string, a state.AgentNode) (sessionMeta, error) {
+	var meta sessionMeta
+	if a.SessionID != "" {
+		var err error
+		if meta, err = readSessionMeta(runtimeDir, a.SessionID); err != nil {
+			return sessionMeta{}, err
+		}
+	}
+	if a.LastActivity.After(meta.LastActivity) {
+		meta.LastActivity = a.LastActivity
+	}
+	return meta, nil
 }
 
 type sessionMeta struct {

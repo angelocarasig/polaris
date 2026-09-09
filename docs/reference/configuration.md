@@ -181,7 +181,7 @@ interval = "30s"
 
 ### `[proof.ios]`
 
-Turns on the `verify-ios` proof stage, which builds the app, runs a demo flow from `.polaris/proof/flows/` on a cloned simulator, and attaches the video and screenshots to the PR. Omit it in projects without an iOS app. The section needs exactly one of `workspace` and `project`, and `scheme`. Otherwise Polaris prints a `proof.ios` config warning and ignores the section, so the project still starts without iOS proof.
+Turns on iOS proof: the `pilot` agent builds the app, runs a demo flow from `.polaris/proof/flows/` on a cloned simulator, and attaches the video and screenshots to the PR. Omit it in projects without an iOS app. The section needs exactly one of `workspace` and `project`, and `scheme`. Otherwise Polaris prints a `proof.ios` config warning and ignores the section, so the project still starts without iOS proof.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -191,7 +191,7 @@ Turns on the `verify-ios` proof stage, which builds the app, runs a demo flow fr
 | `bundle_id` | string | from build settings | App bundle ID. When empty, read from `PRODUCT_BUNDLE_IDENTIFIER` in `xcodebuild -showBuildSettings` |
 | `golden_simulator` | string | `"Golden"` | Simulator Polaris clones for each lease, as `polaris-<project hash>-<order>-<holder>`. Polaris never boots, changes or deletes it. Its name must not start with `polaris-` |
 | `simulators` | int | `2` | How many clones may exist at once, across every order; further leases wait in request order. See [`polaris sim`](/reference/cli#polaris-sim) |
-| `signing` | string | `"adhoc"` | How `verify-ios` and `test-proof` sign simulator builds. `"adhoc"` signs with `CODE_SIGN_IDENTITY=-`, so entitlements such as App Groups are embedded and the app and its test host can launch. `"none"` builds with `CODE_SIGNING_ALLOWED=NO`, for projects that can't be signed ad hoc |
+| `signing` | string | `"adhoc"` | How the `pilot` and `test` skills sign simulator builds. `"adhoc"` signs with `CODE_SIGN_IDENTITY=-`, so entitlements such as App Groups are embedded and the app and its test host can launch. `"none"` builds with `CODE_SIGNING_ALLOWED=NO`, for projects that can't be signed ad hoc |
 
 ```toml
 [proof.ios]
@@ -199,7 +199,7 @@ workspace = "App.xcworkspace"
 scheme = "App"
 ```
 
-`verify-ios` also needs [AXe](https://github.com/cameroncooke/AXe) 2.2 or newer and `ffmpeg` on `PATH`.
+`pilot` also needs [AXe](https://github.com/cameroncooke/AXe) 2.2 or newer and `ffmpeg` on `PATH`.
 
 ::: warning Simulator capacity
 Every simulator is a leased clone, and `simulators` caps how many exist at once across every order. Keep it at 2 on one Mac: on a 32 GB machine, 4 pushed swap up by 6 GB and 6 failed.
