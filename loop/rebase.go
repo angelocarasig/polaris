@@ -10,6 +10,7 @@ import (
 	"github.com/angelocarasig/polaris/github"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/reducer"
+	"github.com/angelocarasig/polaris/proof"
 	"github.com/angelocarasig/polaris/worktree"
 )
 
@@ -84,10 +85,31 @@ func (d *deliveryEffects) rebaseOrder(ctx context.Context, effect reducer.Effect
 		return effectFailed(err)
 	}
 	return effectDone(deliveryOutcomeApplied, followUpEvent(ingest.EventRebaseCompleted, reducer.RebaseCompletedPayload{
-		OrderID: payload.OrderID,
-		BaseSHA: base,
-		HeadSHA: result.Head,
+		OrderID:    payload.OrderID,
+		BaseSHA:    base,
+		HeadSHA:    result.Head,
+		ProofStale: d.proofStale(payload.OrderID, result.Head),
 	}))
+}
+
+// proofStale reports whether any proof item registered for the order is out
+// of date at head, by the rule the review page shows. An unreadable
+// manifest counts as no proof.
+func (d *deliveryEffects) proofStale(orderID, head string) bool {
+	dir, err := d.layout.ProofState(orderID)
+	if err != nil {
+		return false
+	}
+	manifest, err := proof.Read(dir)
+	if err != nil {
+		return false
+	}
+	for _, item := range manifest.Items {
+		if stale, _ := proof.Stale(d.layout.State, item.SHA, head); stale {
+			return true
+		}
+	}
+	return false
 }
 
 // pushRebased force-pushes the rebased branch with a lease on the commit the

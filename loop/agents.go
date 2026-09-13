@@ -716,6 +716,9 @@ func (l *Loop) controlAgentSpawn(cmd ControlCommand) (any, error) {
 	if strings.TrimSpace(cmd.Goal) == "" {
 		return nil, errors.New("agent-spawn has no goal; the brief needs one")
 	}
+	if _, ok := l.registry.ByKey(strings.TrimSpace(cmd.Skill)); !ok {
+		return nil, fmt.Errorf("skill %q is not installed; spawn the agent with a skill `polaris skills list` shows", strings.TrimSpace(cmd.Skill))
+	}
 	ref := state.AgentRef{OrderID: order.OrderID, AgentID: id}
 	// A request for an agent that is live or done changes nothing, its
 	// brief included.

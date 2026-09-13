@@ -64,6 +64,9 @@ func TestLibraryStageKinds(t *testing.T) {
 		"resolve":  {"resolve", false},
 		"pilot":    {"", false},
 		"test":     {"", false},
+		"gather":   {"", false},
+		// review-design is a role skill too, run by the reviewer agent.
+		"review-design": {"", false},
 	}
 	for name, w := range want {
 		data, err := os.ReadFile(filepath.Join(name, "SKILL.md"))
@@ -124,6 +127,103 @@ func TestDocsAndDriveRegistration(t *testing.T) {
 	}
 }
 
+// TestGatherAndReviewDesignContracts pins what the gatherer and the design
+// reviewer must hand back and how: read-only, every section of their
+// report, the rules that keep legacy code and quick fixes out, and the
+// check that runs before they report.
+func TestGatherAndReviewDesignContracts(t *testing.T) {
+	want := map[string][]string{
+		"gather/SKILL.md": {
+			"**you never edit product code or commit.**",
+			`G="$(dirname "$POLARIS_BRIEF")/gather.md"`,
+			"| `## Affected code` |", "| `## Examples to copy` |", "| `## Docs and tests` |", "| `## History` |",
+			"| `## Outside research` |", "| `## Screens` |", "| `## Open questions` |",
+			`"$POLARIS_SKILL_DIR/scripts/check-report.sh" "$G"`, `polaris agent report --summary "$G"`,
+			"Cite a real `file:line` for every claim", "Never invent a caller or an API",
+			"Never point at legacy code", "`Inference:`", "`Unverified:`",
+			"git ls-files '*screens.json'",
+		},
+		"review-design/SKILL.md": {
+			"**you never edit product code or commit.**",
+			`D="$(dirname "$POLARIS_BRIEF")/design-review.md"`,
+			"| `## Feasibility` |", "| `## Approach` |", "| `## Gotchas` |", "| `## State chart` |",
+			"| `## Panel` |", "| `## Tests and proof` |",
+			`"$POLARIS_SKILL_DIR/scripts/check-report.sh" "$D"`, `polaris agent report --summary "$D"`,
+			"**you ran real code that would fail if you were wrong**",
+			"sketch two different shapes", "**When the right fix needs an API change, say so.**",
+			"Never recommend a quick fix", "`stateDiagram-v2`", "never a variable name",
+			"`Not UI-facing: <why>`", "In one message, start three subagents with the Agent tool",
+			"| Reviewer | Pick | Why | Tweak |", "`Driver decides:`",
+			"`pilot` for anything a user sees", "`test` always", "`profile` only where speed or memory is at stake",
+		},
+		"review-design/references/panel-ux-designer.md":  {"**Pick:**", "**Why:**", "**Tweak:**", "**Risk:**"},
+		"review-design/references/panel-average-user.md": {"**Pick:**", "**Why:**", "**Tweak:**", "**Confusing:**"},
+		"review-design/references/panel-power-user.md":   {"**Pick:**", "**Why:**", "**Tweak:**", "**Edge case:**"},
+		"NOTICE.md": {"`gather`: `blast-radius`, `how` and `why`", "`review-design`: `architect`, `interrogate`, `statechart`", "## cardea", "Copyright (c) 2026 yuzuholic"},
+	}
+	for path, needles := range want {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, needle := range needles {
+			if !strings.Contains(string(data), needle) {
+				t.Errorf("%s no longer contains %q", path, needle)
+			}
+		}
+	}
+}
+
+// TestReportChecks runs each role's check-report.sh on a complete report
+// and on reports missing what the role must hand back.
+func TestReportChecks(t *testing.T) {
+	gather := "# Gather\n\n## Affected code\nreader/zoom.go:12 Zoom\n\n## Examples to copy\nreader/pan.go\n\n" +
+		"## Docs and tests\nNone. Searched docs/.\n\n## History\n#41 added it.\n\n## Outside research\nNone.\n\n" +
+		"## Screens\nNone. No screens.json in the repository.\n\n## Open questions\nNone.\n"
+	chart := "## State chart\n```mermaid\nstateDiagram-v2\n  [*] --> Reading\n  Reading --> Zoomed: you pinch out\n```\n\n"
+	panel := "## Panel\n| Reviewer | Pick | Why | Tweak |\n|---|---|---|---|\n| UX designer | A | clear | none |\n" +
+		"| Average user | A | easy | nothing |\n| Power user | B | fast | shortcut |\n\n**Verdict:** two pick A.\n\n"
+	design := func(chart, panel string) string {
+		return "## Feasibility\nYes.\n\n## Approach\nUse the store.\n\n## Gotchas\nCleared: none.\n\n" + chart + panel +
+			"## Tests and proof\nreader/zoom_test.go\n"
+	}
+	tests := []struct {
+		name, script, report, wantErr string
+	}{
+		{"complete gather", "gather", gather, ""},
+		{"gather without screens", "gather", strings.Replace(gather, "## Screens\n", "## Notes\n", 1), `no "## Screens" section`},
+		{"empty gather section", "gather", strings.Replace(gather, "## History\n#41 added it.\n", "## History\n\n", 1), `"## History" is empty`},
+		{"complete design review", "review-design", design(chart, panel), ""},
+		{"not UI-facing", "review-design", design(chart, "## Panel\nNot UI-facing: a CLI flag.\n\n"), ""},
+		{"no mermaid chart", "review-design", design("## State chart\nReading, then zoomed.\n\n", panel), "no ```mermaid block starting stateDiagram-v2"},
+		{"flowchart instead", "review-design", design(strings.Replace(chart, "stateDiagram-v2", "flowchart TD", 1), panel), "stateDiagram-v2"},
+		{"panel missing a persona", "review-design", design(chart, strings.Replace(panel, "| Power user | B | fast | shortcut |\n", "", 1)), "Power user rows"},
+		{"no gotchas", "review-design", strings.Replace(design(chart, panel), "## Gotchas\nCleared: none.\n\n", "", 1), `no "## Gotchas" section`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			report := filepath.Join(t.TempDir(), "report.md")
+			if err := os.WriteFile(report, []byte(tt.report), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("sh", filepath.Join(tt.script, "scripts", "check-report.sh"), report)
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			err := cmd.Run()
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("check-report.sh: %v\n%s", err, stderr.String())
+				}
+				return
+			}
+			if err == nil || !strings.Contains(stderr.String(), tt.wantErr) {
+				t.Fatalf("check-report.sh = %v, %q; want a failure saying %q", err, stderr.String(), tt.wantErr)
+			}
+		})
+	}
+}
+
 // TestDriveContract pins what the drive skill must tell the driver: it
 // edits no product code, keeps its plan and append-only log, briefs every
 // agent with a goal and criteria, checks in with watch, ranks steers above
@@ -141,6 +241,7 @@ func TestDriveContract(t *testing.T) {
 		"`plan.md`: yours", "`log.md`: yours, append-only",
 		"Every agent gets a goal and criteria", "--goal", "--criterion",
 		"`polaris agent watch`", "Polaris keeps your place between calls",
+		"as one Bash call with `timeout: 600000`", "**nothing_changed:** call `polaris agent watch` again",
 		"**A steer outranks `plan.md`.**",
 		"| 1 | gatherer | `gather` | claude-opus-5-5 | medium |",
 		"| 2 | reviewer | `review-design` |",
@@ -151,7 +252,8 @@ func TestDriveContract(t *testing.T) {
 		"at most 3 work units",
 		"Polaris refuses a 7th live agent", "`polaris sim`",
 		"**\"It would be a larger change\" is a stop sign",
-		"`rework round N`",
+		"`rework round N`", "`re-prove after rebase`",
+		"**If `plan.md` or `log.md` already exist, carry on from them**", "`polaris agent status`",
 		"run step 6, then step 7", "`polaris order ready`",
 	} {
 		if !strings.Contains(text, needle) {

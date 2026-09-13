@@ -37,6 +37,10 @@ type RebaseCompletedPayload struct {
 	OrderID string `json:"order_id"`
 	BaseSHA string `json:"base_sha"`
 	HeadSHA string `json:"head_sha"`
+	// ProofStale says the order's registered proof is out of date at
+	// HeadSHA: stamped at a commit whose diff to it changes code. A drive
+	// order, which has no proof stages, re-proves on it.
+	ProofStale bool `json:"proof_stale"`
 }
 
 // RebaseConflictedPayload is the payload of a rebase_conflicted event: the
@@ -196,8 +200,12 @@ func reduceRebaseCompleted(current state.State, event ingest.StateEvent) (state.
 	case closeStands(order):
 		// The reviewer closed it: pr_closed cancels it, so nothing is
 		// proved again and the issue stays Cancelled.
-	case moved && hasStaleProof(order):
-		order.Stages = SynthesizeReprove(order)
+	case moved && (hasStaleProof(order) || payload.ProofStale && isDriveOrder(order)):
+		if isDriveOrder(order) {
+			order.Stages = SynthesizeDriveReprove(order, base)
+		} else {
+			order.Stages = SynthesizeReprove(order)
+		}
 		if order.Status == state.OrderInReview {
 			order.Status = state.OrderActive
 			voidReviewAction(&order)

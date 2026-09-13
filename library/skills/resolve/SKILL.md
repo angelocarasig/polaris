@@ -12,7 +12,7 @@ stage_kind: resolve
 
 # Resolve
 
-Rebase the order branch onto its base and resolve the conflicts, so the PR applies cleanly to the current base again. Polaris re-runs the proof stages after you and puts the PR back in review, so the reviewer sees fresh proof on the rebased branch.
+Rebase the order branch onto its base and resolve the conflicts, so the PR applies cleanly to the current base again. After you, Polaris proves the branch again (the proof stages, or a drive order's "re-prove after rebase" drive stage) and puts the PR back in review, so the reviewer sees fresh proof on the rebased branch.
 
 Work fully autonomously. Never ask the user. You run in the order's worktree, on the order branch. Polaris already aborted the rebase that conflicted, so the branch is as it was before.
 

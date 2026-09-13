@@ -3,6 +3,7 @@ package reducer
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -221,6 +222,56 @@ func TestInReviewCleanRebaseReprovesAndReturnsToReview(t *testing.T) {
 
 	// A duplicate result changes nothing.
 	s.applyIgnored(ingest.EventRebaseCompleted, map[string]any{"order_id": deliveryOrderID, "base_sha": "main2", "head_sha": "head-rebased"})
+}
+
+// TestDriveOrderReprovesAfterARebaseThatStalesItsProof gives a drive order
+// in review, whose proof the rebase left out of date, a drive stage in the
+// same round that re-runs the verifiers; with proof still current, or none
+// stale reported, it stays in review.
+func TestDriveOrderReprovesAfterARebaseThatStalesItsProof(t *testing.T) {
+	driveOrder := func(s *reviewSequence) {
+		s.setOrder(func(o *state.OrderNode) {
+			o.Stages = []state.StageNode{{StageIndex: 0, TaskKey: "drive", Skill: "drive", Provider: "claude", Model: "m",
+				Runtime: "process", Kind: state.StageKindDrive, Status: state.StageCompleted}}
+			o.Delivery.ReviewRound = 1
+		})
+	}
+
+	s := newReviewSequence(t)
+	driveOrder(s)
+	s.mainAdvanced("main2")
+	s.apply(ingest.EventRebaseCompleted, map[string]any{"order_id": deliveryOrderID, "base_sha": "main2", "head_sha": "head-rebased", "proof_stale": true})
+	s.requireStatus(state.OrderActive, 1)
+	s.requireStages("drive:completed", "drive:pending")
+	reprove := s.order().Stages[1]
+	if reprove.Kind != state.StageKindDrive || reprove.ReviewRound != 1 || reprove.Model != "m" ||
+		!strings.HasPrefix(reprove.ExtraPrompt, "re-prove after rebase · ") || !strings.Contains(reprove.ExtraPrompt, "main2") {
+		t.Fatalf("re-prove stage = %+v, want a drive stage in round 1 telling the driver to re-run the verifiers", reprove)
+	}
+
+	current := newReviewSequence(t)
+	driveOrder(current)
+	current.mainAdvanced("main2")
+	current.rebased("main2", "head-rebased")
+	current.requireStatus(state.OrderInReview, 1)
+	current.requireStages("drive:completed")
+}
+
+// TestDriveOrderConflictAddsResolveAndReprove follows the resolve a conflict
+// adds to a drive order in review with a re-prove drive stage, since a
+// drive order has no proof stages to run again on the resolved branch.
+func TestDriveOrderConflictAddsResolveAndReprove(t *testing.T) {
+	s := newReviewSequence(t)
+	s.setOrder(func(o *state.OrderNode) {
+		o.Stages = []state.StageNode{{StageIndex: 0, TaskKey: "drive", Skill: "drive", Kind: state.StageKindDrive, Status: state.StageCompleted}}
+	})
+	s.mainAdvanced("main2")
+	s.conflicted("main2")
+	s.requireStatus(state.OrderActive, 0)
+	s.requireStages("drive:completed", "resolve:pending", "drive:pending")
+	if reprove := s.order().Stages[2]; reprove.Kind != state.StageKindDrive || !strings.HasPrefix(reprove.ExtraPrompt, "re-prove after rebase · ") {
+		t.Fatalf("stage after resolve = %+v, want a re-prove drive stage", reprove)
+	}
 }
 
 func TestInReviewNoopRebaseStaysInReview(t *testing.T) {

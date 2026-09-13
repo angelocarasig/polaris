@@ -101,10 +101,10 @@ func Commands() []Command {
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
 				{Name: "reason", Type: "string", Desc: "Why the agent is stopped"},
 			}},
-			{Name: "watch", Short: "Wait until an agent changes status or stalls, backing off between checks", Flags: []Flag{
+			{Name: "watch", Short: "Wait once for an agent to change status or stall, backing off across calls", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
-				{Name: "min", Type: "string", Default: "30s", Desc: "First wait between checks"},
-				{Name: "max", Type: "string", Default: "10m", Desc: "Longest wait between checks"},
+				{Name: "min", Type: "string", Default: "30s", Desc: "First call's wait"},
+				{Name: "max", Type: "string", Default: "9m", Desc: "Longest wait of one call, at most 9m"},
 				{Name: "since", Type: "string", Desc: "The token the last watch printed, to carry on from it"},
 			}},
 			{Name: "merge", Short: "Merge an agent's sub-branch into the order branch", Flags: []Flag{

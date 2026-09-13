@@ -47,7 +47,7 @@ func (e orderWorktreeEnv) control(t *testing.T, cmd ControlCommand) ControlAck {
 func (e orderWorktreeEnv) spawn(t *testing.T, id, branch string) {
 	t.Helper()
 	ack := e.control(t, ControlCommand{
-		Action: "agent-spawn", OrderID: "42", AgentID: id, Role: "student", Skill: "learn",
+		Action: "agent-spawn", OrderID: "42", AgentID: id, Role: "student", Skill: "execute",
 		Model: "claude-haiku-5-5", Effort: "low", Goal: "zoom works", Branch: branch,
 	})
 	if ack.Status != "ok" {
@@ -92,7 +92,7 @@ func TestSpawnRunsAnAgentOnASubBranch(t *testing.T) {
 	orderBranch := env.loop.canonical.Orders["42"].Delivery.Branch
 
 	ack := env.control(t, ControlCommand{
-		Action: "agent-spawn", OrderID: "42", Role: "student", Skill: "learn", Model: "claude-haiku-5-5",
+		Action: "agent-spawn", OrderID: "42", Role: "student", Skill: "execute", Model: "claude-haiku-5-5",
 		Effort: "low", Branch: "sub", AllowMarkdown: true,
 		Goal: "Pinch zoom works.", Criteria: []string{"zoom works on spreads", "tests pass"},
 		Inputs: []string{"gatherer report"}, Constraints: []string{"no new dependencies"},
@@ -132,12 +132,12 @@ func TestSpawnRunsAnAgentOnASubBranch(t *testing.T) {
 	call, session := env.agentCall(t, "student-1")
 	worktreeName := orderWorktreeName("42") + "--student-1"
 	if call.WorktreePath != env.loop.worktreePath(worktreeName) || call.Model != "claude-haiku-5-5" ||
-		call.ReasoningLevel != "low" || call.Skill != "learn" || call.Runtime != "process" {
+		call.ReasoningLevel != "low" || call.Skill != "execute" || call.Runtime != "process" {
 		t.Fatalf("dispatch = %+v", call)
 	}
 	for key, want := range map[string]string{
 		"POLARIS_ORDER_ID": "42", "POLARIS_AGENT_ID": "student-1", "POLARIS_ROLE": "student",
-		"POLARIS_BRIEF": briefPath, "POLARIS_ALLOW_MD": "1", "POLARIS_TASK_KEY": "learn",
+		"POLARIS_BRIEF": briefPath, "POLARIS_ALLOW_MD": "1", "POLARIS_TASK_KEY": "execute",
 	} {
 		if got := call.EnvVars[key]; got != want {
 			t.Errorf("env %s = %q, want %q", key, got, want)
@@ -212,7 +212,7 @@ func TestAgentSessionFailureAndSpawnFailure(t *testing.T) {
 func TestQueuedAgentIsSpawnedAfterACrash(t *testing.T) {
 	env := newAgentEnv(t)
 	if err := env.loop.emitOrderEvent(ingest.EventAgentRequested, map[string]any{
-		"order_id": "42", "agent_id": "a", "role": "student", "skill": "learn", "model": "claude-haiku-5-5", "branch": "sub",
+		"order_id": "42", "agent_id": "a", "role": "student", "skill": "execute", "model": "claude-haiku-5-5", "branch": "sub",
 	}); err != nil {
 		t.Fatalf("emit agent_requested: %v", err)
 	}
@@ -294,26 +294,18 @@ func TestStageCompletionWaitsForTheOrderBranchWriter(t *testing.T) {
 			env := newAgentEnv(t)
 			name := orderWorktreeName("42")
 			env.wt.dirty = map[string]bool{name: true}
+			drive := env.driveSession(t)
+			// Order ready refuses while an agent is live, so the writer is
+			// one the driver started after it.
+			env.orderReady(t)
 			ack := env.control(t, ControlCommand{
-				Action: "agent-spawn", OrderID: "42", AgentID: "w", Role: tt.role, Skill: "learn",
+				Action: "agent-spawn", OrderID: "42", AgentID: "w", Role: tt.role, Skill: "execute",
 				Model: "claude-haiku-5-5", Goal: "write the change", Branch: "order",
 			})
 			if ack.Status != "ok" {
 				t.Fatalf("spawn: %s", ack.Message)
 			}
 			env.cycle(t)
-			var drive *mockSession
-			for i, call := range env.rt.calls {
-				if call.Skill != "schedule" && call.EnvVars["POLARIS_AGENT_ID"] == "" {
-					drive = env.rt.sessions[i]
-				}
-			}
-			if drive == nil {
-				t.Fatal("no drive stage session")
-			}
-			if ack := env.control(t, ControlCommand{ID: "ready", Action: "order-ready", OrderID: "42"}); ack.Status != "ok" {
-				t.Fatalf("order-ready: %s", ack.Message)
-			}
 			drive.complete("completed")
 			env.cycle(t)
 			env.cycle(t)
@@ -337,6 +329,25 @@ func TestStageCompletionWaitsForTheOrderBranchWriter(t *testing.T) {
 				t.Fatalf("stage %q, commits %v; want completed and committed once the writer ended", stage(), env.wt.commits[name])
 			}
 		})
+	}
+}
+
+// TestAgentSpawnRefusesAnUnknownSkill refuses an agent whose skill the
+// registry does not have, naming the skill, before anything is recorded:
+// its session could not load it.
+func TestAgentSpawnRefusesAnUnknownSkill(t *testing.T) {
+	env := newAgentEnv(t)
+	for _, skill := range []string{"learn", ""} {
+		ack := env.control(t, ControlCommand{
+			ID: "spawn-" + skill, Action: "agent-spawn", OrderID: "42", AgentID: "a", Role: "student", Skill: skill,
+			Model: "claude-haiku-5-5", Goal: "zoom works", Branch: "sub",
+		})
+		if ack.Status != "error" || !strings.Contains(ack.Message, fmt.Sprintf("skill %q", skill)) {
+			t.Fatalf("spawn with skill %q: %+v, want a refusal naming it", skill, ack)
+		}
+	}
+	if agents := env.loop.canonical.Orders["42"].Agents; len(agents) != 0 {
+		t.Fatalf("agents = %+v, want none recorded", agents)
 	}
 }
 
@@ -396,6 +407,34 @@ func TestIdleWriterReleasesAHeldStage(t *testing.T) {
 	}
 }
 
+// TestIdleWriterIsLeftAloneWhileTheLoopCannotRun does not fail an idle
+// order-branch writer while the loop is paused or draining: its idleness
+// may be the pause's doing. Once the loop runs again, the bound applies.
+func TestIdleWriterIsLeftAloneWhileTheLoopCannotRun(t *testing.T) {
+	for _, paused := range []State{StatePaused, StateDraining} {
+		t.Run(string(paused), func(t *testing.T) {
+			env, _ := newHeldDriveEnv(t)
+			later := time.Now().Add(2*heldWriterIdleLimit + time.Minute)
+			env.loop.deps.Now = func() time.Time { return later }
+			env.loop.state = paused
+			if err := env.loop.failIdleHeldWriters(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got := env.agent(t, "w").Status; got != state.AgentRunning {
+				t.Fatalf("writer %q while the loop is %s, want it left running", got, paused)
+			}
+
+			env.loop.state = StateRunning
+			if err := env.loop.failIdleHeldWriters(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got := env.agent(t, "w").Status; got != state.AgentFailed {
+				t.Fatalf("writer %q once the loop runs, want it failed for its idleness", got)
+			}
+		})
+	}
+}
+
 // newHeldDriveEnv starts order 42 with a writer on the order branch and its
 // drive stage finished by order ready, so the stage's completion is held
 // for the writer.
@@ -403,12 +442,10 @@ func newHeldDriveEnv(t *testing.T) (orderWorktreeEnv, *mockSession) {
 	t.Helper()
 	env := newAgentEnv(t)
 	env.wt.dirty = map[string]bool{orderWorktreeName("42"): true}
+	drive := env.driveSession(t)
+	env.orderReady(t)
 	env.spawn(t, "w", "order")
 	env.cycle(t)
-	drive := env.driveSession(t)
-	if ack := env.control(t, ControlCommand{ID: "ready", Action: "order-ready", OrderID: "42"}); ack.Status != "ok" {
-		t.Fatalf("order-ready: %s", ack.Message)
-	}
 	drive.complete("completed")
 	env.cycle(t)
 	env.cycle(t)
@@ -570,7 +607,7 @@ func TestNewWriterWaitsForTheStoppedOneToLeave(t *testing.T) {
 	spawnOnOrderBranch := func(id, role string) {
 		t.Helper()
 		ack := env.control(t, ControlCommand{
-			ID: "spawn-" + id, Action: "agent-spawn", OrderID: "42", AgentID: id, Role: role, Skill: "learn",
+			ID: "spawn-" + id, Action: "agent-spawn", OrderID: "42", AgentID: id, Role: role, Skill: "execute",
 			Model: "claude-haiku-5-5", Goal: "work", Branch: "order",
 		})
 		if ack.Status != "ok" {
@@ -607,7 +644,7 @@ func TestGeneratedAgentIDIsASlugOfTheRole(t *testing.T) {
 	env := newAgentEnv(t)
 	for role, want := range map[string]string{"UI Tester": "ui-tester-1", "  pilot ": "pilot-1", "Ünïcode__Role!": "n-code-role-1", "!!!": "agent-1"} {
 		ack := env.control(t, ControlCommand{
-			ID: "spawn-" + want, Action: "agent-spawn", OrderID: "42", Role: role, Skill: "learn",
+			ID: "spawn-" + want, Action: "agent-spawn", OrderID: "42", Role: role, Skill: "execute",
 			Model: "claude-haiku-5-5", Goal: "test it", Branch: "sub",
 		})
 		if ack.Status != "ok" {
@@ -624,12 +661,12 @@ func TestGeneratedAgentIDIsASlugOfTheRole(t *testing.T) {
 // with the order's state, so a driver that lost it carries on from it.
 func TestWatchedSavesTheOrdersWatchToken(t *testing.T) {
 	env := newAgentEnv(t)
-	token := agentwatch.Token{Statuses: map[string]string{"a": "running"}, IntervalSeconds: 120}.Encode()
+	token := agentwatch.Token{Statuses: map[string]string{"a": "running"}, IntervalMillis: 120000}.Encode()
 	if ack := env.control(t, ControlCommand{Action: "agent-watched", OrderID: "42", Value: token}); ack.Status != "ok" {
 		t.Fatalf("agent-watched: %s", ack.Message)
 	}
 	saved, err := agentwatch.ReadSavedToken(env.loop.runtimeDir, "42")
-	if err != nil || saved == nil || saved.IntervalSeconds != 120 || saved.Statuses["a"] != "running" {
+	if err != nil || saved == nil || saved.IntervalMillis != 120000 || saved.Statuses["a"] != "running" {
 		t.Fatalf("saved token = %+v, %v", saved, err)
 	}
 	for _, cmd := range []ControlCommand{

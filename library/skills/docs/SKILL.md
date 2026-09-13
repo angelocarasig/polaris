@@ -3,10 +3,10 @@ name: docs
 description: >-
   Delivery proof stage. Updates the documentation an order's change affects (README,
   docs/, doc comments, CHANGELOG), commits it on the order branch, and registers a docs
-  summary with `polaris proof add --kind docs`. Runs before quality on every delivery
+  summary with `polaris proof add --kind docs`. Runs after the work stages of a delivery
   order and again after each rework round. Triggers: "docs stage", "update the docs for
   this change", "docs proof".
-schedule: "Follow-up stage before quality on every delivery order"
+schedule: "Follow-up stage after the work stages of a delivery order, before review"
 stage_kind: proof
 ---
 

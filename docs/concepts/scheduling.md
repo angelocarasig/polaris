@@ -130,7 +130,7 @@ The `drive`, `land` and `resolve` skills have a `stage_kind` instead of a `sched
 
 ### When `main` moves
 
-When the base branch advances, Polaris rebases every open order onto it. An order that already has proof re-runs its proof stages, so you never review proof of code that no longer matches the base. If the rebase conflicts, Polaris adds a `resolve` stage that rebases by hand, keeps both sides' intent and records how it resolved each conflict.
+When the base branch advances, Polaris rebases every open order onto it. An order that already has proof re-runs its proof stages, so you never review proof of code that no longer matches the base. A drive order has no proof stages: when the rebase changes code under its proof, Polaris adds a `drive` stage in the same review round, "re-prove after rebase", whose driver runs the verifiers again and finishes with `polaris order ready`. If the rebase conflicts, Polaris adds a `resolve` stage that rebases by hand, keeps both sides' intent and records how it resolved each conflict.
 
 ## Agent concurrency
 

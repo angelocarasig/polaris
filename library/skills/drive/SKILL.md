@@ -15,14 +15,14 @@ In `$POLARIS_PROJECT_DIR/.polaris/state/orders/$POLARIS_ORDER_ID/`:
 - `log.md`: yours, append-only. One line per decision: `- <UTC time> <decision>: <why>`. Never rewrite earlier lines.
 - `agents/<id>/brief.md` and `report.md`: Polaris writes the brief from your spawn; the agent registers its report.
 
-Open `log.md` with the goal in one sentence and the smallest change that meets it.
+**If `plan.md` or `log.md` already exist, carry on from them**: an earlier driver of this order ended (a restart, a crash, a new round). Read `log.md` to the end, run `polaris agent status` to see what its agents did since, and continue from the step the log reached; never start the pipeline over. Otherwise open `log.md` with the goal in one sentence and the smallest change that meets it.
 
 ## Pipeline
 
 | Step | Role | Skill | Model | Effort | Branch | Hands back |
 |---|---|---|---|---|---|---|
-| 1 | gatherer | `gather` | claude-opus-5-5 | medium | order | what exists, what the ticket touches |
-| 2 | reviewer | `review-design` | claude-opus-5-5 | medium | order | design review and a statechart |
+| 1 | gatherer | `gather` | claude-opus-5-5 | medium | order | `gather.md`: what exists, what the ticket touches |
+| 2 | reviewer | `review-design` | claude-opus-5-5 | medium | order | `design-review.md`: approach, state chart, panel verdict |
 | 3 | teacher ⇄ student | `tutor`, `learn` | claude-opus-5-5, claude-haiku-5-5 | medium, low | student on `sub` | one work unit, committed |
 | 4 | auditor ‖ reviewer | `audit`, `review-code` | claude-opus-5-5 | medium | order | findings |
 | 5 | pilot ‖ tester ‖ profiler | `pilot`, `test`, `profile` | claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5-5 | medium | order | proof artifacts |
@@ -32,6 +32,8 @@ Open `log.md` with the goal in one sentence and the smallest change that meets i
 After step 2, write `plan.md`: at most 3 work units, the acceptance criteria of each (checkable statements, not intentions), and which of step 5's verifiers to run. Pick verifiers by what the change can break: `pilot` for anything a user sees in an app with `[proof.ios]`, `test` always, `profile` only where speed or memory is at stake.
 
 **Rework:** a prompt that starts `rework round N` means the reviewer asked for changes. Read every comment and unresolved review thread on the PR (`gh pr view` with `GH_REPO`), turn each into a requirement in `plan.md`, log that, and enter at step 3.
+
+**Re-prove:** a prompt that starts `re-prove after rebase` means the branch was rebased and changed code under your proof. Run step 5's verifiers again on the rebased branch, log it, then `polaris order ready`.
 
 ## Spawning
 
@@ -50,8 +52,9 @@ polaris agent spawn --role student --skill learn --model claude-haiku-5-5 --effo
 
 ## Check-in loop
 
-Run `polaris agent watch` and act on what it returns. Polaris keeps your place between calls, so each wait backs off from 30 s to 10 min on its own.
+Run `polaris agent watch` as one Bash call with `timeout: 600000`, and act on what it prints. One call waits once, at most 9 minutes, then returns. Polaris keeps your place between calls, so each call waits twice as long as the last, from 30 s to 9 min, and a change made between calls is reported at once.
 
+- **nothing_changed:** call `polaris agent watch` again.
 - **changed:** read each new report. Judge it (below), log the decision, start the next step.
 - **stalled:** `polaris agent status <id>` shows what it is doing. Steer it with one concrete next step. If it still makes no progress, stop it and spawn a fresh one with what it learned.
 - **blocked_waiting:** its report says what it needs. Answer with `polaris agent steer`, or stop it and re-brief.
@@ -69,9 +72,4 @@ The user steers you from the issue page; steers arrive as messages. **A steer ou
 
 ## Finish
 
-After the verifiers pass, run step 6, then step 7. Then check:
-- every work unit's criteria are met, with evidence
-- `polaris proof list` shows the verifiers' artifacts
-- every sub-branch is merged, and no agent is live
-
-Then run `polaris order ready` and end your turn. Polaris completes your stage, publishes the PR and moves the ticket to In Review. Ending without it fails the stage: do that only when an escalation leaves the ticket undeliverable, with the reason in `log.md`.
+After the verifiers pass, run step 6, then step 7. Check every work unit's criteria are met, with evidence. Then run `polaris order ready` and end your turn. It refuses, saying why, while an agent is live, a sub-branch has commits not merged, or this round has no proof: fix what it names and run it again. Polaris completes your stage, publishes the PR and moves the ticket to In Review. Ending without it fails the stage: do that only when an escalation leaves the ticket undeliverable, with the reason in `log.md`.

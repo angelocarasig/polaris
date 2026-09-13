@@ -119,7 +119,12 @@ const heldWriterIdleLimit = 30 * time.Minute
 // failIdleHeldWriters fails the order-branch writer a held stage waits for
 // once it has had no activity for heldWriterIdleLimit, so a stuck writer
 // cannot hold the stage forever. Its session is stopped as a failed agent's.
-func (l *Loop) failIdleHeldWriters() error {
+// While the loop is paused, draining or stopping it fails none: the pause
+// may be why the writer is idle.
+func (l *Loop) failIdleHeldWriters(ctx context.Context) error {
+	if !l.canStartAgents(ctx) {
+		return nil
+	}
 	for orderID := range l.cooks.heldCompletions {
 		writer, busy := l.canonical.Orders[orderID].OrderBranchWriter()
 		if !busy {

@@ -266,8 +266,8 @@ func newAgentWatchCmd(app *App) *cobra.Command {
 		},
 	}
 	orderFlag(cmd, &order)
-	cmd.Flags().DurationVar(&first, "min", 30*time.Second, "First wait between checks")
-	cmd.Flags().DurationVar(&longest, "max", 10*time.Minute, "Longest wait between checks")
+	cmd.Flags().DurationVar(&first, "min", 30*time.Second, "First call's wait")
+	cmd.Flags().DurationVar(&longest, "max", agent.MaxWait, "Longest wait of one call, at most 9m")
 	cmd.Flags().StringVar(&sinceToken, "since", "", "The token the last watch printed, to carry on from it")
 	return cmd
 }

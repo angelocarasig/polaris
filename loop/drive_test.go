@@ -1,6 +1,8 @@
 package loop
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,7 +11,9 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/proof"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
@@ -19,7 +23,7 @@ import (
 func TestPromotionKeepsTheScheduledStages(t *testing.T) {
 	nextPath := filepath.Join(t.TempDir(), "orders-next.json")
 	next := `{"orders":[
-		{"id":"42","title":"Zoom","rationale":"Adds zoom.","stages":[{"do":"drive"}]},
+		{"id":"42","title":"Zoom","rationale":"Adds zoom.","stages":[{"do":"drive","prompt":"Add pinch zoom.","extra_prompt":"Phase 2 depends on the gesture API."}]},
 		{"id":"43","title":"Pan","rationale":"Adds pan.","stages":[{"do":"execute"},{"do":"reflect"}]},
 		{"id":"schedule","stages":[{"do":"schedule"}]}
 	]}`
@@ -34,6 +38,9 @@ func TestPromotionKeepsTheScheduledStages(t *testing.T) {
 	for _, incoming := range result.Orders {
 		for _, stage := range incoming.Order.Stages {
 			stages[incoming.Order.ID] = append(stages[incoming.Order.ID], stage.TaskKey)
+			if incoming.Order.ID == "42" && (stage.Prompt != "Add pinch zoom." || stage.ExtraPrompt != "Phase 2 depends on the gesture API.") {
+				t.Fatalf("drive stage prompt %q, extra_prompt %q; want the scheduler's", stage.Prompt, stage.ExtraPrompt)
+			}
 		}
 	}
 	want := map[string][]string{"42": {"drive"}, "43": {"execute", "reflect"}, "schedule": {"schedule"}}
@@ -59,14 +66,30 @@ func newDriveEnv(t *testing.T) (orderWorktreeEnv, *mockSession) {
 // TestDriverRunsOnOpusAtHighEffort runs the driver on the overview's model
 // and effort, whatever its stage names.
 func TestDriverRunsOnOpusAtHighEffort(t *testing.T) {
-	env, _ := newDriveEnv(t)
+	order := testOrder("42", "drive", "drive", "claude", "claude-sonnet-5-5")
+	order.Stages[0].ExtraPrompt = "Phase 2 depends on the gesture API."
+	env := newOrderWorktreeEnv(t, config.DefaultConfig(), order)
+	env.cycle(t)
+	dispatched := false
 	for _, call := range env.rt.calls {
 		if call.Skill != "drive" {
 			continue
 		}
+		dispatched = true
 		if call.Model != driveModel || call.ReasoningLevel != driveEffort || call.Provider != "claude" {
 			t.Fatalf("driver dispatch = model %q effort %q provider %q, want %s %s claude", call.Model, call.ReasoningLevel, call.Provider, driveModel, driveEffort)
 		}
+		if !strings.Contains(call.Prompt, "Phase 2 depends on the gesture API.") {
+			t.Fatalf("driver prompt = %q, want the scheduler's extra_prompt in it", call.Prompt)
+		}
+		for _, name := range []string{"BASH_DEFAULT_TIMEOUT_MS", "BASH_MAX_TIMEOUT_MS"} {
+			if call.EnvVars[name] != "600000" {
+				t.Fatalf("driver env %s = %q, want 600000 so a watch call fits in one Bash call", name, call.EnvVars[name])
+			}
+		}
+	}
+	if !dispatched {
+		t.Fatal("no driver dispatched")
 	}
 }
 
@@ -77,9 +100,7 @@ func TestOrderReadyCompletesTheDriveStage(t *testing.T) {
 	env, driver := newDriveEnv(t)
 	// The driver's agents left commits on the order branch.
 	env.wt.dirty = map[string]bool{orderWorktreeName("42"): true}
-	if ack := env.control(t, ControlCommand{Action: "order-ready", OrderID: "42"}); ack.Status != "ok" {
-		t.Fatalf("order-ready: %s", ack.Message)
-	}
+	env.orderReady(t)
 	driver.complete("completed")
 	env.cycle(t)
 	order := env.loop.canonical.Orders["42"]
@@ -101,6 +122,85 @@ func TestDriverEndingWithoutReadyFailsTheStage(t *testing.T) {
 	last := stage.Attempts[len(stage.Attempts)-1]
 	if !strings.Contains(last.Error, "polaris order ready") {
 		t.Fatalf("last attempt error = %q, want it to name polaris order ready", last.Error)
+	}
+}
+
+// registerProof records a proof item of order 42 made at at, as an agent's
+// polaris proof add does.
+func (e orderWorktreeEnv) registerProof(t *testing.T, at time.Time) {
+	t.Helper()
+	dir, err := paths.New(e.loop.projectDir).ProofState("42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(proof.Manifest{OrderID: "42", Items: []proof.ProofItem{
+		{ID: "p1", Kind: proof.KindTests, Title: "Tests: 3 passed", SHA: "x", CreatedAt: at},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, proof.ManifestFile), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// orderReady registers fresh proof and runs polaris order ready for order
+// 42, which must be accepted.
+func (e orderWorktreeEnv) orderReady(t *testing.T) {
+	t.Helper()
+	e.registerProof(t, time.Now())
+	if ack := e.control(t, ControlCommand{ID: "ready", Action: "order-ready", OrderID: "42"}); ack.Status != "ok" {
+		t.Fatalf("order-ready: %s", ack.Message)
+	}
+}
+
+// TestOrderReadyRefusesUnfinishedWork turns the driver's finish checklist
+// into code: order ready is refused while an agent is live, while a
+// sub-branch holds commits the order branch lacks, and while the order has
+// no proof registered since this drive stage began.
+func TestOrderReadyRefusesUnfinishedWork(t *testing.T) {
+	env, _ := newDriveEnv(t)
+	n := 0
+	ready := func() ControlAck {
+		n++
+		return env.control(t, ControlCommand{ID: fmt.Sprintf("ready-%d", n), Action: "order-ready", OrderID: "42"})
+	}
+	refused := func(why string, wants ...string) {
+		t.Helper()
+		ack := ready()
+		if ack.Status != "error" {
+			t.Fatalf("%s: order ready accepted", why)
+		}
+		for _, want := range wants {
+			if !strings.Contains(ack.Message, want) {
+				t.Fatalf("%s: refusal %q, want it to contain %q", why, ack.Message, want)
+			}
+		}
+	}
+
+	env.spawn(t, "a", "sub")
+	env.cycle(t)
+	refused("live agent", "a (student, running)", "live")
+
+	name := orderWorktreeName("42") + "--a"
+	env.wt.commits = map[string][]string{name: {"feat: zoom"}}
+	_, session := env.agentCall(t, "a")
+	env.report(t, "a")
+	session.complete("completed")
+	env.cycle(t)
+	refused("unmerged sub-branch", "a", "not merged", "polaris agent merge a")
+
+	env.wt.merged = map[string]bool{name + "-sha-1": true}
+	refused("no proof", "no proof")
+	env.registerProof(t, time.Now().Add(-time.Hour))
+	refused("only an earlier round's proof", "no proof")
+
+	env.registerProof(t, time.Now())
+	if ack := ready(); ack.Status != "ok" {
+		t.Fatalf("order ready with everything finished: %s", ack.Message)
 	}
 }
 

@@ -39,18 +39,19 @@ description: >
 A skill **with** `schedule:` runs autonomously in the polaris loop. The scheduling agent reads the `schedule:` value, matches it against current conditions, and adds the skill as a stage when the trigger fits. Some examples:
 
 ```yaml
-# execute: runs when there's work to do
+# implement: runs when there's work to do
 schedule: >
   When backlog items with linked plans
   are ready for implementation
 
-# reflect: captures learnings at the end of an order
-schedule: >
-  Last stage of every delivery order
-
-# quality: reviews the order's diff and proof
+# review: reviews the order's diff and proof
 schedule: >
   After the proof stages, before review
+
+# meditate: a standalone order now and then
+schedule: >
+  Standalone order after several orders
+  have finished since the last one
 ```
 
 The scheduler does not parse these strings mechanically. It reads them as prose and uses judgment. You can write conditions like "When the backlog has high-priority items", "After a failed session", or "On Mondays" and the scheduling agent figures out the rest.
@@ -102,7 +103,7 @@ This means you can override any shared skill. Put your replacement in `.polaris/
 
 ## The shared skills library
 
-The Polaris repository keeps its delivery skills in `library/skills/`: `schedule`, `drive`, `land` and `resolve` as stages, the role skills the driver's agents use (such as `pilot` and `test`), and `docs` and `reflect`. Link them into `~/.polaris/skills` from a checkout of the repo:
+The Polaris repository keeps its delivery skills in `library/skills/`: `schedule`, `drive`, `land` and `resolve` as stages, the role skills the driver's agents use (such as `gather`, `review-design`, `pilot` and `test`), and `docs` and `reflect`. Link them into `~/.polaris/skills` from a checkout of the repo:
 
 ```sh
 polaris skills install --from <polaris checkout>/library/skills

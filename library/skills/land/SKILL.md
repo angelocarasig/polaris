@@ -21,7 +21,7 @@ Work fully autonomously. Never ask the user.
 | Outcome | When | What Polaris does |
 |---|---|---|
 | `merged` | `merge.sh` succeeded | Waits for GitHub to report the PR merged, then completes the order and deletes the branch |
-| `conflict` | the rebase onto the base conflicted | Adds a `resolve` stage, re-runs the proof stages, returns the PR to review |
+| `conflict` | the rebase onto the base conflicted | Adds a `resolve` stage, then proves the branch again (the proof stages, or a drive order's re-prove drive stage), returns the PR to review |
 | `ci_failed` | checks still fail after 2 fixes, CI timed out, or landing broke some other way | Returns the order to review |
 | `unaddressed_comments` | a review thread is unresolved | Returns the order to review |
 

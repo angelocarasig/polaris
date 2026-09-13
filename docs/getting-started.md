@@ -119,8 +119,8 @@ polaris start
 This launches the polaris loop and a local web UI so you can monitor what's happening. Each backlog issue goes through these steps:
 
 1. **Schedule**: the scheduler reads the backlog and writes one order per issue.
-2. **Execute**: Polaris creates the order's branch and worktree, and runs each stage there: implementation, then proof (tests, docs, a demo for iOS apps), then a quality review. Every stage commits to the branch.
-3. **Review**: Polaris opens a PR after the first commit and, when the last stage finishes, publishes the proof in the PR description and marks it ready.
+2. **Drive**: Polaris creates the order's branch and worktree and starts the order's driver. It runs role agents there: a gatherer and a design reviewer, teacher and student pairs that write the change, an auditor and a code reviewer, then the verifiers (tests, a demo for iOS apps), docs and a chronicler. Their work lands on the branch.
+3. **Review**: Polaris opens a PR after the first commit and, when the driver runs `polaris order ready`, publishes the proof in the PR description and marks it ready.
 4. **Land**: once the PR is approved, a `land` stage rebases it, re-runs the checks and squash-merges it.
 
 In `supervised` mode (the default) you approve each PR. In `auto` mode Polaris approves it for you. See [Modes](/concepts/modes).

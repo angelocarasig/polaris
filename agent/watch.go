@@ -58,8 +58,11 @@ type Result struct {
 	// longer than the longest interval.
 	BlockedWaiting []Stall `json:"blocked_waiting,omitempty"`
 	// NoLiveAgents means there was nothing to wait for.
-	NoLiveAgents  bool `json:"no_live_agents,omitempty"`
-	WaitedSeconds int  `json:"waited_seconds"`
+	NoLiveAgents bool `json:"no_live_agents,omitempty"`
+	// NothingChanged means the call's wait passed quietly: watch again
+	// with the token.
+	NothingChanged bool `json:"nothing_changed,omitempty"`
+	WaitedSeconds  int  `json:"waited_seconds"`
 	// Token is where this watch left off: pass it to the next watch.
 	Token string `json:"token"`
 }
@@ -68,8 +71,8 @@ type Result struct {
 // compares with the statuses this one saw, keeps backing off from its
 // interval, and does not report again what this one reported.
 type Token struct {
-	Statuses        map[string]string `json:"statuses"`
-	IntervalSeconds int               `json:"interval_seconds"`
+	Statuses       map[string]string `json:"statuses"`
+	IntervalMillis int64             `json:"interval_ms"`
 	// Reported holds each stalled or long-blocked agent a watch reported,
 	// with the activity it had then.
 	Reported map[string]Report `json:"reported"`
@@ -141,21 +144,30 @@ func ReadSavedToken(runtimeDir, orderID string) (*Token, error) {
 	return token, nil
 }
 
-// Watch is the driver's check-in loop. It waits until an agent's status
-// changes or a running agent looks stalled, checking after first, then twice
-// as long each time up to longest. An agent stalls when it has had no
-// activity for longer than the current interval, so the bar rises as the
-// checks spread out. A blocked agent waits on the driver, so it is reported
-// only once it has waited longer than longest. It returns at once when no
-// agent is live.
+// MaxWait is the longest one watch call waits, so the call fits in a
+// driver's Bash call, which Polaris lets run 10 minutes.
+const MaxWait = 9 * time.Minute
+
+// Watch is one check-in of the driver's loop: it waits once, then reports
+// what changed, a running agent that looks stalled, or that nothing did.
+// The driver calls it again with the token, and each call waits twice as
+// long as the one before, from first up to longest, so one call never
+// outlives the shell that runs it. An agent stalls when it has had no
+// activity for longer than the call's wait, so the bar rises as the checks
+// spread out. A blocked agent waits on the driver, so it is reported only
+// once it has waited longer than longest. It returns at once when no agent
+// is live.
 //
 // With since, the token of the last watch, a change made since then is
-// reported at once, checks start at twice the interval that watch reached,
-// and an agent it reported is reported again only after new activity, or
-// once longest has passed since the report.
+// reported at once, the wait is twice the one that watch made, and an
+// agent it reported is reported again only after new activity, or once
+// longest has passed since the report.
 func Watch(ctx context.Context, read func() ([]Status, error), clock Clock, first, longest time.Duration, since *Token) (Result, error) {
 	if first <= 0 || longest < first {
 		return Result{}, errors.New("watch intervals need 0 < min <= max")
+	}
+	if longest > MaxWait {
+		return Result{}, fmt.Errorf("watch max %v is over %v, the longest one call may wait", longest, MaxWait)
 	}
 	start := clock.Now()
 	current, err := read()
@@ -170,9 +182,9 @@ func Watch(ctx context.Context, read func() ([]Status, error), clock Clock, firs
 		for id, r := range since.Reported {
 			reported[id] = r
 		}
-		last := time.Duration(since.IntervalSeconds) * time.Second
+		last := time.Duration(since.IntervalMillis) * time.Millisecond
 		if changed := changes(was, current); len(changed) > 0 {
-			return finish(Result{Changed: changed}, current, max(last, first), reported, clock, start), nil
+			return finish(Result{Changed: changed}, current, min(max(last, first), longest), reported, clock, start), nil
 		}
 		interval = min(max(last*2, first), longest)
 	}
@@ -180,38 +192,34 @@ func Watch(ctx context.Context, read func() ([]Status, error), clock Clock, firs
 		return finish(Result{NoLiveAgents: true}, current, interval, reported, clock, start), nil
 	}
 
-	for {
-		if err := clock.Sleep(ctx, interval); err != nil {
-			return Result{}, err
-		}
-		current, err = read()
-		if err != nil {
-			return Result{}, err
-		}
-		now := clock.Now()
-		result := Result{Changed: changes(was, current)}
-		for _, s := range current {
-			idle := now.Sub(s.LastActivity)
-			var list *[]Stall
-			switch {
-			case s.Status == "running" && idle > interval:
-				list = &result.Stalled
-			case s.Status == "blocked" && idle > longest:
-				list = &result.BlockedWaiting
-			default:
-				continue
-			}
-			if r, ok := reported[s.ID]; ok && r.Activity.Equal(s.LastActivity) && now.Sub(r.At) < longest {
-				continue
-			}
-			*list = append(*list, Stall{ID: s.ID, IdleSeconds: int(idle.Seconds())})
-			reported[s.ID] = Report{Activity: s.LastActivity, At: now}
-		}
-		if len(result.Changed) > 0 || len(result.Stalled) > 0 || len(result.BlockedWaiting) > 0 {
-			return finish(result, current, interval, reported, clock, start), nil
-		}
-		interval = min(interval*2, longest)
+	if err := clock.Sleep(ctx, interval); err != nil {
+		return Result{}, err
 	}
+	current, err = read()
+	if err != nil {
+		return Result{}, err
+	}
+	now := clock.Now()
+	result := Result{Changed: changes(was, current)}
+	for _, s := range current {
+		idle := now.Sub(s.LastActivity)
+		var list *[]Stall
+		switch {
+		case s.Status == "running" && idle > interval:
+			list = &result.Stalled
+		case s.Status == "blocked" && idle > longest:
+			list = &result.BlockedWaiting
+		default:
+			continue
+		}
+		if r, ok := reported[s.ID]; ok && r.Activity.Equal(s.LastActivity) && now.Sub(r.At) < longest {
+			continue
+		}
+		*list = append(*list, Stall{ID: s.ID, IdleSeconds: int(idle.Seconds())})
+		reported[s.ID] = Report{Activity: s.LastActivity, At: now}
+	}
+	result.NothingChanged = len(result.Changed) == 0 && len(result.Stalled) == 0 && len(result.BlockedWaiting) == 0
+	return finish(result, current, interval, reported, clock, start), nil
 }
 
 // finish fills in how long the watch waited and the token for the next.
@@ -223,7 +231,7 @@ func finish(result Result, current []Status, interval time.Duration, reported ma
 		}
 	}
 	result.WaitedSeconds = int(clock.Now().Sub(start).Seconds())
-	result.Token = Token{Statuses: statuses, IntervalSeconds: int(interval.Seconds()), Reported: reported}.Encode()
+	result.Token = Token{Statuses: statuses, IntervalMillis: interval.Milliseconds(), Reported: reported}.Encode()
 	return result
 }
 

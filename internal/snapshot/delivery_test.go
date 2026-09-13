@@ -138,8 +138,8 @@ func TestStaleCheckerRejectsOptionSHAs(t *testing.T) {
 		}
 	}
 	// --end-of-options guards git even if validation is bypassed.
-	if _, err := codeChanged(r.dir, evil, r.code); err == nil {
-		t.Error("codeChanged with an option sha succeeded, want an error")
+	if _, err := proof.CodeChanged(r.dir, evil, r.code); err == nil {
+		t.Error("CodeChanged with an option sha succeeded, want an error")
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatalf("git wrote %s (stat err %v)", out, err)

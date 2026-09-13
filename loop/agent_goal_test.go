@@ -28,7 +28,7 @@ func writeClaudeSession(t *testing.T, env orderWorktreeEnv, sessionID, claudeID 
 func spawnWithCriteria(t *testing.T, env orderWorktreeEnv, id string) {
 	t.Helper()
 	ack := env.control(t, ControlCommand{
-		Action: "agent-spawn", OrderID: "42", AgentID: id, Role: "student", Skill: "learn",
+		Action: "agent-spawn", OrderID: "42", AgentID: id, Role: "student", Skill: "execute",
 		Model: "claude-haiku-5-5", Goal: "zoom works", Criteria: []string{"zoom works on spreads"}, Branch: "sub",
 	})
 	if ack.Status != "ok" {
@@ -182,7 +182,7 @@ func TestRequestingALiveAgentAgainKeepsItsBrief(t *testing.T) {
 		t.Fatal(err)
 	}
 	ack := env.control(t, ControlCommand{
-		ID: "again", Action: "agent-spawn", OrderID: "42", AgentID: "a", Role: "student", Skill: "learn",
+		ID: "again", Action: "agent-spawn", OrderID: "42", AgentID: "a", Role: "student", Skill: "execute",
 		Model: "claude-haiku-5-5", Goal: "something else", Branch: "sub",
 	})
 	if ack.Status != "ok" {

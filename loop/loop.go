@@ -591,7 +591,7 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 	if err := l.drainEffects(ctx); err != nil {
 		return false, err
 	}
-	if err := l.failIdleHeldWriters(); err != nil {
+	if err := l.failIdleHeldWriters(ctx); err != nil {
 		return false, err
 	}
 	if err := l.runAgents(ctx); err != nil {

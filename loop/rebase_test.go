@@ -12,6 +12,7 @@ import (
 
 	"github.com/angelocarasig/polaris/github"
 	"github.com/angelocarasig/polaris/internal/ingest"
+	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/worktree"
@@ -143,6 +144,44 @@ func TestRebaseOrderCleanRebasePushes(t *testing.T) {
 	again := followUpPayload[reducer.RebaseCompletedPayload](t, r.rebase(main2), ingest.EventRebaseCompleted)
 	if again != done {
 		t.Fatalf("second rebase = %+v, want %+v", again, done)
+	}
+}
+
+// TestRebaseOrderReportsStaleProof says whether the order's proof is out of
+// date at the rebased head: proof stamped at the old head is, once main
+// brought code; a change only to markdown leaves it current; an order
+// with no proof has none to be stale.
+func TestRebaseOrderReportsStaleProof(t *testing.T) {
+	for _, tc := range []struct {
+		name, file string
+		proof      bool
+		want       bool
+	}{
+		{"code moved under the proof", "other.txt", true, true},
+		{"only docs moved", "notes.md", true, false},
+		{"no proof", "other.txt", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRebaseRepo(t)
+			r.effects.layout = paths.New(r.project)
+			if tc.proof {
+				dir, err := r.effects.layout.ProofState("o1")
+				if err != nil {
+					t.Fatal(err)
+				}
+				stamped := r.git(r.worktree(), "rev-parse", "HEAD")
+				manifest := `{"order_id":"o1","items":[{"id":"p1","kind":"tests","title":"Tests","sha":"` + stamped + `","created_at":"2026-12-01T00:00:00Z"}]}`
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				r.write(dir, "manifest.json", manifest)
+			}
+			main2 := r.moveMain(tc.file, "from main\n")
+			done := followUpPayload[reducer.RebaseCompletedPayload](t, r.rebase(main2), ingest.EventRebaseCompleted)
+			if done.ProofStale != tc.want {
+				t.Fatalf("proof_stale = %v, want %v", done.ProofStale, tc.want)
+			}
+		})
 	}
 }
 

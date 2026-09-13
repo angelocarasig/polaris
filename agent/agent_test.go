@@ -32,94 +32,127 @@ func running(id string, last time.Time) Status {
 	return Status{ID: id, Role: "student", Status: "running", LastActivity: last}
 }
 
-func TestWatchReportsAStatusChangeWithBackoff(t *testing.T) {
-	clock := &fakeClock{now: t0}
-	reads := 0
-	read := func() ([]Status, error) {
-		reads++
-		a := running("a", clock.Now()) // busy, so never stalled
-		if reads == 4 {
-			a.Status = "done"
+// watchCalls runs Watch n times, each call carrying on from the token the
+// one before printed, as a driver calling it in a loop does, and returns
+// the last result.
+func watchCalls(t *testing.T, n int, read func() ([]Status, error), clock *fakeClock, first, longest time.Duration, since *Token) Result {
+	t.Helper()
+	var got Result
+	for i := 0; i < n; i++ {
+		var err error
+		got, err = Watch(context.Background(), read, clock, first, longest, since)
+		if err != nil {
+			t.Fatalf("Watch %d: %v", i+1, err)
 		}
-		return []Status{a, {ID: "b", Status: "done"}}, nil
+		if since, err = DecodeToken(got.Token); err != nil {
+			t.Fatalf("Watch %d token: %v", i+1, err)
+		}
 	}
+	return got
+}
 
-	got, err := Watch(context.Background(), read, clock, 30*time.Second, 10*time.Minute, nil)
+// TestWatchWaitsOnceThenReturns makes one bounded wait per call: when
+// nothing happened in it, the call says so and hands back a token, so the
+// driver calls it again instead of one call outliving its shell.
+func TestWatchWaitsOnceThenReturns(t *testing.T) {
+	clock := &fakeClock{now: t0}
+	read := func() ([]Status, error) { return []Status{running("a", clock.Now())}, nil }
+	got, err := Watch(context.Background(), read, clock, 30*time.Second, 9*time.Minute, nil)
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
-	if want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute}; !reflect.DeepEqual(clock.sleeps, want) {
-		t.Fatalf("sleeps = %v, want %v", clock.sleeps, want)
+	if want := []time.Duration{30 * time.Second}; !reflect.DeepEqual(clock.sleeps, want) {
+		t.Fatalf("sleeps = %v, want one wait of %v", clock.sleeps, want)
 	}
-	want := Result{Changed: []Change{{ID: "a", From: "running", To: "done"}}, WaitedSeconds: 210}
-	got.Token = ""
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("result = %+v, want %+v", got, want)
+	token, err := DecodeToken(got.Token)
+	if err != nil || !got.NothingChanged || got.WaitedSeconds != 30 || token.IntervalMillis != 30000 {
+		t.Fatalf("result = %+v (token %+v, %v); want nothing changed after 30s and the interval kept", got, token, err)
 	}
 }
 
-func TestWatchBackoffStopsAtTheMaximum(t *testing.T) {
+// TestWatchBacksOffAcrossCalls doubles the wait from call to call, through
+// the token, up to max, and reports a change made between calls at once.
+func TestWatchBacksOffAcrossCalls(t *testing.T) {
+	clock := &fakeClock{now: t0}
+	done := false
+	read := func() ([]Status, error) {
+		a := running("a", clock.Now()) // busy, so never stalled
+		if done {
+			a.Status = "done"
+		}
+		return []Status{a}, nil
+	}
+	last := watchCalls(t, 7, read, clock, 30*time.Second, 9*time.Minute, nil)
+	want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 9 * time.Minute, 9 * time.Minute}
+	if !reflect.DeepEqual(clock.sleeps, want) || !last.NothingChanged {
+		t.Fatalf("sleeps = %v, want %v, each call returning nothing changed", clock.sleeps, want)
+	}
+
+	done = true
+	since, _ := DecodeToken(last.Token)
+	clock.sleeps = nil
+	got, err := Watch(context.Background(), read, clock, 30*time.Second, 9*time.Minute, since)
+	if err != nil || len(clock.sleeps) != 0 || got.NothingChanged || !reflect.DeepEqual(got.Changed, []Change{{ID: "a", From: "running", To: "done"}}) {
+		t.Fatalf("result = %+v, %v after sleeps %v; want a's change at once", got, err, clock.sleeps)
+	}
+}
+
+// TestWatchReportsAChangeAfterItsWait reports a status that moved during
+// the call's wait.
+func TestWatchReportsAChangeAfterItsWait(t *testing.T) {
 	clock := &fakeClock{now: t0}
 	reads := 0
 	read := func() ([]Status, error) {
 		reads++
 		a := running("a", clock.Now())
-		if reads == 8 {
-			a.Status = "failed"
+		if reads == 2 {
+			a.Status = "done"
 		}
-		return []Status{a}, nil
+		return []Status{a, {ID: "b", Status: "done"}}, nil
 	}
-	if _, err := Watch(context.Background(), read, clock, 30*time.Second, 5*time.Minute, nil); err != nil {
+	got, err := Watch(context.Background(), read, clock, 30*time.Second, 9*time.Minute, nil)
+	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
-	want := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 5 * time.Minute, 5 * time.Minute, 5 * time.Minute}
-	if !reflect.DeepEqual(clock.sleeps, want) {
-		t.Fatalf("sleeps = %v, want %v", clock.sleeps, want)
+	got.Token = ""
+	if want := (Result{Changed: []Change{{ID: "a", From: "running", To: "done"}}, WaitedSeconds: 30}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("result = %+v, want %+v", got, want)
 	}
 }
 
-// TestWatchReportsAStalledAgent returns when a running agent has gone
-// longer than the current interval without activity.
+// TestWatchReportsAStalledAgent reports a running agent that has gone
+// longer than the call's wait without activity.
 func TestWatchReportsAStalledAgent(t *testing.T) {
 	clock := &fakeClock{now: t0}
 	read := func() ([]Status, error) {
 		blocked := Status{ID: "w", Status: "blocked", LastActivity: t0}
 		return []Status{running("a", t0), blocked}, nil
 	}
-	got, err := Watch(context.Background(), read, clock, 30*time.Second, 10*time.Minute, nil)
-	if err != nil {
-		t.Fatalf("Watch: %v", err)
-	}
-	// After 30s, idle 30s is not longer than 30s; after 90s, idle 90s is
-	// longer than 60s. The blocked agent waits on the driver: not stalled.
+	// After 30s, idle 30s is not longer than 30s; the next call waits 60s,
+	// and idle 90s is. The blocked agent waits on the driver: not stalled.
+	got := watchCalls(t, 2, read, clock, 30*time.Second, 9*time.Minute, nil)
 	if want := []time.Duration{30 * time.Second, time.Minute}; !reflect.DeepEqual(clock.sleeps, want) {
 		t.Fatalf("sleeps = %v, want %v", clock.sleeps, want)
 	}
 	got.Token = ""
-	if want := (Result{Stalled: []Stall{{ID: "a", IdleSeconds: 90}}, WaitedSeconds: 90}); !reflect.DeepEqual(got, want) {
+	if want := (Result{Stalled: []Stall{{ID: "a", IdleSeconds: 90}}, WaitedSeconds: 60}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("result = %+v, want %+v", got, want)
 	}
 }
 
-// TestWatchReportsAnAgentBlockedPastTheMaximum returns when a blocked agent
-// has waited on the driver for longer than max, so a driver that missed its
-// report still notices it.
+// TestWatchReportsAnAgentBlockedPastTheMaximum reports a blocked agent
+// that has waited on the driver for longer than max, so a driver that
+// missed its report still notices it.
 func TestWatchReportsAnAgentBlockedPastTheMaximum(t *testing.T) {
 	clock := &fakeClock{now: t0}
 	read := func() ([]Status, error) {
 		blocked := Status{ID: "w", Status: "blocked", LastActivity: t0.Add(-4 * time.Minute)}
 		return []Status{running("a", clock.Now()), blocked}, nil
 	}
-	got, err := Watch(context.Background(), read, clock, 30*time.Second, 5*time.Minute, nil)
-	if err != nil {
-		t.Fatalf("Watch: %v", err)
-	}
-	// Blocked since t0-4m: 4m30s, then 5m30s at the second check.
-	if want := []time.Duration{30 * time.Second, time.Minute}; !reflect.DeepEqual(clock.sleeps, want) {
-		t.Fatalf("sleeps = %v, want %v", clock.sleeps, want)
-	}
+	// Blocked since t0-4m: 4m30s after the first call, 5m30s after the second.
+	got := watchCalls(t, 2, read, clock, 30*time.Second, 5*time.Minute, nil)
 	got.Token = ""
-	if want := (Result{BlockedWaiting: []Stall{{ID: "w", IdleSeconds: 330}}, WaitedSeconds: 90}); !reflect.DeepEqual(got, want) {
+	if want := (Result{BlockedWaiting: []Stall{{ID: "w", IdleSeconds: 330}}, WaitedSeconds: 60}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("result = %+v, want %+v", got, want)
 	}
 }
@@ -129,11 +162,11 @@ func TestWatchReportsAnAgentBlockedPastTheMaximum(t *testing.T) {
 // reported at once instead of being taken as the new baseline.
 func TestWatchSinceReportsAChangeMadeBetweenCalls(t *testing.T) {
 	clock := &fakeClock{now: t0}
-	since := &Token{Statuses: map[string]string{"a": "running", "b": "running"}, IntervalSeconds: 60}
+	since := &Token{Statuses: map[string]string{"a": "running", "b": "running"}, IntervalMillis: 60000}
 	read := func() ([]Status, error) {
 		return []Status{{ID: "a", Status: "done", LastActivity: t0}, running("b", t0)}, nil
 	}
-	got, err := Watch(context.Background(), read, clock, 30*time.Second, 10*time.Minute, since)
+	got, err := Watch(context.Background(), read, clock, 30*time.Second, 9*time.Minute, since)
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
@@ -145,30 +178,24 @@ func TestWatchSinceReportsAChangeMadeBetweenCalls(t *testing.T) {
 	}
 }
 
-// TestWatchSinceKeepsBackingOff starts from twice the interval the last
-// watch reached, up to max, instead of from min.
+// TestWatchSinceKeepsBackingOff waits twice the interval the last watch
+// reached, up to max, instead of starting from min.
 func TestWatchSinceKeepsBackingOff(t *testing.T) {
-	clock := &fakeClock{now: t0}
-	since := &Token{Statuses: map[string]string{"a": "running"}, IntervalSeconds: 120}
-	reads := 0
-	read := func() ([]Status, error) {
-		reads++
-		a := running("a", clock.Now())
-		if reads == 4 {
-			a.Status = "done"
+	for _, tc := range []struct {
+		lastMillis int64
+		want       time.Duration
+	}{{120000, 4 * time.Minute}, {480000, 9 * time.Minute}} {
+		clock := &fakeClock{now: t0}
+		since := &Token{Statuses: map[string]string{"a": "running"}, IntervalMillis: tc.lastMillis}
+		read := func() ([]Status, error) { return []Status{running("a", clock.Now())}, nil }
+		got, err := Watch(context.Background(), read, clock, 30*time.Second, 9*time.Minute, since)
+		if err != nil {
+			t.Fatalf("Watch: %v", err)
 		}
-		return []Status{a}, nil
-	}
-	got, err := Watch(context.Background(), read, clock, 30*time.Second, 10*time.Minute, since)
-	if err != nil {
-		t.Fatalf("Watch: %v", err)
-	}
-	if want := []time.Duration{4 * time.Minute, 8 * time.Minute, 10 * time.Minute}; !reflect.DeepEqual(clock.sleeps, want) {
-		t.Fatalf("sleeps = %v, want %v", clock.sleeps, want)
-	}
-	next, err := DecodeToken(got.Token)
-	if err != nil || next.IntervalSeconds != 600 || next.Statuses["a"] != "done" {
-		t.Fatalf("token = %+v, %v; want interval 600 and a done", next, err)
+		next, err := DecodeToken(got.Token)
+		if !reflect.DeepEqual(clock.sleeps, []time.Duration{tc.want}) || err != nil || next.IntervalMillis != tc.want.Milliseconds() {
+			t.Fatalf("after %dms: sleeps %v, token %+v (%v); want one wait of %v, kept in the token", tc.lastMillis, clock.sleeps, next, err, tc.want)
+		}
 	}
 }
 
@@ -178,7 +205,7 @@ func TestWatchSinceDoesNotReReportAStall(t *testing.T) {
 	idleSince := t0.Add(-time.Hour)
 	stalled := func() ([]Status, error) { return []Status{running("a", idleSince)}, nil }
 	clock := &fakeClock{now: t0}
-	first, err := Watch(context.Background(), stalled, clock, 30*time.Second, 10*time.Minute, nil)
+	first, err := Watch(context.Background(), stalled, clock, 30*time.Second, 9*time.Minute, nil)
 	if err != nil || len(first.Stalled) != 1 {
 		t.Fatalf("first watch = %+v, %v; want a's stall", first, err)
 	}
@@ -187,19 +214,21 @@ func TestWatchSinceDoesNotReReportAStall(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	clock.sleeps = nil
-	second, err := Watch(context.Background(), stalled, clock, 30*time.Second, 10*time.Minute, since)
-	if err != nil {
-		t.Fatalf("second watch: %v", err)
-	}
-	// Reported at t0+30s. The checks after 1m, 2m and 4m fall within max
-	// (10m) of that report and stay quiet; the check after 8m, at
+	// Reported at t0+30s. The calls waiting 1m, 2m and 4m end within max
+	// (9m) of that report and stay quiet; the one waiting 8m, ending at
 	// t0+15m30s, reports it again.
+	clock.sleeps = nil
+	quiet := watchCalls(t, 3, stalled, clock, 30*time.Second, 9*time.Minute, since)
+	if !quiet.NothingChanged {
+		t.Fatalf("third watch = %+v, want nothing new while a's stall stands reported", quiet)
+	}
+	since, _ = DecodeToken(quiet.Token)
+	again := watchCalls(t, 1, stalled, clock, 30*time.Second, 9*time.Minute, since)
 	if want := []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute}; !reflect.DeepEqual(clock.sleeps, want) {
 		t.Fatalf("sleeps = %v, want %v", clock.sleeps, want)
 	}
-	if len(second.Stalled) != 1 {
-		t.Fatalf("second watch = %+v, want a's stall again once max passed", second)
+	if len(again.Stalled) != 1 {
+		t.Fatalf("last watch = %+v, want a's stall again once max passed", again)
 	}
 }
 
@@ -213,14 +242,15 @@ func TestWatchWithNoLiveAgentsReturnsAtOnce(t *testing.T) {
 	clock := &fakeClock{now: t0}
 	got, err := Watch(context.Background(), func() ([]Status, error) {
 		return []Status{{ID: "a", Status: "done"}}, nil
-	}, clock, 30*time.Second, 10*time.Minute, nil)
+	}, clock, 30*time.Second, 9*time.Minute, nil)
 	if err != nil || !got.NoLiveAgents || len(clock.sleeps) != 0 {
 		t.Fatalf("result %+v, err %v, sleeps %v; want an immediate no-live-agents result", got, err, clock.sleeps)
 	}
 }
 
 func TestWatchRejectsBadIntervals(t *testing.T) {
-	for _, iv := range [][2]time.Duration{{0, time.Minute}, {time.Minute, 30 * time.Second}} {
+	// Over 9 minutes, one call would outlive the shell that runs it.
+	for _, iv := range [][2]time.Duration{{0, time.Minute}, {time.Minute, 30 * time.Second}, {time.Minute, 10 * time.Minute}} {
 		if _, err := Watch(context.Background(), func() ([]Status, error) { return nil, nil }, &fakeClock{}, iv[0], iv[1], nil); err == nil {
 			t.Errorf("Watch(min %v, max %v) accepted", iv[0], iv[1])
 		}

@@ -28,7 +28,7 @@ Work assignments written by the scheduler, one per tracker issue. Each order has
 
 ## Proof
 
-Evidence a stage registers with `polaris proof add`: a demo video, screenshots, test results, a docs summary or a quality note. Polaris builds the PR description from it. Proof stages re-run after each rework round and rebase, so proof always matches the code under review.
+Evidence a stage registers with `polaris proof add`: a demo video, screenshots, test results, a docs summary or a quality note. Polaris builds the PR description from it. Proof stages re-run after each rework round and rebase, so proof always matches the code under review. A drive order re-runs its verifiers instead: after a rebase that changes code under its proof, Polaris adds a "re-prove after rebase" `drive` stage in the same round.
 
 ## Review round
 

@@ -77,8 +77,9 @@ func SynthesizeLand(order state.OrderNode) []state.StageNode {
 // SynthesizeResolve returns the order's stages with a resolve stage in the
 // current review round inserted before the first unfinished stage (at the
 // end when every stage is done), so it runs next. Fresh proof clones follow
-// at the end, unless a proof stage is still to run: that proof already runs
-// after resolve. Stages shifted by the insert keep their attempts; IDs that
+// at the end, or for a drive order a re-prove drive stage, unless a proof
+// or drive stage is still to run: that already proves the branch after
+// resolve. Stages shifted by the insert keep their attempts; IDs that
 // name the old index are renamed to the new one, so a later dispatch of the
 // stage now at that index can't reuse them. order must have Delivery and no
 // busy stage.
@@ -101,16 +102,20 @@ func SynthesizeResolve(order state.OrderNode) []state.StageNode {
 		ReviewRound: round,
 	}
 	stages = slices.Insert(stages, at, resolve)
-	proofPending := false
+	// A proof stage or drive stage still to run proves the resolved branch.
+	provePending := false
 	for i := at + 1; i < len(stages); i++ {
 		renumberAttempts(&stages[i], order.OrderID, i-1, i)
 		stages[i].StageIndex = i
 		if !stages[i].Status.IsTerminal() {
-			proofPending = proofPending || stages[i].Kind == state.StageKindProof
+			provePending = provePending || stages[i].Kind == state.StageKindProof || stages[i].Kind == state.StageKindDrive
 		}
 	}
-	if proofPending {
+	if provePending {
 		return stages
+	}
+	if isDriveOrder(order) {
+		return appendDriveReprove(stages, order, "resolve rebased the branch onto its base")
 	}
 	return appendProofClones(stages, order.Stages, round)
 }
@@ -120,6 +125,40 @@ func SynthesizeResolve(order state.OrderNode) []state.StageNode {
 // before a rebase is redone on the rebased branch. order must have Delivery.
 func SynthesizeReprove(order state.OrderNode) []state.StageNode {
 	return appendProofClones(cloneStageNodes(order.Stages), order.Stages, order.Delivery.ReviewRound)
+}
+
+// SynthesizeDriveReprove returns a drive order's stages followed by a drive
+// stage in the current review round that re-runs the verifiers, since the
+// proof the driver registered was made before the branch was rebased onto
+// base. order must have Delivery and a drive stage.
+func SynthesizeDriveReprove(order state.OrderNode, base string) []state.StageNode {
+	return appendDriveReprove(cloneStageNodes(order.Stages), order, "the branch was rebased onto "+base)
+}
+
+// appendDriveReprove appends to stages the drive stage that re-proves
+// order, saying why its proof is out of date.
+func appendDriveReprove(stages []state.StageNode, order state.OrderNode, why string) []state.StageNode {
+	source, _ := reworkSource(order.Stages)
+	return appendStage(stages, state.StageNode{
+		Kind:        source.Kind,
+		TaskKey:     source.TaskKey,
+		Skill:       source.Skill,
+		Provider:    source.Provider,
+		Model:       source.Model,
+		Runtime:     source.Runtime,
+		ExtraPrompt: "re-prove after rebase · " + why + "; the proof registered before it is out of date: run the verifiers again, then polaris order ready",
+		ReviewRound: order.Delivery.ReviewRound,
+	})
+}
+
+// isDriveOrder reports whether the scheduler gave order a drive stage.
+func isDriveOrder(order state.OrderNode) bool {
+	for _, stage := range order.Stages {
+		if stage.Kind == state.StageKindDrive {
+			return true
+		}
+	}
+	return false
 }
 
 // renumberAttempts renames stage's attempt IDs that name stage index from

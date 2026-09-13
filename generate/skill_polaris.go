@@ -43,9 +43,9 @@ A skill is a directory with a ` + "`SKILL.md`" + `. The body is the agent's inst
 
 ` + "```yaml" + `
 ---
-name: quality
-description: Post-cook quality gate.
-schedule: "Follow-up stage after execute. Cross-provider review preferred."
+name: review
+description: Reviews an order's diff and proof.
+schedule: "Follow-up stage after implement. Cross-provider review preferred."
 ---
 ` + "```" + `
 
@@ -147,7 +147,7 @@ A driver acts on its order's role agents only through these. They read ` + "`POL
 | ` + "`polaris agent status [id]`" + ` | The agents with status, last activity, current action and report path |
 | ` + "`polaris agent steer <id> <message>`" + ` | Send a message into a running agent's session |
 | ` + "`polaris agent stop <id> [--reason <text>]`" + ` | Stop an agent and its session |
-| ` + "`polaris agent watch [--min 30s --max 10m] [--since <token>]`" + ` | Wait until an agent changes status or stalls, backing off between checks. Each watch carries on from the last (the loop saves its ` + "`token`" + `; ` + "`--since`" + ` overrides it), so it keeps backing off and reports nothing twice |
+| ` + "`polaris agent watch [--min 30s --max 9m] [--since <token>]`" + ` | Wait once (at most 9 minutes) for an agent to change status or stall, or print ` + "`nothing_changed`" + `; call it again in a loop. Each watch carries on from the last (the loop saves its ` + "`token`" + `; ` + "`--since`" + ` overrides it), so it keeps backing off and reports nothing twice |
 | ` + "`polaris agent merge <id>`" + ` | Merge an agent's sub-branch into the order branch; a conflict lists the files |
 | ` + "`polaris agent report --summary <file> [--blocked]`" + ` | Register the calling agent's report (` + "`POLARIS_AGENT_ID`" + `) |
 | ` + "`polaris order ready`" + ` | The driver's last step: its drive stage completes when its session ends, and the order goes to review. A driver session that ends without it fails the stage |

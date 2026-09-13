@@ -377,7 +377,7 @@ func TestAgentWatchReturnsOnAStall(t *testing.T) {
 // token when --since is not given, and hands the loop its own token to save.
 func TestAgentWatchCarriesOnFromTheSavedToken(t *testing.T) {
 	s := newAgentCLISession(t)
-	saved := agent.Token{Statuses: map[string]string{"a": "running"}, IntervalSeconds: 60}.Encode()
+	saved := agent.Token{Statuses: map[string]string{"a": "running"}, IntervalMillis: 60000}.Encode()
 	writeTestFile(t, filepath.Join(s.runtimeDir, "orders", "42", "watch.json"), `{"token":"`+saved+`"}`)
 	writeAgentState(t, s.runtimeDir, state.AgentNode{
 		ID: "a", Role: "student", Skill: "learn", Model: "m", Status: state.AgentDone, SessionID: "s-a",
@@ -401,6 +401,68 @@ func TestAgentWatchCarriesOnFromTheSavedToken(t *testing.T) {
 	cmd := f.only(t)
 	if cmd.Action != "agent-watched" || cmd.OrderID != "42" || cmd.Value != result.Token {
 		t.Fatalf("command = %+v, want the new token saved", cmd)
+	}
+}
+
+// TestAgentWatchReturnsWithinItsBound makes one bounded wait per call, so
+// a driver's watch fits in one Bash call: with nothing happening it returns
+// "nothing changed" after its wait and the token is saved; the next call
+// carries on from the saved token, waiting twice as long. A max over 9
+// minutes is refused.
+func TestAgentWatchReturnsWithinItsBound(t *testing.T) {
+	s := newAgentCLISession(t)
+	writeAgentState(t, s.runtimeDir, state.AgentNode{
+		ID: "a", Role: "student", Skill: "learn", Model: "m", Status: state.AgentRunning, SessionID: "s-a",
+		LastActivity: time.Now().Add(time.Hour),
+		Attempts:     []state.AttemptNode{{AttemptID: "42-agent-a-0", SessionID: "s-a", Status: state.AttemptRunning}},
+	})
+	// The loop saves each token it is handed, as agent-watched does.
+	saveToken := func(cmd loop.ControlCommand) loop.ControlAck {
+		data, err := agent.EncodeSavedToken(cmd.Value)
+		if err == nil {
+			err = os.WriteFile(agent.TokenPath(s.runtimeDir, "42"), data, 0o644)
+		}
+		if err != nil {
+			return loop.ControlAck{ID: cmd.ID, Status: "error", Message: err.Error()}
+		}
+		return loop.ControlAck{ID: cmd.ID, Status: "ok"}
+	}
+	if err := os.MkdirAll(filepath.Join(s.runtimeDir, "orders", "42"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	startFakeLoop(t, s.runtimeDir, saveToken)
+
+	watch := func() (bool, int64, time.Duration) {
+		t.Helper()
+		start := time.Now()
+		out, err := runAgentCmd(t, "watch", "--min", "40ms", "--max", "2s")
+		elapsed := time.Since(start)
+		if err != nil {
+			t.Fatalf("watch: %v", err)
+		}
+		var result struct {
+			NothingChanged bool   `json:"nothing_changed"`
+			Token          string `json:"token"`
+		}
+		if err := json.Unmarshal([]byte(out), &result); err != nil {
+			t.Fatalf("watch output = %s: %v", out, err)
+		}
+		saved, err := agent.ReadSavedToken(s.runtimeDir, "42")
+		if err != nil || saved == nil || saved.Encode() != result.Token {
+			t.Fatalf("saved token = %+v, %v; want the token the watch printed", saved, err)
+		}
+		return result.NothingChanged, saved.IntervalMillis, elapsed
+	}
+	quiet, interval, elapsed := watch()
+	if !quiet || interval != 40 || elapsed > 2*time.Second {
+		t.Fatalf("first watch: nothing changed %v, interval %dms, took %v; want a quiet return after one 40ms wait", quiet, interval, elapsed)
+	}
+	quiet, interval, elapsed = watch()
+	if !quiet || interval != 80 || elapsed > 2*time.Second {
+		t.Fatalf("second watch: nothing changed %v, interval %dms, took %v; want it to carry on from the saved 40ms with 80ms", quiet, interval, elapsed)
+	}
+	if _, err := runAgentCmd(t, "watch", "--max", "10m"); err == nil || !strings.Contains(err.Error(), "9m") {
+		t.Fatalf("watch --max 10m: %v, want a refusal naming the 9m bound", err)
 	}
 }
 

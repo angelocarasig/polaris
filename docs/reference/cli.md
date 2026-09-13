@@ -174,15 +174,17 @@ polaris agent stop <id> [--reason <text>]
 
 ### `polaris agent watch`
 
-Wait until an agent's status changes or a running agent stalls, then print what happened: `{"changed": [{"id", "from", "to"}], "stalled": [{"id", "idle_seconds"}], "blocked_waiting": [{"id", "idle_seconds"}], "waited_seconds"}`. It checks after `--min`, then waits twice as long each time, up to `--max`. An agent stalls when it has had no activity for longer than the current wait. A blocked agent waits on the driver, so it is reported, under `blocked_waiting`, only once it has waited longer than `--max`. With no live agents it returns at once with `"no_live_agents": true`. This is the driver's check-in loop.
+Wait once, then print what happened: `{"changed": [{"id", "from", "to"}], "stalled": [{"id", "idle_seconds"}], "blocked_waiting": [{"id", "idle_seconds"}], "waited_seconds"}`, or `"nothing_changed": true` when the wait passed quietly. An agent stalls when it has had no activity for longer than the call's wait. A blocked agent waits on the driver, so it is reported, under `blocked_waiting`, only once it has waited longer than `--max`. With no live agents it returns at once with `"no_live_agents": true`. This is one check-in of the driver's loop: the driver calls it again until something happens.
 
-Every result carries a `token`, which the loop also saves in `.polaris/state/orders/<order>/watch.json`. The next watch starts from the saved token, or from `--since <token>` when given, and carries on where the last left off:
+One call never waits longer than `--max`, which is 9 minutes at most, so it fits in one Bash call of a driver session (Polaris gives drivers a 10-minute Bash timeout).
+
+Every result carries a `token`, which the loop saves in `.polaris/state/orders/<order>/watch.json` before the call returns. The next watch starts from the saved token, or from `--since <token>` when given, and carries on where the last left off:
 - It reports at once any status change made between the two calls.
-- It starts at twice the interval the last watch reached, up to `--max`, so repeated calls keep backing off.
+- It waits twice as long as the last call, from `--min` up to `--max`, so repeated calls keep backing off.
 - It does not report again an agent the last watch reported, until the agent shows new activity or `--max` has passed since the report.
 
 ```
-polaris agent watch [--min 30s] [--max 10m] [--since <token>]
+polaris agent watch [--min 30s] [--max 9m] [--since <token>]
 ```
 
 ### `polaris agent merge`
@@ -207,7 +209,7 @@ polaris agent report --summary <file> [--blocked] [--id <agent>]
 
 ### `polaris order ready`
 
-The driver's last step. It tells the loop the order is done: the drive stage completes when the driver's session ends, and the delivery flow publishes the PR and moves the tracker issue to In Review. A driver session that ends without `polaris order ready` fails its drive stage. The order defaults to `$POLARIS_ORDER_ID`. Like the agent commands, it prints the loop's answer as JSON and exits non-zero on a refusal, such as an order with no running drive stage.
+The driver's last step. It tells the loop the order is done: the drive stage completes when the driver's session ends, and the delivery flow publishes the PR and moves the tracker issue to In Review. A driver session that ends without `polaris order ready` fails its drive stage. The order defaults to `$POLARIS_ORDER_ID`. Like the agent commands, it prints the loop's answer as JSON and exits non-zero on a refusal, saying why. It refuses an order with no running drive stage, an order with a live agent, one whose sub-branch agent has commits not merged into the order branch (it names the `polaris agent merge` to run), and one with no proof registered since its drive stage began.
 
 ```
 polaris order ready [--order <id>]

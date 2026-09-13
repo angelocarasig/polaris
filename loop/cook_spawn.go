@@ -102,6 +102,9 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 	}
 	if l.isDriveStage(stage) {
 		req.Provider, req.Model, req.ReasoningLevel = "claude", driveModel, driveEffort
+		for name, value := range driveBashTimeouts {
+			req.EnvVars[name] = value
+		}
 	}
 	attemptID := dispatchAttemptID(cand.OrderID, cand.StageIndex, opts.attempt)
 	l.emitEvent(ingest.EventDispatchRequested, map[string]any{
