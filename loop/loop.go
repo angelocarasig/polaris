@@ -152,7 +152,7 @@ func (l *Loop) setState(next State) {
 
 func discoverRegistry(projectDir string, cfg config.Config) (taskreg.Registry, error) {
 	resolver := skill.Resolver{SearchPaths: cfg.Skills.Paths}
-	skills, err := resolver.DiscoverRegistered()
+	skills, err := resolver.ListWithMeta()
 	if err != nil {
 		return taskreg.NewFromSkills(nil), fmt.Errorf("task type discovery failed: %w", err)
 	}

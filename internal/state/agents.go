@@ -83,6 +83,14 @@ type AgentNode struct {
 	// Resumes counts the sessions started because the one before exited
 	// without a report, for this request.
 	Resumes int `json:"resumes"`
+	// Discarded marks a failed or stopped agent whose sub-branch work the
+	// driver gave up on: its worktree and branch were removed, and order
+	// ready does not count its commits.
+	Discarded bool `json:"discarded"`
+	// ReopenPrompt is the message a finished agent was reopened with, such
+	// as a teacher's corrections; its next session resumes its conversation
+	// with it. Empty once that session starts.
+	ReopenPrompt string `json:"reopen_prompt"`
 	// AllowMarkdown lets the agent create new markdown files, which the
 	// enforcement hooks refuse otherwise.
 	AllowMarkdown bool      `json:"allow_markdown"`

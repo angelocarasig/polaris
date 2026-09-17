@@ -158,7 +158,7 @@ Print the order's agents as a JSON list, or one agent with `polaris agent status
 
 ### `polaris agent steer`
 
-Send a message into a running agent's session.
+Send a message into a running agent's session. Steering a finished (`done`) agent reopens it instead: it is queued again, counting against the order's 6 agents, and its next session resumes its conversation on the same branch with the message as its prompt. Its report no longer counts, so it must report again. A teacher sends its student corrections this way. A failed or stopped agent is spawned again instead.
 
 ```
 polaris agent steer <id> <message>
@@ -178,13 +178,15 @@ Wait once, then print what happened: `{"changed": [{"id", "from", "to"}], "stall
 
 One call never waits longer than `--max`, which is 9 minutes at most, so it fits in one Bash call of a driver session (Polaris gives drivers a 10-minute Bash timeout).
 
-Every result carries a `token`, which the loop saves in `.polaris/state/orders/<order>/watch.json` before the call returns. The next watch starts from the saved token, or from `--since <token>` when given, and carries on where the last left off:
+`--agent <id>`, repeated, watches only those agents, as a teacher watches its student.
+
+Every result carries a `token`, which the loop saves before the call returns: the driver's in `.polaris/state/orders/<order>/watch.json`, and an agent's (a watch run with `POLARIS_AGENT_ID` set) beside its brief in `agents/<id>/watch.json`, so neither takes the other's changes as seen. The next watch starts from the saved token, or from `--since <token>` when given, and carries on where the last left off:
 - It reports at once any status change made between the two calls.
 - It waits twice as long as the last call, from `--min` up to `--max`, so repeated calls keep backing off.
 - It does not report again an agent the last watch reported, until the agent shows new activity or `--max` has passed since the report.
 
 ```
-polaris agent watch [--min 30s] [--max 9m] [--since <token>]
+polaris agent watch [--min 30s] [--max 9m] [--since <token>] [--agent <id>]...
 ```
 
 ### `polaris agent merge`
@@ -193,6 +195,14 @@ Merge an agent's sub-branch into the order branch, in the order's worktree, with
 
 ```
 polaris agent merge <id>
+```
+
+### `polaris agent discard`
+
+Give up a failed or stopped agent's sub-branch work: remove its worktree, delete its branch, and log it in the order's `log.md`. Order ready then stops counting its commits as unmerged. It refuses a live agent (stop it first), a done agent (merge it), an agent on the order branch, one whose stopped session is still leaving its worktree, and a worktree with uncommitted changes unless `--force`.
+
+```
+polaris agent discard <id> [--force]
 ```
 
 ### `polaris agent report`

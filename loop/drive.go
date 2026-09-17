@@ -89,21 +89,11 @@ func (l *Loop) unfinishedWork(order state.OrderNode, stageIndex int) error {
 // agentWorkUnmerged reports whether agent worked on a sub-branch whose
 // commits of its own are not on the order branch.
 func (l *Loop) agentWorkUnmerged(order state.OrderNode, agent state.AgentNode) bool {
-	if order.Delivery == nil || agent.Worktree == "" || agent.Branch == order.Delivery.Branch || agent.BaseSHA == "" {
+	if order.Delivery == nil || agent.Worktree == "" || agent.Branch == order.Delivery.Branch || agent.Discarded {
 		return false
 	}
-	head, err := l.deps.Worktree.Head(agent.Worktree)
-	if err != nil || head == agent.BaseSHA {
-		// A worktree that is gone was removed once its branch merged.
-		return false
-	}
-	orderWorktree := orderWorktreeName(order.OrderID)
-	orderHead, err := l.deps.Worktree.Head(orderWorktree)
-	if err != nil {
-		return true
-	}
-	merged, err := l.deps.Worktree.IsAncestor(orderWorktree, head, orderHead)
-	return err != nil || !merged
+	own, merged := l.subBranchWork(orderWorktreeName(order.OrderID), agent.Worktree, agent)
+	return own && !merged
 }
 
 // stageStart is when the stage at index first started; zero when unknown.

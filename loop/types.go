@@ -104,6 +104,8 @@ type ControlCommand struct {
 	// agent cannot go on without the driver.
 	ReportPath string `json:"report_path,omitempty"`
 	Blocked    bool   `json:"blocked,omitempty"`
+	// Force lets an agent-discard drop a worktree's uncommitted changes.
+	Force bool `json:"force,omitempty"`
 	// LeaseID is the lease a sim-release ends. A sim-acquire names its
 	// holder by AgentID, or TaskKey for the order's running stage.
 	LeaseID string `json:"lease_id,omitempty"`

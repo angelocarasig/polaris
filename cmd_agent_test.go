@@ -209,6 +209,8 @@ func TestAgentSteerStopAndMergeSendTheirCommands(t *testing.T) {
 		{[]string{"steer", "student-1", "use the new API"}, loop.ControlCommand{Action: "agent-steer", OrderID: "42", AgentID: "student-1", Prompt: "use the new API"}},
 		{[]string{"stop", "student-1", "--reason", "not needed"}, loop.ControlCommand{Action: "agent-stop", OrderID: "42", AgentID: "student-1", Prompt: "not needed"}},
 		{[]string{"merge", "student-1", "--order", "43"}, loop.ControlCommand{Action: "agent-merge", OrderID: "43", AgentID: "student-1"}},
+		{[]string{"discard", "student-1"}, loop.ControlCommand{Action: "agent-discard", OrderID: "42", AgentID: "student-1"}},
+		{[]string{"discard", "student-1", "--force"}, loop.ControlCommand{Action: "agent-discard", OrderID: "42", AgentID: "student-1", Force: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.args[0], func(t *testing.T) {
@@ -420,7 +422,7 @@ func TestAgentWatchReturnsWithinItsBound(t *testing.T) {
 	saveToken := func(cmd loop.ControlCommand) loop.ControlAck {
 		data, err := agent.EncodeSavedToken(cmd.Value)
 		if err == nil {
-			err = os.WriteFile(agent.TokenPath(s.runtimeDir, "42"), data, 0o644)
+			err = os.WriteFile(agent.TokenPath(s.runtimeDir, "42", ""), data, 0o644)
 		}
 		if err != nil {
 			return loop.ControlAck{ID: cmd.ID, Status: "error", Message: err.Error()}
@@ -447,7 +449,7 @@ func TestAgentWatchReturnsWithinItsBound(t *testing.T) {
 		if err := json.Unmarshal([]byte(out), &result); err != nil {
 			t.Fatalf("watch output = %s: %v", out, err)
 		}
-		saved, err := agent.ReadSavedToken(s.runtimeDir, "42")
+		saved, err := agent.ReadSavedToken(s.runtimeDir, "42", "")
 		if err != nil || saved == nil || saved.Encode() != result.Token {
 			t.Fatalf("saved token = %+v, %v; want the token the watch printed", saved, err)
 		}
@@ -463,6 +465,47 @@ func TestAgentWatchReturnsWithinItsBound(t *testing.T) {
 	}
 	if _, err := runAgentCmd(t, "watch", "--max", "10m"); err == nil || !strings.Contains(err.Error(), "9m") {
 		t.Fatalf("watch --max 10m: %v, want a refusal naming the 9m bound", err)
+	}
+}
+
+// TestAgentWatchByAnAgentWatchesOnlyItsAgents lets an agent, such as a
+// teacher, watch only the agents it names, from a token of its own: it
+// is not woken by the driver's other agents, and the loop saves its token
+// apart from the driver's.
+func TestAgentWatchByAnAgentWatchesOnlyItsAgents(t *testing.T) {
+	s := newAgentCLISession(t)
+	t.Setenv("POLARIS_AGENT_ID", "tutor-1")
+	running := func(id string) state.AgentNode {
+		return state.AgentNode{ID: id, Role: "student", Skill: "learn", Model: "m", Status: state.AgentRunning, SessionID: "s-" + id,
+			LastActivity: time.Now().Add(time.Hour),
+			Attempts:     []state.AttemptNode{{AttemptID: "42-agent-" + id + "-0", SessionID: "s-" + id, Status: state.AttemptRunning}}}
+	}
+	other := running("other-1")
+	other.Status = state.AgentDone
+	writeAgentState(t, s.runtimeDir, running("student-1"), other)
+	// The driver's token last saw student-1 blocked and other-1 running: a
+	// watch carrying on from it would report both changes.
+	saved := agent.Token{Statuses: map[string]string{"student-1": "blocked", "other-1": "running"}, IntervalMillis: 40}.Encode()
+	writeTestFile(t, filepath.Join(s.runtimeDir, "orders", "42", "watch.json"), `{"token":"`+saved+`"}`)
+	f := startFakeLoop(t, s.runtimeDir, okAck(`{}`))
+
+	out, err := runAgentCmd(t, "watch", "--agent", "student-1", "--min", "20ms", "--max", "1s")
+	if err != nil {
+		t.Fatalf("watch: %v", err)
+	}
+	var result struct {
+		NothingChanged bool   `json:"nothing_changed"`
+		Token          string `json:"token"`
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil || !result.NothingChanged {
+		t.Fatalf("watch output = %s, want nothing changed for student-1 alone", out)
+	}
+	token, err := agent.DecodeToken(result.Token)
+	if err != nil || len(token.Statuses) != 1 || token.Statuses["student-1"] != "running" {
+		t.Fatalf("token = %+v, %v; want student-1 alone", token, err)
+	}
+	if cmd := f.only(t); cmd.Action != "agent-watched" || cmd.AgentID != "tutor-1" {
+		t.Fatalf("command = %+v, want the token saved as tutor-1's", cmd)
 	}
 }
 

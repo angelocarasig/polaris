@@ -63,6 +63,8 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventAgentStopped:           reduceAgentEvent,
 	ingest.EventAgentSteered:           reduceAgentEvent,
 	ingest.EventAgentResumed:           reduceAgentEvent,
+	ingest.EventAgentReopened:          reduceAgentReopened,
+	ingest.EventAgentDiscarded:         reduceAgentEvent,
 	ingest.EventDriverReady:            reduceDriverReady,
 	ingest.EventSimCapacitySet:         reduceSimCapacitySet,
 	ingest.EventSimRequested:           reduceSimRequested,

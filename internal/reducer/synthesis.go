@@ -151,6 +151,17 @@ func appendDriveReprove(stages []state.StageNode, order state.OrderNode, why str
 	})
 }
 
+// hasPendingDrive reports whether order has a drive stage still to finish,
+// such as a re-prove or rework stage, which proves the branch once it runs.
+func hasPendingDrive(order state.OrderNode) bool {
+	for _, stage := range order.Stages {
+		if stage.Kind == state.StageKindDrive && !stage.Status.IsTerminal() {
+			return true
+		}
+	}
+	return false
+}
+
 // isDriveOrder reports whether the scheduler gave order a drive stage.
 func isDriveOrder(order state.OrderNode) bool {
 	for _, stage := range order.Stages {

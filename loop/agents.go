@@ -180,7 +180,7 @@ func (l *Loop) removeFinishedAgentWorktrees() {
 			}
 			opts := worktree.CleanupOpts{KeepBranch: true}
 			if !order.Status.IsTerminal() {
-				if !l.agentBranchMerged(orderWorktree, name, agent) {
+				if own, merged := l.subBranchWork(orderWorktree, name, agent); !own || !merged {
 					continue
 				}
 				// Merged into the order branch, though not into main, which
@@ -240,21 +240,24 @@ func appendFile(path, text string) error {
 	return file.Close()
 }
 
-// agentBranchMerged reports whether an agent's sub-branch holds commits of
-// its own, past the commit it started from, and the order branch holds them
-// all. A branch with none is not merged, though the order branch holds its
-// start.
-func (l *Loop) agentBranchMerged(orderWorktree, agentWorktree string, agent state.AgentNode) bool {
+// subBranchWork reads an agent's sub-branch: whether it holds commits of
+// its own, past the commit it started from, and whether the order branch
+// holds them all. A head that cannot be read counts as no commits: a
+// worktree that is gone was removed once its branch merged or was
+// discarded. An order head or ancestry that cannot be read counts as not
+// merged. A branch with no commits is not merged, though the order branch
+// holds its start.
+func (l *Loop) subBranchWork(orderWorktree, agentWorktree string, agent state.AgentNode) (own, merged bool) {
 	head, err := l.deps.Worktree.Head(agentWorktree)
 	if err != nil || agent.BaseSHA == "" || head == agent.BaseSHA {
-		return false
+		return false, false
 	}
 	orderHead, err := l.deps.Worktree.Head(orderWorktree)
 	if err != nil {
-		return false
+		return true, false
 	}
-	merged, err := l.deps.Worktree.IsAncestor(orderWorktree, head, orderHead)
-	return err == nil && merged
+	merged, err = l.deps.Worktree.IsAncestor(orderWorktree, head, orderHead)
+	return true, err == nil && merged
 }
 
 // reapStoppedAgentSessions forgets stopped sessions that exited, and kills
@@ -453,7 +456,7 @@ func (l *Loop) startAgent(ctx context.Context, ref state.AgentRef) error {
 	name, base, err := l.prepareAgentWorktree(order, agent)
 	if err == nil {
 		var session loopruntime.SessionHandle
-		session, _, err = l.dispatchSession(ctx, l.agentDispatchRequest(order, agent, name))
+		session, _, err = l.dispatchSession(ctx, l.reopenedRequest(agent, l.agentDispatchRequest(order, agent, name)))
 		if err == nil {
 			l.agents.handles[ref] = &agentHandle{session: session, worktree: name, writer: writer}
 			l.wakeWhenDone(session)
@@ -472,6 +475,26 @@ func (l *Loop) startAgent(ctx context.Context, ref state.AgentRef) error {
 	return l.emitOrderEvent(ingest.EventAgentFailed, reducer.AgentEventPayload{
 		OrderID: ref.OrderID, AgentID: ref.AgentID, Error: "start: " + err.Error(),
 	})
+}
+
+// reopenedRequest makes req, a reopened agent's first session, resume the
+// conversation of its last one with the message it was reopened with. When
+// that session recorded no Claude session, the agent starts afresh with its
+// whole prompt and the message. Any other agent's req is left as it is.
+func (l *Loop) reopenedRequest(agent state.AgentNode, req loopruntime.DispatchRequest) loopruntime.DispatchRequest {
+	if agent.ReopenPrompt == "" {
+		return req
+	}
+	reopened := agentwatch.Reopened(agent.ReopenPrompt)
+	claudeID, err := dispatcher.ClaudeSessionID(l.runtimeDir, agent.SessionID)
+	if err != nil {
+		l.logger.Warn("reopened agent's last session has no claude session to resume; starting afresh", "agent", agent.ID, "error", err)
+		req.Prompt += "\n\n" + reopened
+		return req
+	}
+	req.ResumeSessionID = claudeID
+	req.Prompt = reopened
+	return req
 }
 
 // writerStillLeaving reports whether a writer agent would start in a
@@ -559,8 +582,8 @@ func (l *Loop) agentDispatchRequest(order state.OrderNode, agent state.AgentNode
 	if agent.AllowMarkdown {
 		env["POLARIS_ALLOW_MD"] = "1"
 	}
-	if skillType, ok := l.registry.ByKey(agent.Skill); ok && skillType.SkillPath != "" {
-		env["POLARIS_SKILL_DIR"] = skillType.SkillPath
+	if path, ok := l.registry.SkillPath(agent.Skill); ok && path != "" {
+		env["POLARIS_SKILL_DIR"] = path
 	}
 	if l.deps.GitHub != nil {
 		if repo := strings.TrimSpace(l.deps.GitHub.Repository()); repo != "" {
@@ -694,6 +717,8 @@ func (l *Loop) dispatchResultControl(ctx context.Context, cmd ControlCommand) (r
 		err = l.controlAgentReport(cmd)
 	case "agent-merge":
 		result, err = l.controlAgentMerge(ctx, cmd)
+	case "agent-discard":
+		result, err = l.controlAgentDiscard(cmd)
 	case "agent-watched":
 		err = l.controlAgentWatched(cmd)
 	default:
@@ -716,7 +741,7 @@ func (l *Loop) controlAgentSpawn(cmd ControlCommand) (any, error) {
 	if strings.TrimSpace(cmd.Goal) == "" {
 		return nil, errors.New("agent-spawn has no goal; the brief needs one")
 	}
-	if _, ok := l.registry.ByKey(strings.TrimSpace(cmd.Skill)); !ok {
+	if _, ok := l.registry.SkillPath(strings.TrimSpace(cmd.Skill)); !ok {
 		return nil, fmt.Errorf("skill %q is not installed; spawn the agent with a skill `polaris skills list` shows", strings.TrimSpace(cmd.Skill))
 	}
 	ref := state.AgentRef{OrderID: order.OrderID, AgentID: id}
@@ -769,11 +794,22 @@ func nextAgentID(order state.OrderNode, role string) string {
 	}
 }
 
-// controlAgentSteer sends the prompt into the agent's running session.
+// controlAgentSteer sends the prompt into the agent's running session. A
+// finished agent is reopened with it instead: it is queued again, and its
+// next session resumes its conversation with the prompt, on its branch.
 func (l *Loop) controlAgentSteer(cmd ControlCommand) error {
 	prompt := strings.TrimSpace(cmd.Prompt)
 	if prompt == "" {
 		return errors.New("agent-steer has no message")
+	}
+	if order, err := l.liveOrderForAgents(cmd.OrderID); err == nil {
+		ref := state.AgentRef{OrderID: order.OrderID, AgentID: strings.TrimSpace(cmd.AgentID)}
+		if agent, ok := l.canonicalAgent(ref); ok && agent.Status == state.AgentDone {
+			if err := l.emitOrderEvent(ingest.EventAgentReopened, reducer.AgentEventPayload{OrderID: ref.OrderID, AgentID: ref.AgentID, Reason: prompt}); err != nil {
+				return err
+			}
+			return l.writeProjectionState()
+		}
 	}
 	ref, agent, err := l.liveAgent(cmd)
 	if err != nil {
@@ -812,6 +848,67 @@ func (l *Loop) controlAgentStop(cmd ControlCommand) error {
 	return l.writeProjectionState()
 }
 
+// controlAgentDiscard gives up a failed or stopped agent's sub-branch
+// work: it removes the agent's worktree and deletes its branch, logs it in
+// the order's log.md, and marks the agent discarded, so order ready no
+// longer counts its commits. It refuses a live agent (stop it first), a
+// done one (merge it), one on the order branch, one whose stopped session
+// is still leaving its worktree, and a worktree with uncommitted changes
+// unless cmd.Force.
+func (l *Loop) controlAgentDiscard(cmd ControlCommand) (any, error) {
+	order, err := l.liveOrderForAgents(cmd.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	ref := state.AgentRef{OrderID: order.OrderID, AgentID: strings.TrimSpace(cmd.AgentID)}
+	agent, ok := l.canonicalAgent(ref)
+	if !ok {
+		return nil, fmt.Errorf("agent %q not found in order %s", ref.AgentID, order.OrderID)
+	}
+	switch {
+	case agent.Status.IsLive():
+		return nil, fmt.Errorf("agent %s is %s; stop it first with polaris agent stop %s", agent.ID, agent.Status, agent.ID)
+	case agent.Status == state.AgentDone:
+		return nil, fmt.Errorf("agent %s is done; merge its work with polaris agent merge %s", agent.ID, agent.ID)
+	case order.Delivery == nil || agent.Branch == "" || agent.Branch == order.Delivery.Branch || agent.Worktree == "":
+		return nil, fmt.Errorf("agent %s works on the order branch and has no sub-branch to discard", agent.ID)
+	}
+	result := map[string]string{"agent_id": agent.ID, "worktree": agent.Worktree, "branch": agent.Branch}
+	if agent.Discarded {
+		return result, nil
+	}
+	for _, retiring := range l.agents.retiring {
+		if retiring.worktree == agent.Worktree {
+			return nil, fmt.Errorf("agent %s's session is still stopping in %s; discard it once it has ended", agent.ID, agent.Worktree)
+		}
+	}
+	if _, err := os.Stat(l.worktreePath(agent.Worktree)); err == nil {
+		dirty, err := l.deps.Worktree.Status(agent.Worktree)
+		if err != nil {
+			return nil, fmt.Errorf("read %s's changes: %w", agent.Worktree, err)
+		}
+		if len(dirty) > 0 && !cmd.Force {
+			return nil, fmt.Errorf("agent %s's worktree %s has uncommitted changes (%s); discard with --force to drop them",
+				agent.ID, agent.Worktree, strings.Join(dirty, ", "))
+		}
+		if err := l.deps.Worktree.Cleanup(agent.Worktree, worktree.CleanupOpts{Force: true, KeepBranch: true}); err != nil {
+			return nil, fmt.Errorf("remove worktree %s: %w", agent.Worktree, err)
+		}
+	}
+	if err := l.deps.Worktree.DeleteBranch(agent.Branch); err != nil {
+		return nil, fmt.Errorf("delete branch %s: %w", agent.Branch, err)
+	}
+	if err := l.emitOrderEvent(ingest.EventAgentDiscarded, reducer.AgentEventPayload{OrderID: ref.OrderID, AgentID: ref.AgentID}); err != nil {
+		return nil, err
+	}
+	line := fmt.Sprintf("- %s polaris: discarded %s (%s, %s): removed its worktree %s and its branch %s, unmerged.\n",
+		l.deps.Now().UTC().Format(time.RFC3339), agent.ID, agent.Role, agent.Status, agent.Worktree, agent.Branch)
+	if err := appendFile(agentwatch.LogPath(l.runtimeDir, order.OrderID), line); err != nil {
+		l.logger.Warn("append to order log failed", "order", order.OrderID, "error", err)
+	}
+	return result, l.writeProjectionState()
+}
+
 // controlAgentReport registers a running agent's report.
 func (l *Loop) controlAgentReport(cmd ControlCommand) error {
 	path := strings.TrimSpace(cmd.ReportPath)
@@ -843,11 +940,17 @@ func (l *Loop) controlAgentWatched(cmd ControlCommand) error {
 	if _, ok := l.canonical.Orders[orderID]; !ok {
 		return fmt.Errorf("order %q not found", orderID)
 	}
+	// A watching agent's token sits beside its brief: only an agent the
+	// order has may name one.
+	watcher := strings.TrimSpace(cmd.AgentID)
+	if _, ok := l.canonicalAgent(state.AgentRef{OrderID: orderID, AgentID: watcher}); watcher != "" && !ok {
+		return fmt.Errorf("agent %q not found in order %s", watcher, orderID)
+	}
 	data, err := agentwatch.EncodeSavedToken(cmd.Value)
 	if err != nil {
 		return err
 	}
-	return filex.WriteFileAtomic(agentwatch.TokenPath(l.runtimeDir, orderID), data)
+	return filex.WriteFileAtomic(agentwatch.TokenPath(l.runtimeDir, orderID, watcher), data)
 }
 
 // controlAgentMerge merges an agent's sub-branch into its order branch, in

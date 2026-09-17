@@ -106,9 +106,14 @@ func Commands() []Command {
 				{Name: "min", Type: "string", Default: "30s", Desc: "First call's wait"},
 				{Name: "max", Type: "string", Default: "9m", Desc: "Longest wait of one call, at most 9m"},
 				{Name: "since", Type: "string", Desc: "The token the last watch printed, to carry on from it"},
+				{Name: "agent", Type: "string", Desc: "Watch only this agent; repeat for each (default: all the order's agents)"},
 			}},
 			{Name: "merge", Short: "Merge an agent's sub-branch into the order branch", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+			}},
+			{Name: "discard", Short: "Remove a failed or stopped agent's sub-branch and worktree, unmerged", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+				{Name: "force", Type: "bool", Desc: "Drop the worktree's uncommitted changes too"},
 			}},
 			{Name: "report", Short: "Register the calling agent's report", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},

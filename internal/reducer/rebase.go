@@ -200,7 +200,7 @@ func reduceRebaseCompleted(current state.State, event ingest.StateEvent) (state.
 	case closeStands(order):
 		// The reviewer closed it: pr_closed cancels it, so nothing is
 		// proved again and the issue stays Cancelled.
-	case moved && (hasStaleProof(order) || payload.ProofStale && isDriveOrder(order)):
+	case moved && (hasStaleProof(order) || payload.ProofStale && isDriveOrder(order) && !hasPendingDrive(order)):
 		if isDriveOrder(order) {
 			order.Stages = SynthesizeDriveReprove(order, base)
 		} else {

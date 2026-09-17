@@ -116,6 +116,13 @@ const (
 	// EventAgentResumed records a session started, resuming the agent's
 	// conversation, because the one before exited without a report.
 	EventAgentResumed EventType = "agent_resumed"
+	// EventAgentReopened queues a finished agent again with a message, such
+	// as a teacher's corrections to its student: its next session resumes
+	// its conversation on the same branch, and it must report again.
+	EventAgentReopened EventType = "agent_reopened"
+	// EventAgentDiscarded records that a failed or stopped agent's
+	// sub-branch work was given up: its worktree and branch were removed.
+	EventAgentDiscarded EventType = "agent_discarded"
 	// EventDriverReady records `polaris order ready`: the driver session
 	// named finished the order, so its drive stage completes when it ends.
 	EventDriverReady EventType = "driver_ready"
@@ -182,6 +189,8 @@ var allEventTypes = []EventType{
 	EventAgentStopped,
 	EventAgentSteered,
 	EventAgentResumed,
+	EventAgentReopened,
+	EventAgentDiscarded,
 	EventDriverReady,
 	EventSimCapacitySet,
 	EventSimRequested,

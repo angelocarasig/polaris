@@ -51,6 +51,25 @@ func TestNewFromSkillsExcludesUtilitySkills(t *testing.T) {
 	}
 }
 
+// TestSkillPathCoversEverySkill finds the folder of any discovered skill,
+// such as a role skill an agent runs, though only task types and stage
+// kinds are stages.
+func TestSkillPathCoversEverySkill(t *testing.T) {
+	reg := NewFromSkills(testSkills())
+	if path, ok := reg.SkillPath("debugging"); !ok || path != "/skills/debugging" {
+		t.Fatalf("SkillPath(debugging) = %q, %v; want its folder", path, ok)
+	}
+	if path, ok := reg.SkillPath("execute"); !ok || path != "/skills/execute" {
+		t.Fatalf("SkillPath(execute) = %q, %v; want its folder", path, ok)
+	}
+	if _, ok := reg.SkillPath("nosuch"); ok {
+		t.Fatal("SkillPath found a skill that does not exist")
+	}
+	if _, ok := reg.ByKey("debugging"); ok {
+		t.Fatal("a skill with no schedule or stage_kind became a stage")
+	}
+}
+
 func TestNewFromSkillsRegistersStageKindOnlySkillAsUnschedulable(t *testing.T) {
 	skills := append(testSkills(), skill.SkillMeta{
 		Name:        "land",

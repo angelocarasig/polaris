@@ -109,10 +109,16 @@ type savedToken struct {
 	Token string `json:"token"`
 }
 
-// TokenPath is where the loop keeps an order's last watch token, so a
-// driver that lost it, compacted or restarted, carries on from it.
-func TokenPath(runtimeDir, orderID string) string {
-	return filepath.Join(runtimeDir, "orders", orderID, "watch.json")
+// TokenPath is where the loop keeps the last watch token of an order's
+// watcher, so one that lost it, compacted or restarted, carries on from it.
+// The driver, watcher "", keeps the order's; an agent watching, such as a
+// teacher watching its student, keeps its own beside its brief, so neither
+// takes the other's changes as seen.
+func TokenPath(runtimeDir, orderID, watcher string) string {
+	if watcher == "" {
+		return filepath.Join(runtimeDir, "orders", orderID, "watch.json")
+	}
+	return filepath.Join(AgentDir(runtimeDir, orderID, watcher), "watch.json")
 }
 
 // EncodeSavedToken is watch.json's content for token.
@@ -123,10 +129,11 @@ func EncodeSavedToken(token string) ([]byte, error) {
 	return json.Marshal(savedToken{Token: token})
 }
 
-// ReadSavedToken returns the order's saved token, or nil when there is
-// none or it cannot be read: the next watch then starts afresh.
-func ReadSavedToken(runtimeDir, orderID string) (*Token, error) {
-	data, err := os.ReadFile(TokenPath(runtimeDir, orderID))
+// ReadSavedToken returns the watcher's saved token for the order (see
+// TokenPath), or nil when there is none or it cannot be read: the next
+// watch then starts afresh.
+func ReadSavedToken(runtimeDir, orderID, watcher string) (*Token, error) {
+	data, err := os.ReadFile(TokenPath(runtimeDir, orderID, watcher))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

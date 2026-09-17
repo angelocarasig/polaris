@@ -9,6 +9,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/filex"
+	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/taskreg"
 )
 
@@ -225,6 +226,9 @@ func NormalizeAndValidateOrders(
 			changed = true
 			continue
 		}
+		if err := checkDriveAlone(validStages, reg); err != nil {
+			return of, false, fmt.Errorf("order %q: %w", id, err)
+		}
 		orders[i].Stages = validStages
 
 		kept = append(kept, orders[i])
@@ -235,6 +239,25 @@ func NormalizeAndValidateOrders(
 	}
 	of.Orders = kept
 	return of, true, nil
+}
+
+// checkDriveAlone refuses stages that include a drive stage beside any
+// other: the driver owns the whole order.
+func checkDriveAlone(stages []Stage, reg taskreg.Registry) error {
+	if len(stages) < 2 {
+		return nil
+	}
+	keys := make([]string, len(stages))
+	drive := false
+	for i, stage := range stages {
+		keys[i] = stage.TaskKey
+		taskType, ok := reg.ResolveStage(taskreg.StageInput{TaskKey: stage.TaskKey, Skill: stage.Skill})
+		drive = drive || ok && taskType.StageKind == state.StageKindDrive
+	}
+	if !drive {
+		return nil
+	}
+	return fmt.Errorf("a drive stage must be the order's only stage; it has %d (%s): give it the drive stage alone", len(stages), strings.Join(keys, ", "))
 }
 
 func isValidStageTaskType(stage *Stage, reg taskreg.Registry) bool {

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -332,12 +333,90 @@ func TestStageCompletionWaitsForTheOrderBranchWriter(t *testing.T) {
 	}
 }
 
+// TestAgentDiscardRemovesAbandonedWork drops a stopped agent's sub-branch
+// work the driver gave up on: its worktree and branch go, the order's log
+// says so, and order ready no longer counts its commits as unmerged. It
+// refuses a live or done agent, a session still stopping, and a dirty
+// worktree unless forced.
+func TestAgentDiscardRemovesAbandonedWork(t *testing.T) {
+	env := newAgentEnv(t)
+	env.wt.root = env.loop.projectDir
+	env.spawn(t, "a", "sub")
+	env.cycle(t)
+	name := orderWorktreeName("42") + "--a"
+	branch := env.agent(t, "a").Branch
+	n := 0
+	discard := func(force bool) ControlAck {
+		n++
+		return env.control(t, ControlCommand{ID: fmt.Sprintf("discard-%d", n), Action: "agent-discard", OrderID: "42", AgentID: "a", Force: force})
+	}
+	refused := func(why, want string, force bool) {
+		t.Helper()
+		if ack := discard(force); ack.Status != "error" || !strings.Contains(ack.Message, want) {
+			t.Fatalf("%s: discard = %+v, want a refusal saying %q", why, ack, want)
+		}
+	}
+	refused("live agent", "stop it first", false)
+
+	env.wt.commits = map[string][]string{name: {"feat: half a zoom"}}
+	_, session := env.agentCall(t, "a")
+	if ack := env.control(t, ControlCommand{Action: "agent-stop", OrderID: "42", AgentID: "a"}); ack.Status != "ok" {
+		t.Fatalf("stop: %s", ack.Message)
+	}
+	env.cycle(t)
+	refused("session still stopping", "still stopping", false)
+	session.complete("killed")
+	env.cycle(t)
+
+	env.registerProof(t, time.Now())
+	if ack := env.control(t, ControlCommand{ID: "ready-1", Action: "order-ready", OrderID: "42"}); ack.Status != "error" || !strings.Contains(ack.Message, "polaris agent merge a") {
+		t.Fatalf("order ready before the discard: %+v, want a's unmerged commits named", ack)
+	}
+
+	env.wt.dirty = map[string]bool{name: true}
+	refused("dirty worktree", "--force", false)
+	if ack := discard(true); ack.Status != "ok" {
+		t.Fatalf("discard --force: %s", ack.Message)
+	}
+	if _, err := os.Stat(env.loop.worktreePath(name)); err == nil {
+		t.Fatal("a's worktree outlived the discard")
+	}
+	if !slices.Contains(env.wt.deletedBranches, branch) {
+		t.Fatalf("deleted branches %v, want a's %s", env.wt.deletedBranches, branch)
+	}
+	if !env.agent(t, "a").Discarded {
+		t.Fatal("a is not marked discarded")
+	}
+	log, err := os.ReadFile(agentwatch.LogPath(env.loop.runtimeDir, "42"))
+	if err != nil || !strings.Contains(string(log), "discarded a") {
+		t.Fatalf("log.md = %q, %v; want the discard logged", log, err)
+	}
+	if ack := env.control(t, ControlCommand{ID: "ready-2", Action: "order-ready", OrderID: "42"}); ack.Status != "ok" {
+		t.Fatalf("order ready after the discard: %s", ack.Message)
+	}
+}
+
+// TestAgentDiscardRefusesADoneAgent keeps a finished agent's work: it is
+// merged, not discarded.
+func TestAgentDiscardRefusesADoneAgent(t *testing.T) {
+	env := newAgentEnv(t)
+	env.spawn(t, "a", "sub")
+	env.cycle(t)
+	_, session := env.agentCall(t, "a")
+	env.report(t, "a")
+	session.complete("completed")
+	env.cycle(t)
+	if ack := env.control(t, ControlCommand{Action: "agent-discard", OrderID: "42", AgentID: "a"}); ack.Status != "error" || !strings.Contains(ack.Message, "polaris agent merge a") {
+		t.Fatalf("discard of a done agent = %+v, want a refusal pointing at merge", ack)
+	}
+}
+
 // TestAgentSpawnRefusesAnUnknownSkill refuses an agent whose skill the
 // registry does not have, naming the skill, before anything is recorded:
 // its session could not load it.
 func TestAgentSpawnRefusesAnUnknownSkill(t *testing.T) {
 	env := newAgentEnv(t)
-	for _, skill := range []string{"learn", ""} {
+	for _, skill := range []string{"nosuch", ""} {
 		ack := env.control(t, ControlCommand{
 			ID: "spawn-" + skill, Action: "agent-spawn", OrderID: "42", AgentID: "a", Role: "student", Skill: skill,
 			Model: "claude-haiku-5-5", Goal: "zoom works", Branch: "sub",
@@ -665,9 +744,30 @@ func TestWatchedSavesTheOrdersWatchToken(t *testing.T) {
 	if ack := env.control(t, ControlCommand{Action: "agent-watched", OrderID: "42", Value: token}); ack.Status != "ok" {
 		t.Fatalf("agent-watched: %s", ack.Message)
 	}
-	saved, err := agentwatch.ReadSavedToken(env.loop.runtimeDir, "42")
+	saved, err := agentwatch.ReadSavedToken(env.loop.runtimeDir, "42", "")
 	if err != nil || saved == nil || saved.IntervalMillis != 120000 || saved.Statuses["a"] != "running" {
 		t.Fatalf("saved token = %+v, %v", saved, err)
+	}
+
+	// An agent watching, such as a teacher watching its student, keeps a
+	// token of its own and leaves the driver's alone. Only an agent of the
+	// order may keep one.
+	own := agentwatch.Token{Statuses: map[string]string{"student-1": "running"}, IntervalMillis: 30000}.Encode()
+	if ack := env.control(t, ControlCommand{ID: "watched-ghost", Action: "agent-watched", OrderID: "42", AgentID: "../ghost", Value: own}); ack.Status != "error" {
+		t.Fatalf("agent-watched by an agent the order lacks: %+v", ack)
+	}
+	if ack := env.control(t, ControlCommand{ID: "spawn-tutor", Action: "agent-spawn", OrderID: "42", AgentID: "tutor-1", Role: "teacher",
+		Skill: "tutor", Model: "claude-opus-5-5", Goal: "unit 1", Branch: "order"}); ack.Status != "ok" {
+		t.Fatalf("spawn tutor-1: %s", ack.Message)
+	}
+	if ack := env.control(t, ControlCommand{ID: "watched-tutor", Action: "agent-watched", OrderID: "42", AgentID: "tutor-1", Value: own}); ack.Status != "ok" {
+		t.Fatalf("agent-watched by tutor-1: %s", ack.Message)
+	}
+	if theirs, err := agentwatch.ReadSavedToken(env.loop.runtimeDir, "42", "tutor-1"); err != nil || theirs == nil || theirs.Statuses["student-1"] != "running" {
+		t.Fatalf("tutor-1's token = %+v, %v", theirs, err)
+	}
+	if driver, err := agentwatch.ReadSavedToken(env.loop.runtimeDir, "42", ""); err != nil || driver == nil || driver.IntervalMillis != 120000 {
+		t.Fatalf("driver's token after tutor-1 watched = %+v, %v; want it unchanged", driver, err)
 	}
 	for _, cmd := range []ControlCommand{
 		{Action: "agent-watched", OrderID: "42", Value: "garbage!"},

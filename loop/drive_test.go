@@ -49,6 +49,28 @@ func TestPromotionKeepsTheScheduledStages(t *testing.T) {
 	}
 }
 
+// TestPromotionRejectsADriveStageMixedWithOthers refuses an order whose
+// stages include a drive stage and anything else, since the driver owns the
+// whole order.
+func TestPromotionRejectsADriveStageMixedWithOthers(t *testing.T) {
+	for name, stages := range map[string]string{
+		"drive and reflect": `[{"do":"drive"},{"do":"reflect"}]`,
+		"two drive stages":  `[{"do":"drive"},{"do":"drive"}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			nextPath := filepath.Join(t.TempDir(), "orders-next.json")
+			next := `{"orders":[{"id":"42","title":"Zoom","rationale":"Adds zoom.","stages":` + stages + `}]}`
+			if err := os.WriteFile(nextPath, []byte(next), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, err := consumeOrdersNext(nextPath, state.State{}, testLoopRegistry(), config.DefaultConfig())
+			if err == nil || !strings.Contains(err.Error(), `order "42": a drive stage must be the order's only stage`) {
+				t.Fatalf("consumeOrdersNext = %v, want the mix refused", err)
+			}
+		})
+	}
+}
+
 // newDriveEnv runs order 42's drive stage, with agents possible on it.
 func newDriveEnv(t *testing.T) (orderWorktreeEnv, *mockSession) {
 	t.Helper()

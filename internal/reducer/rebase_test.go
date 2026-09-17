@@ -257,6 +257,39 @@ func TestDriveOrderReprovesAfterARebaseThatStalesItsProof(t *testing.T) {
 	current.requireStages("drive:completed")
 }
 
+// TestSecondRebaseAddsNoSecondReprove leaves one pending re-prove stage
+// when main moves twice before it dispatches: a drive stage still to run
+// already proves the branch, as does a pending rework drive stage.
+func TestSecondRebaseAddsNoSecondReprove(t *testing.T) {
+	s := newReviewSequence(t)
+	s.setOrder(func(o *state.OrderNode) {
+		o.Stages = []state.StageNode{{StageIndex: 0, TaskKey: "drive", Skill: "drive", Kind: state.StageKindDrive, Status: state.StageCompleted}}
+	})
+	stale := func(base, head string) {
+		s.t.Helper()
+		s.apply(ingest.EventRebaseCompleted, map[string]any{"order_id": deliveryOrderID, "base_sha": base, "head_sha": head, "proof_stale": true})
+	}
+	s.mainAdvanced("main2")
+	stale("main2", "head-2")
+	s.mainAdvanced("main3")
+	stale("main3", "head-3")
+	s.requireStages("drive:completed", "drive:pending")
+	s.requireSHAs("main3", "head-3")
+
+	// A pending rework drive stage proves the branch too.
+	rework := newReviewSequence(t)
+	rework.setOrder(func(o *state.OrderNode) {
+		o.Status = state.OrderActive
+		o.Stages = []state.StageNode{
+			{StageIndex: 0, TaskKey: "drive", Skill: "drive", Kind: state.StageKindDrive, Status: state.StageCompleted},
+			{StageIndex: 1, TaskKey: "drive", Skill: "drive", Kind: state.StageKindDrive, Status: state.StagePending, ReviewRound: 1},
+		}
+	})
+	rework.mainAdvanced("main2")
+	rework.apply(ingest.EventRebaseCompleted, map[string]any{"order_id": deliveryOrderID, "base_sha": "main2", "head_sha": "head-2", "proof_stale": true})
+	rework.requireStages("drive:completed", "drive:pending")
+}
+
 // TestDriveOrderConflictAddsResolveAndReprove follows the resolve a conflict
 // adds to a drive order in review with a re-prove drive stage, since a
 // drive order has no proof stages to run again on the resolved branch.

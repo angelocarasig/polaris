@@ -145,10 +145,11 @@ A driver acts on its order's role agents only through these. They read ` + "`POL
 |---------|-------------|
 | ` + "`polaris agent spawn --role <r> --skill <s> --model <m> --goal <g>`" + ` | Queue an agent; Polaris writes its brief from ` + "`--goal`" + `, ` + "`--criterion`" + `, ` + "`--input`" + `, ` + "`--constraint`" + `, ` + "`--scope`" + ` (each repeatable), ` + "`--report-format`" + ` and ` + "`--brief <notes file>`" + `. Also ` + "`--effort`" + `, ` + "`--id`" + ` (default ` + "`<role>-<n>`" + `), ` + "`--branch sub`" + ` for a sub-branch worktree, ` + "`--allow-markdown`" + `. At most 6 live agents per order, and one writer (student, tester, scribe, chronicler, pilot) on the order branch; spawn more writers with ` + "`--branch sub`" + ` |
 | ` + "`polaris agent status [id]`" + ` | The agents with status, last activity, current action and report path |
-| ` + "`polaris agent steer <id> <message>`" + ` | Send a message into a running agent's session |
+| ` + "`polaris agent steer <id> <message>`" + ` | Send a message into a running agent's session; a finished agent is reopened with it, resuming its conversation on its branch, and must report again |
 | ` + "`polaris agent stop <id> [--reason <text>]`" + ` | Stop an agent and its session |
-| ` + "`polaris agent watch [--min 30s --max 9m] [--since <token>]`" + ` | Wait once (at most 9 minutes) for an agent to change status or stall, or print ` + "`nothing_changed`" + `; call it again in a loop. Each watch carries on from the last (the loop saves its ` + "`token`" + `; ` + "`--since`" + ` overrides it), so it keeps backing off and reports nothing twice |
+| ` + "`polaris agent watch [--min 30s --max 9m] [--since <token>] [--agent <id>]`" + ` | Wait once (at most 9 minutes) for an agent to change status or stall, or print ` + "`nothing_changed`" + `; call it again in a loop. Each watch carries on from the last (the loop saves its ` + "`token`" + `, one per watcher: the driver's, or the calling agent's; ` + "`--since`" + ` overrides it), so it keeps backing off and reports nothing twice. ` + "`--agent`" + ` watches only the agents named |
 | ` + "`polaris agent merge <id>`" + ` | Merge an agent's sub-branch into the order branch; a conflict lists the files |
+| ` + "`polaris agent discard <id> [--force]`" + ` | Remove a failed or stopped agent's sub-branch and worktree, unmerged, and log it; order ready stops counting its commits |
 | ` + "`polaris agent report --summary <file> [--blocked]`" + ` | Register the calling agent's report (` + "`POLARIS_AGENT_ID`" + `) |
 | ` + "`polaris order ready`" + ` | The driver's last step: its drive stage completes when its session ends, and the order goes to review. A driver session that ends without it fails the stage |
 

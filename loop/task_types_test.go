@@ -45,6 +45,9 @@ func testLoopRegistry() taskreg.Registry {
 			Path:        "/skills/review",
 			Frontmatter: skill.Frontmatter{Schedule: "When review is needed"},
 		},
+		// Role skills: agents run them; the scheduler never sees them.
+		{Name: "tutor", Path: "/skills/tutor"},
+		{Name: "learn", Path: "/skills/learn"},
 	})
 }
 

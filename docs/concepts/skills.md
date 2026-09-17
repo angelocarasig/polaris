@@ -103,7 +103,7 @@ This means you can override any shared skill. Put your replacement in `.polaris/
 
 ## The shared skills library
 
-The Polaris repository keeps its delivery skills in `library/skills/`: `schedule`, `drive`, `land` and `resolve` as stages, the role skills the driver's agents use (such as `gather`, `review-design`, `pilot` and `test`), and `docs` and `reflect`. Link them into `~/.polaris/skills` from a checkout of the repo:
+The Polaris repository keeps its delivery skills in `library/skills/`: `schedule`, `drive`, `land` and `resolve` as stages, the role skills the driver's agents use (such as `gather`, `review-design`, `tutor`, `learn`, `pilot` and `test`), and `docs` and `reflect`. Link them into `~/.polaris/skills` from a checkout of the repo:
 
 ```sh
 polaris skills install --from <polaris checkout>/library/skills

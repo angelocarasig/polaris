@@ -108,6 +108,13 @@ func GoalNotMet(goal string, criteria []string) string {
 		"If you cannot go on without the driver, report with `--blocked` and say what you need."
 }
 
+// Reopened is what a finished agent hears when it is reopened with a
+// message, such as its teacher's corrections.
+func Reopened(message string) string {
+	return "You are reopened: your earlier report no longer counts. Do this, exactly:\n\n" + strings.TrimSpace(message) + "\n\n" +
+		"Run the checks your instructions name again, then register your report again with `polaris agent report --summary <file>`."
+}
+
 // DriverNotReady is what a driver hears when it ends its turn before
 // finishing its order.
 func DriverNotReady() string {

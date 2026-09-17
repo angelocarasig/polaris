@@ -152,14 +152,19 @@ func TestRebaseOrderCleanRebasePushes(t *testing.T) {
 // brought code; a change only to markdown leaves it current; an order
 // with no proof has none to be stale.
 func TestRebaseOrderReportsStaleProof(t *testing.T) {
+	// An earlier tests item a later one superseded, stamped at no commit:
+	// stale whatever happens, but only the latest item of a kind counts.
+	superseded := `{"id":"p0","kind":"tests","title":"Tests","sha":"x","created_at":"2026-11-30T00:00:00Z"},`
 	for _, tc := range []struct {
 		name, file string
 		proof      bool
+		earlier    string
 		want       bool
 	}{
-		{"code moved under the proof", "other.txt", true, true},
-		{"only docs moved", "notes.md", true, false},
-		{"no proof", "other.txt", false, false},
+		{"code moved under the proof", "other.txt", true, "", true},
+		{"only docs moved", "notes.md", true, "", false},
+		{"only docs moved, a superseded item stale", "notes.md", true, superseded, false},
+		{"no proof", "other.txt", false, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRebaseRepo(t)
@@ -170,7 +175,7 @@ func TestRebaseOrderReportsStaleProof(t *testing.T) {
 					t.Fatal(err)
 				}
 				stamped := r.git(r.worktree(), "rev-parse", "HEAD")
-				manifest := `{"order_id":"o1","items":[{"id":"p1","kind":"tests","title":"Tests","sha":"` + stamped + `","created_at":"2026-12-01T00:00:00Z"}]}`
+				manifest := `{"order_id":"o1","items":[` + tc.earlier + `{"id":"p1","kind":"tests","title":"Tests","sha":"` + stamped + `","created_at":"2026-12-01T00:00:00Z"}]}`
 				if err := os.MkdirAll(dir, 0o755); err != nil {
 					t.Fatal(err)
 				}

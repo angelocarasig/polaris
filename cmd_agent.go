@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,7 @@ func newAgentCmd(app *App) *cobra.Command {
 		newAgentStopCmd(app),
 		newAgentWatchCmd(app),
 		newAgentMergeCmd(app),
+		newAgentDiscardCmd(app),
 		newAgentReportCmd(app),
 	)
 	return cmd
@@ -223,6 +225,7 @@ func newAgentStopCmd(app *App) *cobra.Command {
 
 func newAgentWatchCmd(app *App) *cobra.Command {
 	var order, sinceToken string
+	var only []string
 	var first, longest time.Duration
 	cmd := &cobra.Command{
 		Use:   "watch",
@@ -237,24 +240,38 @@ func newAgentWatchCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// --since overrides the token the loop saved for the order.
+			// An agent watching keeps its own token; the driver keeps the
+			// order's. --since overrides the saved one.
+			watcher := strings.TrimSpace(os.Getenv("POLARIS_AGENT_ID"))
 			var since *agent.Token
 			if strings.TrimSpace(sinceToken) != "" {
 				since, err = agent.DecodeToken(sinceToken)
 			} else {
-				since, err = agent.ReadSavedToken(runtimeDir, orderID)
+				since, err = agent.ReadSavedToken(runtimeDir, orderID, watcher)
 			}
 			if err != nil {
 				return err
 			}
-			read := func() ([]agent.Status, error) { return agent.Read(runtimeDir, orderID) }
+			read := func() ([]agent.Status, error) {
+				all, err := agent.Read(runtimeDir, orderID)
+				if err != nil || len(only) == 0 {
+					return all, err
+				}
+				var picked []agent.Status
+				for _, s := range all {
+					if slices.Contains(only, s.ID) {
+						picked = append(picked, s)
+					}
+				}
+				return picked, nil
+			}
 			result, err := agent.Watch(cmd.Context(), read, agent.SystemClock{}, first, longest, since)
 			if err != nil {
 				return err
 			}
 			// The loop keeps the token for the next watch. Failing to save it
 			// costs only the backoff, so it does not fail the watch.
-			save := loop.ControlCommand{Action: "agent-watched", OrderID: orderID, Value: result.Token}
+			save := loop.ControlCommand{Action: "agent-watched", OrderID: orderID, AgentID: watcher, Value: result.Token}
 			ack, err := loop.SendControl(cmd.Context(), runtimeDir, save, watchSaveWait)
 			if err == nil && ack.Status == "error" {
 				err = errors.New(ack.Message)
@@ -269,6 +286,29 @@ func newAgentWatchCmd(app *App) *cobra.Command {
 	cmd.Flags().DurationVar(&first, "min", 30*time.Second, "First call's wait")
 	cmd.Flags().DurationVar(&longest, "max", agent.MaxWait, "Longest wait of one call, at most 9m")
 	cmd.Flags().StringVar(&sinceToken, "since", "", "The token the last watch printed, to carry on from it")
+	cmd.Flags().StringArrayVar(&only, "agent", nil, "Watch only this agent; repeat for each (default: all the order's agents)")
+	return cmd
+}
+
+func newAgentDiscardCmd(app *App) *cobra.Command {
+	var order string
+	var force bool
+	cmd := &cobra.Command{
+		Use:   "discard <id>",
+		Short: cmdmeta.Short("agent", "discard"),
+		Args:  exactTrimmedArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			orderID, err := resolveOrder(order)
+			if err != nil {
+				return err
+			}
+			return sendAgentControl(app, cmd, loop.ControlCommand{
+				Action: "agent-discard", OrderID: orderID, AgentID: strings.TrimSpace(args[0]), Force: force,
+			})
+		},
+	}
+	orderFlag(cmd, &order)
+	cmd.Flags().BoolVar(&force, "force", false, "Drop the worktree's uncommitted changes too")
 	return cmd
 }
 

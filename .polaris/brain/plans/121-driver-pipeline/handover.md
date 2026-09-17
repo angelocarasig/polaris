@@ -41,12 +41,14 @@ Two roles:
 | 1 | truthful-issue-page | ✅ reviewed and merged |
 | 2 | session-enforcement-hooks | ✅ reviewed and merged (follow-ups: hook timeout, file glob, injection test) |
 | 3 | order-agents-model | ✅ reviewed and merged (phase 4 carries review notes a–g) |
-| 4 | agent-cli | ☐ |
-| 5 | simulator-lease | ☐ |
-| 6 | handover-and-goals | ☐ |
-| 7 | driver-stage | ☐ |
-| 8 | gather-and-design-review | ☐ |
-| 9 | tutor-learn-pairs | ☐ |
+| 4 | agent-cli | ✅ reviewed (3 rounds) and merged |
+| 5 | simulator-lease | ✅ reviewed (2 rounds; project-hashed clone names) and merged |
+| 6 | handover-and-goals | ✅ reviewed and merged (goal via Stop hook plus resume) |
+| 7 | driver-stage | ✅ reviewed (2 rounds) and merged |
+| 8 | gather-and-design-review | ✅ reviewed and merged |
+| 9 | tutor-learn-pairs | ✅ reviewed and merged (follow-ups queued for phase 10) |
+
+Live Aletheia Polaris is **paused** (2026-12-01) until the gate: its library now has the drive pipeline but its binary and the phase 10–13 role skills don't yet.
 | 10 | audit-and-code-review | ☐ |
 | 11 | pilot | ☐ |
 | 12 | test-and-profile | ☐ |

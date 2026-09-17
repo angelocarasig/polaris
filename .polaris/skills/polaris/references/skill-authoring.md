@@ -127,7 +127,7 @@ The order `id` links the order to its tracker issue, branch and PR. Delivery ord
 
 Stages always run one at a time, in order, in the order's worktree, and all commit to the order's branch.
 
-**Delivery orders**: the shared library's `schedule` skill gives each order the single stage `drive` (a skill with `stage_kind: drive`), which Polaris runs on Claude Opus at high effort. The driver runs the pipeline through `polaris agent` and finishes with `polaris order ready`:
+**Delivery orders**: the shared library's `schedule` skill gives each order the single stage `drive` (a skill with `stage_kind: drive`), which Polaris runs on Claude Opus at high effort. The driver runs the pipeline through `polaris agent` and finishes with `polaris order ready`. A drive stage must be the order's only stage; promotion refuses an order that mixes it with others:
 ```json
 [{"do": "drive", "runtime": "process"}]
 ```

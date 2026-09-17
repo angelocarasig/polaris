@@ -65,6 +65,8 @@ func TestLibraryStageKinds(t *testing.T) {
 		"pilot":    {"", false},
 		"test":     {"", false},
 		"gather":   {"", false},
+		"tutor":    {"", false},
+		"learn":    {"", false},
 		// review-design is a role skill too, run by the reviewer agent.
 		"review-design": {"", false},
 	}
@@ -152,7 +154,8 @@ func TestGatherAndReviewDesignContracts(t *testing.T) {
 			"**you ran real code that would fail if you were wrong**",
 			"sketch two different shapes", "**When the right fix needs an API change, say so.**",
 			"Never recommend a quick fix", "`stateDiagram-v2`", "never a variable name",
-			"`Not UI-facing: <why>`", "In one message, start three subagents with the Agent tool",
+			"`Not UI-facing: <why>`", "**Required for every UI-facing change**", "`Not UI-facing: copy only`",
+			"In one message, start three subagents with the Agent tool",
 			"| Reviewer | Pick | Why | Tweak |", "`Driver decides:`",
 			"`pilot` for anything a user sees", "`test` always", "`profile` only where speed or memory is at stake",
 		},
@@ -160,6 +163,52 @@ func TestGatherAndReviewDesignContracts(t *testing.T) {
 		"review-design/references/panel-average-user.md": {"**Pick:**", "**Why:**", "**Tweak:**", "**Confusing:**"},
 		"review-design/references/panel-power-user.md":   {"**Pick:**", "**Why:**", "**Tweak:**", "**Edge case:**"},
 		"NOTICE.md": {"`gather`: `blast-radius`, `how` and `why`", "`review-design`: `architect`, `interrogate`, `statechart`", "## cardea", "Copyright (c) 2026 yuzuholic"},
+	}
+	for path, needles := range want {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, needle := range needles {
+			if !strings.Contains(string(data), needle) {
+				t.Errorf("%s no longer contains %q", path, needle)
+			}
+		}
+	}
+}
+
+// TestTutorAndLearnContracts pins the teacher and student pair: the teacher
+// writes exact instructions, starts its Haiku student on a sub-branch,
+// watches only it, checks each round itself, sends corrections that reopen
+// it, rejects quick fixes and comments, escalates after 5 rounds and
+// reports the branch to merge with evidence; the student does exactly what
+// it is told, adds no markdown or comments, runs the named checks and
+// reports their output.
+func TestTutorAndLearnContracts(t *testing.T) {
+	want := map[string][]string{
+		"tutor/SKILL.md": {
+			"**You never edit product code yourself.**",
+			`I="$(dirname "$POLARIS_BRIEF")/instructions.md"`, `"$(dirname "$POLARIS_BRIEF")/../../plan.md"`,
+			"`gather.md`", "`design-review.md`",
+			"polaris agent spawn --id \"$S\" --role student --skill learn --model claude-haiku-5-5 --effort low --branch sub",
+			`--brief "$I"`, "--criterion",
+			"counts against the driver's 6",
+			`polaris agent watch --agent "$S"`, "as one Bash call with `timeout: 600000`",
+			"Run every check yourself", `git diff "$ORDER_BRANCH...$STUDENT_BRANCH"`,
+			"Reject quick fixes", "justification comment",
+			`polaris agent steer "$S"`, "reopens your student on its branch",
+			"**At most 5 rounds.**", "--blocked",
+			`polaris agent merge $S`, "the exact command and its output",
+		},
+		"learn/SKILL.md": {
+			"**Do exactly what your instructions say, in their order, and nothing more.**",
+			"Never create a markdown file", "Write no comments", "Swift file header",
+			"`type: subject`", "Run every check the instructions name",
+			"the exact command and its output", "polaris agent report --summary",
+			"\"It would be a larger change\"", "--blocked",
+			"apply exactly those corrections",
+		},
 	}
 	for path, needles := range want {
 		data, err := os.ReadFile(path)
@@ -200,6 +249,14 @@ func TestReportChecks(t *testing.T) {
 		{"flowchart instead", "review-design", design(strings.Replace(chart, "stateDiagram-v2", "flowchart TD", 1), panel), "stateDiagram-v2"},
 		{"panel missing a persona", "review-design", design(chart, strings.Replace(panel, "| Power user | B | fast | shortcut |\n", "", 1)), "Power user rows"},
 		{"no gotchas", "review-design", strings.Replace(design(chart, panel), "## Gotchas\nCleared: none.\n\n", "", 1), `no "## Gotchas" section`},
+		{"CRLF and trailing spaces", "gather", strings.ReplaceAll(strings.ReplaceAll(gather, "\n## ", "  \r\n## "), "\n", "\r\n"), ""},
+		{"gather out of order", "gather", strings.Replace(strings.Replace(gather, "## History\n#41 added it.\n\n", "", 1),
+			"## Affected code\n", "## History\n#41 added it.\n\n## Affected code\n", 1), "out of order"},
+		{"design review out of order", "review-design", "## Approach\nUse the store.\n\n## Feasibility\nYes.\n\n## Gotchas\nCleared: none.\n\n" + chart + panel +
+			"## Tests and proof\nreader/zoom_test.go\n", "out of order"},
+		{"one persona three times", "review-design", design(chart, strings.NewReplacer("| Average user |", "| UX designer |", "| Power user |", "| UX designer |").Replace(panel)),
+			"Power user rows"},
+		{"chart not first in its block", "review-design", design(strings.Replace(chart, "```mermaid\n", "```mermaid\n%% zoom\n", 1), panel), "first line"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -253,6 +310,8 @@ func TestDriveContract(t *testing.T) {
 		"Polaris refuses a 7th live agent", "`polaris sim`",
 		"**\"It would be a larger change\" is a stop sign",
 		"`rework round N`", "`re-prove after rebase`",
+		"Start one teacher per work unit", "the teacher starts its own student", "A pair counts as 2 of your 6 agents",
+		"`polaris agent merge <student>`", "`polaris agent discard <id>`",
 		"**If `plan.md` or `log.md` already exist, carry on from them**", "`polaris agent status`",
 		"run step 6, then step 7", "`polaris order ready`",
 	} {

@@ -23,7 +23,7 @@ In `$POLARIS_PROJECT_DIR/.polaris/state/orders/$POLARIS_ORDER_ID/`:
 |---|---|---|---|---|---|---|
 | 1 | gatherer | `gather` | claude-opus-5-5 | medium | order | `gather.md`: what exists, what the ticket touches |
 | 2 | reviewer | `review-design` | claude-opus-5-5 | medium | order | `design-review.md`: approach, state chart, panel verdict |
-| 3 | teacher ⇄ student | `tutor`, `learn` | claude-opus-5-5, claude-haiku-5-5 | medium, low | student on `sub` | one work unit, committed |
+| 3 | teacher ⇄ student | `tutor`, `learn` | claude-opus-5-5, claude-haiku-5-5 | medium, low | student on `sub` | the teacher's pass, with the student's branch to merge |
 | 4 | auditor ‖ reviewer | `audit`, `review-code` | claude-opus-5-5 | medium | order | findings |
 | 5 | pilot ‖ tester ‖ profiler | `pilot`, `test`, `profile` | claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5-5 | medium | order | proof artifacts |
 | 6 | scribe | `scribe` | claude-sonnet-5-5 | medium | order | docs the change made wrong, fixed |
@@ -40,14 +40,15 @@ After step 2, write `plan.md`: at most 3 work units, the acceptance criteria of 
 Every agent gets a goal and criteria, and its brief stands alone:
 
 ```sh
-polaris agent spawn --role student --skill learn --model claude-haiku-5-5 --effort low --branch sub \
+polaris agent spawn --role teacher --skill tutor --model claude-opus-5-5 --effort medium \
   --goal "<one outcome>" --criterion "<checkable>" --criterion "<checkable>" \
   --input <path of an earlier report> --scope <files or areas> --constraint "<what it must not do>"
 ```
 
 - Pass earlier agents' reports as `--input`, never their raw output.
-- A student works on `--branch sub`; merge it with `polaris agent merge <id>` once its teacher's review passes. On a conflict the merge is aborted and names the files: spawn a student on the order branch to run `git merge <its branch>` itself, with a brief naming those files and both sides' intent.
-- A fix round goes to fresh agents: the original brief, the findings, and the previous report as inputs. Don't steer a finished agent back to work.
+- **Step 3:** Start one teacher per work unit, as above, with the unit's goal and acceptance criteria and `plan.md`, `gather.md` and `design-review.md` as inputs; the teacher starts its own student on a sub-branch and checks it. A pair counts as 2 of your 6 agents, so at most 3 pairs run at once. When a teacher reports pass, run the `polaris agent merge <student>` its report names. On a conflict the merge is aborted and names the files: spawn a student on the order branch to run `git merge <its branch>` itself, with a brief naming those files and both sides' intent. A teacher reporting blocked after 5 rounds is yours to decide: re-plan the unit, or log it as an escalation.
+- Work you abandon (a failed or stopped agent whose sub-branch you won't merge) is removed with `polaris agent discard <id>`, `--force` if its worktree has uncommitted changes; it is logged, and order ready stops counting it.
+- A fix round goes to a fresh teacher and student pair: the original brief, the findings, and the previous report as inputs. Don't steer a finished agent of yours back to work.
 - Polaris refuses a 7th live agent and a second writer on the order branch. Agents lease simulators themselves through `polaris sim`; you never touch one.
 
 ## Check-in loop

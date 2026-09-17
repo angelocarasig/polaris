@@ -26,17 +26,24 @@ type StageInput struct {
 	Skill   string
 }
 
-// Registry indexes task types for fast lookup by key.
+// Registry indexes task types for fast lookup by key, and every skill's
+// folder, for the agents that run skills which are no stage.
 type Registry struct {
 	types []TaskType
 	byKey map[string]TaskType
+	paths map[string]string
 }
 
-// NewFromSkills builds a registry from discovered skill metadata.
-// Only skills with schedule frontmatter or a stage_kind are included.
+// NewFromSkills builds a registry from discovered skill metadata. Only
+// skills with schedule frontmatter or a stage_kind are task types; every
+// skill's folder is kept for SkillPath.
 func NewFromSkills(skills []skill.SkillMeta) Registry {
 	types := make([]TaskType, 0, len(skills))
+	paths := make(map[string]string, len(skills))
 	for _, s := range skills {
+		if key := normalize(s.Name); key != "" {
+			paths[key] = s.Path
+		}
 		if !s.Frontmatter.IsRegistered() {
 			continue
 		}
@@ -51,6 +58,7 @@ func NewFromSkills(skills []skill.SkillMeta) Registry {
 	reg := Registry{
 		types: types,
 		byKey: make(map[string]TaskType, len(types)),
+		paths: paths,
 	}
 	for _, tt := range types {
 		key := normalize(tt.Key)
@@ -59,6 +67,13 @@ func NewFromSkills(skills []skill.SkillMeta) Registry {
 		}
 	}
 	return reg
+}
+
+// SkillPath returns the folder of the discovered skill named, task type or
+// not: the skill an agent runs.
+func (r Registry) SkillPath(name string) (string, bool) {
+	path, ok := r.paths[normalize(name)]
+	return path, ok
 }
 
 func (r Registry) All() []TaskType {

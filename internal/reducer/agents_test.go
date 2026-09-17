@@ -443,6 +443,74 @@ func effectTypes(effects []Effect) []EffectType {
 	return kinds
 }
 
+// doneStudent is the order with student-1 finished on a sub-branch, its
+// report registered.
+func doneStudent(t *testing.T) state.State {
+	t.Helper()
+	return reduceAll(t, agentOrder(),
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", subBranch)),
+		agentEvent(2, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-1", "worktree": "ale-12--student-1", "base_sha": "b0"}),
+		agentEvent(3, ingest.EventAgentReported, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "report_path": "/r/student-1.md"}),
+		agentEvent(4, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-1"}),
+	)
+}
+
+// TestAgentReopenedQueuesTheAgentWithItsCorrections queues a finished
+// agent again with the message it must act on: its report no longer
+// counts, its sub-branch and earlier run are kept, and its next start
+// clears the message.
+func TestAgentReopenedQueuesTheAgentWithItsCorrections(t *testing.T) {
+	current := doneStudent(t)
+	next, effects, err := Reduce(current, agentEvent(5, ingest.EventAgentReopened, map[string]any{
+		"order_id": agentOrderID, "agent_id": "student-1", "reason": "rename Zoom to Pinch",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := agentByID(t, next, "student-1")
+	if a.Status != state.AgentQueued || a.ReopenPrompt != "rename Zoom to Pinch" || a.ReportPath != "" ||
+		a.BaseSHA != "b0" || a.SessionID != "s-1" || len(a.Attempts) != 1 || a.Attempts[0].Status != state.AttemptCompleted {
+		t.Fatalf("reopened agent = %+v", a)
+	}
+	assertEffectTypes(t, effects, EffectAgentSpawn)
+
+	next = reduceAll(t, next, agentEvent(6, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-2", "worktree": "ale-12--student-1"}))
+	if a := agentByID(t, next, "student-1"); a.Status != state.AgentRunning || a.ReopenPrompt != "" || a.SessionID != "s-2" || len(a.Attempts) != 2 {
+		t.Fatalf("restarted agent = %+v, want running on s-2 with the message cleared", a)
+	}
+}
+
+// TestAgentReopenedRefusals refuses to reopen an agent that is live or
+// that failed or was stopped (spawn it again instead), one with no message,
+// and one past the order's cap of live agents.
+func TestAgentReopenedRefusals(t *testing.T) {
+	reopen := func(current state.State, agentID, message string) error {
+		_, _, err := Reduce(current, agentEvent(20, ingest.EventAgentReopened, map[string]any{
+			"order_id": agentOrderID, "agent_id": agentID, "reason": message,
+		}))
+		return err
+	}
+	live := reduceAll(t, agentOrder(), agentEvent(1, ingest.EventAgentRequested, requestAgent("a", subBranch)))
+	if err := reopen(live, "a", "x"); err == nil || !strings.Contains(err.Error(), "queued") {
+		t.Fatalf("reopen of a queued agent: %v", err)
+	}
+	stopped := reduceAll(t, live, agentEvent(2, ingest.EventAgentStopped, map[string]any{"order_id": agentOrderID, "agent_id": "a"}))
+	if err := reopen(stopped, "a", "x"); err == nil || !strings.Contains(err.Error(), "spawn it again") {
+		t.Fatalf("reopen of a stopped agent: %v", err)
+	}
+	if err := reopen(doneStudent(t), "student-1", " "); err == nil || !strings.Contains(err.Error(), "message") {
+		t.Fatalf("reopen without a message: %v", err)
+	}
+
+	full := doneStudent(t)
+	for i := range state.MaxLiveAgents {
+		full = reduceAll(t, full, agentEvent(ingest.EventID(10+i), ingest.EventAgentRequested, requestAgent(fmt.Sprintf("tester-%d", i), map[string]any{"role": "tester", "branch": "sub"})))
+	}
+	if err := reopen(full, "student-1", "x"); err == nil || !strings.Contains(err.Error(), "live agents") {
+		t.Fatalf("reopen past the cap: %v", err)
+	}
+}
+
 func TestAgentRequestedRefusals(t *testing.T) {
 	closed := agentOrder()
 	order := closed.Orders[agentOrderID]

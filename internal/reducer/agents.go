@@ -141,6 +141,72 @@ func reduceAgentRequested(current state.State, event ingest.StateEvent) (state.S
 	return next, effects, nil
 }
 
+// reduceAgentReopened queues a finished agent again with the message in
+// Reason, such as a teacher's corrections to its student. Its report no
+// longer counts, so it must report again; its branch, base and earlier
+// runs are kept, and the loop resumes its conversation with the message.
+// A live agent is steered instead, and a failed or stopped one spawned
+// again. It counts against the order's cap, and a writer on the order
+// branch obeys the one-writer rule as a new one would.
+func reduceAgentReopened(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
+	var payload AgentEventPayload
+	if err := decodeEventPayload(event, &payload); err != nil {
+		return current, nil, fmt.Errorf("reduce agent_reopened: %w", err)
+	}
+	order, err := openAgentOrder(current, payload.OrderID)
+	if err != nil {
+		return current, nil, err
+	}
+	id := strings.TrimSpace(payload.AgentID)
+	i, found := agentIndex(order, id)
+	if !found {
+		return current, nil, fmt.Errorf("agent %q not found in order %q", id, order.OrderID)
+	}
+	agent := order.Agents[i]
+	message := strings.TrimSpace(payload.Reason)
+	switch {
+	case agent.Status == state.AgentFailed || agent.Status == state.AgentStopped:
+		return current, nil, fmt.Errorf("agent %s is %s; spawn it again instead of reopening it", id, agent.Status)
+	case agent.Status != state.AgentDone:
+		return current, nil, fmt.Errorf("agent %s is %s, not finished; steer it instead", id, agent.Status)
+	case message == "":
+		return current, nil, fmt.Errorf("reopening agent %s needs a message saying what to do", id)
+	}
+	if live := liveAgents(order); len(live) >= state.MaxLiveAgents {
+		return current, nil, fmt.Errorf("order %q has %d live agents, the most it may run: %s; wait for one to finish or stop one",
+			order.OrderID, len(live), strings.Join(live, ", "))
+	}
+	if onOrderBranch := order.Delivery != nil && agent.Branch == order.Delivery.Branch; onOrderBranch && state.WritesCode(agent.Role) {
+		if writer, busy := order.OrderBranchWriter(); busy {
+			return current, nil, fmt.Errorf("order %q already has a writer on its branch, %s (%s, %s); wait for it before reopening %s",
+				order.OrderID, writer.ID, writer.Role, writer.Status, id)
+		}
+		if rewrite := branchRewrite(order); rewrite != "" {
+			return current, nil, fmt.Errorf("order %q cannot take a writer on its branch while %s; wait until it ends before reopening %s",
+				order.OrderID, rewrite, id)
+		}
+	}
+	effect, err := makeEffect(event, 0, EffectAgentSpawn, AgentEffectPayload{OrderID: order.OrderID, AgentID: id})
+	if err != nil {
+		return current, nil, fmt.Errorf("reduce agent_reopened: %w", err)
+	}
+
+	next := current.Clone()
+	order = next.Orders[order.OrderID]
+	agent = order.Agents[i]
+	agent.Status = state.AgentQueued
+	agent.ReopenPrompt = message
+	agent.ReportPath = ""
+	agent.BlockedAt = time.Time{}
+	agent.RequestedAt = event.Timestamp
+	agent.LastActivity = event.Timestamp
+	order.Agents[i] = agent
+	order.UpdatedAt = event.Timestamp
+	next.Orders[order.OrderID] = order
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+	return next, []Effect{effect}, nil
+}
+
 // newAgent builds a queued agent from a request, or says what the request
 // is missing.
 func newAgent(order state.OrderNode, p AgentRequestedPayload, event ingest.StateEvent) (state.AgentNode, error) {
@@ -215,6 +281,7 @@ var agentTransitions = map[ingest.EventType]agentTransition{
 			a.Status = state.AgentRunning
 			a.SessionID = strings.TrimSpace(p.SessionID)
 			a.Worktree = strings.TrimSpace(p.Worktree)
+			a.ReopenPrompt = ""
 			if base := strings.TrimSpace(p.BaseSHA); base != "" {
 				a.BaseSHA = base
 			}
@@ -284,6 +351,12 @@ var agentTransitions = map[ingest.EventType]agentTransition{
 		apply: func(orderID string, a *state.AgentNode, p AgentEventPayload, event ingest.StateEvent) {
 			a.Status = state.AgentStopped
 			endAgentAttempt(orderID, a, state.AttemptNode{Status: state.AttemptCancelled, Reason: strings.TrimSpace(p.Reason)}, event)
+		},
+	},
+	ingest.EventAgentDiscarded: {
+		from: []state.AgentStatus{state.AgentFailed, state.AgentStopped},
+		apply: func(_ string, a *state.AgentNode, _ AgentEventPayload, _ ingest.StateEvent) {
+			a.Discarded = true
 		},
 	},
 }

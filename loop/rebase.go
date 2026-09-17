@@ -92,9 +92,11 @@ func (d *deliveryEffects) rebaseOrder(ctx context.Context, effect reducer.Effect
 	}))
 }
 
-// proofStale reports whether any proof item registered for the order is out
-// of date at head, by the rule the review page shows. An unreadable
-// manifest counts as no proof.
+// proofStale reports whether a current proof item of the order is out of
+// date at head, by the rules the review page shows: proof.Superseded drops
+// the items a later run of their kind and stage replaced, and proof.Stale
+// judges the rest. Stage starts are not known here, so only a later run's
+// commit supersedes an item. An unreadable manifest counts as no proof.
 func (d *deliveryEffects) proofStale(orderID, head string) bool {
 	dir, err := d.layout.ProofState(orderID)
 	if err != nil {
@@ -104,7 +106,11 @@ func (d *deliveryEffects) proofStale(orderID, head string) bool {
 	if err != nil {
 		return false
 	}
-	for _, item := range manifest.Items {
+	superseded := proof.Superseded(manifest.Items, nil)
+	for i, item := range manifest.Items {
+		if superseded[i] {
+			continue
+		}
 		if stale, _ := proof.Stale(d.layout.State, item.SHA, head); stale {
 			return true
 		}

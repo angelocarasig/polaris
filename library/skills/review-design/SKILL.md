@@ -49,7 +49,10 @@ A change with nothing user-visible charts the states of what it owns (a job, a r
 
 ## Panel
 
-For UI-facing changes only: a screen, a control, or words a user reads. Otherwise write `Not UI-facing: <why>`.
+**Required for every UI-facing change**: a screen, a control, a layout, anything a user sees or touches. You may skip it in two cases only:
+
+- the change is not UI-facing: write `Not UI-facing: <why>`
+- the change touches only copy, the words on screen and nothing else: write `Not UI-facing: copy only`. The auditor's ux-writing check covers copy.
 
 1. Write one brief all three get word for word: the screen and what the user is doing there, the question, the options (A, B, ...) or the single design, the material by absolute path (screenshots, `screens.json`, source), and what is already decided. Keep your own preference out of it.
 2. In one message, start three subagents with the Agent tool, each given the brief and one persona: [references/panel-ux-designer.md](references/panel-ux-designer.md), [references/panel-average-user.md](references/panel-average-user.md), [references/panel-power-user.md](references/panel-power-user.md). Don't show one reviewer another's answer.
