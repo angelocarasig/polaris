@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<!-- zoom limit -->
+	<key>MaxZoom</key>
+	<integer>4</integer>
+</dict>
+</plist>

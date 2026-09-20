@@ -37,6 +37,8 @@ type AgentRequestedPayload struct {
 	Criteria []string `json:"criteria"`
 	// AllowMarkdown lets the agent create new markdown files.
 	AllowMarkdown bool `json:"allow_markdown"`
+	// SpawnedBy is the agent that asked for this one; empty for the driver.
+	SpawnedBy string `json:"spawned_by"`
 }
 
 // AgentEventPayload is the payload of the other agent events. Each reads
@@ -58,6 +60,9 @@ type AgentEventPayload struct {
 	Blocked bool   `json:"blocked"`
 	Error   string `json:"error"`
 	Reason  string `json:"reason"`
+	// Caller is the agent that sent an agent_reopened; empty for the
+	// driver.
+	Caller string `json:"caller"`
 }
 
 // AgentEffectPayload is the payload of agent_worktree and agent_spawn: the
@@ -89,6 +94,9 @@ func reduceAgentRequested(current state.State, event ingest.StateEvent) (state.S
 		default:
 			return current, nil, nil
 		}
+	}
+	if order.DriverReady() {
+		return current, nil, fmt.Errorf("order %q is ready: its driver ran polaris order ready, so it takes no new agent %s", order.OrderID, id)
 	}
 	agent, err := newAgent(order, payload, event)
 	if err != nil {
@@ -171,6 +179,14 @@ func reduceAgentReopened(current state.State, event ingest.StateEvent) (state.St
 		return current, nil, fmt.Errorf("agent %s is %s, not finished; steer it instead", id, agent.Status)
 	case message == "":
 		return current, nil, fmt.Errorf("reopening agent %s needs a message saying what to do", id)
+	case order.DriverReady():
+		return current, nil, fmt.Errorf("order %q is ready: its driver ran polaris order ready, so agent %s cannot be reopened", order.OrderID, id)
+	}
+	if caller := strings.TrimSpace(payload.Caller); caller != "" && caller != agent.SpawnedBy {
+		if agent.SpawnedBy == "" {
+			return current, nil, fmt.Errorf("agent %s was spawned by the driver; only the driver may reopen it, not %s", id, caller)
+		}
+		return current, nil, fmt.Errorf("agent %s was spawned by %s; only %s or the driver may reopen it, not %s", id, agent.SpawnedBy, agent.SpawnedBy, caller)
 	}
 	if live := liveAgents(order); len(live) >= state.MaxLiveAgents {
 		return current, nil, fmt.Errorf("order %q has %d live agents, the most it may run: %s; wait for one to finish or stop one",
@@ -196,6 +212,8 @@ func reduceAgentReopened(current state.State, event ingest.StateEvent) (state.St
 	agent = order.Agents[i]
 	agent.Status = state.AgentQueued
 	agent.ReopenPrompt = message
+	// Each correction round gets the full budget of resumes.
+	agent.Resumes = 0
 	agent.ReportPath = ""
 	agent.BlockedAt = time.Time{}
 	agent.RequestedAt = event.Timestamp
@@ -235,6 +253,12 @@ func newAgent(order state.OrderNode, p AgentRequestedPayload, event ingest.State
 		if value == "" {
 			return state.AgentNode{}, fmt.Errorf("agent %q has no %s", id, field)
 		}
+	}
+	if by := strings.TrimSpace(p.SpawnedBy); by != "" {
+		if _, ok := agentIndex(order, by); !ok {
+			return state.AgentNode{}, fmt.Errorf("agent %q is spawned by %q, which order %q does not have", id, by, order.OrderID)
+		}
+		agent.SpawnedBy = by
 	}
 
 	orderBranch := ""
@@ -354,7 +378,7 @@ var agentTransitions = map[ingest.EventType]agentTransition{
 		},
 	},
 	ingest.EventAgentDiscarded: {
-		from: []state.AgentStatus{state.AgentFailed, state.AgentStopped},
+		from: []state.AgentStatus{state.AgentFailed, state.AgentStopped, state.AgentDone},
 		apply: func(_ string, a *state.AgentNode, _ AgentEventPayload, _ ingest.StateEvent) {
 			a.Discarded = true
 		},

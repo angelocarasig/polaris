@@ -1,0 +1,3 @@
+src/zoom.ts:2: /**
+src/zoom.ts:3: * Scales a page.
+src/zoom.ts:4: */

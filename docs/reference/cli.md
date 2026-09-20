@@ -105,7 +105,7 @@ polaris proof list [flags]
 
 ### `polaris proof config`
 
-Print proof directories and settings for skill scripts: `ios` (the `[proof.ios]` section, or null), `flows_dir`, `state_dir`, `proof_dir` (null outside a session), `baseline_dir`, and the `[github]` `remote` and `base`.
+Print proof directories and settings for skill scripts: `ios` (the `[proof.ios]` section, or null), `flows_dir`, `state_dir`, `proof_dir` (null outside a session), `baseline_dir`, the `[github]` `remote` and `base`, `enforce`: the `[enforce]` `format` and `lint` commands with their `format_glob` and `lint_glob`, which the auditor runs over a change, and `order_base`, the session order's recorded base commit (null outside a session or before the order has one).
 
 ```
 polaris proof config [flags]
@@ -158,7 +158,7 @@ Print the order's agents as a JSON list, or one agent with `polaris agent status
 
 ### `polaris agent steer`
 
-Send a message into a running agent's session. Steering a finished (`done`) agent reopens it instead: it is queued again, counting against the order's 6 agents, and its next session resumes its conversation on the same branch with the message as its prompt. Its report no longer counts, so it must report again. A teacher sends its student corrections this way. A failed or stopped agent is spawned again instead.
+Send a message into a running agent's session. Steering a finished (`done`) agent reopens it instead: it is queued again, counting against the order's 6 agents, and its next session resumes its conversation on the same branch with the message as its prompt. Its report no longer counts, so it must report again. A teacher sends its student corrections this way. Only the agent's spawner (an agent that runs `polaris agent spawn` is recorded as its new agent's `spawned_by`) or the driver may reopen it. A failed or stopped agent is spawned again instead.
 
 ```
 polaris agent steer <id> <message>
@@ -199,10 +199,10 @@ polaris agent merge <id>
 
 ### `polaris agent discard`
 
-Give up a failed or stopped agent's sub-branch work: remove its worktree, delete its branch, and log it in the order's `log.md`. Order ready then stops counting its commits as unmerged. It refuses a live agent (stop it first), a done agent (merge it), an agent on the order branch, one whose stopped session is still leaving its worktree, and a worktree with uncommitted changes unless `--force`.
+Give up a failed or stopped agent's sub-branch work: remove its worktree, delete its branch, and log it in the order's `log.md`. Order ready then stops counting its commits as unmerged. A done agent's unmerged work is discarded only with `--reject`, the driver rejecting finished work. It refuses a live agent (stop it first), work already merged into the order branch, an agent on the order branch, one whose stopped session is still leaving its worktree, and a worktree with uncommitted changes unless `--force`.
 
 ```
-polaris agent discard <id> [--force]
+polaris agent discard <id> [--force] [--reject]
 ```
 
 ### `polaris agent report`
@@ -219,7 +219,7 @@ polaris agent report --summary <file> [--blocked] [--id <agent>]
 
 ### `polaris order ready`
 
-The driver's last step. It tells the loop the order is done: the drive stage completes when the driver's session ends, and the delivery flow publishes the PR and moves the tracker issue to In Review. A driver session that ends without `polaris order ready` fails its drive stage. The order defaults to `$POLARIS_ORDER_ID`. Like the agent commands, it prints the loop's answer as JSON and exits non-zero on a refusal, saying why. It refuses an order with no running drive stage, an order with a live agent, one whose sub-branch agent has commits not merged into the order branch (it names the `polaris agent merge` to run), and one with no proof registered since its drive stage began.
+The driver's last step. It tells the loop the order is done: the drive stage completes when the driver's session ends, and the delivery flow publishes the PR and moves the tracker issue to In Review. A driver session that ends without `polaris order ready` fails its drive stage. The order defaults to `$POLARIS_ORDER_ID`. Like the agent commands, it prints the loop's answer as JSON and exits non-zero on a refusal, saying why. It refuses an order with no running drive stage, an order with a live agent, one whose sub-branch agent has commits not merged into the order branch (it names the `polaris agent merge` to run), and one with no proof registered since its drive stage began. Once it is recorded, the order takes no new agent and reopens none until a later round's driver starts; a drive stage whose session ends with an agent still live fails.
 
 ```
 polaris order ready [--order <id>]
@@ -293,6 +293,21 @@ polaris enforce ratchet [flags]
 | `--order` | string | `$POLARIS_ORDER_ID` | Order whose base commit to compare with |
 
 It counts the directory in `POLARIS_WORKTREE`, else the one you run it in.
+
+### `polaris enforce commits`
+
+Check the message of every commit since a base commit against the rules Polaris writes commits with: one line, `<type>: <lowercase subject>` with no trailing period, at most 71 characters, and no AI mention. It prints each commit that breaks them, with why, and fails when there is any.
+
+```
+polaris enforce commits [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--base` | string | the order's base commit | Commit to check from |
+| `--order` | string | `$POLARIS_ORDER_ID` | Order whose base commit to check from |
+
+It checks the repository in `POLARIS_WORKTREE`, else the one you run it in.
 
 ---
 

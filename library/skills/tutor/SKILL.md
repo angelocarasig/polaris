@@ -34,7 +34,14 @@ It counts against the driver's 6 agents. When the spawn is refused for the cap, 
 
 ## 4. Watch and check each round
 
-Run `polaris agent watch --agent "$S"` as one Bash call with `timeout: 600000`, and call it again on `nothing_changed`. When the student is done, check its round:
+Run `polaris agent watch --agent "$S"` as one Bash call with `timeout: 600000`, and act on what it prints:
+
+- **nothing_changed:** call it again.
+- **changed** to done, or **no_live_agents:** your student has ended its round; check it, below.
+- **changed** to failed or stopped: report with `--blocked`, saying what its last attempt's error was.
+- **stalled** or **blocked_waiting:** read its status and report; correct it if you can, or report with `--blocked`.
+
+To check a round:
 
 - `polaris agent status "$S"` gives its `branch` (`STUDENT_BRANCH`), its `worktree` and its report; read the report.
 - Read the change from your own worktree, which is on the order branch: `ORDER_BRANCH=$(git rev-parse --abbrev-ref HEAD)`, then `git diff "$ORDER_BRANCH...$STUDENT_BRANCH"`.
@@ -52,7 +59,7 @@ Reject quick fixes: timers, sleeps, retries, catch-and-ignore, and any justifica
 
 ## 6. Report
 
-Register your report with `polaris agent report --summary <file>`:
+Write your report to `R="$(dirname "$POLARIS_BRIEF")/report.md"`, never inside your worktree, and register it with `polaris agent report --summary "$R"`:
 
 - **Verdict:** pass, or blocked with the reason
 - **Merge:** `polaris agent merge $S` (its branch)

@@ -129,9 +129,23 @@ func (l *Loop) proofSince(orderID string, since time.Time) error {
 	return fmt.Errorf("order %q has no proof registered in this round; run the verifiers, which register it with polaris proof add, before order ready", orderID)
 }
 
-// driverFinished reports whether the drive stage cook ran said, with
-// `polaris order ready`, that its order is done.
-func (l *Loop) driverFinished(cook *cookHandle) bool {
-	driver := l.canonical.Orders[cook.orderID].Driver
-	return driver != nil && driver.Status == state.AgentDone && cook.session != nil && driver.SessionID == cook.session.ID()
+// driverUnfinished says why the drive stage cook ran has not finished its
+// order, or "" when it has: its session said so with `polaris order
+// ready`, and no agent of the order is live.
+func (l *Loop) driverUnfinished(cook *cookHandle) string {
+	order := l.canonical.Orders[cook.orderID]
+	driver := order.Driver
+	if driver == nil || driver.Status != state.AgentDone || cook.session == nil || driver.SessionID != cook.session.ID() {
+		return "the driver's session ended without `polaris order ready`; the order is not done"
+	}
+	var live []string
+	for _, agent := range order.Agents {
+		if agent.Status.IsLive() {
+			live = append(live, fmt.Sprintf("%s (%s, %s)", agent.ID, agent.Role, agent.Status))
+		}
+	}
+	if len(live) > 0 {
+		return "the driver's session ended with live agents: " + strings.Join(live, ", ") + "; the order is not done"
+	}
+	return ""
 }

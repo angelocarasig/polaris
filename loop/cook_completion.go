@@ -216,8 +216,10 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
 		}
 		// The driver's session ending is not the order finishing: only
 		// `polaris order ready` says it is.
-		if l.isDriveStage(cook.stage) && !l.driverFinished(cook) {
-			return l.failStage(ctx, cook, "the driver's session ended without `polaris order ready`; the order is not done")
+		if l.isDriveStage(cook.stage) {
+			if reason := l.driverUnfinished(cook); reason != "" {
+				return l.failStage(ctx, cook, reason)
+			}
 		}
 		blocked, msg := l.processStageMessage(cook)
 		if blocked {

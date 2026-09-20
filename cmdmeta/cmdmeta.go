@@ -114,6 +114,7 @@ func Commands() []Command {
 			{Name: "discard", Short: "Remove a failed or stopped agent's sub-branch and worktree, unmerged", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
 				{Name: "force", Type: "bool", Desc: "Drop the worktree's uncommitted changes too"},
+				{Name: "reject", Type: "bool", Desc: "Reject a done agent's unmerged work and discard it"},
 			}},
 			{Name: "report", Short: "Register the calling agent's report", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
@@ -139,6 +140,10 @@ func Commands() []Command {
 		}},
 		{Name: "enforce", Short: "Run the checks Polaris enforces in agent sessions", Subcommands: []Command{
 			{Name: "hook", Short: "Handle a Claude Code hook event (pre-tool-use or post-tool-use) from stdin"},
+			{Name: "commits", Short: "Fail when a commit since the base breaks the one-line format or mentions AI", Flags: []Flag{
+				{Name: "base", Type: "string", Desc: "Commit to check from (default: the order's base commit)"},
+				{Name: "order", Type: "string", Desc: "Order whose base commit to check from (default: $POLARIS_ORDER_ID)"},
+			}},
 			{Name: "ratchet", Short: "Fail when a quick-fix pattern occurs more often than at the base commit", Flags: []Flag{
 				{Name: "base", Type: "string", Desc: "Commit to compare with (default: the order's base commit)"},
 				{Name: "order", Type: "string", Desc: "Order whose base commit to compare with (default: $POLARIS_ORDER_ID)"},

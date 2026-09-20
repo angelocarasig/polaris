@@ -768,7 +768,7 @@ func TestLoadSnapshotExposesDriverAndAgents(t *testing.T) {
 						BriefPath: "brief.md", ReportPath: "report.md", Goal: "zoom", RequestedAt: at, StartedAt: at, LastActivity: now,
 						Attempts: []state.AttemptNode{{AttemptID: "ALE-12-agent-tutor-1-0", SessionID: "s-tutor", Status: state.AttemptRunning, StartedAt: at}},
 					},
-					{ID: "student-1", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: state.AgentQueued, RequestedAt: at, LastActivity: at},
+					{ID: "student-1", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: state.AgentQueued, SpawnedBy: "tutor-1", RequestedAt: at, LastActivity: at},
 					{
 						ID: "student-2", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: state.AgentStopped, RequestedAt: at, LastActivity: now,
 						Attempts: []state.AttemptNode{
@@ -796,7 +796,7 @@ func TestLoadSnapshotExposesDriverAndAgents(t *testing.T) {
 			BriefPath: "brief.md", ReportPath: "report.md", Goal: "zoom", RequestedAt: at, StartedAt: at, LastActivity: now,
 			Attempts: []StageAttempt{{AttemptID: "ALE-12-agent-tutor-1-0", SessionID: "s-tutor", Status: "running", StartedAt: at}},
 		},
-		{ID: "student-1", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: "queued", RequestedAt: at, LastActivity: at},
+		{ID: "student-1", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: "queued", SpawnedBy: "tutor-1", RequestedAt: at, LastActivity: at},
 		{
 			ID: "student-2", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: "stopped", RequestedAt: at, LastActivity: now,
 			Attempts: []StageAttempt{

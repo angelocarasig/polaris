@@ -37,6 +37,18 @@ func newAgentEnv(t *testing.T) orderWorktreeEnv {
 	return env
 }
 
+// newWorkStageAgentEnv runs order 42's one stage, a work stage rather than
+// a drive stage, so a writer agent may still be live when it finishes.
+func newWorkStageAgentEnv(t *testing.T) orderWorktreeEnv {
+	t.Helper()
+	env := newOrderWorktreeEnv(t, config.DefaultConfig(), testOrder("42", "execute", "execute", "claude", "claude-opus-5-5"))
+	env.cycle(t)
+	if order := env.loop.canonical.Orders["42"]; order.Delivery == nil || order.Delivery.Branch == "" {
+		t.Fatalf("order 42 has no branch after its first dispatch: %+v", order.Delivery)
+	}
+	return env
+}
+
 func (e orderWorktreeEnv) control(t *testing.T, cmd ControlCommand) ControlAck {
 	t.Helper()
 	if cmd.ID == "" {
@@ -292,13 +304,13 @@ func TestStageCompletionWaitsForTheOrderBranchWriter(t *testing.T) {
 		held bool
 	}{{"student", true}, {"reviewer", false}} {
 		t.Run(tt.role, func(t *testing.T) {
-			env := newAgentEnv(t)
+			// A drive stage cannot end with a live agent (order ready refuses
+			// one, and no agent starts after it), so the stage is a work
+			// stage.
+			env := newWorkStageAgentEnv(t)
 			name := orderWorktreeName("42")
 			env.wt.dirty = map[string]bool{name: true}
 			drive := env.driveSession(t)
-			// Order ready refuses while an agent is live, so the writer is
-			// one the driver started after it.
-			env.orderReady(t)
 			ack := env.control(t, ControlCommand{
 				Action: "agent-spawn", OrderID: "42", AgentID: "w", Role: tt.role, Skill: "execute",
 				Model: "claude-haiku-5-5", Goal: "write the change", Branch: "order",
@@ -396,18 +408,58 @@ func TestAgentDiscardRemovesAbandonedWork(t *testing.T) {
 	}
 }
 
-// TestAgentDiscardRefusesADoneAgent keeps a finished agent's work: it is
-// merged, not discarded.
-func TestAgentDiscardRefusesADoneAgent(t *testing.T) {
+// TestAgentDiscardOfAnAgentThatNeverStarted says a sub-branch agent that
+// never started has nothing to discard, rather than calling it an
+// order-branch agent.
+func TestAgentDiscardOfAnAgentThatNeverStarted(t *testing.T) {
 	env := newAgentEnv(t)
 	env.spawn(t, "a", "sub")
+	if ack := env.control(t, ControlCommand{Action: "agent-stop", OrderID: "42", AgentID: "a"}); ack.Status != "ok" {
+		t.Fatalf("stop: %s", ack.Message)
+	}
+	ack := env.control(t, ControlCommand{Action: "agent-discard", OrderID: "42", AgentID: "a"})
+	if ack.Status != "error" || !strings.Contains(ack.Message, "never started") {
+		t.Fatalf("discard of an agent that never started = %+v, want it said", ack)
+	}
+}
+
+// TestAgentDiscardOfADoneAgentNeedsReject discards a finished agent's
+// unmerged work only when the driver rejects it with --reject, and never
+// work the order branch already holds.
+func TestAgentDiscardOfADoneAgentNeedsReject(t *testing.T) {
+	env := newAgentEnv(t)
+	env.wt.root = env.loop.projectDir
+	env.spawn(t, "a", "sub")
 	env.cycle(t)
+	name := orderWorktreeName("42") + "--a"
+	env.wt.commits = map[string][]string{name: {"feat: zoom the wrong way"}}
 	_, session := env.agentCall(t, "a")
 	env.report(t, "a")
 	session.complete("completed")
 	env.cycle(t)
-	if ack := env.control(t, ControlCommand{Action: "agent-discard", OrderID: "42", AgentID: "a"}); ack.Status != "error" || !strings.Contains(ack.Message, "polaris agent merge a") {
-		t.Fatalf("discard of a done agent = %+v, want a refusal pointing at merge", ack)
+	n := 0
+	discard := func(reject bool) ControlAck {
+		n++
+		return env.control(t, ControlCommand{ID: fmt.Sprintf("discard-%d", n), Action: "agent-discard", OrderID: "42", AgentID: "a", Reject: reject})
+	}
+
+	if ack := discard(false); ack.Status != "error" || !strings.Contains(ack.Message, "--reject") || !strings.Contains(ack.Message, "polaris agent merge a") {
+		t.Fatalf("discard of a done agent without --reject = %+v, want a refusal naming --reject and merge", ack)
+	}
+	env.wt.merged = map[string]bool{name + "-sha-1": true}
+	if ack := discard(true); ack.Status != "error" || !strings.Contains(ack.Message, "merged") {
+		t.Fatalf("discard --reject of merged work = %+v, want a refusal", ack)
+	}
+	env.wt.merged = nil
+	if ack := discard(true); ack.Status != "ok" {
+		t.Fatalf("discard --reject: %s", ack.Message)
+	}
+	if !env.agent(t, "a").Discarded {
+		t.Fatal("rejected agent a is not marked discarded")
+	}
+	log, err := os.ReadFile(agentwatch.LogPath(env.loop.runtimeDir, "42"))
+	if err != nil || !strings.Contains(string(log), "rejected") {
+		t.Fatalf("log.md = %q, %v; want the rejection logged", log, err)
 	}
 }
 
@@ -435,7 +487,7 @@ func TestAgentSpawnRefusesAnUnknownSkill(t *testing.T) {
 // meta reads exited, but the stage already finished, so the repair must not
 // forward it to the scheduler, enqueue its completion again or kill it.
 func TestHeldStageIsNotRepairedEveryCycle(t *testing.T) {
-	env, drive := newHeldDriveEnv(t)
+	env, drive := newHeldStageEnv(t)
 	env.writeSessionMeta(t, drive.id, `{"status":"exited"}`)
 	for range 3 {
 		if err := env.loop.enqueueTerminalActiveCompletions(context.Background()); err != nil {
@@ -456,7 +508,7 @@ func TestHeldStageIsNotRepairedEveryCycle(t *testing.T) {
 // keeps working keeps the stage held, but once it has had no activity for
 // heldWriterIdleLimit it fails with the reason, and the stage completes.
 func TestIdleWriterReleasesAHeldStage(t *testing.T) {
-	env, _ := newHeldDriveEnv(t)
+	env, _ := newHeldStageEnv(t)
 	_, writer := env.agentCall(t, "w")
 	start := time.Now()
 	stage := func() state.StageLifecycleStatus { return env.loop.canonical.Orders["42"].Stages[0].Status }
@@ -492,7 +544,7 @@ func TestIdleWriterReleasesAHeldStage(t *testing.T) {
 func TestIdleWriterIsLeftAloneWhileTheLoopCannotRun(t *testing.T) {
 	for _, paused := range []State{StatePaused, StateDraining} {
 		t.Run(string(paused), func(t *testing.T) {
-			env, _ := newHeldDriveEnv(t)
+			env, _ := newHeldStageEnv(t)
 			later := time.Now().Add(2*heldWriterIdleLimit + time.Minute)
 			env.loop.deps.Now = func() time.Time { return later }
 			env.loop.state = paused
@@ -514,24 +566,22 @@ func TestIdleWriterIsLeftAloneWhileTheLoopCannotRun(t *testing.T) {
 	}
 }
 
-// newHeldDriveEnv starts order 42 with a writer on the order branch and its
-// drive stage finished by order ready, so the stage's completion is held
-// for the writer.
-func newHeldDriveEnv(t *testing.T) (orderWorktreeEnv, *mockSession) {
+// newHeldStageEnv starts order 42 with a writer on the order branch and its
+// work stage finished, so the stage's completion is held for the writer.
+func newHeldStageEnv(t *testing.T) (orderWorktreeEnv, *mockSession) {
 	t.Helper()
-	env := newAgentEnv(t)
+	env := newWorkStageAgentEnv(t)
 	env.wt.dirty = map[string]bool{orderWorktreeName("42"): true}
-	drive := env.driveSession(t)
-	env.orderReady(t)
+	stage := env.driveSession(t)
 	env.spawn(t, "w", "order")
 	env.cycle(t)
-	drive.complete("completed")
+	stage.complete("completed")
 	env.cycle(t)
 	env.cycle(t)
 	if _, held := env.loop.cooks.heldCompletions["42"]; !held {
-		t.Fatal("the drive stage's completion is not held for the writer")
+		t.Fatal("the stage's completion is not held for the writer")
 	}
-	return env, drive
+	return env, stage
 }
 
 // writeSessionMeta writes a session's meta.json as the monitor would.

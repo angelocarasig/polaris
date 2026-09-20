@@ -175,6 +175,21 @@ type proofConfig struct {
 	Remote string `json:"remote"`
 	// Base is [github].base, the branch PRs target.
 	Base string `json:"base"`
+	// Enforce is [enforce]'s format and lint commands, which the auditor
+	// runs over a change.
+	Enforce proofEnforce `json:"enforce"`
+	// OrderBase is the session order's recorded base commit; null outside
+	// a session or before the order has one.
+	OrderBase *string `json:"order_base"`
+}
+
+// proofEnforce is the part of [enforce] skill scripts run: each command
+// with {files} for the files to check, and the glob limiting them.
+type proofEnforce struct {
+	Format     string `json:"format"`
+	FormatGlob string `json:"format_glob"`
+	Lint       string `json:"lint"`
+	LintGlob   string `json:"lint_glob"`
 }
 
 func newProofConfigCmd(app *App) *cobra.Command {
@@ -196,6 +211,10 @@ func newProofConfigCmd(app *App) *cobra.Command {
 				BaselineDir: layout.ProofBaseline,
 				Remote:      app.Config.GitHub.Remote,
 				Base:        app.Config.GitHub.Base,
+				Enforce: proofEnforce{
+					Format: app.Config.Enforce.Format, FormatGlob: app.Config.Enforce.FormatGlob,
+					Lint: app.Config.Enforce.Lint, LintGlob: app.Config.Enforce.LintGlob,
+				},
 			}
 			if order := strings.TrimSpace(os.Getenv("POLARIS_ORDER_ID")); order != "" {
 				dir, err := layout.ProofState(order)
@@ -203,6 +222,11 @@ func newProofConfigCmd(app *App) *cobra.Command {
 					return err
 				}
 				cfg.ProofDir = &dir
+				// No state or no base yet is not an error: there is no
+				// base to report.
+				if base, err := orderBaseSHA(layout.State, order); err == nil {
+					cfg.OrderBase = &base
+				}
 			}
 			if asJSON {
 				return writeJSON(cmd.OutOrStdout(), cfg)

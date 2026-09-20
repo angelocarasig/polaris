@@ -195,13 +195,16 @@ type AgentView struct {
 	Model  string `json:"model"`
 	Effort string `json:"effort,omitempty"`
 	// Status is queued, running, blocked, done, failed or stopped.
-	Status       string    `json:"status"`
-	SessionID    string    `json:"session_id,omitempty"`
-	Worktree     string    `json:"worktree,omitempty"`
-	Branch       string    `json:"branch,omitempty"`
-	BriefPath    string    `json:"brief_path,omitempty"`
-	ReportPath   string    `json:"report_path,omitempty"`
-	Goal         string    `json:"goal,omitempty"`
+	Status     string `json:"status"`
+	SessionID  string `json:"session_id,omitempty"`
+	Worktree   string `json:"worktree,omitempty"`
+	Branch     string `json:"branch,omitempty"`
+	BriefPath  string `json:"brief_path,omitempty"`
+	ReportPath string `json:"report_path,omitempty"`
+	Goal       string `json:"goal,omitempty"`
+	// SpawnedBy is the agent that spawned this one, such as a student's
+	// teacher; empty for the driver.
+	SpawnedBy    string    `json:"spawned_by,omitempty"`
 	RequestedAt  time.Time `json:"requested_at"`
 	StartedAt    time.Time `json:"started_at,omitzero"`
 	LastActivity time.Time `json:"last_activity"`

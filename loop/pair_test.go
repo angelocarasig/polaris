@@ -1,13 +1,39 @@
 package loop
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	agentwatch "github.com/angelocarasig/polaris/agent"
 	"github.com/angelocarasig/polaris/internal/state"
 )
+
+// TestThreePairsFillTheCap counts a teacher and its student as 2 of the
+// order's 6 live agents: three pairs fill it, and a seventh agent is
+// refused.
+func TestThreePairsFillTheCap(t *testing.T) {
+	env := newAgentEnv(t)
+	for i := 1; i <= 3; i++ {
+		tutor, student := fmt.Sprintf("tutor-%d", i), fmt.Sprintf("student-%d", i)
+		for _, cmd := range []ControlCommand{
+			{AgentID: tutor, Role: "teacher", Skill: "tutor", Branch: "order"},
+			{AgentID: student, Role: "student", Skill: "learn", Branch: "sub", Caller: tutor},
+		} {
+			cmd.ID, cmd.Action, cmd.OrderID, cmd.Model, cmd.Goal = "spawn-"+cmd.AgentID, "agent-spawn", "42", "m", "unit"
+			if ack := env.control(t, cmd); ack.Status != "ok" {
+				t.Fatalf("spawn %s: %s", cmd.AgentID, ack.Message)
+			}
+		}
+	}
+	ack := env.control(t, ControlCommand{ID: "spawn-tutor-4", Action: "agent-spawn", OrderID: "42", AgentID: "tutor-4",
+		Role: "teacher", Skill: "tutor", Model: "m", Goal: "unit", Branch: "order"})
+	if ack.Status != "error" || !strings.Contains(ack.Message, "6 live agents") {
+		t.Fatalf("a seventh agent: %+v, want the cap refusal", ack)
+	}
+}
 
 // TestTeacherAndStudentPair runs one work unit as the drive pipeline does:
 // the driver starts a teacher; the teacher starts its student on a
@@ -41,9 +67,18 @@ func TestTeacherAndStudentPair(t *testing.T) {
 	control(ControlCommand{Action: "agent-spawn", AgentID: "tutor-1", Role: "teacher", Skill: "tutor",
 		Model: "claude-opus-5-5", Effort: "medium", Goal: "unit 1 passes its criteria", Branch: "order"})
 	env.cycle(t)
-	control(ControlCommand{Action: "agent-spawn", AgentID: "student-1", Role: "student", Skill: "learn",
+	control(ControlCommand{Action: "agent-spawn", AgentID: "student-1", Role: "student", Skill: "learn", Caller: "tutor-1",
 		Model: "claude-haiku-5-5", Effort: "low", Goal: "pinch zoom works", Criteria: []string{"go test ./reader passes"}, Branch: "sub"})
 	env.cycle(t)
+	if got := env.agent(t, "student-1").SpawnedBy; got != "tutor-1" {
+		t.Fatalf("student-1 spawned by %q, want its teacher tutor-1", got)
+	}
+	// The teacher's watch, run with --agent student-1, reads its student
+	// alone, not the driver's other agents.
+	seen, err := agentwatch.Read(env.loop.runtimeDir, "42", "student-1")
+	if err != nil || len(seen) != 1 || seen[0].ID != "student-1" {
+		t.Fatalf("teacher's read = %+v, %v; want student-1 alone", seen, err)
+	}
 
 	name := orderWorktreeName("42") + "--student-1"
 	call, first := env.agentCall(t, "student-1")
@@ -58,7 +93,7 @@ func TestTeacherAndStudentPair(t *testing.T) {
 	env.wt.commits = map[string][]string{name: {"feat: add pinch zoom"}}
 	finish("student-1")
 
-	control(ControlCommand{Action: "agent-steer", AgentID: "student-1", Prompt: "Rename Zoom to Pinch in reader/zoom.go."})
+	control(ControlCommand{Action: "agent-steer", AgentID: "student-1", Caller: "tutor-1", Prompt: "Rename Zoom to Pinch in reader/zoom.go."})
 	env.cycle(t)
 	call, second := env.agentCall(t, "student-1")
 	if second == first || call.ResumeSessionID != "claude-student-1" || !strings.Contains(call.Prompt, "Rename Zoom to Pinch in reader/zoom.go.") ||

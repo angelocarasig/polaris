@@ -21,10 +21,12 @@ Stop at that step. "It would be a larger change", a check that fails for a reaso
 
 ## Checks and report
 
-Run every check the instructions name, in your worktree. Then register your report with `polaris agent report --summary <file>`:
+Run every check the instructions name, in your worktree. Then write your report to `R="$(dirname "$POLARIS_BRIEF")/report.md"`, never inside your worktree, and never commit it:
 
 - each step: done (its commit) or not, and why
 - each check: the exact command and its output
+
+Register it with `polaris agent report --summary "$R"`.
 
 ## Corrections
 

@@ -154,6 +154,25 @@ func TestEnforceRatchetAgainstTheOrderBase(t *testing.T) {
 	}
 }
 
+// TestEnforceCommitsAgainstTheOrderBase lists the order's commits that
+// break the one-line format or mention AI, and passes when there are none.
+func TestEnforceCommitsAgainstTheOrderBase(t *testing.T) {
+	s := newEnforceSession(t, "mode = \"auto\"\n")
+	writeOrderBase(t, s.project, "ALE-9", gitT(t, s.worktree, "rev-parse", "HEAD"))
+	t.Setenv("POLARIS_ORDER_ID", "ALE-9")
+
+	gitT(t, s.worktree, "commit", "-q", "--allow-empty", "-m", "feat: add pinch zoom")
+	if out, err := runEnforceCmd(t, "", "commits"); err != nil {
+		t.Fatalf("commits with a good message: %v\n%s", err, out)
+	}
+	gitT(t, s.worktree, "commit", "-q", "--allow-empty", "-m", "Fix: Zoom.")
+	bad := gitT(t, s.worktree, "rev-parse", "--short", "HEAD")
+	out, err := runEnforceCmd(t, "", "commits")
+	if err == nil || !strings.Contains(err.Error(), "1 commit") || !strings.Contains(out, bad) || !strings.Contains(out, "not in the form") {
+		t.Fatalf("commits = %q, %v; want %s listed and a failure", out, err, bad)
+	}
+}
+
 func TestEnforceRatchetWithoutBase(t *testing.T) {
 	newEnforceSession(t, "mode = \"auto\"\n")
 	_, err := runEnforceCmd(t, "", "ratchet")

@@ -304,14 +304,16 @@ func TestProofConfigJSON(t *testing.T) {
 		"baseline_dir": filepath.Join(state, "proof-baseline"),
 		"remote":       "origin",
 		"base":         "main",
+		// No canonical state here, so the order has no recorded base.
+		"order_base": nil,
 	}
 	for k, v := range want {
 		if gv, ok := got[k]; !ok || gv != v {
 			t.Errorf("%s = %v (present %v), want %v", k, gv, ok, v)
 		}
 	}
-	if len(got) != len(want) {
-		t.Errorf("config keys = %v, want exactly %v", got, want)
+	if _, ok := got["enforce"]; !ok || len(got) != len(want)+1 {
+		t.Errorf("config keys = %v, want exactly %v and enforce", got, want)
 	}
 
 	t.Setenv("POLARIS_ORDER_ID", "")
@@ -321,6 +323,49 @@ func TestProofConfigJSON(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil || got["proof_dir"] != nil {
 		t.Fatalf("proof_dir outside a session = %v, %v; want null", got["proof_dir"], err)
+	}
+}
+
+// TestProofConfigOrderBase reports the session order's recorded base
+// commit, which the audit compares with when given none.
+func TestProofConfigOrderBase(t *testing.T) {
+	s := newProofSession(t)
+	writeOrderBase(t, s.project, "order-7", s.head)
+	out, err := runProofCmd(t, "", "config", "--json")
+	if err != nil {
+		t.Fatalf("proof config: %v", err)
+	}
+	var got struct {
+		OrderBase *string `json:"order_base"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got.OrderBase == nil || *got.OrderBase != s.head {
+		t.Fatalf("order_base = %v, %v; want %s", got.OrderBase, err, s.head)
+	}
+}
+
+// TestProofConfigEnforceCommands reports the project's [enforce] format
+// and lint commands, which the auditor runs over the change.
+func TestProofConfigEnforceCommands(t *testing.T) {
+	s := newProofSession(t)
+	writeTestFile(t, filepath.Join(s.project, ".polaris", "config.toml"),
+		"[enforce]\nformat = \"swiftformat {files}\"\nlint = \"swiftlint lint --strict {files}\"\nlint_glob = \"*.swift\"\n")
+	out, err := runProofCmd(t, "", "config", "--json")
+	if err != nil {
+		t.Fatalf("proof config: %v", err)
+	}
+	var got struct {
+		Enforce struct {
+			Format     string `json:"format"`
+			Lint       string `json:"lint"`
+			FormatGlob string `json:"format_glob"`
+			LintGlob   string `json:"lint_glob"`
+		} `json:"enforce"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	if got.Enforce.Format != "swiftformat {files}" || got.Enforce.Lint != "swiftlint lint --strict {files}" || got.Enforce.LintGlob != "*.swift" {
+		t.Fatalf("enforce = %+v, want the configured commands", got.Enforce)
 	}
 }
 

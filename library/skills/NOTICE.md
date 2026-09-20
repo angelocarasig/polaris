@@ -9,6 +9,7 @@ pstack is at https://github.com/cursor/plugins/tree/main/pstack. Adapted from it
 - `drive`: the `swarm` and `poteto-mode` playbooks
 - `gather`: `blast-radius`, `how` and `why`
 - `review-design`: `architect`, `interrogate`, `statechart` and `blast-radius`
+- `audit`: `no-comments` and its Comment Sicko agent
 
 MIT License
 
@@ -22,7 +23,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## cardea
 
-`review-design` adapts cardea's `panel` skill and its `panel-ux-designer`, `panel-average-chud` and `panel-power-user` agents, as `references/panel-*.md` (the average chud is the average user here).
+Adapted from cardea:
+
+- `review-design`: the `panel` skill and its `panel-ux-designer`, `panel-average-chud` and `panel-power-user` agents, as `references/panel-*.md` (the average chud is the average user here)
+- `audit`: `comment-audit` and `ux-writing`, the latter as `references/ux-writing.md`
 
 MIT License
 

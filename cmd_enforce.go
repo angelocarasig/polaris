@@ -23,7 +23,7 @@ func newEnforceCmd(app *App) *cobra.Command {
 		Use:   "enforce",
 		Short: cmdmeta.Short("enforce"),
 	}
-	cmd.AddCommand(newEnforceHookCmd(app), newEnforceRatchetCmd(app))
+	cmd.AddCommand(newEnforceHookCmd(app), newEnforceRatchetCmd(app), newEnforceCommitsCmd(app))
 	return cmd
 }
 
@@ -43,6 +43,64 @@ func newEnforceHookCmd(app *App) *cobra.Command {
 	}
 }
 
+func newEnforceCommitsCmd(app *App) *cobra.Command {
+	var base, orderID string
+	cmd := &cobra.Command{
+		Use:   "commits",
+		Short: cmdmeta.Short("enforce", "commits"),
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			dir, base, err := enforceDirAndBase(app, base, orderID)
+			if err != nil {
+				return err
+			}
+			findings, err := enforce.CheckCommits(cmd.Context(), dir, base)
+			if err != nil {
+				return err
+			}
+			for _, f := range findings {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s %s: %s\n", shortCommit(f.SHA), f.Subject, f.Problem)
+			}
+			switch len(findings) {
+			case 0:
+				return nil
+			case 1:
+				return fmt.Errorf("commits: 1 commit since base %s breaks the commit rules; reword it", shortCommit(base))
+			}
+			return fmt.Errorf("commits: %d commits since base %s break the commit rules; reword them", len(findings), shortCommit(base))
+		},
+	}
+	cmd.Flags().StringVar(&base, "base", "", "Commit to check from (default: the order's base commit)")
+	cmd.Flags().StringVar(&orderID, "order", "", "Order whose base commit to check from (default: $POLARIS_ORDER_ID)")
+	return cmd
+}
+
+// enforceDirAndBase returns the directory an enforce check runs in (the
+// session's worktree, else the caller's directory) and the commit it
+// compares with: base, else the order's base commit.
+func enforceDirAndBase(app *App, base, orderID string) (string, string, error) {
+	runtimeDir, err := app.RuntimeDir()
+	if err != nil {
+		return "", "", err
+	}
+	dir := strings.TrimSpace(os.Getenv("POLARIS_WORKTREE"))
+	if dir == "" {
+		if dir, err = app.callerDir(); err != nil {
+			return "", "", err
+		}
+	}
+	base = strings.TrimSpace(base)
+	if base == "" {
+		if orderID == "" {
+			orderID = strings.TrimSpace(os.Getenv("POLARIS_ORDER_ID"))
+		}
+		if base, err = orderBaseSHA(runtimeDir, strings.TrimSpace(orderID)); err != nil {
+			return "", "", err
+		}
+	}
+	return dir, base, nil
+}
+
 func newEnforceRatchetCmd(app *App) *cobra.Command {
 	var base, orderID string
 	cmd := &cobra.Command{
@@ -50,26 +108,14 @@ func newEnforceRatchetCmd(app *App) *cobra.Command {
 		Short: cmdmeta.Short("enforce", "ratchet"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			dir, base, err := enforceDirAndBase(app, base, orderID)
+			if err != nil {
+				return err
+			}
 			runtimeDir, err := app.RuntimeDir()
 			if err != nil {
 				return err
 			}
-			dir := strings.TrimSpace(os.Getenv("POLARIS_WORKTREE"))
-			if dir == "" {
-				if dir, err = app.callerDir(); err != nil {
-					return err
-				}
-			}
-			base = strings.TrimSpace(base)
-			if base == "" {
-				if orderID == "" {
-					orderID = strings.TrimSpace(os.Getenv("POLARIS_ORDER_ID"))
-				}
-				if base, err = orderBaseSHA(runtimeDir, strings.TrimSpace(orderID)); err != nil {
-					return err
-				}
-			}
-
 			r := enforce.Ratchet{
 				Patterns:     app.Config.Enforce.Ratchet,
 				Dir:          dir,

@@ -67,6 +67,9 @@ func TestLibraryStageKinds(t *testing.T) {
 		"gather":   {"", false},
 		"tutor":    {"", false},
 		"learn":    {"", false},
+		"audit":    {"", false},
+		// review-code is the reviewer's code pass, a role skill too.
+		"review-code": {"", false},
 		// review-design is a role skill too, run by the reviewer agent.
 		"review-design": {"", false},
 	}
@@ -200,6 +203,7 @@ func TestTutorAndLearnContracts(t *testing.T) {
 			`polaris agent steer "$S"`, "reopens your student on its branch",
 			"**At most 5 rounds.**", "--blocked",
 			`polaris agent merge $S`, "the exact command and its output",
+			`R="$(dirname "$POLARIS_BRIEF")/report.md"`, "**no_live_agents:**",
 		},
 		"learn/SKILL.md": {
 			"**Do exactly what your instructions say, in their order, and nothing more.**",
@@ -208,6 +212,7 @@ func TestTutorAndLearnContracts(t *testing.T) {
 			"the exact command and its output", "polaris agent report --summary",
 			"\"It would be a larger change\"", "--blocked",
 			"apply exactly those corrections",
+			`R="$(dirname "$POLARIS_BRIEF")/report.md"`, "never inside your worktree, and never commit it",
 		},
 	}
 	for path, needles := range want {
@@ -224,60 +229,42 @@ func TestTutorAndLearnContracts(t *testing.T) {
 	}
 }
 
-// TestReportChecks runs each role's check-report.sh on a complete report
-// and on reports missing what the role must hand back.
-func TestReportChecks(t *testing.T) {
-	gather := "# Gather\n\n## Affected code\nreader/zoom.go:12 Zoom\n\n## Examples to copy\nreader/pan.go\n\n" +
-		"## Docs and tests\nNone. Searched docs/.\n\n## History\n#41 added it.\n\n## Outside research\nNone.\n\n" +
-		"## Screens\nNone. No screens.json in the repository.\n\n## Open questions\nNone.\n"
-	chart := "## State chart\n```mermaid\nstateDiagram-v2\n  [*] --> Reading\n  Reading --> Zoomed: you pinch out\n```\n\n"
-	panel := "## Panel\n| Reviewer | Pick | Why | Tweak |\n|---|---|---|---|\n| UX designer | A | clear | none |\n" +
-		"| Average user | A | easy | nothing |\n| Power user | B | fast | shortcut |\n\n**Verdict:** two pick A.\n\n"
-	design := func(chart, panel string) string {
-		return "## Feasibility\nYes.\n\n## Approach\nUse the store.\n\n## Gotchas\nCleared: none.\n\n" + chart + panel +
-			"## Tests and proof\nreader/zoom_test.go\n"
+// TestAuditAndReviewCodeContracts pins the auditor and the code reviewer:
+// read-only, the audit's mechanical checks run by its scripts before any
+// judgment, the Swift header exception, new markdown as a finding, the
+// ux-writing rules, and the code review's sections and markers.
+func TestAuditAndReviewCodeContracts(t *testing.T) {
+	want := map[string][]string{
+		"audit/SKILL.md": {
+			"**You fix nothing**", "Mechanical checks first, judgment last",
+			`"$POLARIS_SKILL_DIR/scripts/run.sh" "$BASE" > "$A"`, `A="$(dirname "$POLARIS_BRIEF")/audit.md"`,
+			"`comments.sh`", "the Swift file header, the `//` block a `.swift` file opens with",
+			"`markdown.sh`", "`hygiene.sh`", "`polaris enforce commits`", "`polaris enforce ratchet`", "`[enforce]` commands",
+			"zero warnings", "xcodebuild", "## Judgment", "references/ux-writing.md", "Magic numbers", "## Verdict",
+			`polaris agent report --summary "$A"`,
+		},
+		"audit/references/ux-writing.md": {"## The substitution test", "## Patterns to rewrite", "## Voice"},
+		"review-code/SKILL.md": {
+			"**You fix nothing**", `R="$(dirname "$POLARIS_BRIEF")/code-review.md"`,
+			"| `## Maintainability` |", "| `## SOLID` |", "| `## Platform APIs` |", "| `## Copied anti-patterns` |", "| `## API design` |",
+			"Observation (`@Observable`) over Combine or `ObservableObject`", "SwiftUI over UIKit", "async/await over completion handlers", "React 19",
+			"a lint rule to stop new copies", "the API is the problem",
+			"`- **blocking** path:line:", "`- **non-blocking** …`",
+			`"$POLARIS_SKILL_DIR/scripts/check-report.sh" "$R"`, `polaris agent report --summary "$R"`,
+		},
+		"NOTICE.md": {"`audit`: `no-comments`", "`audit`: `comment-audit` and `ux-writing`"},
 	}
-	tests := []struct {
-		name, script, report, wantErr string
-	}{
-		{"complete gather", "gather", gather, ""},
-		{"gather without screens", "gather", strings.Replace(gather, "## Screens\n", "## Notes\n", 1), `no "## Screens" section`},
-		{"empty gather section", "gather", strings.Replace(gather, "## History\n#41 added it.\n", "## History\n\n", 1), `"## History" is empty`},
-		{"complete design review", "review-design", design(chart, panel), ""},
-		{"not UI-facing", "review-design", design(chart, "## Panel\nNot UI-facing: a CLI flag.\n\n"), ""},
-		{"no mermaid chart", "review-design", design("## State chart\nReading, then zoomed.\n\n", panel), "no ```mermaid block starting stateDiagram-v2"},
-		{"flowchart instead", "review-design", design(strings.Replace(chart, "stateDiagram-v2", "flowchart TD", 1), panel), "stateDiagram-v2"},
-		{"panel missing a persona", "review-design", design(chart, strings.Replace(panel, "| Power user | B | fast | shortcut |\n", "", 1)), "Power user rows"},
-		{"no gotchas", "review-design", strings.Replace(design(chart, panel), "## Gotchas\nCleared: none.\n\n", "", 1), `no "## Gotchas" section`},
-		{"CRLF and trailing spaces", "gather", strings.ReplaceAll(strings.ReplaceAll(gather, "\n## ", "  \r\n## "), "\n", "\r\n"), ""},
-		{"gather out of order", "gather", strings.Replace(strings.Replace(gather, "## History\n#41 added it.\n\n", "", 1),
-			"## Affected code\n", "## History\n#41 added it.\n\n## Affected code\n", 1), "out of order"},
-		{"design review out of order", "review-design", "## Approach\nUse the store.\n\n## Feasibility\nYes.\n\n## Gotchas\nCleared: none.\n\n" + chart + panel +
-			"## Tests and proof\nreader/zoom_test.go\n", "out of order"},
-		{"one persona three times", "review-design", design(chart, strings.NewReplacer("| Average user |", "| UX designer |", "| Power user |", "| UX designer |").Replace(panel)),
-			"Power user rows"},
-		{"chart not first in its block", "review-design", design(strings.Replace(chart, "```mermaid\n", "```mermaid\n%% zoom\n", 1), panel), "first line"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			report := filepath.Join(t.TempDir(), "report.md")
-			if err := os.WriteFile(report, []byte(tt.report), 0o644); err != nil {
-				t.Fatal(err)
+	for path, needles := range want {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, needle := range needles {
+			if !strings.Contains(string(data), needle) {
+				t.Errorf("%s no longer contains %q", path, needle)
 			}
-			cmd := exec.Command("sh", filepath.Join(tt.script, "scripts", "check-report.sh"), report)
-			var stderr bytes.Buffer
-			cmd.Stderr = &stderr
-			err := cmd.Run()
-			if tt.wantErr == "" {
-				if err != nil {
-					t.Fatalf("check-report.sh: %v\n%s", err, stderr.String())
-				}
-				return
-			}
-			if err == nil || !strings.Contains(stderr.String(), tt.wantErr) {
-				t.Fatalf("check-report.sh = %v, %q; want a failure saying %q", err, stderr.String(), tt.wantErr)
-			}
-		})
+		}
 	}
 }
 

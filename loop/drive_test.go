@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/paths"
+	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/proof"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
@@ -223,6 +225,29 @@ func TestOrderReadyRefusesUnfinishedWork(t *testing.T) {
 	env.registerProof(t, time.Now())
 	if ack := ready(); ack.Status != "ok" {
 		t.Fatalf("order ready with everything finished: %s", ack.Message)
+	}
+}
+
+// TestDriverEndingWithLiveAgentsFailsTheStage does not complete a drive
+// stage whose driver said ready while an agent is somehow still live: the
+// order is not done, and the failure names the agents.
+func TestDriverEndingWithLiveAgentsFailsTheStage(t *testing.T) {
+	env, driver := newDriveEnv(t)
+	env.spawn(t, "a", "sub")
+	env.cycle(t)
+	// Recorded directly: order ready itself refuses while an agent is live.
+	if err := env.loop.emitOrderEvent(ingest.EventDriverReady, reducer.DriverReadyPayload{OrderID: "42", SessionID: driver.id}); err != nil {
+		t.Fatal(err)
+	}
+	driver.complete("completed")
+	env.cycle(t)
+	stage := env.loop.canonical.Orders["42"].Stages[0]
+	if stage.Status == state.StageCompleted {
+		t.Fatal("drive stage completed with a live agent")
+	}
+	last := stage.Attempts[len(stage.Attempts)-1]
+	if !strings.Contains(last.Error, "live agents") || !strings.Contains(last.Error, "a (student, running)") {
+		t.Fatalf("last attempt error = %q, want the live agents named", last.Error)
 	}
 }
 

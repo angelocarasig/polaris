@@ -243,6 +243,11 @@ export interface AgentView {
   brief_path?: string;
   report_path?: string;
   goal?: string;
+  /**
+   * SpawnedBy is the agent that spawned this one, such as a student's
+   * teacher; empty for the driver.
+   */
+  spawned_by?: string;
   requested_at: string;
   started_at?: string;
   last_activity: string;

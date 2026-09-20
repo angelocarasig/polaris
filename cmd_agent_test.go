@@ -468,6 +468,32 @@ func TestAgentWatchReturnsWithinItsBound(t *testing.T) {
 	}
 }
 
+// TestAgentCommandsNameTheirCaller sends the calling agent's ID with the
+// agent commands it runs, so the loop records a teacher as its student's
+// spawner and knows who reopens an agent; the driver sends none.
+func TestAgentCommandsNameTheirCaller(t *testing.T) {
+	for _, args := range [][]string{
+		{"spawn", "--id", "student-1", "--role", "student", "--skill", "learn", "--model", "m", "--goal", "g", "--branch", "sub"},
+		{"steer", "student-1", "rename it"},
+		{"discard", "student-1", "--reject"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			s := newAgentCLISession(t)
+			t.Setenv("POLARIS_AGENT_ID", "tutor-1")
+			f := startFakeLoop(t, s.runtimeDir, okAck(`{}`))
+			if out, err := runAgentCmd(t, args...); err != nil {
+				t.Fatalf("%v: %v\n%s", args, err, out)
+			}
+			if cmd := f.only(t); cmd.Caller != "tutor-1" {
+				t.Fatalf("command = %+v, want caller tutor-1", cmd)
+			}
+			if args[0] == "discard" && !f.only(t).Reject {
+				t.Fatal("discard --reject sent no reject")
+			}
+		})
+	}
+}
+
 // TestAgentWatchByAnAgentWatchesOnlyItsAgents lets an agent, such as a
 // teacher, watch only the agents it names, from a token of its own: it
 // is not woken by the driver's other agents, and the loop saves its token

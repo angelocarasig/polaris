@@ -1,0 +1,2 @@
+db/002_zoom.sql:1: -- adds the zoom column
+db/002_zoom.sql:2: alter table pages add zoom real; -- per page

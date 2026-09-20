@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/angelocarasig/polaris/internal/reducer"
@@ -35,8 +36,9 @@ type Status struct {
 }
 
 // Read returns the agents of an order, in request order, from canonical
-// state in runtimeDir and each session's meta.json.
-func Read(runtimeDir, orderID string) ([]Status, error) {
+// state in runtimeDir and each session's meta.json; only those named in
+// only, when any are, such as a teacher watching its student.
+func Read(runtimeDir, orderID string, only ...string) ([]Status, error) {
 	snapshot, err := reducer.ReadSnapshot(filepath.Join(runtimeDir, "state.snapshot.json"))
 	if err != nil {
 		return nil, err
@@ -47,6 +49,9 @@ func Read(runtimeDir, orderID string) ([]Status, error) {
 	}
 	statuses := make([]Status, 0, len(order.Agents))
 	for _, a := range order.Agents {
+		if len(only) > 0 && !slices.Contains(only, a.ID) {
+			continue
+		}
 		s := Status{
 			ID: a.ID, Role: a.Role, Skill: a.Skill, Model: a.Model, Status: string(a.Status),
 			SessionID: a.SessionID, Branch: a.Branch, Worktree: a.Worktree, Goal: a.Goal,

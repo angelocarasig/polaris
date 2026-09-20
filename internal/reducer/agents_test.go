@@ -480,6 +480,102 @@ func TestAgentReopenedQueuesTheAgentWithItsCorrections(t *testing.T) {
 	}
 }
 
+// TestAgentRecordsItsSpawner records which agent spawned an agent, empty
+// for the driver, and refuses a spawner the order does not have.
+func TestAgentRecordsItsSpawner(t *testing.T) {
+	current := reduceAll(t, agentOrder(),
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("tutor-1", map[string]any{"role": "teacher"})),
+		agentEvent(2, ingest.EventAgentRequested, requestAgent("student-1", map[string]any{"branch": "sub", "spawned_by": "tutor-1"})),
+	)
+	if got := agentByID(t, current, "student-1").SpawnedBy; got != "tutor-1" {
+		t.Fatalf("student-1 spawned by %q, want tutor-1", got)
+	}
+	if got := agentByID(t, current, "tutor-1").SpawnedBy; got != "" {
+		t.Fatalf("tutor-1 spawned by %q, want the driver (empty)", got)
+	}
+	_, _, err := Reduce(current, agentEvent(3, ingest.EventAgentRequested, requestAgent("student-2", map[string]any{"branch": "sub", "spawned_by": "ghost"})))
+	if err == nil || !strings.Contains(err.Error(), `spawned by "ghost"`) {
+		t.Fatalf("spawn by an agent the order lacks: %v", err)
+	}
+}
+
+// TestOnlyTheSpawnerOrTheDriverReopens lets an agent's spawner, its
+// teacher, or the driver reopen it, and refuses any other agent.
+func TestOnlyTheSpawnerOrTheDriverReopens(t *testing.T) {
+	current := reduceAll(t, agentOrder(),
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("tutor-1", map[string]any{"role": "teacher"})),
+		agentEvent(2, ingest.EventAgentRequested, requestAgent("tutor-2", map[string]any{"role": "teacher"})),
+		agentEvent(3, ingest.EventAgentRequested, requestAgent("student-1", map[string]any{"branch": "sub", "spawned_by": "tutor-1"})),
+		agentEvent(4, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-1", "worktree": "w"}),
+		agentEvent(5, ingest.EventAgentReported, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "report_path": "/r.md"}),
+		agentEvent(6, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-1"}),
+	)
+	reopen := func(caller string) error {
+		_, _, err := Reduce(current, agentEvent(7, ingest.EventAgentReopened, map[string]any{
+			"order_id": agentOrderID, "agent_id": "student-1", "reason": "fix it", "caller": caller,
+		}))
+		return err
+	}
+	if err := reopen("tutor-2"); err == nil || !strings.Contains(err.Error(), "only tutor-1 or the driver may reopen it") {
+		t.Fatalf("reopen by tutor-2: %v", err)
+	}
+	for _, caller := range []string{"tutor-1", ""} {
+		if err := reopen(caller); err != nil {
+			t.Fatalf("reopen by %q: %v", caller, err)
+		}
+	}
+}
+
+// TestAgentReopenedResetsTheResumeBudget gives each correction round its
+// own resumes: a reopened agent starts again from none.
+func TestAgentReopenedResetsTheResumeBudget(t *testing.T) {
+	current := reduceAll(t, agentOrder(),
+		agentEvent(1, ingest.EventAgentRequested, requestAgent("student-1", subBranch)),
+		agentEvent(2, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-1", "worktree": "w"}),
+		agentEvent(3, ingest.EventAgentResumed, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-2"}),
+		agentEvent(4, ingest.EventAgentResumed, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-3"}),
+		agentEvent(5, ingest.EventAgentReported, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "report_path": "/r.md"}),
+		agentEvent(6, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s-3"}),
+	)
+	if got := agentByID(t, current, "student-1").Resumes; got != 2 {
+		t.Fatalf("resumes before the reopen = %d, want 2", got)
+	}
+	current = reduceAll(t, current, agentEvent(7, ingest.EventAgentReopened, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "reason": "fix it"}))
+	if got := agentByID(t, current, "student-1").Resumes; got != 0 {
+		t.Fatalf("resumes after the reopen = %d, want 0", got)
+	}
+}
+
+// TestNoNewAgentsOnceTheDriverIsReady refuses to spawn or reopen an agent
+// once the order's current driver has run polaris order ready; a later
+// round's driver, a new session, may again.
+func TestNoNewAgentsOnceTheDriverIsReady(t *testing.T) {
+	current := doneStudent(t)
+	order := current.Orders[agentOrderID]
+	order.Stages[0].Kind = state.StageKindDrive
+	current.Orders[agentOrderID] = order
+	current = reduceAll(t, current, agentEvent(10, ingest.EventDriverReady, map[string]any{"order_id": agentOrderID, "session_id": "s-driver"}))
+	if _, _, err := Reduce(current, agentEvent(11, ingest.EventAgentRequested, requestAgent("student-2", subBranch))); err == nil ||
+		!strings.Contains(err.Error(), "polaris order ready") {
+		t.Fatalf("spawn after order ready: %v", err)
+	}
+	if _, _, err := Reduce(current, agentEvent(11, ingest.EventAgentReopened, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "reason": "x"})); err == nil ||
+		!strings.Contains(err.Error(), "polaris order ready") {
+		t.Fatalf("reopen after order ready: %v", err)
+	}
+
+	// Rework: a new drive stage runs another driver session.
+	order = current.Orders[agentOrderID]
+	order.Stages[0].Status = state.StageCompleted
+	rework := stageNode(1, "drive", "", state.StageRunning)
+	rework.Kind = state.StageKindDrive
+	rework.ReviewRound = 1
+	rework.Attempts = []state.AttemptNode{{AttemptID: agentOrderID + "-1-attempt-0", SessionID: "s-driver-2", Status: state.AttemptRunning}}
+	order.Stages = append(order.Stages, rework)
+	current.Orders[agentOrderID] = order
+	reduceAll(t, current, agentEvent(12, ingest.EventAgentRequested, requestAgent("student-2", subBranch)))
+}
+
 // TestAgentReopenedRefusals refuses to reopen an agent that is live or
 // that failed or was stopped (spawn it again instead), one with no message,
 // and one past the order's cap of live agents.

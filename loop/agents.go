@@ -754,6 +754,7 @@ func (l *Loop) controlAgentSpawn(cmd ControlCommand) (any, error) {
 	if err := l.emitOrderEvent(ingest.EventAgentRequested, reducer.AgentRequestedPayload{
 		OrderID: order.OrderID, AgentID: id, Role: cmd.Role, Skill: cmd.Skill, Model: cmd.Model, Effort: cmd.Effort,
 		Branch: cmd.Branch, BriefPath: briefPath, Goal: cmd.Goal, Criteria: cmd.Criteria, AllowMarkdown: cmd.AllowMarkdown,
+		SpawnedBy: strings.TrimSpace(cmd.Caller),
 	}); err != nil {
 		return nil, err
 	}
@@ -805,7 +806,9 @@ func (l *Loop) controlAgentSteer(cmd ControlCommand) error {
 	if order, err := l.liveOrderForAgents(cmd.OrderID); err == nil {
 		ref := state.AgentRef{OrderID: order.OrderID, AgentID: strings.TrimSpace(cmd.AgentID)}
 		if agent, ok := l.canonicalAgent(ref); ok && agent.Status == state.AgentDone {
-			if err := l.emitOrderEvent(ingest.EventAgentReopened, reducer.AgentEventPayload{OrderID: ref.OrderID, AgentID: ref.AgentID, Reason: prompt}); err != nil {
+			if err := l.emitOrderEvent(ingest.EventAgentReopened, reducer.AgentEventPayload{
+				OrderID: ref.OrderID, AgentID: ref.AgentID, Reason: prompt, Caller: strings.TrimSpace(cmd.Caller),
+			}); err != nil {
 				return err
 			}
 			return l.writeProjectionState()
@@ -846,67 +849,6 @@ func (l *Loop) controlAgentStop(cmd ControlCommand) error {
 		return err
 	}
 	return l.writeProjectionState()
-}
-
-// controlAgentDiscard gives up a failed or stopped agent's sub-branch
-// work: it removes the agent's worktree and deletes its branch, logs it in
-// the order's log.md, and marks the agent discarded, so order ready no
-// longer counts its commits. It refuses a live agent (stop it first), a
-// done one (merge it), one on the order branch, one whose stopped session
-// is still leaving its worktree, and a worktree with uncommitted changes
-// unless cmd.Force.
-func (l *Loop) controlAgentDiscard(cmd ControlCommand) (any, error) {
-	order, err := l.liveOrderForAgents(cmd.OrderID)
-	if err != nil {
-		return nil, err
-	}
-	ref := state.AgentRef{OrderID: order.OrderID, AgentID: strings.TrimSpace(cmd.AgentID)}
-	agent, ok := l.canonicalAgent(ref)
-	if !ok {
-		return nil, fmt.Errorf("agent %q not found in order %s", ref.AgentID, order.OrderID)
-	}
-	switch {
-	case agent.Status.IsLive():
-		return nil, fmt.Errorf("agent %s is %s; stop it first with polaris agent stop %s", agent.ID, agent.Status, agent.ID)
-	case agent.Status == state.AgentDone:
-		return nil, fmt.Errorf("agent %s is done; merge its work with polaris agent merge %s", agent.ID, agent.ID)
-	case order.Delivery == nil || agent.Branch == "" || agent.Branch == order.Delivery.Branch || agent.Worktree == "":
-		return nil, fmt.Errorf("agent %s works on the order branch and has no sub-branch to discard", agent.ID)
-	}
-	result := map[string]string{"agent_id": agent.ID, "worktree": agent.Worktree, "branch": agent.Branch}
-	if agent.Discarded {
-		return result, nil
-	}
-	for _, retiring := range l.agents.retiring {
-		if retiring.worktree == agent.Worktree {
-			return nil, fmt.Errorf("agent %s's session is still stopping in %s; discard it once it has ended", agent.ID, agent.Worktree)
-		}
-	}
-	if _, err := os.Stat(l.worktreePath(agent.Worktree)); err == nil {
-		dirty, err := l.deps.Worktree.Status(agent.Worktree)
-		if err != nil {
-			return nil, fmt.Errorf("read %s's changes: %w", agent.Worktree, err)
-		}
-		if len(dirty) > 0 && !cmd.Force {
-			return nil, fmt.Errorf("agent %s's worktree %s has uncommitted changes (%s); discard with --force to drop them",
-				agent.ID, agent.Worktree, strings.Join(dirty, ", "))
-		}
-		if err := l.deps.Worktree.Cleanup(agent.Worktree, worktree.CleanupOpts{Force: true, KeepBranch: true}); err != nil {
-			return nil, fmt.Errorf("remove worktree %s: %w", agent.Worktree, err)
-		}
-	}
-	if err := l.deps.Worktree.DeleteBranch(agent.Branch); err != nil {
-		return nil, fmt.Errorf("delete branch %s: %w", agent.Branch, err)
-	}
-	if err := l.emitOrderEvent(ingest.EventAgentDiscarded, reducer.AgentEventPayload{OrderID: ref.OrderID, AgentID: ref.AgentID}); err != nil {
-		return nil, err
-	}
-	line := fmt.Sprintf("- %s polaris: discarded %s (%s, %s): removed its worktree %s and its branch %s, unmerged.\n",
-		l.deps.Now().UTC().Format(time.RFC3339), agent.ID, agent.Role, agent.Status, agent.Worktree, agent.Branch)
-	if err := appendFile(agentwatch.LogPath(l.runtimeDir, order.OrderID), line); err != nil {
-		l.logger.Warn("append to order log failed", "order", order.OrderID, "error", err)
-	}
-	return result, l.writeProjectionState()
 }
 
 // controlAgentReport registers a running agent's report.

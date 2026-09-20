@@ -1,0 +1,2 @@
+Reader/Info.plist:4: <!-- zoom limit -->
+web/index.html:3: <!-- the page shell -->

@@ -1,0 +1,2 @@
+scripts/build.sh:2: # Builds the app.
+scripts/build.sh:6: echo "$count" # length of the first argument

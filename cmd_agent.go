@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -66,6 +65,8 @@ func sendAgentControl(app *App, cmd *cobra.Command, control loop.ControlCommand)
 	if err != nil {
 		return err
 	}
+	// The loop records an agent's spawner and checks who reopens it.
+	control.Caller = strings.TrimSpace(os.Getenv("POLARIS_AGENT_ID"))
 	ack, err := loop.SendControl(cmd.Context(), runtimeDir, control, controlWait)
 	if err != nil {
 		return err
@@ -252,19 +253,7 @@ func newAgentWatchCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			read := func() ([]agent.Status, error) {
-				all, err := agent.Read(runtimeDir, orderID)
-				if err != nil || len(only) == 0 {
-					return all, err
-				}
-				var picked []agent.Status
-				for _, s := range all {
-					if slices.Contains(only, s.ID) {
-						picked = append(picked, s)
-					}
-				}
-				return picked, nil
-			}
+			read := func() ([]agent.Status, error) { return agent.Read(runtimeDir, orderID, only...) }
 			result, err := agent.Watch(cmd.Context(), read, agent.SystemClock{}, first, longest, since)
 			if err != nil {
 				return err
@@ -292,7 +281,7 @@ func newAgentWatchCmd(app *App) *cobra.Command {
 
 func newAgentDiscardCmd(app *App) *cobra.Command {
 	var order string
-	var force bool
+	var force, reject bool
 	cmd := &cobra.Command{
 		Use:   "discard <id>",
 		Short: cmdmeta.Short("agent", "discard"),
@@ -303,12 +292,13 @@ func newAgentDiscardCmd(app *App) *cobra.Command {
 				return err
 			}
 			return sendAgentControl(app, cmd, loop.ControlCommand{
-				Action: "agent-discard", OrderID: orderID, AgentID: strings.TrimSpace(args[0]), Force: force,
+				Action: "agent-discard", OrderID: orderID, AgentID: strings.TrimSpace(args[0]), Force: force, Reject: reject,
 			})
 		},
 	}
 	orderFlag(cmd, &order)
 	cmd.Flags().BoolVar(&force, "force", false, "Drop the worktree's uncommitted changes too")
+	cmd.Flags().BoolVar(&reject, "reject", false, "Reject a done agent's unmerged work and discard it")
 	return cmd
 }
 

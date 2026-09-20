@@ -149,7 +149,7 @@ A driver acts on its order's role agents only through these. They read ` + "`POL
 | ` + "`polaris agent stop <id> [--reason <text>]`" + ` | Stop an agent and its session |
 | ` + "`polaris agent watch [--min 30s --max 9m] [--since <token>] [--agent <id>]`" + ` | Wait once (at most 9 minutes) for an agent to change status or stall, or print ` + "`nothing_changed`" + `; call it again in a loop. Each watch carries on from the last (the loop saves its ` + "`token`" + `, one per watcher: the driver's, or the calling agent's; ` + "`--since`" + ` overrides it), so it keeps backing off and reports nothing twice. ` + "`--agent`" + ` watches only the agents named |
 | ` + "`polaris agent merge <id>`" + ` | Merge an agent's sub-branch into the order branch; a conflict lists the files |
-| ` + "`polaris agent discard <id> [--force]`" + ` | Remove a failed or stopped agent's sub-branch and worktree, unmerged, and log it; order ready stops counting its commits |
+| ` + "`polaris agent discard <id> [--force] [--reject]`" + ` | Remove a failed or stopped agent's sub-branch and worktree, unmerged, and log it; ` + "`--reject`" + ` does so for a done agent's unmerged work. Order ready stops counting its commits |
 | ` + "`polaris agent report --summary <file> [--blocked]`" + ` | Register the calling agent's report (` + "`POLARIS_AGENT_ID`" + `) |
 | ` + "`polaris order ready`" + ` | The driver's last step: its drive stage completes when its session ends, and the order goes to review. A driver session that ends without it fails the stage |
 
@@ -181,6 +181,7 @@ Polaris installs Claude Code hooks in every local Claude session it starts. Afte
 | ` + "`polaris enforce ratchet`" + ` | Count each ` + "`[[enforce.ratchet]]`" + ` pattern and fail when one occurs more often than at the order's base commit |
 | ` + "`polaris enforce ratchet --base <sha>`" + ` | Compare with a specific commit |
 | ` + "`polaris enforce ratchet --order <id>`" + ` | Compare with another order's base commit |
+| ` + "`polaris enforce commits [--base <sha>]`" + ` | Fail when a commit since the order's base breaks the one-line format or mentions AI |
 
 Full CLI reference: docs/reference/cli.md
 

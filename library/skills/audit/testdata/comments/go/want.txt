@@ -1,0 +1,2 @@
+zoom/zoom.go:12: // Scale doubles x.
+zoom/zoom.go:13: func Scale(x int) int { return x * 2 /* fast path */ }

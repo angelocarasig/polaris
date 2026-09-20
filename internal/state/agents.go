@@ -83,6 +83,9 @@ type AgentNode struct {
 	// Resumes counts the sessions started because the one before exited
 	// without a report, for this request.
 	Resumes int `json:"resumes"`
+	// SpawnedBy is the agent that spawned this one, such as a student's
+	// teacher; empty for the driver. Only it or the driver may reopen it.
+	SpawnedBy string `json:"spawned_by"`
 	// Discarded marks a failed or stopped agent whose sub-branch work the
 	// driver gave up on: its worktree and branch were removed, and order
 	// ready does not count its commits.
@@ -251,6 +254,23 @@ var readOnlyRoles = map[string]bool{"gatherer": true, "reviewer": true, "auditor
 // Polaris does not know counts as a writer.
 func WritesCode(role string) bool {
 	return !readOnlyRoles[strings.TrimSpace(role)]
+}
+
+// DriverReady reports whether the order's current driver, the session of
+// its latest drive stage, has run `polaris order ready`. A later round's
+// drive stage runs another session, which is not ready until it says so.
+func (o OrderNode) DriverReady() bool {
+	if o.Driver == nil || o.Driver.Status != AgentDone {
+		return false
+	}
+	for i := len(o.Stages) - 1; i >= 0; i-- {
+		if o.Stages[i].Kind != StageKindDrive {
+			continue
+		}
+		attempts := o.Stages[i].Attempts
+		return len(attempts) > 0 && attempts[len(attempts)-1].SessionID == o.Driver.SessionID
+	}
+	return false
 }
 
 // OrderBranchWriter returns the order's live writer on the order branch.
