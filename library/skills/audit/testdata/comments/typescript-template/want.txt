@@ -1,0 +1,3 @@
+page.ts:7: /*
+page.ts:8: * a real block
+page.ts:9: */

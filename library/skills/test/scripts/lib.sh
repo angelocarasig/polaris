@@ -38,18 +38,24 @@ signing_args() {
 	esac
 }
 
-# load_config reads `polaris proof config --json` and sets ORDER, STATE_DIR,
-# BASELINE_DIR, HAS_IOS, the IOS_* settings, SIGNING_ARGS, WORKTREE, WORK
-# (this order's outputs), RAW (recorded tool outputs) and DERIVED
-# (xcodebuild's folder, shared with verify-ios).
+# load_config reads `polaris proof config --json` and sets ORDER, HOLDER,
+# STATE_DIR, BASELINE_DIR, HAS_IOS, the IOS_* settings, SIGNING_ARGS,
+# WORKTREE, WORK (this order's outputs), RAW (recorded tool outputs),
+# SIM_WORK (the pilot skill's sim.sh folder for this holder: its lease and
+# udid) and DERIVED (xcodebuild's folder for this holder, which sim.sh down
+# removes). HOLDER is POLARIS_AGENT_ID, else POLARIS_TASK_KEY, as in the
+# pilot skill's lib.sh: keep them in step.
 load_config() {
-	local json dir
+	local json dir name
 	need jq "$POLARIS_BIN"
 	ORDER=${POLARIS_ORDER_ID:-}
 	[ -n "$ORDER" ] || die "POLARIS_ORDER_ID is not set: run inside a Polaris session"
-	case "$ORDER" in
-	*[!A-Za-z0-9._-]* | .* | -*) die "POLARIS_ORDER_ID $ORDER is not a safe directory name" ;;
-	esac
+	HOLDER=${POLARIS_AGENT_ID:-${POLARIS_TASK_KEY:-}}
+	for name in "$ORDER" "$HOLDER"; do
+		case "$name" in
+		*[!A-Za-z0-9._-]* | .* | -*) die "\"$name\" is not a safe directory name" ;;
+		esac
+	done
 	json=$("$POLARIS_BIN" proof config --json) || die "polaris proof config --json failed"
 	STATE_DIR=$(jq -r '.state_dir' <<<"$json")
 	BASELINE_DIR=$(jq -r '.baseline_dir' <<<"$json")
@@ -69,7 +75,8 @@ load_config() {
 	WORKTREE=${POLARIS_WORKTREE:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}
 	WORK="$STATE_DIR/test-proof/$ORDER"
 	RAW="$WORK/raw"
-	DERIVED="$STATE_DIR/derived/$ORDER"
+	SIM_WORK="$STATE_DIR/pilot/$ORDER/$HOLDER"
+	DERIVED="$STATE_DIR/derived/$ORDER/$HOLDER"
 	mkdir -p "$WORK"
 }
 

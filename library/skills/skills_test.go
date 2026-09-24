@@ -146,7 +146,7 @@ func TestGatherAndReviewDesignContracts(t *testing.T) {
 			`"$POLARIS_SKILL_DIR/scripts/check-report.sh" "$G"`, `polaris agent report --summary "$G"`,
 			"Cite a real `file:line` for every claim", "Never invent a caller or an API",
 			"Never point at legacy code", "`Inference:`", "`Unverified:`",
-			"git ls-files '*screens.json'",
+			"`polaris proof config --json`", "`feature_map`", "`polaris proof map path <screen>`",
 		},
 		"review-design/SKILL.md": {
 			"**you never edit product code or commit.**",
@@ -301,6 +301,7 @@ func TestDriveContract(t *testing.T) {
 		"`polaris agent merge <student>`", "`polaris agent discard <id>`",
 		"**If `plan.md` or `log.md` already exist, carry on from them**", "`polaris agent status`",
 		"run step 6, then step 7", "`polaris order ready`",
+		"a guard against mistakes between cooperating agents, not security",
 	} {
 		if !strings.Contains(text, needle) {
 			t.Errorf("drive/SKILL.md no longer contains %q", needle)
@@ -583,6 +584,7 @@ func runTestProof(t *testing.T, f fakePolaris, worktree, script string, args ...
 	cmd.Env = append(os.Environ(),
 		"POLARIS_BIN="+f.bin,
 		"POLARIS_ORDER_ID=ord-1",
+		"POLARIS_AGENT_ID=tester-1",
 		"POLARIS_WORKTREE="+worktree,
 	)
 	var so, se bytes.Buffer
@@ -770,12 +772,12 @@ func TestIOSSigningArgs(t *testing.T) {
 				f.signing = tt.signing
 				f.setGitHub(t, "origin", "main")
 				argsFile := fakeXcode(t)
-				udidDir := filepath.Join(f.state, "verify-ios", "ord-1")
+				udidDir := filepath.Join(f.state, "pilot", "ord-1", "pilot-1")
 				if err := os.MkdirAll(udidDir, 0o755); err != nil {
 					t.Fatal(err)
 				}
 				writeFile(t, filepath.Join(udidDir, "udid"), "SIM-UDID\n")
-				app := filepath.Join(f.state, "derived", "ord-1", "Build", "Products", "Debug-iphonesimulator", "App.app")
+				app := filepath.Join(f.state, "derived", "ord-1", "pilot-1", "Build", "Products", "Debug-iphonesimulator", "App.app")
 				if err := os.MkdirAll(app, 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -789,6 +791,7 @@ func TestIOSSigningArgs(t *testing.T) {
 				cmd.Env = append(os.Environ(),
 					"POLARIS_BIN="+f.bin,
 					"POLARIS_ORDER_ID=ord-1",
+					"POLARIS_AGENT_ID=pilot-1",
 					"POLARIS_WORKTREE="+t.TempDir(),
 				)
 				if out, err := cmd.CombinedOutput(); err != nil {
@@ -823,11 +826,13 @@ func TestIOSSigningArgs(t *testing.T) {
 	}
 }
 
-// TestVerifyIOSLeasesItsSimulator runs sim.sh up and down against fake
-// polaris, xcrun and axe. up leases a simulator from Polaris, which clones
-// it, and boots it; it never clones or deletes one itself. down releases
-// the lease and removes the order's build output.
-func TestVerifyIOSLeasesItsSimulator(t *testing.T) {
+// TestPilotLeasesASimulatorPerHolder runs sim.sh up and down against fake
+// polaris, xcrun and axe, as two agents of one order. up leases a
+// simulator from Polaris, which clones it, and boots it; it never clones
+// or deletes one itself. Each holder keeps its lease, udid and build
+// output apart, so one's down leaves the other's alone. With no holder,
+// sim.sh refuses.
+func TestPilotLeasesASimulatorPerHolder(t *testing.T) {
 	for _, tool := range []string{"bash", "jq"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not installed", tool)
@@ -837,35 +842,45 @@ func TestVerifyIOSLeasesItsSimulator(t *testing.T) {
 	argsFile := fakeXcode(t)
 	xcrunLog := filepath.Join(filepath.Dir(argsFile), "xcrun.log")
 	writeFile(t, filepath.Join(filepath.Dir(argsFile), "xcrun"), "#!/bin/sh\necho \"$*\" >>'"+xcrunLog+"'\n")
-	derived := filepath.Join(f.state, "derived", "ord-1")
-	if err := os.MkdirAll(derived, 0o755); err != nil {
-		t.Fatal(err)
-	}
 
 	path, err := filepath.Abs(filepath.Join("pilot", "scripts", "sim.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := func(arg string) string {
-		t.Helper()
+	sim := func(holder, arg string) (string, string, error) {
 		cmd := exec.Command("bash", path, arg)
 		cmd.Dir = t.TempDir()
-		cmd.Env = append(os.Environ(), "POLARIS_BIN="+f.bin, "POLARIS_ORDER_ID=ord-1", "POLARIS_TASK_KEY=verify-ios", "VERIFY_IOS_READY_TIMEOUT=5")
+		cmd.Env = append(os.Environ(), "POLARIS_BIN="+f.bin, "POLARIS_ORDER_ID=ord-1", "POLARIS_AGENT_ID="+holder,
+			"POLARIS_TASK_KEY=", "PILOT_READY_TIMEOUT=5")
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
-		if err := cmd.Run(); err != nil {
-			t.Fatalf("sim.sh %s: %v\n%s", arg, err, stderr.String())
+		err := cmd.Run()
+		return strings.TrimSpace(stdout.String()), stderr.String(), err
+	}
+	run := func(holder, arg string) string {
+		t.Helper()
+		out, stderr, err := sim(holder, arg)
+		if err != nil {
+			t.Fatalf("sim.sh %s as %s: %v\n%s", arg, holder, err, stderr)
 		}
-		return strings.TrimSpace(stdout.String())
+		return out
 	}
 
-	if udid := run("up"); udid != "LEASED-UDID" {
-		t.Fatalf("sim.sh up printed %q, want the leased udid", udid)
+	for _, holder := range []string{"pilot-1", "tester-1"} {
+		if udid := run(holder, "up"); udid != "LEASED-UDID" {
+			t.Fatalf("sim.sh up as %s printed %q, want the leased udid", holder, udid)
+		}
+		// Each holder's build, as build.sh would leave it.
+		if err := os.MkdirAll(filepath.Join(f.state, "derived", "ord-1", holder), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	work := filepath.Join(f.state, "verify-ios", "ord-1")
-	for name, want := range map[string]string{"lease": "sim-5", "udid": "LEASED-UDID"} {
-		if data, err := os.ReadFile(filepath.Join(work, name)); err != nil || strings.TrimSpace(string(data)) != want {
-			t.Fatalf("%s file = %q, %v; want %q", name, data, err, want)
+	work := func(holder string) string { return filepath.Join(f.state, "pilot", "ord-1", holder) }
+	for _, holder := range []string{"pilot-1", "tester-1"} {
+		for name, want := range map[string]string{"lease": "sim-5", "udid": "LEASED-UDID"} {
+			if data, err := os.ReadFile(filepath.Join(work(holder), name)); err != nil || strings.TrimSpace(string(data)) != want {
+				t.Fatalf("%s's %s file = %q, %v; want %q", holder, name, data, err, want)
+			}
 		}
 	}
 	xcrunCalls, _ := os.ReadFile(xcrunLog)
@@ -878,21 +893,30 @@ func TestVerifyIOSLeasesItsSimulator(t *testing.T) {
 		}
 	}
 
-	run("down")
+	run("pilot-1", "down")
 	calls, err := os.ReadFile(f.calls)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "sim acquire --wait\nsim release sim-5\n"; string(calls) != want {
+	if want := "sim acquire --wait\nsim acquire --wait\nsim release sim-5\n"; string(calls) != want {
 		t.Fatalf("polaris calls = %q, want %q", calls, want)
 	}
-	for _, gone := range []string{filepath.Join(work, "lease"), filepath.Join(work, "udid"), derived} {
+	for _, gone := range []string{filepath.Join(work("pilot-1"), "lease"), filepath.Join(work("pilot-1"), "udid"), filepath.Join(f.state, "derived", "ord-1", "pilot-1")} {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {
 			t.Fatalf("%s left after sim.sh down", gone)
 		}
 	}
+	for _, kept := range []string{filepath.Join(work("tester-1"), "lease"), filepath.Join(f.state, "derived", "ord-1", "tester-1")} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Fatalf("pilot-1's down removed tester-1's %s: %v", kept, err)
+		}
+	}
 	// down again, with nothing leased, is harmless.
-	run("down")
+	run("pilot-1", "down")
+
+	if _, stderr, err := sim("", "up"); err == nil || !strings.Contains(stderr, "POLARIS_AGENT_ID") {
+		t.Fatalf("sim.sh up with no holder: %v, %q; want a refusal naming POLARIS_AGENT_ID", err, stderr)
+	}
 }
 
 // TestXcresultTestsSerially runs xcodebuild test with parallel testing off,
@@ -905,7 +929,7 @@ func TestXcresultTestsSerially(t *testing.T) {
 	}
 	f := newFakePolaris(t, true)
 	argsFile := fakeXcode(t)
-	udidDir := filepath.Join(f.state, "verify-ios", "ord-1")
+	udidDir := filepath.Join(f.state, "pilot", "ord-1", "tester-1")
 	if err := os.MkdirAll(udidDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

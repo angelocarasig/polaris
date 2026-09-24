@@ -1,0 +1,20 @@
+{
+  "schema": "axe.output.agent-result",
+  "schemaVersion": "1",
+  "didError": false,
+  "nextSteps": [],
+  "data": {
+    "capture": {
+      "type": "runtime-snapshot",
+      "rs": "1",
+      "snapshotID": "SNAP-1",
+      "screenHash": "H1",
+      "totalRows": 7,
+      "targets": [
+        "e5|tap,swipe|cell|Series One||SeriesCard",
+        "e6|tap|button|   ||",
+        "e7|text|image|||Cover"
+      ]
+    }
+  }
+}

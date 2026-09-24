@@ -16,7 +16,7 @@ A="$(dirname "$POLARIS_BRIEF")/audit.md"
 "$POLARIS_SKILL_DIR/scripts/run.sh" "$BASE" > "$A"
 ```
 
-`run.sh` writes the `## Mechanical checks` section, each check with its command and its findings or `clean`:
+`run.sh` writes the `## Mechanical checks` section, each check with its command and its findings or `clean`. The change it judges is the commits from the base to HEAD, plus new files not yet committed; an uncommitted edit of a tracked file is not judged, as it will not ship:
 
 - **No comments** (`comments.sh`): every comment the change adds, with one exception: the Swift file header, the `//` block a `.swift` file opens with (`Created by …`). Any intent worth keeping belongs in a name, a type, a test or a lint rule, never a comment.
 - **New markdown** (`markdown.sh`): every markdown file the change adds, committed or not. A file your brief says was asked for is not a finding; say so beside it.

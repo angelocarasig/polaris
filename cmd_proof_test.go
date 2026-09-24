@@ -306,6 +306,8 @@ func TestProofConfigJSON(t *testing.T) {
 		"base":         "main",
 		// No canonical state here, so the order has no recorded base.
 		"order_base": nil,
+		// Nothing configured and no *screens.json tracked.
+		"feature_map": nil,
 	}
 	for k, v := range want {
 		if gv, ok := got[k]; !ok || gv != v {

@@ -120,8 +120,10 @@ const (
 	// as a teacher's corrections to its student: its next session resumes
 	// its conversation on the same branch, and it must report again.
 	EventAgentReopened EventType = "agent_reopened"
-	// EventAgentDiscarded records that a failed or stopped agent's
-	// sub-branch work was given up: its worktree and branch were removed.
+	// EventAgentDiscarded records that an agent's unmerged sub-branch work
+	// was given up: a failed or stopped agent's, or a finished agent's the
+	// driver rejected. Its worktree and branch were removed, and it cannot
+	// be reopened.
 	EventAgentDiscarded EventType = "agent_discarded"
 	// EventDriverReady records `polaris order ready`: the driver session
 	// named finished the order, so its drive stage completes when it ends.

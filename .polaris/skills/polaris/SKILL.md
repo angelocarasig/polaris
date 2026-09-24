@@ -118,7 +118,9 @@ Run inside an agent session: these read `POLARIS_ORDER_ID` and write to the main
 | `polaris proof add <file> ... --stage <task_key>` | Override the stage (default: `POLARIS_TASK_KEY`) |
 | `polaris proof list` | Print the current order's proof manifest |
 | `polaris proof list --order <id>` | Print another order's manifest |
-| `polaris proof config --json` | Print `ios`, `flows_dir`, `state_dir`, `proof_dir`, `baseline_dir`, `remote` and `base` for skill scripts |
+| `polaris proof config --json` | Print `ios`, `flows_dir`, `state_dir`, `proof_dir`, `baseline_dir`, `remote`, `base`, `enforce`, `order_base` and `feature_map` for skill scripts |
+| `polaris proof map path <screen>` | Print the steps from the feature map's start (or `--from <screen>`) to a screen: gesture, trigger and the screen reached |
+| `polaris proof map check` | Fail naming each broken screen or edge in the feature map |
 
 Relative paths resolve from the directory you run the command in. Each item is stamped with the worktree's `HEAD` and gets `meta.dirty = true` when the worktree has uncommitted changes, so commit before registering proof. Videos and screenshots must be 10 MB or less; `docs` and `quality` take a markdown file.
 

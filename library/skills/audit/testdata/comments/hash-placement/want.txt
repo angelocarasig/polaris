@@ -1,0 +1,4 @@
+config.yml:3: key: value # note
+run.sh:5: echo done # trailing
+run.sh:6: # full line
+tool.py:4: x = 1  # real

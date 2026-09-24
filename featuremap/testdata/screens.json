@@ -1,0 +1,29 @@
+{
+  "app": { "version": "1.0.0", "commit": "abc1234" },
+  "start": "app.launch.loading",
+  "nodes": [
+    { "id": "app.launch.loading", "title": "Launch", "area": "app", "kind": "screen", "state": "loading", "shotVersion": "1.0.0" },
+    { "id": "app.launch.error", "title": "Couldn't Start", "area": "app", "kind": "screen", "state": "error", "shotVersion": "1.0.0" },
+    { "id": "app.tabs.bar", "title": "Tabs", "area": "app", "kind": "screen", "state": "shown", "shotVersion": "1.0.0" },
+    { "id": "app.whats-new", "title": "What's New", "area": "app", "kind": "sheet", "state": "shown", "shotVersion": "1.0.0" },
+    { "id": "library.main.populated", "title": "Library", "area": "library", "kind": "screen", "state": "populated", "shotVersion": "1.0.0" },
+    { "id": "library.series.detail", "title": "Series", "area": "library", "kind": "screen", "state": "loaded", "shotVersion": "1.0.0" },
+    { "id": "reader.page", "title": "Reader", "area": "reader", "kind": "cover", "state": "reading", "shotVersion": "1.0.0" },
+    { "id": "settings.main", "title": "Settings", "area": "settings", "kind": "screen", "state": "shown", "shotVersion": "1.0.0" },
+    { "id": "settings.sources", "title": "Sources", "area": "settings", "kind": "screen", "state": "populated", "shotVersion": "1.0.0" },
+    { "id": "sources.trust.secure", "title": "Trust This Source?", "area": "sources", "kind": "alert", "state": "shown", "shotVersion": "1.0.0" }
+  ],
+  "edges": [
+    { "from": "app.launch.loading", "to": "app.launch.error", "trigger": "Bootstrap fails", "gesture": "auto" },
+    { "from": "app.launch.loading", "to": "app.tabs.bar", "trigger": "Bootstrap finishes", "gesture": "auto" },
+    { "from": "app.launch.loading", "to": "sources.trust.secure", "trigger": "Open a source list link while the app runs", "gesture": "system" },
+    { "from": "app.launch.error", "to": "app.launch.loading", "trigger": "Tap \"Try Again\"", "gesture": "tap" },
+    { "from": "app.tabs.bar", "to": "settings.main", "trigger": "Tap \"Settings\" tab", "gesture": "tap" },
+    { "from": "app.tabs.bar", "to": "library.main.populated", "trigger": "Tap \"Library\" tab", "gesture": "tap" },
+    { "from": "library.main.populated", "to": "library.series.detail", "trigger": "Tap a series card", "gesture": "tap" },
+    { "from": "library.series.detail", "to": "reader.page", "trigger": "Tap \"Read\"", "gesture": "tap" },
+    { "from": "settings.main", "to": "settings.sources", "trigger": "Tap \"Sources\"", "gesture": "tap" },
+    { "from": "settings.sources", "to": "sources.trust.secure", "trigger": "Tap \"Add Source\"", "gesture": "tap" },
+    { "from": "settings.main", "to": "library.main.populated", "trigger": "Tap \"Open Library\"", "gesture": "tap" }
+  ]
+}

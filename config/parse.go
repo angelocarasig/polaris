@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -86,7 +87,30 @@ func parseWithDiagnostics(data []byte) (Config, []ConfigDiagnostic, error) {
 		})
 		config.Proof.IOS = nil
 	}
+	normalizeFeatureMap(&config.Proof.FeatureMap, &diagnostics)
 	return config, diagnostics, nil
+}
+
+// normalizeFeatureMap trims [proof] feature_map and drops, with a warning,
+// a path that is absolute or leaves the project.
+func normalizeFeatureMap(path *string, diagnostics *[]ConfigDiagnostic) {
+	*path = strings.TrimSpace(*path)
+	if *path == "" {
+		return
+	}
+	clean := filepath.Clean(filepath.FromSlash(*path))
+	if !filepath.IsAbs(clean) && filepath.IsLocal(clean) {
+		*path = filepath.ToSlash(clean)
+		return
+	}
+	*diagnostics = append(*diagnostics, ConfigDiagnostic{
+		FieldPath: "proof.feature_map",
+		Message:   fmt.Sprintf("proof.feature_map %q is not a path inside the project; ignored", *path),
+		Severity:  DiagnosticSeverityWarning,
+		Fix:       "Set proof.feature_map to the screens.json path relative to the project root, such as \"Demos/ScreenMap/screens.json\".",
+		Code:      DiagnosticCodeProofFeatureMapInvalid,
+	})
+	*path = ""
 }
 
 // normalizeIOSProof trims and validates [proof.ios] when it is present. It

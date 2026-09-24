@@ -1,10 +1,27 @@
 #!/bin/sh
 # run.sh [base]: runs every mechanical audit check on the change from base (default: the order's recorded base
 # commit) to HEAD and prints the "## Mechanical checks" section of audit.md; exits 1 when any check has findings.
-# Format and lint run in a throwaway worktree at HEAD, so the order's worktree is never touched.
+# Format and lint run in a throwaway worktree at HEAD, so the order's worktree is never touched; it is removed
+# however run.sh ends.
 set -u
 POLARIS_BIN=${POLARIS_BIN:-polaris}
 here=$(cd "$(dirname "$0")" && pwd)
+bt=$(printf '\140')
+fence="$bt$bt$bt"
+tmp=""
+
+# cleanup removes the throwaway worktree and its temporary directory, if there are any.
+cleanup() {
+	[ -n "$tmp" ] || return 0
+	git worktree remove --force "$tmp/head" >/dev/null 2>&1
+	rm -rf "$tmp"
+	git worktree prune >/dev/null 2>&1
+	tmp=""
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+
 command -v jq >/dev/null || {
 	echo "run: jq is not installed" >&2
 	exit 2
@@ -27,61 +44,63 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 failed=0
 # section <title> <command shown> <output> <status>
 section() {
-	printf '\n### %s\n\n`%s`: ' "$1" "$2"
+	printf '\n### %s\n\n%s%s%s: ' "$1" "$bt" "$2" "$bt"
 	if [ "$4" -eq 0 ]; then
 		printf 'clean\n'
 		return
 	fi
 	failed=1
-	printf 'findings\n\n```\n%s\n```\n' "$3"
+	printf 'findings\n\n%s\n%s\n%s\n' "$fence" "$3" "$fence"
 }
 
-# matches <glob> <path>: the ratchet's glob rule; a glob with no slash
-# matches the file name, one with a slash the whole path.
-matches() {
-	[ -z "$1" ] && return 0
-	case "$1" in
-	(*/*) target=$2 ;;
-	(*) target=${2##*/} ;;
-	esac
-	case "$target" in
-	($1) return 0 ;;
-	esac
-	return 1
+# fill <command> <files>: the command with each {files} replaced by the quoted file list.
+fill() {
+	rest=$1 filled=""
+	while :; do
+		case $rest in
+		*"{files}"*)
+			filled="$filled${rest%%"{files}"*}$2"
+			rest=${rest#*"{files}"}
+			;;
+		*)
+			printf '%s' "$filled$rest"
+			return
+			;;
+		esac
+	done
 }
 
-# enforced <command> <glob> <label>: runs an [enforce] command over the
-# changed files the glob matches, in a worktree at HEAD.
+# enforced <command> <glob> <label>: runs an [enforce] command over the files the commits change that the glob
+# matches, in a worktree at HEAD. A format command that fails is a finding; one that succeeds must change nothing.
 enforced() {
 	cmd=$1 glob=$2 label=$3
 	if [ -z "$cmd" ]; then
-		printf '\n### %s\n\nNo `[enforce] %s` command is configured.\n' "$label" "$label"
+		printf '\n### %s\n\nNo %s[enforce] %s%s command is configured.\n' "$label" "$bt" "$label" "$bt"
 		return
 	fi
-	files=""
-	for f in $(git -c core.quotePath=false diff --name-only --no-renames --diff-filter=AM "$base" HEAD); do
-		matches "$glob" "$f" && files="$files '$f'"
-	done
+	files=$(git diff -z --name-only --no-renames --diff-filter=AM "$base" HEAD | xargs -0 sh "$here/quote.sh" "$glob")
 	if [ -z "$files" ]; then
-		printf '\n### %s\n\n`%s`: no changed file it covers\n' "$label" "$cmd"
+		printf '\n### %s\n\n%s%s%s: no changed file it covers\n' "$label" "$bt" "$cmd" "$bt"
 		return
 	fi
-	tmp=$(mktemp -d) || exit 2
+	tmp=$(mktemp -d "${TMPDIR:-/tmp}/audit.XXXXXX") || exit 2
 	git worktree add --quiet --detach "$tmp/head" HEAD >/dev/null 2>&1 || {
 		echo "run: could not check out HEAD in a temporary worktree" >&2
 		exit 2
 	}
-	line=$(printf '%s' "$cmd" | sed "s|{files}|$files|g")
+	line=$(fill "$cmd" "$files")
 	out=$(cd "$tmp/head" && sh -c "$line" 2>&1)
 	status=$?
 	if [ "$label" = format ]; then
-		changed=$(git -C "$tmp/head" status --porcelain | sed 's/^.../not formatted: /')
-		out=$changed
-		status=0
-		[ -n "$changed" ] && status=1
+		if [ "$status" -ne 0 ]; then
+			out="format command failed (exit $status):
+$out"
+		else
+			out=$(git -C "$tmp/head" status --porcelain | sed 's/^.../not formatted: /')
+			[ -n "$out" ] && status=1
+		fi
 	fi
-	git worktree remove --force "$tmp/head" >/dev/null 2>&1
-	rm -rf "$tmp"
+	cleanup
 	section "$label" "$line" "$out" "$status"
 }
 

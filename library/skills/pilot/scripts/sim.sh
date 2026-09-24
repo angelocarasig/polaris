@@ -7,7 +7,11 @@
 #          gate, and print the UDID
 #   ready  run the readiness gate again (after launching an app)
 #   down   release the lease, so Polaris deletes the clone, then delete the
-#          order's derived build output; safe to run any number of times
+#          derived build output; safe to run any number of times
+#
+# The lease, udid and build output belong to this session's holder
+# (POLARIS_AGENT_ID, else POLARIS_TASK_KEY): a pilot and a tester of one
+# order each lease their own simulator.
 #
 # Polaris clones and deletes simulators; this script never does. The golden
 # simulator is only ever cloned, never booted, changed or deleted. Always
@@ -18,7 +22,7 @@
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
-# sim_down releases the lease recorded by up, then removes the order's build
+# sim_down releases the lease recorded by up, then removes the holder's build
 # output. It needs only check_order, so it still runs when the config cannot
 # be read; WORK and DERIVED are then unset and skipped.
 sim_down() {
@@ -31,7 +35,7 @@ sim_down() {
 		rm -f "$WORK/lease" "$WORK/udid"
 	fi
 	if [ -n "${DERIVED:-}" ]; then
-		[ "$DERIVED" = "$STATE_DIR/derived/$ORDER" ] || die "refusing to remove unexpected path $DERIVED"
+		[ "$DERIVED" = "$STATE_DIR/derived/$ORDER/$HOLDER" ] || die "refusing to remove unexpected path $DERIVED"
 		rm -rf -- "$DERIVED"
 	else
 		log "config unreadable; left the order's derived build output in place"

@@ -1,0 +1,24 @@
+{
+  "schema": "axe.output.agent-result",
+  "schemaVersion": "1",
+  "didError": false,
+  "nextSteps": [],
+  "data": {
+    "capture": {
+      "type": "runtime-snapshot",
+      "rs": "1",
+      "snapshotID": "SNAP-1",
+      "screenHash": "H1",
+      "totalRows": 7,
+      "nextRowOffset": 4,
+      "targets": [
+        "e1|tap|button|Library||LibraryTab",
+        "e2|tap|button|||FilterButton",
+        "e3|typeText|text-field|||",
+        "e4|tap|link|Help||"
+      ],
+      "scroll": ["e9|swipe|scroll-view|||"],
+      "text": ["t1|text|static-text|Library||"]
+    }
+  }
+}

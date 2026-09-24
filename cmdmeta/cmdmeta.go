@@ -72,6 +72,17 @@ func Commands() []Command {
 			{Name: "config", Short: "Print proof directories and settings for skill scripts", Flags: []Flag{
 				{Name: "json", Type: "bool", Desc: "Print as JSON"},
 			}},
+			{Name: "map", Short: "Read the project's feature map of screens and the actions between them", Subcommands: []Command{
+				{Name: "path", Short: "Print the steps from the map's start, or another screen, to a screen", Flags: []Flag{
+					{Name: "from", Type: "string", Desc: "Screen to start from (default: the map's start)"},
+					{Name: "allow-system", Type: "bool", Desc: "Also take steps that need something outside the app"},
+					{Name: "map", Type: "string", Desc: "Feature map file (default: [proof] feature_map, or the one tracked *screens.json)"},
+					{Name: "json", Type: "bool", Desc: "Print as JSON"},
+				}},
+				{Name: "check", Short: "Fail naming each broken screen or edge in the feature map", Flags: []Flag{
+					{Name: "map", Type: "string", Desc: "Feature map file (default: [proof] feature_map, or the one tracked *screens.json)"},
+				}},
+			}},
 		}},
 		{Name: "agent", Short: "Run an order's role agents: the driver's way to act", Subcommands: []Command{
 			{Name: "spawn", Short: "Queue an agent for the order", Flags: []Flag{

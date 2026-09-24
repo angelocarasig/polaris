@@ -10,6 +10,7 @@ pstack is at https://github.com/cursor/plugins/tree/main/pstack. Adapted from it
 - `gather`: `blast-radius`, `how` and `why`
 - `review-design`: `architect`, `interrogate`, `statechart` and `blast-radius`
 - `audit`: `no-comments` and its Comment Sicko agent
+- `pilot`: `create-verification-skill` and `maintain-verification-skill` (the doctor check, the evidence rules, the feature map as the route and the source of truth that a UI change keeps current, and map drift told apart from a regression)
 
 MIT License
 

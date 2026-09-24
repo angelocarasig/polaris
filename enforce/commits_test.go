@@ -40,3 +40,28 @@ func TestCheckCommitsFindsBadMessages(t *testing.T) {
 		t.Fatal("an unknown base was accepted")
 	}
 }
+
+// TestCheckCommitsSkipsMerges leaves merge commits alone, as Polaris
+// writes one for each merged sub-branch, and still checks the commits a
+// merge brings in.
+func TestCheckCommitsSkipsMerges(t *testing.T) {
+	repo := t.TempDir()
+	git(t, repo, "init", "-q", "-b", "order")
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Base commit.")
+	base := git(t, repo, "rev-parse", "HEAD")
+	git(t, repo, "checkout", "-q", "-b", "order--a")
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "feat: add pinch zoom")
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Zoom fix.")
+	bad := git(t, repo, "rev-parse", "HEAD")
+	git(t, repo, "checkout", "-q", "order")
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "test: cover zoom")
+	git(t, repo, "merge", "-q", "--no-ff", "-m", "Merge branch 'order--a'", "order--a")
+
+	findings, err := CheckCommits(context.Background(), repo, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(findings) != 1 || findings[0].SHA != bad {
+		t.Fatalf("findings = %+v, want only the merged-in %s, not the merge", findings, bad)
+	}
+}

@@ -105,7 +105,7 @@ polaris proof list [flags]
 
 ### `polaris proof config`
 
-Print proof directories and settings for skill scripts: `ios` (the `[proof.ios]` section, or null), `flows_dir`, `state_dir`, `proof_dir` (null outside a session), `baseline_dir`, the `[github]` `remote` and `base`, `enforce`: the `[enforce]` `format` and `lint` commands with their `format_glob` and `lint_glob`, which the auditor runs over a change, and `order_base`, the session order's recorded base commit (null outside a session or before the order has one).
+Print proof directories and settings for skill scripts: `ios` (the `[proof.ios]` section, or null), `flows_dir`, `state_dir`, `proof_dir` (null outside a session), `baseline_dir`, the `[github]` `remote` and `base`, `enforce`: the `[enforce]` `format` and `lint` commands with their `format_glob` and `lint_glob`, which the auditor runs over a change, `order_base`, the session order's recorded base commit (null outside a session or before the order has one), and `feature_map`, the feature map's path relative to the checkout: `[proof] feature_map`, else the one tracked `*screens.json` (null when there is none, or several and none configured, with a warning on stderr).
 
 ```
 polaris proof config [flags]
@@ -114,6 +114,33 @@ polaris proof config [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--json` | bool | `false` | Print as JSON |
+
+### `polaris proof map path`
+
+Print the fewest steps from the feature map's start to a screen: each step's gesture, its trigger, and the screen it reaches with that screen's title. The start is the map's `start`, else its one screen nothing leads to. Steps with the `system` gesture, which need something outside the app, are skipped unless `--allow-system`. An unknown screen names the ones that look like it. The map is read from the session's worktree (`$POLARIS_WORKTREE`), or the checkout polaris runs in.
+
+```
+polaris proof map path <screen> [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--from` | string | the map's start | Screen to start from |
+| `--allow-system` | bool | `false` | Also take steps that need something outside the app |
+| `--map` | string | `[proof] feature_map` | Feature map file, relative to the current directory |
+| `--json` | bool | `false` | Print `map`, `from`, `to` and `steps` (`from`, `to`, `trigger`, `gesture`, `title`) as JSON |
+
+### `polaris proof map check`
+
+Read the feature map and print its screen and edge counts and its start, or fail naming every problem: a screen listed twice or without an id, an edge or start naming a screen the map lacks, an edge with no trigger.
+
+```
+polaris proof map check [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--map` | string | `[proof] feature_map` | Feature map file, relative to the current directory |
 
 ---
 
@@ -158,7 +185,7 @@ Print the order's agents as a JSON list, or one agent with `polaris agent status
 
 ### `polaris agent steer`
 
-Send a message into a running agent's session. Steering a finished (`done`) agent reopens it instead: it is queued again, counting against the order's 6 agents, and its next session resumes its conversation on the same branch with the message as its prompt. Its report no longer counts, so it must report again. A teacher sends its student corrections this way. Only the agent's spawner (an agent that runs `polaris agent spawn` is recorded as its new agent's `spawned_by`) or the driver may reopen it. A failed or stopped agent is spawned again instead.
+Send a message into a running agent's session. Steering a finished (`done`) agent reopens it instead: it is queued again, counting against the order's 6 agents, and its next session resumes its conversation on the same branch with the message as its prompt. Its report no longer counts, so it must report again. A teacher sends its student corrections this way. Only the agent's spawner (an agent that runs `polaris agent spawn` is recorded as its new agent's `spawned_by`) or the driver may reopen it. A discarded agent cannot be reopened. A failed or stopped agent is spawned again instead. The caller is read from `POLARIS_AGENT_ID`, which any session can set, so this check guards cooperating agents against mistakes; it is not security.
 
 ```
 polaris agent steer <id> <message>

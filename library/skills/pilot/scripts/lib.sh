@@ -1,5 +1,5 @@
 # shellcheck shell=bash disable=SC2034 # load_config sets globals for the sourcing scripts.
-# Shared helpers for the verify-ios scripts. Source it; do not run it.
+# Shared helpers for the pilot scripts. Source it; do not run it.
 # Written for the macOS system bash (3.2): no associative arrays or mapfile.
 
 set -euo pipefail
@@ -7,15 +7,15 @@ set -euo pipefail
 POLARIS_BIN=${POLARIS_BIN:-polaris}
 AXE=${AXE:-axe}
 # Seconds to wait for a booted simulator to accept AXe connections.
-VERIFY_IOS_READY_TIMEOUT=${VERIFY_IOS_READY_TIMEOUT:-60}
+PILOT_READY_TIMEOUT=${PILOT_READY_TIMEOUT:-60}
 
 die() {
-	echo "verify-ios: $*" >&2
+	echo "pilot: $*" >&2
 	exit 1
 }
 
 log() {
-	echo "verify-ios: $*" >&2
+	echo "pilot: $*" >&2
 }
 
 need() {
@@ -25,14 +25,22 @@ need() {
 	done
 }
 
-# check_order validates POLARIS_ORDER_ID and sets ORDER. The whitelist keeps
-# every per-order path a single plain name.
+# check_order validates POLARIS_ORDER_ID and sets ORDER, and sets HOLDER to
+# the session that holds the simulator lease, as `polaris sim acquire`
+# picks it: POLARIS_AGENT_ID, else POLARIS_TASK_KEY. Each holder of an
+# order (a pilot and a tester, say) keeps its own lease, udid and build
+# output. The whitelist keeps every path a single plain name.
 check_order() {
 	ORDER=${POLARIS_ORDER_ID:-}
 	[ -n "$ORDER" ] || die "POLARIS_ORDER_ID is not set: run inside a Polaris session"
-	case "$ORDER" in
-	*[!A-Za-z0-9._-]* | .* | -*) die "POLARIS_ORDER_ID $ORDER is not a safe simulator name" ;;
-	esac
+	HOLDER=${POLARIS_AGENT_ID:-${POLARIS_TASK_KEY:-}}
+	[ -n "$HOLDER" ] || die "neither POLARIS_AGENT_ID nor POLARIS_TASK_KEY is set: run inside an agent or stage session"
+	local name
+	for name in "$ORDER" "$HOLDER"; do
+		case "$name" in
+		*[!A-Za-z0-9._-]* | .* | -*) die "\"$name\" is not a safe path name" ;;
+		esac
+	done
 }
 
 # signing_args sets SIGNING_ARGS to the xcodebuild settings for [proof.ios]
@@ -75,8 +83,8 @@ read_config() {
 		;;
 	esac
 	FLOWS_DIR=$(jq -r '.flows_dir' <<<"$json") || return 1
-	WORK="$STATE_DIR/verify-ios/$ORDER"
-	DERIVED="$STATE_DIR/derived/$ORDER"
+	WORK="$STATE_DIR/pilot/$ORDER/$HOLDER"
+	DERIVED="$STATE_DIR/derived/$ORDER/$HOLDER"
 	if [ "$(jq -r '.ios != null' <<<"$json")" != true ]; then
 		log "[proof.ios] is missing or invalid in .polaris/config.toml; see the 'config warning: proof.ios' line above, or run: polaris proof config"
 		return 1
@@ -100,7 +108,7 @@ load_config() {
 
 # current_udid prints the leased simulator's UDID, recorded by `sim.sh up`.
 current_udid() {
-	[ -s "$WORK/udid" ] || die "no simulator for order $ORDER: run sim.sh up first"
+	[ -s "$WORK/udid" ] || die "no simulator for $HOLDER of order $ORDER: run sim.sh up first"
 	cat "$WORK/udid"
 }
 
@@ -109,7 +117,7 @@ current_udid() {
 # can break AXe until the simulator reboots. So poll `axe displays` first,
 # then `axe describe-ui`, every 2s, and fail after the timeout.
 wait_axe_ready() {
-	local udid=$1 step=displays deadline=$((SECONDS + VERIFY_IOS_READY_TIMEOUT))
+	local udid=$1 step=displays deadline=$((SECONDS + PILOT_READY_TIMEOUT))
 	while :; do
 		if [ "$step" = displays ] && "$AXE" displays --udid "$udid" >/dev/null 2>&1; then
 			step=describe-ui
@@ -119,7 +127,7 @@ wait_axe_ready() {
 			return 0
 		fi
 		if [ "$SECONDS" -ge "$deadline" ]; then
-			die "simulator not AXe-ready: axe $step --udid $udid still failing after ${VERIFY_IOS_READY_TIMEOUT}s. Fail the stage; do not retry in a loop."
+			die "simulator not AXe-ready: axe $step --udid $udid still failing after ${PILOT_READY_TIMEOUT}s. Fail the stage; do not retry in a loop."
 		fi
 		sleep 2
 	done

@@ -42,7 +42,16 @@ func commitTree(t *testing.T, repo, src, message string) string {
 			}
 		}
 	}
-	err = filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+	copyTree(t, src, repo)
+	runGit(t, repo, "add", "-A")
+	runGit(t, repo, "commit", "-q", "--allow-empty", "-m", message)
+	return runGit(t, repo, "rev-parse", "HEAD")
+}
+
+// copyTree copies the files under src into dst, over what is there.
+func copyTree(t *testing.T, src, dst string) {
+	t.Helper()
+	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -54,18 +63,15 @@ func commitTree(t *testing.T, repo, src, message string) string {
 		if err != nil {
 			return err
 		}
-		dst := filepath.Join(repo, rel)
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		to := filepath.Join(dst, rel)
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 			return err
 		}
-		return os.WriteFile(dst, data, 0o644)
+		return os.WriteFile(to, data, 0o644)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, repo, "add", "-A")
-	runGit(t, repo, "commit", "-q", "--allow-empty", "-m", message)
-	return runGit(t, repo, "rev-parse", "HEAD")
 }
 
 // runAudit runs an audit script in repo against base and returns its
@@ -97,10 +103,13 @@ func runAudit(t *testing.T, repo, script, base string, env ...string) (string, i
 }
 
 // TestAuditCommentsFixtures runs comments.sh on each case in
-// audit/testdata/comments: the change from base/ to head/ must report
+// audit/testdata/comments: the change from base/ to head/, both
+// committed, plus a case's worktree/ files left uncommitted, must report
 // exactly want.txt. A Swift file whose only comments are its header
 // passes; an inline comment fails, as do comments in Go, shell and
-// TypeScript, but not // inside a string, a shebang or a build directive.
+// TypeScript, but not // inside a string (even one spanning lines), a
+// shebang or a build directive. The audit judges HEAD: an uncommitted edit
+// of a tracked file is not judged, but an untracked new file is.
 func TestAuditCommentsFixtures(t *testing.T) {
 	cases, err := os.ReadDir(filepath.Join("audit", "testdata", "comments"))
 	if err != nil {
@@ -112,6 +121,9 @@ func TestAuditCommentsFixtures(t *testing.T) {
 			repo := auditRepo(t)
 			base := commitTree(t, repo, filepath.Join(dir, "base"), "base")
 			commitTree(t, repo, filepath.Join(dir, "head"), "head")
+			if _, err := os.Stat(filepath.Join(dir, "worktree")); err == nil {
+				copyTree(t, filepath.Join(dir, "worktree"), repo)
+			}
 			want, err := os.ReadFile(filepath.Join(dir, "want.txt"))
 			if err != nil {
 				t.Fatal(err)

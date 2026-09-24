@@ -142,6 +142,12 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 	for _, w := range app.Validation.Warnings() {
 		warnings = append(warnings, w.Message)
 	}
+	if home, err := os.UserHomeDir(); err == nil {
+		for _, w := range toolWarnings(app.Config, home) {
+			apiLogger.Warn(w)
+			warnings = append(warnings, w)
+		}
+	}
 
 	if startServer {
 		go func() {

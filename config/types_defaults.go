@@ -122,6 +122,10 @@ func (c LinearConfig) Enabled() bool {
 type ProofConfig struct {
 	// IOS is the [proof.ios] section; nil when the project has no iOS proof.
 	IOS *IOSProofConfig `toml:"ios"`
+	// FeatureMap is the feature map's path (a screens.json file of screens
+	// and the actions between them), relative to the project root. Empty
+	// means the one tracked *screens.json file, if there is exactly one.
+	FeatureMap string `toml:"feature_map"`
 }
 
 // IOSProofConfig is the [proof.ios] section read by the pilot and test skills
@@ -260,6 +264,7 @@ const (
 	DiagnosticCodeConfigFieldUnknown         = "config_field_unknown"
 	DiagnosticCodeConfigValueNormalized      = "config_value_normalized"
 	DiagnosticCodeProofIOSInvalid            = "proof_ios_invalid"
+	DiagnosticCodeProofFeatureMapInvalid     = "proof_feature_map_invalid"
 	DiagnosticCodeEnforceRatchetInvalid      = "enforce_ratchet_invalid"
 	DiagnosticCodeEnforceGlobInvalid         = "enforce_glob_invalid"
 	DiagnosticCodeLinearTargetConflict       = "tracker_linear_target_conflict"

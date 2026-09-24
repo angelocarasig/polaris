@@ -546,6 +546,16 @@ func TestAgentReopenedResetsTheResumeBudget(t *testing.T) {
 	}
 }
 
+// TestDiscardedAgentCannotBeReopened refuses to reopen a finished agent
+// whose work was rejected: its branch and worktree are gone.
+func TestDiscardedAgentCannotBeReopened(t *testing.T) {
+	current := reduceAll(t, doneStudent(t), agentEvent(10, ingest.EventAgentDiscarded, map[string]any{"order_id": agentOrderID, "agent_id": "student-1"}))
+	_, _, err := Reduce(current, agentEvent(11, ingest.EventAgentReopened, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "reason": "fix it"}))
+	if err == nil || !strings.Contains(err.Error(), "discarded") {
+		t.Fatalf("reopen of a discarded agent: %v, want a refusal saying it was discarded", err)
+	}
+}
+
 // TestNoNewAgentsOnceTheDriverIsReady refuses to spawn or reopen an agent
 // once the order's current driver has run polaris order ready; a later
 // round's driver, a new session, may again.

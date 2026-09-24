@@ -4,7 +4,7 @@
 #
 # <flow> is a path, or a flow name looked up as .polaris/proof/flows/<name>
 # (then <name>.txt) in the order's worktree, then in flows_dir.
-# Outputs, under the order's verify-ios work dir:
+# Outputs, under the pilot's work dir (<state_dir>/pilot/<order>/<holder>):
 #   raw.mp4          the uncompressed recording (compress.sh makes demo.mp4)
 #   screens/<n>.png  one per marker
 #   screens.txt      the screenshot names, in flow order (read by register.sh)

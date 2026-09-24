@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # register.sh: register demo.mp4 and every screenshot with `polaris proof add`.
 #
-# Reads one-line captions from captions.tsv in the order's verify-ios work
-# dir (printed by `register.sh --path`), one per output:
+# Reads one-line captions from captions.tsv in the pilot's work dir
+# (printed by `register.sh --path`), one per output:
 #   demo<TAB><caption for the video>
 #   <screenshot-name><TAB><caption>
 # Fails, registering nothing, if any caption is missing.

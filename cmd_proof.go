@@ -31,6 +31,7 @@ func newProofCmd(app *App) *cobra.Command {
 		newProofAddCmd(app),
 		newProofListCmd(app),
 		newProofConfigCmd(app),
+		newProofMapCmd(app),
 	)
 	return cmd
 }
@@ -181,6 +182,10 @@ type proofConfig struct {
 	// OrderBase is the session order's recorded base commit; null outside
 	// a session or before the order has one.
 	OrderBase *string `json:"order_base"`
+	// FeatureMap is the feature map's path relative to the checkout: [proof]
+	// feature_map, else the one tracked *screens.json; null when there is
+	// none, or several and none configured.
+	FeatureMap *string `json:"feature_map"`
 }
 
 // proofEnforce is the part of [enforce] skill scripts run: each command
@@ -228,6 +233,15 @@ func newProofConfigCmd(app *App) *cobra.Command {
 					cfg.OrderBase = &base
 				}
 			}
+			// A missing or ambiguous map is reported, not fatal: every skill
+			// script reads this config, and most do not need the map.
+			featureMap, err := app.featureMapPath(cmd.Context())
+			switch {
+			case err != nil:
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: feature_map: %v\n", err)
+			case featureMap != "":
+				cfg.FeatureMap = &featureMap
+			}
 			if asJSON {
 				return writeJSON(cmd.OutOrStdout(), cfg)
 			}
@@ -242,6 +256,11 @@ func newProofConfigCmd(app *App) *cobra.Command {
 			fmt.Fprintf(w, "baseline_dir: %s\n", cfg.BaselineDir)
 			fmt.Fprintf(w, "remote:       %s\n", cfg.Remote)
 			fmt.Fprintf(w, "base:         %s\n", cfg.Base)
+			if cfg.FeatureMap != nil {
+				fmt.Fprintf(w, "feature_map:  %s\n", *cfg.FeatureMap)
+			} else {
+				fmt.Fprintln(w, "feature_map:  (none)")
+			}
 			if ios := cfg.IOS; ios != nil {
 				fmt.Fprintln(w, "ios:")
 				fmt.Fprintf(w, "  workspace:        %s\n", ios.Workspace)

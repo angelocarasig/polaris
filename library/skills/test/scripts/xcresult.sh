@@ -2,7 +2,7 @@
 # xcresult.sh [--from-json <dir>] [--base <sha>] [--destination <spec>]
 #
 # Runs the [proof.ios] scheme's tests with coverage into
-# <state_dir>/derived/<order>/tests.xcresult, records xcresulttool and xccov
+# <state_dir>/derived/<order>/<holder>/tests.xcresult, records xcresulttool and xccov
 # JSON in the order's raw/ folder, and writes tests.json and tests.md (see
 # lib.sh finish). Failing tests are results, not errors: it exits 0 whenever
 # the result bundle has test results.
@@ -11,7 +11,8 @@
 #                         optionally tests.json and coverage.json
 #   --base <sha>          the commit to compare coverage with
 #   --destination <spec>  xcodebuild -destination (default: id=<UDID> of the
-#                         order's simulator from the pilot skill's `sim.sh up`)
+#                         simulator this session leased with the pilot
+#                         skill's `sim.sh up`)
 
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -51,10 +52,11 @@ load_config
 if [ -z "$from" ]; then
 	[ "$HAS_IOS" = true ] || die "[proof.ios] is missing or invalid in .polaris/config.toml; run: polaris proof config"
 	need xcodebuild xcrun
+	[ -n "$HOLDER" ] || die "neither POLARIS_AGENT_ID nor POLARIS_TASK_KEY is set: run inside an agent or stage session"
 	if [ -z "$destination" ]; then
-		udid_file="$STATE_DIR/verify-ios/$ORDER/udid"
+		udid_file="$SIM_WORK/udid"
 		[ -s "$udid_file" ] ||
-			die "no simulator for order $ORDER: run the pilot skill's sim.sh up first, or pass --destination"
+			die "no simulator for $HOLDER of order $ORDER: run the pilot skill's sim.sh up first, or pass --destination"
 		destination="id=$(cat "$udid_file")"
 	fi
 	refuse_golden_destination "$destination"

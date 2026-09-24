@@ -18,12 +18,13 @@ type CommitFinding struct {
 
 // CheckCommits checks the message of every commit from base, exclusive, to
 // HEAD in dir, oldest first: the one-line format and AI mentions, by the
-// rules Polaris writes commits with.
+// rules Polaris writes commits with. Merge commits are skipped; the
+// commits they bring in are checked.
 func CheckCommits(ctx context.Context, dir, base string) ([]CommitFinding, error) {
 	if _, err := gitOutput(ctx, dir, "rev-parse", "--verify", "--quiet", base+"^{commit}"); err != nil {
 		return nil, fmt.Errorf("base commit %s not found in %s", shortSHA(base), dir)
 	}
-	out, err := gitOutput(ctx, dir, "log", "--reverse", "--format=%H%x00%B%x00", base+"..HEAD")
+	out, err := gitOutput(ctx, dir, "log", "--reverse", "--no-merges", "--format=%H%x00%B%x00", base+"..HEAD")
 	if err != nil {
 		return nil, err
 	}

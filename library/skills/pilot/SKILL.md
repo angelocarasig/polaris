@@ -1,36 +1,68 @@
 ---
 name: pilot
-description: Pilot role. Proves an iOS change on a simulator leased from Polaris, by building the app, running a demo flow with AXe, recording a compressed demo video and key screenshots, and registering them with polaris proof add. Use as the pilot agent of an order in a project with [proof.ios] configured, or on 'prove the iOS change', 'record an iOS demo'.
+description: Pilot role. Proves an order's change in the running app the way a user would. On iOS it leases a simulator from Polaris, explores it with AXe agent mode and routes with the project's feature map. On the web it drives the app with Playwright. Records a demo and screenshots, runs the accessibility pass, keeps the feature map in step with the UI, registers proof with polaris proof add, and reports new and existing findings by severity. Use as the pilot agent of an order, or on 'prove the change in the app', 'record a demo'.
 ---
 
 # Pilot
 
-Prove the order's iOS change works: build it, drive it through a demo flow, record it, and register the video and screenshots as proof.
+Fly the app like a user and bring back proof a reviewer can trust without rereading the code: a demo, screenshots, and a report of what you found.
 
-Scripts live in `$POLARIS_SKILL_DIR/scripts/` (`S` below). They read `[proof.ios]`, `state_dir` and the flow folders from `polaris proof config --json`, and keep their outputs in `<state_dir>/verify-ios/$POLARIS_ORDER_ID/` (the work dir). Read [references/axe.md](references/axe.md) before writing or fixing a flow.
+**You never edit product code.** You commit only flows (`.polaris/proof/flows/`) and the feature map. When the app no longer does what the map says, decide which it is: the change moved the UI (update the map) or the change broke something (a finding). Never edit the map to hide a regression.
 
-## 1. Pick the flow
+Scripts live in `$POLARIS_SKILL_DIR/scripts/` (`S` below). They read `polaris proof config --json` and keep their outputs in `<state_dir>/pilot/<order>/<you>/` (the work dir), apart from any other agent of the order.
 
-Flows are AXe batch files in `.polaris/proof/flows/`, one per feature, with `# screenshot: <name>` markers. Read your brief and `git diff main...HEAD --stat`, then list `.polaris/proof/flows/`.
+## 1. Read
+
+- Your brief, and `gather.md` and `design-review.md` beside it when the driver had them written: the screens the change touches, and what should now happen there.
+- The change: `B=$(polaris proof config --json | jq -r '.order_base')`, then `git diff "$B"...HEAD --stat`.
+- The surface: `ios` in `polaris proof config --json` is set for an iOS app (steps 3 to 6). Otherwise the brief names the web app's URL and how to start it (step 7). Neither: report with `--blocked`, saying there is nothing to fly.
+
+## 2. The feature map
+
+`feature_map` in `polaris proof config --json` is the map: a screens.json file of the app's screens (nodes) and the user actions between them (edges, each with its trigger). Null means the project has none; then find your way by reading the screen, and say so under `## Environment`.
+
+- Check it first: `polaris proof map check`. A broken map is a finding against the map, and you fix it as below.
+- **A map with no start gets one.** When `polaris proof map check` prints `start none`, add `"start": "<screen id>"` at the top level of the map, naming the screen the app opens on (in Aletheia, `app.launch.loading`), check the map again, and commit it with a message such as `test: give the feature map its start`.
+- For each screen the change touches, `polaris proof map path <screen>` prints the route from the map's start: each step's gesture, its trigger, and the screen it reaches with that screen's title. That route is how you get there; check each step's title against the capture before the next step.
+- **A UI change updates the feature map.** A new screen or state is a new node; a new or changed way in is a new or changed edge, its trigger written as a user would say it (`Tap "Filter"`); a removed one is deleted. Afterwards `polaris proof map check` passes and `polaris proof map path <screen>` reaches every new screen. Commit it with a one-line message such as `test: map the filter sheet`.
+
+## 3. iOS: lease and build
+
+```sh
+S=$POLARIS_SKILL_DIR/scripts
+"$S/sim.sh" up && "$S/build.sh"
+```
+
+- `sim.sh up` leases a simulator with `polaris sim acquire --wait`, which may wait behind other orders, boots it, waits until AXe can connect, and prints its UDID (`U` below). Never clone, boot, change or delete simulators yourself.
+- `build.sh` builds the scheme for the simulator, signed as `[proof.ios] signing` says, installs and launches the app, and waits for AXe again. On failure it prints the end of `build.log`.
+- When something surprises you, check the simulator is still worth driving before you go on: `axe doctor --udid "$U"`, and `"$S/sim.sh" ready`.
+- When you are done (step 6), run `"$S/sim.sh" down`, even if you failed. Polaris also releases the lease when your session ends.
+
+**Failures:** *"could not lease a simulator"*: `polaris sim acquire` printed why; report it with `--blocked`. *"simulator not AXe-ready"*: the machine is overloaded; report it, do not retry in a loop. *xcodebuild failed*: a real build break; report it, do not paper over it.
+
+## 4. iOS: explore with AXe agent mode
+
+Use agent mode (`--agent`) for every read and every input. Read [references/axe.md](references/axe.md); the official AXe skill has the full contract (`axe init --print`, installed with `axe init --client claude`).
+
+- Read the screen: `axe describe-ui --agent --view navigation --udid "$U"`. It returns a `snapshotID` and rows `ref|actions|role|label|value`.
+- Act on a ref from that capture: `axe tap --agent --view navigation --udid "$U" --snapshot-id <snapshotID> --ref e12`. The reply carries the new screen: plan the next step from it, without reading the screen again.
+- Several taps or types on one screen: one `axe batch --agent` with `--steps-json`. A control that may move (a list, after an animation): a selector, `--label 'Save' --element-type Button` or `--id`.
+- **Never `sleep` in agent mode**: each call returns the settled screen. A refusal (`screenChanged`, `targetCovered`, `busy`) sent nothing; plan from the capture it returns, and never resend input whose outcome you do not know.
+- Exercise the real user path, not a test-only shortcut. Check the action and the state it leaves, and any side effect (a saved row, a written file) as well as what is visible. Cover every way in the map lists for the touched screens, not just the convenient one.
+- Never weaken a journey to make it pass. A journey that cannot finish is a finding, with the step where it stopped.
+
+## 5. Accessibility pass
+
+On each screen the change touches, while it is showing, run `"$S/a11y.sh" <screen>` with the screen's map id. It lists each control a user can act on that has no accessibility label, each with a finding id that stays the same between runs. Exit 1 means findings; exit 2 means it could not read the screen. A finding is new when the control is one the change added or changed.
+
+## 6. iOS: record and register
+
+Flows are AXe batch files in `.polaris/proof/flows/`, one per feature, with `# screenshot: <name>` markers. They run without agent mode, so they keep the `sleep` they need. Follow your route from step 2, and read [references/axe.md](references/axe.md) before writing or fixing one.
 
 - **A flow's name matches the feature:** use it. Update it if the change moved or renamed what it taps, and commit the update.
-- **No flow matches:** write one (step 2).
+- **No flow matches:** write `.polaris/proof/flows/<feature>.txt` from what you learned exploring: one step per line, without `--udid`; tap by `--id` over `--label`, with `--wait-timeout 5`; a `# screenshot: <name>` line after each state a reviewer should see, at least 2, names from `A-Z a-z 0-9 . _ -`; under about 30 s. Commit it, such as `test: add the filter flow`.
 
-## 2. Write a flow (only if none matches)
-
-1. Bring the simulator up and build: `S=$POLARIS_SKILL_DIR/scripts; "$S/sim.sh" up && "$S/build.sh"`.
-2. Read the screen with `axe describe-ui --udid "$(cat <work dir>/udid)"`. Navigate with single `axe` commands to learn the path to the feature.
-3. Write `.polaris/proof/flows/<feature>.txt`:
-   - one AXe step per line, **without** `--udid`; `#` comments and `sleep <s>` are allowed
-   - tap by `--id` (accessibility identifier) over `--label`, and add `--wait-timeout 5` to every tap
-   - a `# screenshot: <name>` line after each state a reviewer should see; at least 2, names from `A-Z a-z 0-9 . _ -`
-   - show the change, not a tour of the app: keep it under about 30 s
-4. Run `"$S/sim.sh" down` when you are done exploring, even if you failed.
-5. Commit the flow, with a one-line message such as `test: add the login error flow` and no body or trailers (see the `ai-attribution` skill).
-
-## 3. Record
-
-Run this as **one** shell command, so the trap always releases the simulator:
+Record as **one** shell command, so the trap always releases the simulator:
 
 ```sh
 S=$POLARIS_SKILL_DIR/scripts
@@ -38,23 +70,37 @@ trap '"$S/sim.sh" down' EXIT
 "$S/sim.sh" up && "$S/build.sh" && "$S/demo.sh" <feature> && "$S/compress.sh"
 ```
 
-- `sim.sh up` leases a simulator with `polaris sim acquire --wait`, which may wait behind other orders, boots it and waits until AXe can connect. `sim.sh down` releases the lease, and Polaris deletes the clone. Never clone, boot, change or delete simulators yourself.
-- `build.sh` builds the scheme for the simulator, signed as `[proof.ios] signing` says, installs and launches the app, and waits for AXe again. On failure it prints the end of `build.log`.
-- `demo.sh` records `raw.mp4` while it runs each chunk of the flow, then saves `screens/<name>.png` at each marker.
-- `compress.sh` writes `demo.mp4`, under 10 MB.
+`demo.sh` records `raw.mp4` while it runs the flow and saves `screens/<name>.png` at each marker; `compress.sh` writes `demo.mp4`, under 10 MB. A failed step: look at the last screenshot, fix the flow (usually a wrong `--id` or a missing `sleep`), and run the whole command again.
 
-**Failures:**
-- *"could not lease a simulator"*: `polaris sim acquire` printed why. Report it with `--blocked`.
-- *"simulator not AXe-ready"*: the machine is overloaded. Report it; do not retry in a loop.
-- *A flow step failed*: look at the last screenshot and `describe-ui`, fix the flow (usually a wrong `--id` or a missing `sleep`), and re-run the whole command.
-- *xcodebuild failed*: a real build break. Report it; do not paper over it.
+Look at every PNG in `<work dir>/screens/`: each must show what its name promises, or it is not proof. Write `<work dir>/captions.tsv` (`"$S/register.sh" --path` prints its path), one `<name><TAB><caption>` line per output, `demo` first: what the reviewer sees and why it matters. `"$S/register.sh"` runs `polaris proof add` with `--kind video` for the demo and `--kind screenshot` for each screenshot, and refuses while a caption is missing.
 
-## 4. Check and caption
+## 7. Web
 
-Look at every PNG in `<work dir>/screens/` and confirm each shows what its name promises. A screenshot of the wrong screen is not proof: fix the flow and record again.
+Read [references/playwright.md](references/playwright.md). Work in `W="$(dirname "$POLARIS_BRIEF")/pilot"`, and name your browser session after yourself: `P="playwright-cli -s=$POLARIS_AGENT_ID"`.
 
-Write `<work dir>/captions.tsv` (`"$S/register.sh" --path` prints its path), one line per output, `<name><TAB><one-line caption>`: `demo` for the video, then each screenshot. A caption says what the reviewer sees and why it matters for this change.
+- Start the app as the brief says, then `$P open <url>` (Chromium, headless).
+- Drive by accessible name, not CSS: refs from `$P snapshot`, or `$P click "getByRole('button', { name: 'Save' })"`. The same route, journey and evidence rules as steps 2 and 4.
+- Record: `$P video-start "$W/raw.webm"`, the journey, `$P video-stop`, then `"$S/compress.sh" "$W/raw.webm" "$W/demo.mp4"`. Screenshots: `$P screenshot --filename="$W/<name>.png"`.
+- Accessibility pass: in `$P snapshot`, a button, link, textbox, checkbox or other control with no name in quotes is a finding, `a11y:<screen>:<role>#<n>`.
+- Register: `polaris proof add "$W/demo.mp4" --kind video --title "Demo: <feature>" --caption "<what it shows>"`, and each screenshot with `--kind screenshot`.
+- Finish with `$P close`, and stop the app if you started it.
 
-## 5. Register and report
+## 8. Report
 
-`"$S/register.sh"` runs `polaris proof add` for `demo.mp4` (`--kind video`) and each screenshot (`--kind screenshot`) in flow order, and refuses while a caption is missing. Check it with `polaris proof list`, then register your report with `polaris agent report --summary <file>`: the flow, what each screenshot proves, and anything that did not behave as the brief expects.
+Write your report to `R="$(dirname "$POLARIS_BRIEF")/report.md"`, never inside your worktree, with these sections in this order:
+
+| Section | Holds |
+|---|---|
+| `## Build` | The commit you built (`git rev-parse --short HEAD`), and the scheme and signing, or the URL |
+| `## Environment` | The simulator model and iOS version, or the browser; the app's data; the feature map, or that there is none |
+| `## Baseline` | The commit you compared with (the order's base, `B`), and how you told new findings from existing ones |
+| `## Proof` | Each item you registered, and what it shows |
+| `## Findings` | The counts line, then `### New`, then `### Pre-existing` |
+
+- The counts line: `New: 1 (0 high, 1 medium, 0 low). Pre-existing: 0 (0 high, 0 medium, 0 low).`
+- Each finding: `- **<id>** <high|medium|low>: <what a user sees>, on <screen>.` One per root problem: merge duplicates.
+- `### New` holds what this change caused: it is in code or screens the change touched. `### Pre-existing` holds what was already so on the baseline. Write `None.` under a group with nothing.
+- Each group is sorted high, then medium, then low. High: a user cannot finish the journey or loses data. Medium: they finish with difficulty, or a control has no label. Low: cosmetic.
+- Ids are stable: `a11y.sh`'s, or `pilot:<screen>:<slug>` for the rest.
+
+Run `"$S/check-report.sh" "$R"` and fix what it names, then register it with `polaris agent report --summary "$R"`. Report with `--blocked` when you could not fly the change at all, saying why.

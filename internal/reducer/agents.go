@@ -177,6 +177,8 @@ func reduceAgentReopened(current state.State, event ingest.StateEvent) (state.St
 		return current, nil, fmt.Errorf("agent %s is %s; spawn it again instead of reopening it", id, agent.Status)
 	case agent.Status != state.AgentDone:
 		return current, nil, fmt.Errorf("agent %s is %s, not finished; steer it instead", id, agent.Status)
+	case agent.Discarded:
+		return current, nil, fmt.Errorf("agent %s's work was discarded, with its branch and worktree, so it cannot be reopened; spawn a new agent", id)
 	case message == "":
 		return current, nil, fmt.Errorf("reopening agent %s needs a message saying what to do", id)
 	case order.DriverReady():

@@ -16,6 +16,7 @@ import (
 
 	agentwatch "github.com/angelocarasig/polaris/agent"
 	"github.com/angelocarasig/polaris/config"
+	"github.com/angelocarasig/polaris/internal/commitmsg"
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/state"
@@ -938,6 +939,12 @@ func TestMergeControlMergesTheSubBranch(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(repo, "zoom.swift")); err != nil {
 		t.Fatalf("merged file missing: %v", err)
+	}
+	// The merge commit's message passes the commit rules polaris enforce
+	// commits applies.
+	out, err := exec.Command("git", "-C", repo, "log", "-1", "--format=%B").Output()
+	if message := strings.TrimSpace(string(out)); err != nil || message != "chore: merge a work" || commitmsg.Check(message) != nil {
+		t.Fatalf("merge commit message = %q, %v (%v), want \"chore: merge a work\"", message, err, commitmsg.Check(message))
 	}
 
 	ack = env.control(t, ControlCommand{Action: "agent-merge", OrderID: "42", AgentID: "b"})

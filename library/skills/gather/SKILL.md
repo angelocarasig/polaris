@@ -41,7 +41,7 @@ Only official sources: the vendor's documentation, the language specification, t
 
 ## Screens
 
-Find the project's feature map with `git ls-files '*screens.json'`. When one exists, list the screens the change touches and the paths that reach them. When none exists, write `None. No screens.json in the repository.`
+The project's feature map is `feature_map` in `polaris proof config --json`. When it is set, list the screen ids the change touches, and for each the route from `polaris proof map path <screen>`. When it is null, write `None. The project has no feature map.`
 
 ## Open questions
 
