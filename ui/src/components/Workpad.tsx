@@ -30,6 +30,7 @@ const PROOF_LABEL: Record<ProofKind, string> = {
   video: "Video",
   screenshot: "Screenshots",
   tests: "Tests",
+  perf: "Performance",
   docs: "Docs",
   quality: "Quality",
 };

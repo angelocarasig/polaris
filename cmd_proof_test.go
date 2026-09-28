@@ -232,6 +232,28 @@ func TestProofAddMetaJSON(t *testing.T) {
 	}
 }
 
+// TestProofAddPerf registers a profiler's notes with its measurements:
+// Polaris judges each metric and stores the verdict, and refuses a
+// measurement with too few runs.
+func TestProofAddPerf(t *testing.T) {
+	s := newProofSession(t)
+	writeTestFile(t, filepath.Join(s.caller, "perf.md"), "# Launch\nBound by asset decoding.\n")
+	measured := `{"base_sha":"9f8e7d6","metrics":[{"name":"cold launch","unit":"ms","better":"lower","runs":7,"threshold_pct":5,` +
+		`"base":100,"head":120,"base_range":[98,102],"head_range":[118,122]}]}`
+	if _, err := runProofCmd(t, measured, "add", "perf.md", "--kind", "perf", "--title", "Launch", "--meta-json", "-"); err != nil {
+		t.Fatalf("proof add --kind perf: %v", err)
+	}
+	items := readTestManifest(t, s.proofDir()).Items
+	metrics, _ := items[0].Meta["metrics"].([]any)
+	if len(items) != 1 || items[0].Kind != proof.KindPerf || len(metrics) != 1 || metrics[0].(map[string]any)["verdict"] != "regressed" {
+		t.Fatalf("items = %+v, want one perf item with a regressed metric", items)
+	}
+	_, err := runProofCmd(t, strings.Replace(measured, `"runs":7`, `"runs":2`, 1), "add", "perf.md", "--kind", "perf", "--title", "Launch", "--meta-json", "-")
+	if err == nil || !strings.Contains(err.Error(), "at least 5") {
+		t.Fatalf("perf with 2 runs: %v, want refused", err)
+	}
+}
+
 func TestProofAddRejectsOversizeVideo(t *testing.T) {
 	s := newProofSession(t)
 	path := filepath.Join(s.caller, "demo.mp4")

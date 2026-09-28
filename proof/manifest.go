@@ -1,5 +1,6 @@
 // Package proof stores the evidence an order's agents register for review:
-// demo videos, screenshots, test results, docs summaries and quality notes.
+// demo videos, screenshots, test results, performance measurements, docs
+// summaries and quality notes.
 //
 // Each order has one directory, paths.Layout.ProofState(order), holding the
 // copied media and a manifest.json that lists every item. The manifest drives
@@ -31,12 +32,13 @@ const (
 	KindVideo      Kind = "video"
 	KindScreenshot Kind = "screenshot"
 	KindTests      Kind = "tests"
+	KindPerf       Kind = "perf"
 	KindDocs       Kind = "docs"
 	KindQuality    Kind = "quality"
 )
 
 // Kinds lists every valid kind, in display order.
-var Kinds = []Kind{KindVideo, KindScreenshot, KindTests, KindDocs, KindQuality}
+var Kinds = []Kind{KindVideo, KindScreenshot, KindTests, KindPerf, KindDocs, KindQuality}
 
 // ParseKind returns the Kind named by s, or an error listing the valid kinds.
 func ParseKind(s string) (Kind, error) {
@@ -84,6 +86,9 @@ type Manifest struct {
 // Meta schemas read by the UI and the PR body:
 //   - tests: {passed, failed, skipped, duration_s, coverage_pct,
 //     coverage_delta_pct?, failures: [{name, message, file, line}]}
+//   - perf: PerfMeta, {base_sha, regressions, metrics: [{name, unit,
+//     better, runs, threshold_pct, base, head, base_range, head_range,
+//     change_pct, verdict}]}; Add fills change_pct, verdict and regressions
 //   - docs: {files: [{path, summary}]}
 //   - any kind: dirty (true when the worktree had uncommitted changes)
 type ProofItem struct {
@@ -106,8 +111,8 @@ type ProofItem struct {
 }
 
 // ValidateSource checks that path is a regular file acceptable for kind:
-// videos and screenshots must fit MaxMediaBytes, and docs and quality items
-// must be markdown files.
+// videos and screenshots must fit MaxMediaBytes, and docs, quality and perf
+// items must be markdown files.
 func ValidateSource(kind Kind, path string) error {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -130,7 +135,7 @@ func ValidateSource(kind Kind, path string) error {
 				"  ffmpeg -i %s -vf \"scale=1200:-2\" screenshot.png",
 				path, formatMB(info.Size()), formatMB(MaxMediaBytes), filepath.Base(path))
 		}
-	case KindDocs, KindQuality:
+	case KindDocs, KindQuality, KindPerf:
 		switch strings.ToLower(filepath.Ext(path)) {
 		case ".md", ".markdown":
 		default:
@@ -176,6 +181,13 @@ func Add(req AddRequest) (ProofItem, error) {
 	}
 	if req.Dir == "" {
 		return ProofItem{}, errors.New("proof directory is required")
+	}
+	if req.Kind == KindPerf {
+		meta, err := NormalizePerfMeta(req.Meta)
+		if err != nil {
+			return ProofItem{}, err
+		}
+		req.Meta = meta
 	}
 	if err := os.MkdirAll(req.Dir, 0o755); err != nil {
 		return ProofItem{}, fmt.Errorf("create proof directory: %w", err)

@@ -89,6 +89,7 @@ describe("ReviewConversation", () => {
       [
         buildProofItem({ id: "q", kind: "quality", title: "Quality review" }),
         buildProofItem({ id: "d", kind: "docs", title: "Docs update" }),
+        buildProofItem({ id: "p", kind: "perf", title: "Launch time" }),
         buildProofItem({ id: "t", kind: "tests", title: "Unit tests", meta: testsMeta }),
         buildProofItem({ id: "s", kind: "screenshot", title: "Login screen" }),
         buildProofItem({ id: "v", kind: "video", title: "Demo run" }),
@@ -99,7 +100,15 @@ describe("ReviewConversation", () => {
     const titles = [...container.querySelectorAll(".review-section-title")].map(
       (h) => h.textContent,
     );
-    expect(titles).toEqual(["Summary", "Demo", "Screenshots", "Tests", "Docs", "Quality review"]);
+    expect(titles).toEqual([
+      "Summary",
+      "Demo",
+      "Screenshots",
+      "Tests",
+      "Performance",
+      "Docs",
+      "Quality review",
+    ]);
     expect(screen.queryByText("No proof yet")).not.toBeInTheDocument();
 
     const video = section("Demo").querySelector("video");

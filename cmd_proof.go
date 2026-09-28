@@ -121,7 +121,7 @@ func newProofAddCmd(app *App) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&kind, "kind", "", "Proof kind: video, screenshot, tests, docs or quality")
+	cmd.Flags().StringVar(&kind, "kind", "", "Proof kind: video, screenshot, tests, perf, docs or quality")
 	cmd.Flags().StringVar(&title, "title", "", "Short title shown in the PR and review UI")
 	cmd.Flags().StringVar(&caption, "caption", "", "Optional caption")
 	cmd.Flags().StringVar(&metaJSON, "meta-json", "", "JSON object file with kind-specific metadata, or - for stdin")

@@ -83,13 +83,15 @@ polaris proof add <file> [flags]
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--kind` | string | — | Proof kind: `video`, `screenshot`, `tests`, `docs` or `quality` |
+| `--kind` | string | — | Proof kind: `video`, `screenshot`, `tests`, `perf`, `docs` or `quality` |
 | `--title` | string | — | Short title shown in the PR and review UI (required) |
 | `--caption` | string | — | Optional caption |
 | `--meta-json` | string | — | JSON object file with kind-specific metadata, or `-` for stdin |
 | `--stage` | string | `$POLARIS_TASK_KEY` | Stage task key |
 
-Videos and screenshots must be 10 MB or less. `docs` and `quality` take a markdown file.
+Videos and screenshots must be 10 MB or less. `docs`, `quality` and `perf` take a markdown file.
+
+A `perf` item's meta is what the profiler measured at the base commit and at head: `{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_range, head_range}]}`, where `better` is `lower` or `higher`, `base` and `head` are medians and each range is `[min, max]`. Polaris refuses a metric with fewer than 5 runs, no threshold, or a median outside its range, and judges each one: `change_pct` against the base, and a `verdict`. The verdict is `no measurable difference` when the two ranges overlap, `improved`, `regressed` when head is worse by more than the threshold (or worse at all from a base of 0), or `worse, within threshold`. `regressions` counts the regressed metrics; the PR body and the review page list items with a regression first.
 
 ### `polaris proof list`
 

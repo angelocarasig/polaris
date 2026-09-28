@@ -143,7 +143,8 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 		warnings = append(warnings, w.Message)
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		for _, w := range toolWarnings(app.Config, home) {
+		homes := skillHomes{home: home, project: cwd, claudeConfig: os.Getenv("CLAUDE_CONFIG_DIR")}
+		for _, w := range toolWarnings(app.Config, homes) {
 			apiLogger.Warn(w)
 			warnings = append(warnings, w)
 		}

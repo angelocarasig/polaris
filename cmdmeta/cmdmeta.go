@@ -60,7 +60,7 @@ func Commands() []Command {
 		}},
 		{Name: "proof", Short: "Register and inspect an order's proof", Subcommands: []Command{
 			{Name: "add", Short: "Copy a proof file into the order's proof directory and record it", Flags: []Flag{
-				{Name: "kind", Type: "string", Desc: "Proof kind: video, screenshot, tests, docs or quality"},
+				{Name: "kind", Type: "string", Desc: "Proof kind: video, screenshot, tests, perf, docs or quality"},
 				{Name: "title", Type: "string", Desc: "Short title shown in the PR and review UI"},
 				{Name: "caption", Type: "string", Desc: "Optional caption"},
 				{Name: "meta-json", Type: "string", Desc: "JSON object file with kind-specific metadata, or - for stdin"},

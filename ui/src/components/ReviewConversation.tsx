@@ -4,10 +4,12 @@ import { MarkdownBody } from "./MarkdownBody";
 import {
   DemoVideo,
   DocsChanges,
+  PerfTable,
   ProofStamp,
   QualityNotes,
   ScreenshotGallery,
   TestsTable,
+  parsePerfMeta,
   parseTestsMeta,
 } from "./ProofMedia";
 
@@ -16,7 +18,14 @@ type ProofGroups = Record<ProofKind, ProofView[]>;
 // groupCurrentProof buckets the items the server has not superseded by
 // kind, keeping manifest order inside each bucket.
 function groupCurrentProof(items: ProofView[]): ProofGroups {
-  const groups: ProofGroups = { video: [], screenshot: [], tests: [], docs: [], quality: [] };
+  const groups: ProofGroups = {
+    video: [],
+    screenshot: [],
+    tests: [],
+    perf: [],
+    docs: [],
+    quality: [],
+  };
   for (const item of items) {
     // normalizeSnapshot drops unknown kinds; this keeps a missed one from
     // throwing on an undefined bucket.
@@ -29,6 +38,10 @@ function groupCurrentProof(items: ProofView[]): ProofGroups {
 
 function failedCount(item: ProofView): number {
   return parseTestsMeta(item.meta)?.failed ?? 0;
+}
+
+function regressionCount(item: ProofView): number {
+  return parsePerfMeta(item.meta)?.regressions ?? 0;
 }
 
 // summaryMarkdown mirrors the PR body's Summary: the scheduler's rationale,
@@ -45,6 +58,7 @@ const KIND_LABEL: Record<ProofKind, string> = {
   video: "Video",
   screenshot: "Screenshot",
   tests: "Tests",
+  perf: "Performance",
   docs: "Docs",
   quality: "Quality",
 };
@@ -78,6 +92,8 @@ export function ReviewConversation({ order }: { order: Order }) {
   const summary = summaryMarkdown(order);
   // Several tests items (one per stage) put the ones with failures first.
   const tests = groups.tests.toSorted((a, b) => failedCount(b) - failedCount(a));
+  // Likewise perf items with a regression come first.
+  const perf = groups.perf.toSorted((a, b) => regressionCount(b) - regressionCount(a));
 
   return (
     <div className="review-conversation">
@@ -119,6 +135,16 @@ export function ReviewConversation({ order }: { order: Order }) {
           <div className="proof-stack">
             {tests.map((item) => (
               <TestsTable key={item.id} item={item} />
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {perf.length > 0 && (
+        <Section title="Performance" count={perf.length}>
+          <div className="proof-stack">
+            {perf.map((item) => (
+              <PerfTable key={item.id} item={item} />
             ))}
           </div>
         </Section>

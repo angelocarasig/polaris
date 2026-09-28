@@ -72,6 +72,7 @@ func (m Map) problems() []string {
 		switch {
 		case n.ID == "":
 			problems = append(problems, fmt.Sprintf("screen %d has no id", i+1))
+			continue
 		case seen[n.ID]:
 			problems = append(problems, fmt.Sprintf("screen %q is listed twice", n.ID))
 		}
@@ -79,10 +80,16 @@ func (m Map) problems() []string {
 	}
 	for i, e := range m.Edges {
 		name := fmt.Sprintf("edge %d (%s to %s)", i+1, e.From, e.To)
-		if !seen[e.From] {
+		switch {
+		case e.From == "":
+			problems = append(problems, fmt.Sprintf("edge %d has no \"from\" screen", i+1))
+		case !seen[e.From]:
 			problems = append(problems, fmt.Sprintf("%s starts at %q, which is not a screen", name, e.From))
 		}
-		if !seen[e.To] {
+		switch {
+		case e.To == "":
+			problems = append(problems, fmt.Sprintf("edge %d has no \"to\" screen", i+1))
+		case !seen[e.To]:
 			problems = append(problems, fmt.Sprintf("%s leads to %q, which is not a screen", name, e.To))
 		}
 		if strings.TrimSpace(e.Trigger) == "" {
@@ -132,9 +139,12 @@ func (m Map) Start() (string, error) {
 	}
 }
 
-// Path returns the fewest edges from one screen to another, preferring
-// edges listed earlier when paths tie. It takes no system edges unless
-// opts allows them.
+// Path returns the fewest edges from one screen to another. When several
+// paths are that short, it takes the one whose first step is listed
+// earliest, then the earliest second step, and so on: the breadth-first
+// search visits screens in the order those steps reach them, and each
+// screen keeps the first step that reached it. It takes no system edges
+// unless opts allows them.
 func (m Map) Path(from, to string, opts PathOptions) ([]Edge, error) {
 	for _, id := range []string{from, to} {
 		if _, ok := m.Node(id); !ok {

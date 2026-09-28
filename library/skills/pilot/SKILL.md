@@ -36,7 +36,8 @@ S=$POLARIS_SKILL_DIR/scripts
 - `sim.sh up` leases a simulator with `polaris sim acquire --wait`, which may wait behind other orders, boots it, waits until AXe can connect, and prints its UDID (`U` below). Never clone, boot, change or delete simulators yourself.
 - `build.sh` builds the scheme for the simulator, signed as `[proof.ios] signing` says, installs and launches the app, and waits for AXe again. On failure it prints the end of `build.log`.
 - When something surprises you, check the simulator is still worth driving before you go on: `axe doctor --udid "$U"`, and `"$S/sim.sh" ready`.
-- When you are done (step 6), run `"$S/sim.sh" down`, even if you failed. Polaris also releases the lease when your session ends.
+- This one lease and build serve steps 4 to 6. Lease and build again only if `"$S/sim.sh" ready` fails or you changed what is built.
+- When step 6 is done, run `"$S/sim.sh" down`, even if you failed. Polaris also releases the lease when your session ends.
 
 **Failures:** *"could not lease a simulator"*: `polaris sim acquire` printed why; report it with `--blocked`. *"simulator not AXe-ready"*: the machine is overloaded; report it, do not retry in a loop. *xcodebuild failed*: a real build break; report it, do not paper over it.
 
@@ -62,17 +63,15 @@ Flows are AXe batch files in `.polaris/proof/flows/`, one per feature, with `# s
 - **A flow's name matches the feature:** use it. Update it if the change moved or renamed what it taps, and commit the update.
 - **No flow matches:** write `.polaris/proof/flows/<feature>.txt` from what you learned exploring: one step per line, without `--udid`; tap by `--id` over `--label`, with `--wait-timeout 5`; a `# screenshot: <name>` line after each state a reviewer should see, at least 2, names from `A-Z a-z 0-9 . _ -`; under about 30 s. Commit it, such as `test: add the filter flow`.
 
-Record as **one** shell command, so the trap always releases the simulator:
+Record on the simulator and build from step 3:
 
 ```sh
-S=$POLARIS_SKILL_DIR/scripts
-trap '"$S/sim.sh" down' EXIT
-"$S/sim.sh" up && "$S/build.sh" && "$S/demo.sh" <feature> && "$S/compress.sh"
+"$S/demo.sh" <feature> && "$S/compress.sh"
 ```
 
-`demo.sh` records `raw.mp4` while it runs the flow and saves `screens/<name>.png` at each marker; `compress.sh` writes `demo.mp4`, under 10 MB. A failed step: look at the last screenshot, fix the flow (usually a wrong `--id` or a missing `sleep`), and run the whole command again.
+`demo.sh` relaunches the app, so the recording starts at launch whatever exploring left on screen, records `raw.mp4` while it runs the flow, and saves `screens/<name>.png` at each marker; `compress.sh` writes `demo.mp4`, under 10 MB. A failed step: look at the last screenshot, fix the flow (usually a wrong `--id` or a missing `sleep`), and run the command again.
 
-Look at every PNG in `<work dir>/screens/`: each must show what its name promises, or it is not proof. Write `<work dir>/captions.tsv` (`"$S/register.sh" --path` prints its path), one `<name><TAB><caption>` line per output, `demo` first: what the reviewer sees and why it matters. `"$S/register.sh"` runs `polaris proof add` with `--kind video` for the demo and `--kind screenshot` for each screenshot, and refuses while a caption is missing.
+Look at every PNG in `<work dir>/screens/`: each must show what its name promises, or it is not proof. Write `<work dir>/captions.tsv` (`"$S/register.sh" --path` prints its path), one `<name><TAB><caption>` line per output, `demo` first: what the reviewer sees and why it matters. `"$S/register.sh"` runs `polaris proof add` with `--kind video` for the demo and `--kind screenshot` for each screenshot, and refuses while a caption is missing. Then release the simulator: `"$S/sim.sh" down`.
 
 ## 7. Web
 
@@ -97,6 +96,7 @@ Write your report to `R="$(dirname "$POLARIS_BRIEF")/report.md"`, never inside y
 | `## Proof` | Each item you registered, and what it shows |
 | `## Findings` | The counts line, then `### New`, then `### Pre-existing` |
 
+- Write each commit as `commit <sha>` (`base <sha>` under Baseline) or as a code span holding only the SHA, so the check can tell it from a hex-looking word.
 - The counts line: `New: 1 (0 high, 1 medium, 0 low). Pre-existing: 0 (0 high, 0 medium, 0 low).`
 - Each finding: `- **<id>** <high|medium|low>: <what a user sees>, on <screen>.` One per root problem: merge duplicates.
 - `### New` holds what this change caused: it is in code or screens the change touched. `### Pre-existing` holds what was already so on the baseline. Write `None.` under a group with nothing.

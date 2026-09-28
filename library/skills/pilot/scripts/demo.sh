@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# demo.sh <flow>: record a video of the flow on the order's simulator and take
-# a screenshot at each `# screenshot: <name>` marker.
+# demo.sh <flow>: relaunch the app build.sh installed, then record a video of
+# the flow on the leased simulator and take a screenshot at each
+# `# screenshot: <name>` marker.
 #
 # <flow> is a path, or a flow name looked up as .polaris/proof/flows/<name>
 # (then <name>.txt) in the order's worktree, then in flows_dir.
@@ -35,6 +36,14 @@ resolve_flow() {
 	die "flow $1 not found in $WORKTREE/.polaris/proof/flows or $FLOWS_DIR"
 }
 flow=$(resolve_flow "$1")
+
+# Every recording starts from a fresh launch of the build, as flows assume,
+# whatever exploring left on the screen.
+[ -s "$WORK/bundle_id" ] || die "no app built for $HOLDER: run build.sh first"
+bundle_id=$(cat "$WORK/bundle_id")
+xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
+xcrun simctl launch "$udid" "$bundle_id" >/dev/null || die "simctl launch $bundle_id failed"
+wait_axe_ready "$udid"
 
 screens="$WORK/screens"
 chunks="$WORK/chunks"

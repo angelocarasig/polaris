@@ -80,6 +80,31 @@ func TestRenderPRBodyGolden(t *testing.T) {
 			want: []string{},
 		},
 		{
+			// Perf items with a regression come first; each metric shows
+			// its runs, medians with ranges, change, threshold and verdict.
+			name: "perf",
+			in: func(t *testing.T) PRBodyInput {
+				return PRBodyInput{
+					OrderID: "polaris-9",
+					Title:   "Speed up launch",
+					Plan:    []string{"Decode assets lazily"},
+					Manifest: proof.Manifest{Items: []proof.ProofItem{
+						{ID: "t1", Kind: proof.KindTests, Title: "Go tests", File: "t1.json", SHA: "abcdef0123", Stage: "test-proof", CreatedAt: bodyT0,
+							Meta: meta(t, `{"runner":"gotest","passed":10,"failed":0,"skipped":0,"duration_s":3,"coverage_pct":null}`)},
+						{ID: "p1", Kind: proof.KindPerf, Title: "Launch", Caption: "Cold launch on iPhone 17", File: "p1.md", SHA: "abcdef0123", CreatedAt: bodyT0,
+							Meta: meta(t, `{"base_sha":"9f8e7d6c5b","regressions":0,"metrics":[{"name":"cold launch","unit":"ms","better":"lower","runs":7,"threshold_pct":5,`+
+								`"base":2304,"head":1395,"base_range":[2280,2350],"head_range":[1380,1420],"change_pct":-39.45,"verdict":"improved"}]}`)},
+						{ID: "p2", Kind: proof.KindPerf, Title: "Scroll | library", File: "p2.md", SHA: "abcdef0123", CreatedAt: bodyT0,
+							Meta: meta(t, `{"base_sha":"9f8e7d6c5b","regressions":2,"metrics":[`+
+								`{"name":"scroll frame","unit":"ms","better":"lower","runs":7,"threshold_pct":5,"base":8,"head":9.6,"base_range":[7.8,8.2],"head_range":[9.4,9.9],"change_pct":20,"verdict":"regressed"},`+
+								`{"name":"search","unit":"ms","better":"lower","runs":5,"threshold_pct":5,"base":100,"head":103,"base_range":[99,101],"head_range":[102,104],"change_pct":3,"verdict":"worse, within threshold"},`+
+								`{"name":"errors","unit":"count","better":"lower","runs":5,"threshold_pct":0,"base":0,"head":2,"base_range":[0,0],"head_range":[1,3],"change_pct":null,"verdict":"regressed"}]}`)},
+					}},
+				}
+			},
+			want: []string{},
+		},
+		{
 			name: "empty",
 			in: func(t *testing.T) PRBodyInput {
 				return PRBodyInput{OrderID: "polaris-8", IssueKey: "ENG-8", Title: "Tidy logging"}

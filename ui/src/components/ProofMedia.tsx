@@ -92,6 +92,78 @@ export function parseTestsMeta(meta: unknown): TestsMeta | null {
   };
 }
 
+export interface PerfMetric {
+  name: string;
+  unit: string;
+  better: string;
+  runs: number | null;
+  thresholdPct: number | null;
+  base: number;
+  head: number;
+  baseRange: [number, number] | null;
+  headRange: [number, number] | null;
+  // null when the base was 0, so no percentage exists.
+  changePct: number | null;
+  verdict: string | null;
+}
+
+export interface PerfMeta {
+  baseSHA: string | null;
+  metrics: PerfMetric[];
+  // Counted from the metrics' verdicts rather than read from the meta.
+  regressions: number;
+}
+
+function readRange(rec: Record<string, unknown>, key: string): [number, number] | null {
+  const v = rec[key];
+  if (!Array.isArray(v) || v.length !== 2) {
+    return null;
+  }
+  const [min, max]: unknown[] = v;
+  return typeof min === "number" && typeof max === "number" ? [min, max] : null;
+}
+
+function parsePerfMetric(value: unknown): PerfMetric | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const name = readString(value, "name");
+  const base = readNumber(value, "base");
+  const head = readNumber(value, "head");
+  if (name === null || base === null || head === null) {
+    return null;
+  }
+  return {
+    name,
+    unit: readString(value, "unit") ?? "",
+    better: readString(value, "better") ?? "lower",
+    runs: readNumber(value, "runs"),
+    thresholdPct: readNumber(value, "threshold_pct"),
+    base,
+    head,
+    baseRange: readRange(value, "base_range"),
+    headRange: readRange(value, "head_range"),
+    changePct: readNumber(value, "change_pct"),
+    verdict: readString(value, "verdict"),
+  };
+}
+
+/** Narrows a perf item's meta, as `polaris proof add --kind perf` stores it. */
+export function parsePerfMeta(meta: unknown): PerfMeta | null {
+  if (!isRecord(meta) || !Array.isArray(meta.metrics)) {
+    return null;
+  }
+  const metrics = meta.metrics.map((m) => parsePerfMetric(m)).filter((m) => m !== null);
+  if (metrics.length === 0) {
+    return null;
+  }
+  return {
+    baseSHA: readString(meta, "base_sha"),
+    metrics,
+    regressions: metrics.filter((m) => m.verdict === "regressed").length,
+  };
+}
+
 export interface DocsFile {
   // Unique within one item even when the manifest repeats a path.
   key: string;
@@ -502,6 +574,114 @@ function SummaryRow({
         {text}
       </td>
     </tr>
+  );
+}
+
+// ── Performance ─────────────────────────────────────────────
+
+const VERDICT_LABEL: Record<string, string> = {
+  improved: "Improved",
+  regressed: "Regressed",
+  "worse, within threshold": "Worse, within threshold",
+  "no measurable difference": "No measurable difference",
+};
+
+const VERDICT_TONE: Record<string, "pass" | "fail"> = {
+  improved: "pass",
+  regressed: "fail",
+};
+
+function PerfSide({
+  value,
+  unit,
+  range,
+}: {
+  value: number;
+  unit: string;
+  range: [number, number] | null;
+}) {
+  return (
+    <>
+      {value} {unit}
+      {range && (
+        <span className="proof-perf-range">
+          {range[0]}–{range[1]}
+        </span>
+      )}
+    </>
+  );
+}
+
+export function PerfTable({ item }: { item: ProofView }) {
+  const meta = parsePerfMeta(item.meta);
+  return (
+    <div className="proof-item">
+      <ProofStamp item={item}>
+        {meta?.baseSHA && (
+          <span className="proof-tag">
+            base <code>{shortSHA(meta.baseSHA)}</code>
+          </span>
+        )}
+        {meta !== null && meta.regressions > 0 && (
+          <span className="proof-tag proof-tag-stale">
+            {meta.regressions} {meta.regressions === 1 ? "regression" : "regressions"}
+          </span>
+        )}
+      </ProofStamp>
+      {meta === null ? (
+        <p className="proof-note">
+          No readable measurements in the meta. <a href={item.url}>Open the notes</a>.
+        </p>
+      ) : (
+        <table className="proof-tests-table proof-perf-table">
+          <thead>
+            <tr>
+              <th scope="col">Metric</th>
+              <th scope="col">Base</th>
+              <th scope="col">Head</th>
+              <th scope="col">Change</th>
+              <th scope="col">Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            {meta.metrics.map((m) => (
+              <tr key={m.name} className={m.verdict === "regressed" ? "proof-row-fail" : undefined}>
+                <td className="proof-test-name">
+                  {m.name}
+                  <span className="proof-perf-detail">
+                    {[
+                      m.runs === null ? null : `${m.runs} runs`,
+                      `${m.better} is better`,
+                      m.thresholdPct === null ? null : `threshold ${m.thresholdPct}%`,
+                    ]
+                      .filter((part) => part !== null)
+                      .join(" · ")}
+                  </span>
+                </td>
+                <td>
+                  <PerfSide value={m.base} unit={m.unit} range={m.baseRange} />
+                </td>
+                <td>
+                  <PerfSide value={m.head} unit={m.unit} range={m.headRange} />
+                </td>
+                <td>{m.changePct === null ? "—" : `${formatDelta(m.changePct)}%`}</td>
+                <td>
+                  {m.verdict && (
+                    <span
+                      className={`proof-result proof-result-${VERDICT_TONE[m.verdict] ?? "skip"}`}
+                    >
+                      {VERDICT_LABEL[m.verdict] ?? m.verdict}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <Caption text={item.caption} />
+      <ProofMarkdown item={item} />
+    </div>
   );
 }
 

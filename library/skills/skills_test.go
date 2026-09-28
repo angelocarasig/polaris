@@ -64,6 +64,7 @@ func TestLibraryStageKinds(t *testing.T) {
 		"resolve":  {"resolve", false},
 		"pilot":    {"", false},
 		"test":     {"", false},
+		"profile":  {"", false},
 		"gather":   {"", false},
 		"tutor":    {"", false},
 		"learn":    {"", false},

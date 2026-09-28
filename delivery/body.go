@@ -1,10 +1,12 @@
 package delivery
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -62,12 +64,13 @@ type PRBodySections struct {
 	Demo        string
 	Screenshots string
 	Tests       string
+	Perf        string
 	Docs        string
 	Quality     string
 	Footer      string
 }
 
-const defaultPRBodyTemplate = "{{.Summary}}{{.Demo}}{{.Screenshots}}{{.Tests}}{{.Docs}}{{.Quality}}{{.Footer}}"
+const defaultPRBodyTemplate = "{{.Summary}}{{.Demo}}{{.Screenshots}}{{.Tests}}{{.Perf}}{{.Docs}}{{.Quality}}{{.Footer}}"
 
 // RenderPRBody renders the PR description for an order from its current
 // (not superseded) proof. It is pure: the same input gives the same body. The
@@ -81,6 +84,7 @@ func RenderPRBody(in PRBodyInput) (PRBody, error) {
 		Demo:        demoSection(current, &attachments),
 		Screenshots: screenshotsSection(current, &attachments),
 		Tests:       testsSection(current),
+		Perf:        perfSection(current),
 		Docs:        docsSection(current, in.Texts),
 		Quality:     qualitySection(current, in.Texts),
 		Footer:      footerSection(in),
@@ -225,6 +229,66 @@ func testsSection(current []proof.ProofItem) string {
 		b.WriteString("\n")
 	}
 	return section("Tests", b.String())
+}
+
+// perfSection renders one table per perf item, items with a regression
+// first: each metric's runs, base and head medians with their ranges, the
+// change, the threshold and the verdict Polaris judged.
+func perfSection(current []proof.ProofItem) string {
+	items := ofKind(current, proof.KindPerf)
+	sort.SliceStable(items, func(i, j int) bool {
+		return metaNumber(items[i].Meta, "regressions") > 0 && metaNumber(items[j].Meta, "regressions") <= 0
+	})
+	var b strings.Builder
+	for _, item := range items {
+		perf := metaPerf(item.Meta)
+		b.WriteString(itemLine(item))
+		if base := shortSHA(perf.BaseSHA); base != "" {
+			fmt.Fprintf(&b, " · base `%s`", code(base))
+		}
+		b.WriteString("\n\n| Metric | Runs | Base | Head | Change | Threshold | Verdict |\n|---|---|---|---|---|---|---|\n")
+		for _, m := range perf.Metrics {
+			change := "—"
+			if m.ChangePct != nil {
+				change = fmt.Sprintf("%+.1f%%", *m.ChangePct)
+			}
+			threshold := "—"
+			if m.ThresholdPct != nil {
+				threshold = number(*m.ThresholdPct) + "%"
+			}
+			verdict := cell(m.Verdict)
+			if m.Verdict == proof.PerfRegressed {
+				verdict = "**" + verdict + "**"
+			}
+			fmt.Fprintf(&b, "| %s | %d | %s | %s | %s | %s | %s |\n",
+				cell(fmt.Sprintf("%s (%s, %s is better)", m.Name, m.Unit, m.Better)), m.Runs,
+				perfSide(m.Base, m.BaseRange), perfSide(m.Head, m.HeadRange), change, threshold, verdict)
+		}
+		b.WriteString("\n")
+	}
+	return section("Performance", b.String())
+}
+
+// metaPerf reads a perf item's meta in the shape proof.Add stored it; an
+// unreadable one has no metrics.
+func metaPerf(meta map[string]any) proof.PerfMeta {
+	var perf proof.PerfMeta
+	if data, err := json.Marshal(meta); err == nil {
+		_ = json.Unmarshal(data, &perf)
+	}
+	return perf
+}
+
+// perfSide is a median with its range: "8 (7.8–8.2)".
+func perfSide(median float64, rng []float64) string {
+	if len(rng) != 2 {
+		return number(median)
+	}
+	return fmt.Sprintf("%s (%s–%s)", number(median), number(rng[0]), number(rng[1]))
+}
+
+func number(f float64) string {
+	return strconv.FormatFloat(f, 'f', -1, 64)
 }
 
 func docsSection(current []proof.ProofItem, texts map[string]string) string {

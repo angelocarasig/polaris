@@ -11,7 +11,20 @@ file=${1:?usage: check-report.sh report.md}
 }
 awk -v file="$file" '
 function fail(msg) { printf "check-report: %s: %s\n", file, msg > "/dev/stderr"; bad = 1 }
-function hascommit(s) { return s ~ /(^|[^0-9a-f])[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]+([^0-9a-z]|$)/ }
+function sha(w) { return length(w) >= 7 && length(w) <= 40 && w ~ /^[0-9A-Fa-f]+$/ }
+# hascommit: a SHA in context, a code span holding only one, or one right after "commit", "base" or "sha".
+function hascommit(s,   t, n, i, w) {
+	t = s
+	while (match(t, /`[^`]*`/)) {
+		if (sha(substr(t, RSTART + 1, RLENGTH - 2))) return 1
+		t = substr(t, RSTART + RLENGTH)
+	}
+	n = split(s, w, /[ \t(),.;:]+/)
+	for (i = 2; i <= n; i++) {
+		if (tolower(w[i - 1]) ~ /^(commit|base|sha)$/ && sha(w[i])) return 1
+	}
+	return 0
+}
 BEGIN {
 	n = split("Build|Environment|Baseline|Proof|Findings", want, "|")
 	for (i = 1; i <= n; i++) rank[want[i]] = i

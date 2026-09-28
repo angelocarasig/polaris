@@ -3278,6 +3278,20 @@ a.review-header-key:hover {
   word-break: break-word;
 }
 
+/* Performance */
+
+.proof-perf-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.proof-perf-range,
+.proof-perf-detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--fg-subtle);
+}
+
 /* Docs */
 .proof-docs-files {
   display: flex;

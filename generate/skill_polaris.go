@@ -125,7 +125,7 @@ Run inside an agent session: these read ` + "`POLARIS_ORDER_ID`" + ` and write t
 
 | Command | Description |
 |---------|-------------|
-| ` + "`polaris proof add <file> --kind <kind> --title <title>`" + ` | Copy a file into the order's proof directory and append it to ` + "`manifest.json`" + `. Kinds: ` + "`video`" + `, ` + "`screenshot`" + `, ` + "`tests`" + `, ` + "`docs`" + `, ` + "`quality`" + ` |
+| ` + "`polaris proof add <file> --kind <kind> --title <title>`" + ` | Copy a file into the order's proof directory and append it to ` + "`manifest.json`" + `. Kinds: ` + "`video`" + `, ` + "`screenshot`" + `, ` + "`tests`" + `, ` + "`perf`" + `, ` + "`docs`" + `, ` + "`quality`" + ` |
 | ` + "`polaris proof add <file> ... --caption <text>`" + ` | Add a caption |
 | ` + "`polaris proof add <file> ... --meta-json <file\\|->`" + ` | Attach kind-specific metadata (a JSON object; ` + "`-`" + ` reads stdin) |
 | ` + "`polaris proof add <file> ... --stage <task_key>`" + ` | Override the stage (default: ` + "`POLARIS_TASK_KEY`" + `) |
@@ -135,9 +135,9 @@ Run inside an agent session: these read ` + "`POLARIS_ORDER_ID`" + ` and write t
 | ` + "`polaris proof map path <screen>`" + ` | Print the steps from the feature map's start (or ` + "`--from <screen>`" + `) to a screen: gesture, trigger and the screen reached |
 | ` + "`polaris proof map check`" + ` | Fail naming each broken screen or edge in the feature map |
 
-Relative paths resolve from the directory you run the command in. Each item is stamped with the worktree's ` + "`HEAD`" + ` and gets ` + "`meta.dirty = true`" + ` when the worktree has uncommitted changes, so commit before registering proof. Videos and screenshots must be 10 MB or less; ` + "`docs`" + ` and ` + "`quality`" + ` take a markdown file.
+Relative paths resolve from the directory you run the command in. Each item is stamped with the worktree's ` + "`HEAD`" + ` and gets ` + "`meta.dirty = true`" + ` when the worktree has uncommitted changes, so commit before registering proof. Videos and screenshots must be 10 MB or less; ` + "`docs`" + `, ` + "`quality`" + ` and ` + "`perf`" + ` take a markdown file.
 
-Meta schemas: ` + "`tests`" + ` takes ` + "`{passed, failed, skipped, duration_s, coverage_pct, coverage_delta_pct?, failures: [{name, message, file, line}]}`" + `; ` + "`docs`" + ` takes ` + "`{files: [{path, summary}]}`" + `.
+Meta schemas: ` + "`tests`" + ` takes ` + "`{passed, failed, skipped, duration_s, coverage_pct, coverage_delta_pct?, failures: [{name, message, file, line}]}`" + `; ` + "`perf`" + ` takes ` + "`{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_range, head_range}]}`" + ` (at least 5 runs a side; Polaris adds each metric's ` + "`change_pct`" + ` and ` + "`verdict`" + `, and ` + "`regressions`" + `); ` + "`docs`" + ` takes ` + "`{files: [{path, summary}]}`" + `.
 
 ### Agents
 

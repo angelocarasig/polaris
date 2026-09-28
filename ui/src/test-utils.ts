@@ -4,6 +4,7 @@ const EXTENSION: Record<ProofView["kind"], string> = {
   video: ".mp4",
   screenshot: ".png",
   tests: ".md",
+  perf: ".md",
   docs: ".md",
   quality: ".md",
 };

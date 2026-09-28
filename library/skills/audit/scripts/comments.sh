@@ -4,10 +4,13 @@
 # a finding, nor are Go build directives or a shebang.
 #
 # It reads each file's whole text, so a comment marker inside a string is not a comment, even in a string that
-# spans lines (Swift, Kotlin, Python and Dart triple quotes, Go raw strings, JavaScript template literals), and every
-# line of a /* */ block is. # starts a comment only at the start of a line or after a space or tab.
-# Known limits, read as code: JavaScript regular expression literals, a template literal nested inside ${...},
-# Swift raw strings (#"..."#), shell here-documents, and an apostrophe in an unquoted YAML value.
+# spans lines (Swift, Kotlin, Python and Dart triple quotes, Go raw strings, JavaScript template literals, shell and
+# SQL quotes), and every line of a /* */ block is. # starts a comment only at the start of a line or after a space
+# or tab. A URL in JSX text (https://...) and an unquoted CSS url(...) are not comments. In HTML, quotes count only
+# inside a tag, and a tag starts with < followed by a letter, /, ! or ?.
+# Known limits, read as code: JavaScript regular expression literals, a template literal nested inside ${...}, an
+# apostrophe in JSX text, Swift raw strings (#"..."#), shell here-documents, and an apostrophe in an unquoted YAML
+# value.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source-path=SCRIPTDIR source=lib.sh
@@ -19,22 +22,28 @@ start_audit comments "${1:?usage: comments.sh <base>}"
 #   sq: what ' opens: str (a string with \ escapes), lit (one without), or - (nothing)
 #   bt: what ` opens: raw (a string across lines, no escapes), tpl (across lines, with escapes), or -
 #   tq: the triple quotes that open a string across lines: dq ("""), both (""" and '''), or -
+#   ml: 1 when ' and " strings may span lines (shell, SQL)
+#   jsx: 1 when a URL can stand in markup text (TSX, JSX)
+#   url: 1 when url(...) holds an unquoted URL (CSS, SCSS)
 syntax() {
-	lang=none sq=- bt=- tq=-
+	lang=none sq=- bt=- tq=- ml=0 jsx=0 url=0
 	case "$1" in
 	*.swift) lang=slash tq=dq ;;
 	*.kt | *.kts) lang=slash sq=str tq=dq ;;
 	*.go) lang=slash sq=str bt=raw ;;
-	*.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs) lang=slash sq=str bt=tpl ;;
+	*.tsx | *.jsx) lang=slash sq=str bt=tpl jsx=1 ;;
+	*.ts | *.js | *.mjs | *.cjs) lang=slash sq=str bt=tpl ;;
 	*.dart) lang=slash sq=str tq=both ;;
 	*.rs) lang=slash ;;
-	*.java | *.c | *.h | *.cc | *.cpp | *.hpp | *.m | *.mm | *.cs | *.scss | *.proto) lang=slash sq=str ;;
+	*.scss) lang=slash sq=str url=1 ;;
+	*.java | *.c | *.h | *.cc | *.cpp | *.hpp | *.m | *.mm | *.cs | *.proto) lang=slash sq=str ;;
 	*.py) lang=hash sq=str tq=both ;;
 	*.rb | *.pl) lang=hash sq=str ;;
-	*.sh | *.bash | *.zsh | *.yml | *.yaml | *.toml | */Makefile | Makefile | */Dockerfile | Dockerfile) lang=hash sq=lit ;;
-	*.css) lang=css sq=str ;;
+	*.sh | *.bash | *.zsh) lang=hash sq=lit ml=1 ;;
+	*.yml | *.yaml | *.toml | */Makefile | Makefile | */Dockerfile | Dockerfile) lang=hash sq=lit ;;
+	*.css) lang=css sq=str url=1 ;;
 	*.html | *.htm | *.xml | *.xhtml | *.svg | *.plist | *.storyboard | *.xib | *.vue | *.svelte) lang=html ;;
-	*.sql) lang=sql sq=lit ;;
+	*.sql) lang=sql sq=lit ml=1 ;;
 	esac
 }
 
@@ -49,7 +58,8 @@ findings=$(changed | while IFS=' ' read -r new path; do
 		if (count > 0) printf "%s:%s ", p[1], count
 	}')
 	[ -n "$ranges" ] || continue
-	content "$new" "$path" | awk -v path="$path" -v lang="$lang" -v sq="$sq" -v bt="$bt" -v tq="$tq" -v ranges="$ranges" '
+	content "$new" "$path" | awk -v path="$path" -v lang="$lang" -v sq="$sq" -v bt="$bt" -v tq="$tq" -v ml="$ml" \
+		-v jsx="$jsx" -v url="$url" -v ranges="$ranges" '
 	function open(d, m, e) { state = "str"; delim = d; multi = m; esc = e }
 	BEGIN {
 		n = split(ranges, r, " ")
@@ -89,12 +99,18 @@ findings=$(changed | while IFS=' ' read -r new path; do
 			}
 			if (lang == "html") {
 				if (substr(line, i, 4) == "<!--") { hit = 1; state = "markup"; i += 4; continue }
-				if (c == "<") intag = 1
+				if (c == "<" && substr(line, i + 1, 1) ~ /[A-Za-z\/!?]/) intag = 1
 				else if (c == ">") intag = 0
 				else if (intag && (c == "\"" || c == "\047")) open(c, 1, 0)
 				i++
 				continue
 			}
+			if (url && tolower(substr(line, i, 4)) == "url(" && substr(line, i + 4, 1) !~ /["\047]/) {
+				open(")", 0, 0)
+				i += 4
+				continue
+			}
+			if (jsx && two == "//" && substr(line, 1, i - 1) ~ /[A-Za-z][A-Za-z0-9+.-]*:$/) { i += 2; continue }
 			if (lang == "slash" && two == "//") {
 				rest = substr(line, i)
 				if (!(i == first && (rest ~ /^\/\/go:/ || rest ~ /^\/\/ \+build/))) hit = 1
@@ -108,8 +124,8 @@ findings=$(changed | while IFS=' ' read -r new path; do
 			if ((lang == "slash" || lang == "css" || lang == "sql") && two == "/*") { hit = 1; state = "block"; i += 2; continue }
 			if ((tq == "dq" || tq == "both") && three == "\"\"\"") { open(three, 1, 1); i += 3; continue }
 			if (tq == "both" && three == "\047\047\047") { open(three, 1, 1); i += 3; continue }
-			if (c == "\"") open(c, 0, lang != "sql")
-			else if (c == "\047" && sq != "-") open(c, 0, sq == "str")
+			if (c == "\"") open(c, ml, lang != "sql")
+			else if (c == "\047" && sq != "-") open(c, ml, sq == "str")
 			else if (c == "`" && bt != "-") open(c, 1, bt == "tpl")
 			i++
 		}

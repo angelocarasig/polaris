@@ -1,0 +1,2 @@
+notes.sh:4: done" # after the quote
+notes.sh:8: echo end # trailing

@@ -11,9 +11,10 @@ import (
 
 // runA11y runs pilot's a11y.sh for screen as agent pilot-1 of order ord-1,
 // against a fake axe that answers describe-ui with page1.json, and with
-// page2.json when asked for a later row offset. It returns the output, the
-// exit error and the axe calls.
-func runA11y(t *testing.T, pages, screen string) (stdout, stderr string, err error, calls string) {
+// page2.json when asked for a later row offset, exiting with $AXE_EXIT as
+// AXe does on an error. env is added last, so it can override any of it.
+// It returns the output, the exit error and the axe calls.
+func runA11y(t *testing.T, pages, screen string, env ...string) (stdout, stderr string, err error, calls string) {
 	t.Helper()
 	for _, tool := range []string{"bash", "jq"} {
 		if _, lookErr := exec.LookPath(tool); lookErr != nil {
@@ -34,7 +35,8 @@ func runA11y(t *testing.T, pages, screen string) (stdout, stderr string, err err
 		"case \"$*\" in\n"+
 		"*--row-offset*) cat '"+filepath.Join(pages, "page2.json")+"' ;;\n"+
 		"*) cat '"+filepath.Join(pages, "page1.json")+"' ;;\n"+
-		"esac\n")
+		"esac\n"+
+		"exit \"${AXE_EXIT:-0}\"\n")
 	if chmodErr := os.Chmod(axe, 0o755); chmodErr != nil {
 		t.Fatal(chmodErr)
 	}
@@ -44,7 +46,7 @@ func runA11y(t *testing.T, pages, screen string) (stdout, stderr string, err err
 	}
 	cmd := exec.Command("bash", script, screen)
 	cmd.Dir = t.TempDir()
-	cmd.Env = append(os.Environ(), "POLARIS_BIN="+f.bin, "POLARIS_ORDER_ID=ord-1", "POLARIS_AGENT_ID=pilot-1", "AXE="+axe)
+	cmd.Env = append(append(os.Environ(), "POLARIS_BIN="+f.bin, "POLARIS_ORDER_ID=ord-1", "POLARIS_AGENT_ID=pilot-1", "AXE="+axe), env...)
 	var so, se bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &so, &se
 	err = cmd.Run()
@@ -97,13 +99,77 @@ func TestPilotA11yCleanAndFailedReads(t *testing.T) {
 		t.Fatalf("clean screen = %v, %q, %q; want no findings and exit 0", err, out, stderr)
 	}
 
+	// AXe prints the error envelope and exits non-zero.
 	writeFile(t, filepath.Join(dir, "page1.json"), `{"didError":true,"error":{"code":"snapshotMissing","message":"no app on screen"}}`)
-	if _, stderr, err, _ := runA11y(t, dir, "settings.main"); exitCode(err) != 2 || !strings.Contains(stderr, "no app on screen") {
+	if _, stderr, err, _ := runA11y(t, dir, "settings.main", "AXE_EXIT=1"); exitCode(err) != 2 || !strings.Contains(stderr, "no app on screen") {
 		t.Fatalf("failed read = %v, %q; want exit 2 with AXe's message", err, stderr)
+	}
+
+	// A project without [proof.ios] is a config failure, not a finding.
+	noIOS := newFakePolaris(t, false)
+	if _, stderr, err, _ := runA11y(t, dir, "settings.main", "POLARIS_BIN="+noIOS.bin); exitCode(err) != 2 || !strings.Contains(stderr, "[proof.ios]") {
+		t.Fatalf("no [proof.ios] = %v, %q; want exit 2", err, stderr)
 	}
 
 	if _, stderr, err, _ := runA11y(t, dir, "../escape"); exitCode(err) != 2 || !strings.Contains(stderr, "screen name") {
 		t.Fatalf("unsafe screen name = %v, %q; want a refusal", err, stderr)
+	}
+}
+
+// TestPilotDemoStartsFromLaunch relaunches the built app before it
+// records, so a recording made on the simulator the pilot explored with
+// starts where the flow expects: at launch.
+func TestPilotDemoStartsFromLaunch(t *testing.T) {
+	for _, tool := range []string{"bash", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	f := newFakePolaris(t, true)
+	work := filepath.Join(f.state, "pilot", "ord-1", "pilot-1")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(work, "udid"), "SIM-UDID\n")
+	writeFile(t, filepath.Join(work, "bundle_id"), "com.example.app\n")
+	flow := filepath.Join(t.TempDir(), "filter.txt")
+	writeFile(t, flow, "tap --id FilterButton --wait-timeout 5\n# screenshot: filter-open\n")
+
+	bin := t.TempDir()
+	log := filepath.Join(bin, "calls.log")
+	writeFile(t, filepath.Join(bin, "xcrun"), "#!/bin/sh\necho \"xcrun $*\" >>'"+log+"'\n")
+	writeFile(t, filepath.Join(bin, "axe"), "#!/bin/sh\necho \"axe $*\" >>'"+log+"'\n"+
+		"out=\"\" prev=\"\"\nfor a; do [ \"$prev\" = --output ] && out=$a; prev=$a; done\n"+
+		"case \"$1\" in\nrecord-video) printf raw >\"$out\"; exec sleep 3 ;;\nscreenshot) printf png >\"$out\" ;;\nesac\n")
+	for _, name := range []string{"xcrun", "axe"} {
+		if err := os.Chmod(filepath.Join(bin, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script, err := filepath.Abs(filepath.Join("pilot", "scripts", "demo.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", script, flow)
+	cmd.Dir = t.TempDir()
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "POLARIS_BIN="+f.bin,
+		"POLARIS_ORDER_ID=ord-1", "POLARIS_AGENT_ID=pilot-1", "PILOT_READY_TIMEOUT=5")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("demo.sh: %v\n%s", err, out)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := string(data)
+	order := []string{"xcrun simctl terminate SIM-UDID com.example.app", "xcrun simctl launch SIM-UDID com.example.app", "axe displays", "axe record-video"}
+	at := 0
+	for _, call := range order {
+		i := strings.Index(calls[at:], call)
+		if i < 0 {
+			t.Fatalf("calls:\n%s\nwant %q, in the order %q", calls, call, order)
+		}
+		at += i + len(call)
 	}
 }
 
@@ -129,6 +195,10 @@ func TestPilotReportCheck(t *testing.T) {
 		{"complete", report, ""},
 		{"no findings", clean, ""},
 		{"no build commit", strings.Replace(report, "Commit 1a2b3c4 of", "The tip of", 1), `"## Build" names no commit`},
+		{"hex word, not a commit", strings.Replace(report, "Commit 1a2b3c4 of", "The cafebabe build of", 1), `"## Build" names no commit`},
+		{"too long for a SHA", strings.Replace(report, "Commit 1a2b3c4", "Commit 1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3", 1), `"## Build" names no commit`},
+		{"upper-case SHA in a code span", strings.Replace(report, "Commit 1a2b3c4 of", "Built `1A2B3C4D` from", 1), ""},
+		{"full SHA after commit", strings.Replace(report, "Commit 1a2b3c4", "commit 1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b", 1), ""},
 		{"no baseline commit", strings.Replace(report, "Base 9f8e7d6 (origin/main)", "origin/main", 1), `"## Baseline" names no commit`},
 		{"no environment", strings.Replace(report, "## Environment\niPhone 17 clone of Golden, iOS 26.1, fresh install.\n\n", "", 1), `no "## Environment" section`},
 		{"low before medium", strings.Replace(strings.Replace(report, "** medium: the filter", "** low: the filter", 1),
@@ -194,6 +264,12 @@ func TestPilotContract(t *testing.T) {
 				t.Errorf("%s no longer contains %q", path, needle)
 			}
 		}
+	}
+	// One lease and one build serve exploring and recording alike.
+	if data, err := os.ReadFile("pilot/SKILL.md"); err != nil || strings.Count(string(data), `"$S/sim.sh" up`) != 1 ||
+		strings.Count(string(data), `"$S/build.sh"`) != 1 {
+		t.Errorf("pilot/SKILL.md runs sim.sh up %d times and build.sh %d times, want once each (%v)",
+			strings.Count(string(data), `"$S/sim.sh" up`), strings.Count(string(data), `"$S/build.sh"`), err)
 	}
 	if data, err := os.ReadFile("gather/SKILL.md"); err == nil && strings.Contains(string(data), "git ls-files") {
 		t.Error("gather/SKILL.md still searches for the feature map itself; it reads polaris proof config")

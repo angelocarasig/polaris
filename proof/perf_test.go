@@ -1,0 +1,126 @@
+package proof
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func perfMeta(t *testing.T, s string) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(s), &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// metric is one metric's JSON with the given medians, ranges and
+// direction, over 7 runs and a 5% threshold.
+func metric(name, better string, base, head float64, baseRange, headRange [2]float64) string {
+	data, _ := json.Marshal(map[string]any{
+		"name": name, "unit": "ms", "better": better, "runs": 7, "threshold_pct": 5,
+		"base": base, "head": head, "base_range": baseRange, "head_range": headRange,
+	})
+	return string(data)
+}
+
+// TestNormalizePerfMetaJudgesEachMetric computes each metric's change
+// against the base and its verdict, by the benchmark rules: a gap inside
+// the run-to-run ranges is no measurable difference, a worse result past
+// the threshold is a regression, and a worse one inside it is not.
+func TestNormalizePerfMetaJudgesEachMetric(t *testing.T) {
+	in := perfMeta(t, `{"base_sha":"9f8e7d6","dirty":true,"metrics":[`+
+		metric("cold launch", "lower", 2304, 1395, [2]float64{2280, 2350}, [2]float64{1380, 1420})+","+
+		metric("scroll frame", "lower", 8, 9.6, [2]float64{7.8, 8.2}, [2]float64{9.4, 9.9})+","+
+		metric("search", "lower", 100, 103, [2]float64{99, 101}, [2]float64{102, 104})+","+
+		metric("throughput", "higher", 50, 51, [2]float64{48, 52}, [2]float64{49, 53})+","+
+		metric("errors", "lower", 0, 2, [2]float64{0, 0}, [2]float64{1, 3})+`]}`)
+	out, err := NormalizePerfMeta(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got PerfMeta
+	data, _ := json.Marshal(out)
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		verdict string
+		change  *float64
+	}{
+		{PerfImproved, ptr(-39.45)},
+		{PerfRegressed, ptr(20)},
+		{PerfWorseWithinThreshold, ptr(3)},
+		{PerfNoMeasurableDifference, ptr(2)},
+		{PerfRegressed, nil},
+	}
+	for i, w := range want {
+		m := got.Metrics[i]
+		if m.Verdict != w.verdict || (w.change == nil) != (m.ChangePct == nil) || (w.change != nil && *m.ChangePct != *w.change) {
+			t.Errorf("%s: verdict %q, change %v; want %q, %v", m.Name, m.Verdict, deref(m.ChangePct), w.verdict, deref(w.change))
+		}
+	}
+	if got.Regressions != 2 {
+		t.Errorf("regressions = %d, want 2", got.Regressions)
+	}
+	if out["dirty"] != true {
+		t.Error("the dirty flag was dropped")
+	}
+}
+
+func ptr(f float64) *float64 { return &f }
+
+func deref(f *float64) any {
+	if f == nil {
+		return nil
+	}
+	return *f
+}
+
+// TestNormalizePerfMetaRefusals names what a perf measurement lacks.
+func TestNormalizePerfMetaRefusals(t *testing.T) {
+	ok := metric("launch", "lower", 100, 90, [2]float64{98, 102}, [2]float64{88, 92})
+	for _, tt := range []struct{ name, meta, want string }{
+		{"no base commit", `{"metrics":[` + ok + `]}`, "base_sha"},
+		{"no metrics", `{"base_sha":"9f8e7d6","metrics":[]}`, "no metrics"},
+		{"few runs", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(ok, `"runs":7`, `"runs":3`, 1) + `]}`, "at least 5"},
+		{"bad direction", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(ok, `"better":"lower"`, `"better":"faster"`, 1) + `]}`, `"lower" or "higher"`},
+		{"no threshold", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(ok, `"threshold_pct":5,`, ``, 1) + `]}`, "threshold_pct"},
+		{"median outside its range", `{"base_sha":"9f8e7d6","metrics":[` +
+			metric("launch", "lower", 100, 90, [2]float64{98, 102}, [2]float64{91, 95}) + `]}`, "head 90 is outside its range"},
+		{"no unit", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(ok, `"unit":"ms"`, `"unit":""`, 1) + `]}`, "unit"},
+	} {
+		if _, err := NormalizePerfMeta(perfMeta(t, tt.meta)); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: %v, want an error naming %s", tt.name, err, tt.want)
+		}
+	}
+}
+
+// TestAddPerfStoresTheJudgedMeta runs the perf meta through Add: a bad
+// measurement is refused, and a good one is stored with its verdicts. The
+// file is the profiler's markdown notes.
+func TestAddPerfStoresTheJudgedMeta(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "proof")
+	notes := writeFile(t, filepath.Join(t.TempDir(), "perf.md"), "# Launch\nBound by asset decoding.\n")
+	if err := ValidateSource(KindPerf, writeFile(t, filepath.Join(t.TempDir(), "perf.txt"), "x")); err == nil {
+		t.Error("perf with a .txt file: no error")
+	}
+	bad := perfMeta(t, `{"base_sha":"9f8e7d6","metrics":[]}`)
+	if _, err := Add(AddRequest{Dir: dir, Source: notes, Kind: KindPerf, Title: "Launch", Meta: bad}); err == nil {
+		t.Fatal("Add accepted perf meta with no metrics")
+	}
+	good := perfMeta(t, `{"base_sha":"9f8e7d6","metrics":[`+metric("launch", "lower", 100, 120, [2]float64{98, 102}, [2]float64{118, 122})+`]}`)
+	item, err := Add(AddRequest{Dir: dir, Source: notes, Kind: KindPerf, Title: "Launch", Meta: good})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Read(dir)
+	if err != nil || len(m.Items) != 1 || m.Items[0].ID != item.ID {
+		t.Fatalf("manifest = %+v, %v", m, err)
+	}
+	if regressions, _ := m.Items[0].Meta["regressions"].(float64); regressions != 1 {
+		t.Fatalf("stored meta = %v, want 1 regression", m.Items[0].Meta)
+	}
+}

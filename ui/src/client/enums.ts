@@ -5,7 +5,7 @@ export type LoopState = "running" | "paused" | "draining" | "idle";
 export type Health = "green" | "yellow" | "red";
 export type TraceFilter = "all" | "tools" | "think" | "ticket";
 // proof.Kind in proof/manifest.go; the snapshot's ProofView.kind carries it.
-export const PROOF_KINDS = ["video", "screenshot", "tests", "docs", "quality"] as const;
+export const PROOF_KINDS = ["video", "screenshot", "tests", "perf", "docs", "quality"] as const;
 export type ProofKind = (typeof PROOF_KINDS)[number];
 
 // proof.Read does not check Kind, so the snapshot can carry kinds the UI

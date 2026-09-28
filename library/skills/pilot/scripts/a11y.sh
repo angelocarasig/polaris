@@ -9,7 +9,8 @@
 # The finding id is a11y:<screen>:<accessibility id>, or
 # a11y:<screen>:<role>#<n> for the nth such control with no id, so it stays
 # the same between runs. Findings also go to <work dir>/a11y/<screen>.txt.
-# Exits 1 when there are findings, 2 when the screen cannot be read.
+# Exits 1 when there are findings, and 2 for anything else that stops it: an unreadable config, no simulator, or
+# AXe failing to read the screen, with AXe's own error message.
 
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -24,7 +25,9 @@ screen=$1
 case "$screen" in
 "" | *[!A-Za-z0-9._-]* | .* | -*) die "screen name \"$screen\" is not a feature map id" ;;
 esac
-load_config
+# Not load_config, which exits 1, the code for findings: every failure here exits 2.
+check_order
+read_config || die "the pilot's config could not be read"
 need "$AXE"
 udid=$(current_udid)
 
@@ -32,10 +35,14 @@ rows=$(mktemp)
 trap 'rm -f "$rows"' EXIT
 args=(describe-ui --agent --view full --udid "$udid")
 for _ in $(seq 1 200); do
-	page=$("$AXE" "${args[@]}") || die "axe ${args[*]} failed"
-	if [ "$(jq -r '.didError == true' <<<"$page")" = true ]; then
+	# AXe prints its error envelope and exits non-zero when it cannot read
+	# the screen, so keep the output either way and report its message.
+	status=0
+	page=$("$AXE" "${args[@]}" 2>&1) || status=$?
+	if jq -e '.didError == true' <<<"$page" >/dev/null 2>&1; then
 		die "axe could not read the screen: $(jq -r '.error.message // .error.code // "no message"' <<<"$page")"
 	fi
+	[ "$status" -eq 0 ] || die "axe ${args[*]} failed (exit $status): $(printf '%s\n' "$page" | tail -n 5)"
 	# Rows are ref|actions|role|label|value|id. Observation rows (action
 	# text) take no input, so they need no label.
 	jq -r '.data.capture.targets[]? | split("|") | select(length >= 6)

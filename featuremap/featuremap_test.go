@@ -65,6 +65,22 @@ func TestPathSkipsSystemEdges(t *testing.T) {
 	}
 }
 
+// TestPathTieTakesTheEarliestStepFirst picks, among equally short paths,
+// the one whose first step is listed earliest, then its second, and so on:
+// a-b-e-t over a-c-d-t, though d's edge to t is listed before e's.
+func TestPathTieTakesTheEarliestStepFirst(t *testing.T) {
+	m := writeAndRead(t, `{"nodes":[{"id":"a"},{"id":"b"},{"id":"c"},{"id":"d"},{"id":"e"},{"id":"t"}],"edges":[`+
+		`{"from":"a","to":"b","trigger":"1"},{"from":"a","to":"c","trigger":"2"},{"from":"c","to":"d","trigger":"3"},`+
+		`{"from":"b","to":"e","trigger":"4"},{"from":"d","to":"t","trigger":"5"},{"from":"e","to":"t","trigger":"6"}]}`)
+	path, err := m.Path("a", "t", PathOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := hops("a", path), []string{"a", "b", "e", "t"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("path = %v, want %v", got, want)
+	}
+}
+
 func TestPathToItself(t *testing.T) {
 	path, err := readFixture(t).Path("settings.main", "settings.main", PathOptions{})
 	if err != nil || len(path) != 0 {
@@ -129,7 +145,8 @@ func TestStart(t *testing.T) {
 func TestReadListsEveryProblem(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "screens.json")
 	body := `{"start":"gone","nodes":[{"id":"a"},{"id":"a"},{"id":""}],` +
-		`"edges":[{"from":"a","to":"b","trigger":"Tap"},{"from":"c","to":"a","trigger":"Tap"},{"from":"a","to":"a"}]}`
+		`"edges":[{"from":"a","to":"b","trigger":"Tap"},{"from":"c","to":"a","trigger":"Tap"},{"from":"a","to":"a"},` +
+		`{"from":"","to":"a","trigger":"Tap"},{"from":"a","trigger":"Tap"}]}`
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +157,8 @@ func TestReadListsEveryProblem(t *testing.T) {
 	for _, want := range []string{
 		`screen "a" is listed twice`, "screen 3 has no id", `edge 1 (a to b) leads to "b", which is not a screen`,
 		`edge 2 (c to a) starts at "c", which is not a screen`, "edge 3 (a to a) has no trigger", `start "gone" is not a screen`,
+		// An id-less screen does not make an edge naming no screen valid.
+		`edge 4 has no "from" screen`, `edge 5 has no "to" screen`,
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q lacks %q", err, want)
