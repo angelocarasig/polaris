@@ -13,12 +13,14 @@ type skillHomes struct {
 	home, project, claudeConfig string
 }
 
+// skillDirs are the user's skills, in $CLAUDE_CONFIG_DIR when it is set and
+// ~/.claude otherwise, as Claude Code reads them, then the project's.
 func (h skillHomes) skillDirs() []string {
-	dirs := []string{filepath.Join(h.home, ".claude", "skills"), filepath.Join(h.project, ".claude", "skills")}
+	user := filepath.Join(h.home, ".claude")
 	if h.claudeConfig != "" {
-		dirs = append(dirs, filepath.Join(h.claudeConfig, "skills"))
+		user = h.claudeConfig
 	}
-	return dirs
+	return []string{filepath.Join(user, "skills"), filepath.Join(h.project, ".claude", "skills")}
 }
 
 func (h skillHomes) hasSkill(name string) bool {

@@ -16,20 +16,35 @@ func perfMeta(t *testing.T, s string) map[string]any {
 	return m
 }
 
-// metric is one metric's JSON with the given medians, ranges and
-// direction, over 7 runs and a 5% threshold.
-func metric(name, better string, base, head float64, baseRange, headRange [2]float64) string {
+// metric is one metric's JSON with the given medians and interquartile
+// ranges (the full ranges the same), over 7 runs and a 5% threshold.
+func metric(name, better string, base, head float64, baseIQR, headIQR [2]float64) string {
 	data, _ := json.Marshal(map[string]any{
 		"name": name, "unit": "ms", "better": better, "runs": 7, "threshold_pct": 5,
-		"base": base, "head": head, "base_range": baseRange, "head_range": headRange,
+		"base": base, "head": head, "base_iqr": baseIQR, "head_iqr": headIQR, "base_range": baseIQR, "head_range": headIQR,
 	})
 	return string(data)
 }
 
+func judge(t *testing.T, metrics ...string) PerfMeta {
+	t.Helper()
+	out, err := NormalizePerfMeta(perfMeta(t, `{"base_sha":"9f8e7d6","metrics":[`+strings.Join(metrics, ",")+`]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got PerfMeta
+	data, _ := json.Marshal(out)
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
 // TestNormalizePerfMetaJudgesEachMetric computes each metric's change
-// against the base and its verdict, by the benchmark rules: a gap inside
-// the run-to-run ranges is no measurable difference, a worse result past
-// the threshold is a regression, and a worse one inside it is not.
+// against the base and its verdict, by the benchmark rules: overlapping
+// interquartile ranges with a change inside the threshold are no
+// measurable difference, a worse result past the threshold is a
+// regression, and a worse one inside it is not.
 func TestNormalizePerfMetaJudgesEachMetric(t *testing.T) {
 	in := perfMeta(t, `{"base_sha":"9f8e7d6","dirty":true,"metrics":[`+
 		metric("cold launch", "lower", 2304, 1395, [2]float64{2280, 2350}, [2]float64{1380, 1420})+","+
@@ -70,6 +85,33 @@ func TestNormalizePerfMetaJudgesEachMetric(t *testing.T) {
 	}
 }
 
+// TestPerfOutlierDoesNotHideARegression judges noise by the interquartile
+// range, not the full range: one slow base run must not make a real
+// slowdown look like noise.
+func TestPerfOutlierDoesNotHideARegression(t *testing.T) {
+	got := judge(t, `{"name":"launch","unit":"ms","better":"lower","runs":7,"threshold_pct":5,`+
+		`"base_runs":[100,100,100,100,100,100,150],"base":100,"base_iqr":[100,100],"base_range":[100,150],`+
+		`"head_runs":[140,141,142,143,144,145,145],"head":143,"head_iqr":[141.5,144.5],"head_range":[140,145]}`)
+	if m := got.Metrics[0]; m.Verdict != PerfRegressed {
+		t.Fatalf("verdict = %q, want regressed: the base's one 150 is an outlier", m.Verdict)
+	}
+}
+
+// TestPerfNeverClaimsAnUnclearImprovement calls a better median whose
+// interquartile ranges still overlap inconclusive, never improved; a worse
+// one past the threshold is still a regression.
+func TestPerfNeverClaimsAnUnclearImprovement(t *testing.T) {
+	got := judge(t,
+		metric("faster maybe", "lower", 100, 80, [2]float64{78, 110}, [2]float64{75, 95}),
+		metric("slower maybe", "lower", 80, 100, [2]float64{75, 95}, [2]float64{78, 110}))
+	if v := got.Metrics[0].Verdict; v != PerfInconclusive {
+		t.Errorf("better but overlapping: %q, want inconclusive", v)
+	}
+	if v := got.Metrics[1].Verdict; v != PerfRegressed {
+		t.Errorf("worse past the threshold but overlapping: %q, want regressed", v)
+	}
+}
+
 func ptr(f float64) *float64 { return &f }
 
 func deref(f *float64) any {
@@ -82,19 +124,30 @@ func deref(f *float64) any {
 // TestNormalizePerfMetaRefusals names what a perf measurement lacks.
 func TestNormalizePerfMetaRefusals(t *testing.T) {
 	ok := metric("launch", "lower", 100, 90, [2]float64{98, 102}, [2]float64{88, 92})
+	withRuns := `{"name":"launch","unit":"ms","better":"lower","runs":5,"threshold_pct":5,` +
+		`"base_runs":[98,99,100,101,102],"base":100,"base_iqr":[99,101],"base_range":[98,102],` +
+		`"head_runs":[88,89,90,91,92],"head":90,"head_iqr":[89,91],"head_range":[88,92]}`
 	for _, tt := range []struct{ name, meta, want string }{
 		{"no base commit", `{"metrics":[` + ok + `]}`, "base_sha"},
 		{"no metrics", `{"base_sha":"9f8e7d6","metrics":[]}`, "no metrics"},
 		{"few runs", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(ok, `"runs":7`, `"runs":3`, 1) + `]}`, "at least 5"},
 		{"bad direction", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(ok, `"better":"lower"`, `"better":"faster"`, 1) + `]}`, `"lower" or "higher"`},
 		{"no threshold", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(ok, `"threshold_pct":5,`, ``, 1) + `]}`, "threshold_pct"},
+		{"threshold too loose", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(ok, `"threshold_pct":5`, `"threshold_pct":60`, 1) + `]}`, "at most 50"},
 		{"median outside its range", `{"base_sha":"9f8e7d6","metrics":[` +
-			metric("launch", "lower", 100, 90, [2]float64{98, 102}, [2]float64{91, 95}) + `]}`, "head 90 is outside its range"},
+			metric("launch", "lower", 100, 90, [2]float64{98, 102}, [2]float64{91, 95}) + `]}`, "head 90 is outside its interquartile range"},
 		{"no unit", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(ok, `"unit":"ms"`, `"unit":""`, 1) + `]}`, "unit"},
+		{"no interquartile range", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(ok, `"base_iqr":[98,102],`, ``, 1) + `]}`, "base_iqr"},
+		{"same name twice", `{"base_sha":"9f8e7d6","metrics":[` + ok + `,` + ok + `]}`, `"launch" twice`},
+		{"median not its runs'", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(withRuns, `"head":90,`, `"head":89,`, 1) + `]}`, "head 89 is not the median of its runs (90)"},
+		{"run count not runs", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(withRuns, `"runs":5`, `"runs":6`, 1) + `]}`, "base_runs holds 5 runs, not 6"},
 	} {
 		if _, err := NormalizePerfMeta(perfMeta(t, tt.meta)); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: %v, want an error naming %s", tt.name, err, tt.want)
 		}
+	}
+	if _, err := NormalizePerfMeta(perfMeta(t, `{"base_sha":"9f8e7d6","metrics":[`+withRuns+`]}`)); err != nil {
+		t.Errorf("a metric whose figures match its runs: %v", err)
 	}
 }
 

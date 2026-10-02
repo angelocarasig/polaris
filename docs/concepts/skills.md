@@ -62,8 +62,8 @@ The scheduler does not parse these strings mechanically. It reads them as prose 
 
 | `stage_kind` | Meaning |
 | --- | --- |
-| `work` | Changes the code (`reflect`). The default when it's omitted |
-| `proof` | Produces proof for the PR (`docs`). Proof stages run again after each rework round and after a rebase, so the reviewer never sees out-of-date proof |
+| `work` | Changes the code. The default when it's omitted |
+| `proof` | Produces proof for the PR. Proof stages run again after each rework round and after a rebase, so the reviewer never sees out-of-date proof |
 | `drive` | Runs the whole order through role agents and finishes with `polaris order ready`. The shared `schedule` skill makes it an order's only stage, and Polaris adds it again when you request changes |
 | `land` | Rebases, re-checks and merges an approved PR. Polaris adds it when you approve |
 | `resolve` | Resolves rebase conflicts. Polaris adds it when the branch stops rebasing cleanly |
@@ -103,7 +103,7 @@ This means you can override any shared skill. Put your replacement in `.polaris/
 
 ## The shared skills library
 
-The Polaris repository keeps its delivery skills in `library/skills/`: `schedule`, `drive`, `land` and `resolve` as stages, the role skills the driver's agents use (such as `gather`, `review-design`, `tutor`, `learn`, `audit`, `review-code`, `pilot`, `test` and `profile`), and `docs` and `reflect`. Link them into `~/.polaris/skills` from a checkout of the repo:
+The Polaris repository keeps its delivery skills in `library/skills/`: `schedule`, `drive`, `land` and `resolve` as stages, the role skills the driver's agents use (such as `gather`, `review-design`, `tutor`, `learn`, `audit`, `review-code`, `pilot`, `test`, `profile`, `scribe` and `chronicle`). Link them into `~/.polaris/skills` from a checkout of the repo:
 
 ```sh
 polaris skills install --from <polaris checkout>/library/skills

@@ -1,8 +1,10 @@
 # Brain
 
-The brain is a directory of markdown files committed to your repo at `.polaris/brain/`. It stores project knowledge: principles, patterns, past mistakes, codebase quirks, architectural decisions, and plans. Agents read the brain before they start working and write to it when they learn something.
+The brain is a directory of markdown files committed to your repo at `.polaris/brain/`. It stores what you and your own interactive sessions want to keep: principles, decisions, and plans.
 
-**Polaris works without a brain.** The polaris loop does not depend on it. The brain becomes useful when you want agents to share context across sessions: avoiding repeated mistakes, following project-specific conventions, building on past decisions.
+**Delivery orders keep no brain.** The agents of a delivery order neither read it for lessons nor write it. A lesson in a notes file is forgotten by the next agent; a check that fails is not. So at the end of each order the `chronicle` role turns the order's corrections into code: an architecture or type change, a lint rule whose error names the fix, or a test. It files the existing occurrences as one cleanup issue in your tracker's backlog. See [Skills](/concepts/skills).
+
+**Polaris works without a brain.** Keep one for your own sessions if it helps you, as the Polaris repository does for its development.
 
 ## Structure
 
@@ -26,20 +28,6 @@ A typical brain looks like:
 
 Plans live in `.polaris/brain/plans/`. The local tracker links a backlog item to a plan with `[[plans/<id>-<name>/overview]]`, and the scheduler puts the plan on the order, where its driver reads it.
 
-## Brain edits are reviewed
-
-The shared library's `reflect` skill is the last stage of every delivery order. It reads what the order did (the diff, the proof, the earlier stages' messages) and writes brain notes in the order's worktree. They're committed on the order branch, so you review them in the same PR as the change they describe. Nothing writes to the brain behind your back.
-
-## How agents use it
-
-Agents treat the brain as shared memory:
-
-- Before starting work, an agent reads relevant brain files for context
-- During work, if an agent encounters something notable, it writes a brain note
-- At the end of an order, `reflect` reviews what happened and encodes learnings
-
-The brain accumulates your project's actual working knowledge. It replaces the knowledge that usually lives in someone's head and gets lost when they leave.
-
 ## Going further
 
-[brainmaxxing](https://github.com/poteto/brainmaxxing) is a separate skill pack with `meditate` and `ruminate` skills on top of reflect: one prunes and distills the vault, the other mines past conversations for knowledge that was never written down. See the [Self-Learning cookbook](/cookbook/self-learning). It installs its vault at `brain/`; move it to `.polaris/brain/` for Polaris.
+[brainmaxxing](https://github.com/poteto/brainmaxxing) is a separate skill pack with `reflect`, `meditate` and `ruminate` skills for your own sessions: one writes notes, one prunes and distills the vault, one mines past conversations for knowledge that was never written down. See the [Self-Learning cookbook](/cookbook/self-learning). It installs its vault at `brain/`; move it to `.polaris/brain/` for Polaris.

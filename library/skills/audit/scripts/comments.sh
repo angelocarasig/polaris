@@ -6,11 +6,12 @@
 # It reads each file's whole text, so a comment marker inside a string is not a comment, even in a string that
 # spans lines (Swift, Kotlin, Python and Dart triple quotes, Go raw strings, JavaScript template literals, shell and
 # SQL quotes), and every line of a /* */ block is. # starts a comment only at the start of a line or after a space
-# or tab. A URL in JSX text (https://...) and an unquoted CSS url(...) are not comments. In HTML, quotes count only
-# inside a tag, and a tag starts with < followed by a letter, /, ! or ?.
+# or tab. In shell, a backslash quotes the next character and a here-document body (<<WORD or <<-WORD, the word
+# quoted or not, to its terminator line) is text. A URL in JSX text (scheme://address) and an unquoted CSS url(...)
+# are not comments. In HTML, quotes count only inside a tag, and a tag starts with < followed by a letter, /, ! or ?.
 # Known limits, read as code: JavaScript regular expression literals, a template literal nested inside ${...}, an
-# apostrophe in JSX text, Swift raw strings (#"..."#), shell here-documents, and an apostrophe in an unquoted YAML
-# value.
+# apostrophe in JSX text, Swift raw strings (#"..."#), a here-document word that does not start with a letter or _,
+# an arithmetic shift by a name ($((x << n))), and an apostrophe in an unquoted YAML value.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source-path=SCRIPTDIR source=lib.sh
@@ -76,6 +77,13 @@ findings=$(changed | while IFS=' ' read -r new path; do
 			if (line ~ /^[[:space:]]*\/\//) next
 			inheader = 0
 		}
+		# A here-document body is text, not code, up to its terminator line.
+		if (state == "heredoc") {
+			end = line
+			if (hdash) sub(/^\t+/, "", end)
+			if (end == hterm) state = "code"
+			next
+		}
 		hit = (state == "block" || state == "markup") && line ~ /[^[:space:]]/
 		first = match(line, /[^[:space:]]/) ? RSTART : 0
 		len = length(line)
@@ -110,7 +118,24 @@ findings=$(changed | while IFS=' ' read -r new path; do
 				i += 4
 				continue
 			}
-			if (jsx && two == "//" && substr(line, 1, i - 1) ~ /[A-Za-z][A-Za-z0-9+.-]*:$/) { i += 2; continue }
+			# A URL in JSX text: a scheme, ://, then more of the address.
+			if (jsx && two == "//" && substr(line, 1, i - 1) ~ /[A-Za-z][A-Za-z0-9+.-]*:$/ && substr(line, i + 2, 1) ~ /[^ \t]/) { i += 2; continue }
+			if (lang == "hash" && ml) {
+				# Shell: a backslash quotes the next character, and <<WORD
+				# (or <<-WORD, the word quoted or not) starts a here-document
+				# on the next line.
+				if (c == "\\") { i += 2; continue }
+				if (two == "<<" && substr(line, i + 2, 1) != "<" &&
+					match(substr(line, i + 2), /^-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/)) {
+					word = substr(line, i + 2, RLENGTH)
+					hdash = substr(word, 1, 1) == "-"
+					gsub(/^-?[ \t]*|["\047]/, "", word)
+					hterm = word
+					pending = 1
+					i += 2 + RLENGTH
+					continue
+				}
+			}
 			if (lang == "slash" && two == "//") {
 				rest = substr(line, i)
 				if (!(i == first && (rest ~ /^\/\/go:/ || rest ~ /^\/\/ \+build/))) hit = 1
@@ -130,6 +155,10 @@ findings=$(changed | while IFS=' ' read -r new path; do
 			i++
 		}
 		if (state == "str" && !multi) state = "code"
+		if (pending) {
+			state = "heredoc"
+			pending = 0
+		}
 		if (hit && (NR in want)) {
 			sub(/^[[:space:]]+/, "", line)
 			print path ":" NR ": " line

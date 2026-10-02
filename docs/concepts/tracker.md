@@ -49,6 +49,8 @@ Every other state lives in `.polaris/state/tracker-local.json` as `{"<key>": {"s
 
 The **New issue** dialog in the web UI files new items under `## Inbox`.
 
+Items under `## Backlog` are left alone: their state is `other`, and Polaris does not schedule them until you move them to another section. `polaris issue create --backlog`, which the chronicler uses for cleanup issues, files them there.
+
 ## Linear tracker
 
 ```toml

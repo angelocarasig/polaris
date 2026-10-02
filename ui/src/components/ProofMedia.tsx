@@ -584,6 +584,7 @@ const VERDICT_LABEL: Record<string, string> = {
   regressed: "Regressed",
   "worse, within threshold": "Worse, within threshold",
   "no measurable difference": "No measurable difference",
+  inconclusive: "Inconclusive",
 };
 
 const VERDICT_TONE: Record<string, "pass" | "fail"> = {

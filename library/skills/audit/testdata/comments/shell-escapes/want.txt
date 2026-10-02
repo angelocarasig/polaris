@@ -1,0 +1,4 @@
+run.sh:2: echo it\'s fine # real one
+run.sh:6: echo after # real two
+run.sh:11: *\'*) echo quote ;; # real three
+run.sh:13: n=$((1 << 2)) # real four

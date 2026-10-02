@@ -1,0 +1,12 @@
+{
+  "data": {
+    "workflowStates": {
+      "nodes": [
+        { "id": "state-canceled", "name": "Canceled", "type": "canceled", "position": 6 },
+        { "id": "state-done", "name": "Done", "type": "completed", "position": 5 },
+        { "id": "state-progress", "name": "In Progress", "type": "started", "position": 2 },
+        { "id": "state-todo", "name": "Todo", "type": "unstarted", "position": 1 }
+      ]
+    }
+  }
+}

@@ -4,7 +4,7 @@ Quick reference for terms used throughout the Polaris docs.
 
 ## Brain
 
-A directory of markdown files (`.polaris/brain/`) committed to your repo. Agents read brain files for context before starting work, and the `reflect` stage adds notes in each order's PR. Compatible with [Obsidian](https://obsidian.md) vaults. Optional. See [Brain](/concepts/brain).
+A directory of markdown files (`.polaris/brain/`) committed to your repo, for your own sessions: principles, decisions and plans. Delivery orders neither read it for lessons nor write it; their lessons become checks. Compatible with [Obsidian](https://obsidian.md) vaults. Optional. See [Brain](/concepts/brain).
 
 ## Delivery order
 

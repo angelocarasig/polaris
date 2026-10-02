@@ -10,9 +10,13 @@ func TestBuildSessionPreamble(t *testing.T) {
 	if !strings.HasPrefix(preamble, "# Polaris Context") {
 		t.Fatal("preamble should start with # Polaris Context")
 	}
+	// Delivery sessions keep no project brain: code is the record, and the
+	// chronicler turns lessons into checks.
+	if strings.Contains(strings.ToLower(preamble), "brain") {
+		t.Fatalf("preamble still points agents at a brain:\n%s", preamble)
+	}
 	for _, expected := range []string{
 		".polaris/todos.md",
-		".polaris/brain/",
 		"lives only in the main checkout",
 		"polaris proof add",
 		"exactly one line, `<type>: <subject>`",

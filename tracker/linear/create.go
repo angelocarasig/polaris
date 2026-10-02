@@ -3,6 +3,7 @@ package linear
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -187,6 +188,31 @@ func (t *Tracker) eligibleState(ctx context.Context, teamID string) (workflowSta
 	return state, nil
 }
 
+// backlogState returns the team's backlog: the first state of Linear's
+// backlog type, by position, preferring one named Backlog.
+func (t *Tracker) backlogState(ctx context.Context, teamID string) (workflowState, error) {
+	states, err := t.workflowStatesFor(ctx, teamID)
+	if err != nil {
+		return workflowState{}, err
+	}
+	var found *workflowState
+	for i, state := range states {
+		if !strings.EqualFold(state.Type, "backlog") {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(state.Name), "backlog") {
+			return state, nil
+		}
+		if found == nil {
+			found = &states[i]
+		}
+	}
+	if found == nil {
+		return workflowState{}, errors.New("linear team has no backlog state to file the issue in; add one, or file it without --backlog")
+	}
+	return *found, nil
+}
+
 // findLabels returns the team's or workspace's labels named in names,
 // matched case-insensitively, one per name found, in names order. A team
 // label wins over a workspace label of the same name.
@@ -273,11 +299,19 @@ func (t *Tracker) Create(ctx context.Context, in tracker.CreateInput) (tracker.I
 		}
 	}
 
+	stateID := target.stateID
+	if in.Backlog {
+		backlog, err := t.backlogState(ctx, target.teamID)
+		if err != nil {
+			return tracker.Issue{}, err
+		}
+		stateID = backlog.ID
+	}
 	input := map[string]any{
 		"teamId":   target.teamID,
 		"title":    in.Title,
 		"labelIds": labelIDs,
-		"stateId":  target.stateID,
+		"stateId":  stateID,
 		"priority": in.Priority,
 	}
 	if in.Description != "" {

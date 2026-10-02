@@ -13,6 +13,7 @@ You own one order from ticket to review. You decide; Polaris enforces. You act o
 In `$POLARIS_PROJECT_DIR/.polaris/state/orders/$POLARIS_ORDER_ID/`:
 - `plan.md`: yours. Write it after step 2 and keep it current.
 - `log.md`: yours, append-only. One line per decision: `- <UTC time> <decision>: <why>`. Never rewrite earlier lines.
+- `corrections.md`: yours, for the chronicler. Write it before step 7: every steer, every finding that came back in a later round, and every round that failed, each with its evidence (the steer's text, the finding ids and the reports that hold them, the commit the mistake was in).
 - `agents/<id>/brief.md` and `report.md`: Polaris writes the brief from your spawn; the agent registers its report.
 
 **If `plan.md` or `log.md` already exist, carry on from them**: an earlier driver of this order ended (a restart, a crash, a new round). Read `log.md` to the end, run `polaris agent status` to see what its agents did since, and continue from the step the log reached; never start the pipeline over. Otherwise open `log.md` with the goal in one sentence and the smallest change that meets it.
@@ -47,6 +48,7 @@ polaris agent spawn --role teacher --skill tutor --model claude-opus-5-5 --effor
 
 - Pass earlier agents' reports as `--input`, never their raw output.
 - **Step 3:** Start one teacher per work unit, as above, with the unit's goal and acceptance criteria and `plan.md`, `gather.md` and `design-review.md` as inputs; the teacher starts its own student on a sub-branch and checks it. Polaris records the teacher as the student's spawner from its `POLARIS_AGENT_ID`, so only it and you may reopen the student: a guard against mistakes between cooperating agents, not security. A pair counts as 2 of your 6 agents, so at most 3 pairs run at once. When a teacher reports pass, run the `polaris agent merge <student>` its report names. On a conflict the merge is aborted and names the files: spawn a student on the order branch to run `git merge <its branch>` itself, with a brief naming those files and both sides' intent. A teacher reporting blocked after 5 rounds is yours to decide: re-plan the unit, or log it as an escalation.
+- **Step 7:** Start the chronicler with `corrections.md` as its `--input`. With no corrections, skip it and log why. The chronicler edits no product code: an architecture or type change it calls for goes back to step 3 as a work unit, or becomes an escalation.
 - Work you abandon (a failed or stopped agent whose sub-branch you won't merge) is removed with `polaris agent discard <id>`, `--force` if its worktree has uncommitted changes; finished work you reject needs `--reject`. It is logged, and order ready stops counting it.
 - A fix round goes to a fresh teacher and student pair: the original brief, the findings, and the previous report as inputs. Don't steer a finished agent of yours back to work.
 - Polaris refuses a 7th live agent and a second writer on the order branch. Agents lease simulators themselves through `polaris sim`; you never touch one.

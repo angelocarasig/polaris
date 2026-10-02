@@ -75,13 +75,15 @@ type ControlCommand struct {
 	Skill    string `json:"skill,omitempty"`
 	// ExtraPrompt is the scheduling context of an add-stage stage.
 	ExtraPrompt string `json:"extra_prompt,omitempty"`
-	// Title, Description, Labels and Priority are the new issue of an
-	// issue-create command.
-	Title       string    `json:"title,omitempty"`
-	Description string    `json:"description,omitempty"`
-	Labels      []string  `json:"labels,omitempty"`
-	Priority    int       `json:"priority,omitempty"`
-	At          time.Time `json:"at,omitempty"`
+	// Title, Description, Labels, Priority and Backlog are the new issue of
+	// an issue-create command.
+	Title       string   `json:"title,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Labels      []string `json:"labels,omitempty"`
+	Priority    int      `json:"priority,omitempty"`
+	// Backlog files the issue in the tracker's backlog, such as a cleanup.
+	Backlog bool      `json:"backlog,omitempty"`
+	At      time.Time `json:"at,omitempty"`
 	// AgentID, Role, Effort, Branch, Goal and AllowMarkdown describe an
 	// agent-spawn's agent (Skill and Model too); AgentID alone names the
 	// agent of agent-steer (Prompt is the message), agent-stop (Prompt is

@@ -65,10 +65,13 @@ func TestLibraryStageKinds(t *testing.T) {
 		"pilot":    {"", false},
 		"test":     {"", false},
 		"profile":  {"", false},
-		"gather":   {"", false},
-		"tutor":    {"", false},
-		"learn":    {"", false},
-		"audit":    {"", false},
+		// scribe and chronicle are the last two roles of the drive pipeline.
+		"scribe":    {"", false},
+		"chronicle": {"", false},
+		"gather":    {"", false},
+		"tutor":     {"", false},
+		"learn":     {"", false},
+		"audit":     {"", false},
 		// review-code is the reviewer's code pass, a role skill too.
 		"review-code": {"", false},
 		// review-design is a role skill too, run by the reviewer agent.
@@ -89,7 +92,8 @@ func TestLibraryStageKinds(t *testing.T) {
 			t.Errorf("%s: stage_kind %q, schedulable %v; want %q, %v", name, fm.StageKind, fm.IsTaskType(), w.kind, w.schedulable)
 		}
 	}
-	for _, gone := range []string{"execute", "plan", "quality", "revise", "verify-ios", "test-proof"} {
+	// docs became the scribe role, and reflect went with the project brain.
+	for _, gone := range []string{"execute", "plan", "quality", "revise", "verify-ios", "test-proof", "docs", "reflect"} {
 		if _, err := os.Stat(gone); err == nil {
 			t.Errorf("%s: the old pipeline's stage skill is still here", gone)
 		}
@@ -118,10 +122,10 @@ func TestDocsAndDriveRegistration(t *testing.T) {
 	}
 	schedulable, stages := names(taskTypes), names(registered)
 
-	if fm, ok := schedulable["docs"]; !ok {
-		t.Error("docs: not schedulable")
-	} else if fm.StageKind != "proof" {
-		t.Errorf("docs: stage_kind = %q, want proof so it runs again after rework", fm.StageKind)
+	// The drive stage is the only schedulable delivery work; scribe runs as
+	// a role agent inside it.
+	if _, ok := schedulable["scribe"]; ok {
+		t.Error("scribe: schedulable; it is a role skill the driver spawns")
 	}
 	if _, ok := schedulable["drive"]; ok {
 		t.Error("drive: schedulable; only Polaris may add it")
@@ -303,6 +307,7 @@ func TestDriveContract(t *testing.T) {
 		"**If `plan.md` or `log.md` already exist, carry on from them**", "`polaris agent status`",
 		"run step 6, then step 7", "`polaris order ready`",
 		"a guard against mistakes between cooperating agents, not security",
+		"`corrections.md`",
 	} {
 		if !strings.Contains(text, needle) {
 			t.Errorf("drive/SKILL.md no longer contains %q", needle)
@@ -370,30 +375,9 @@ func TestAIAttributionContract(t *testing.T) {
 	}
 }
 
-// TestDocsContract pins the commands other parts of Polaris depend on: the
-// docs proof registration.
-func TestDocsContract(t *testing.T) {
-	want := map[string][]string{
-		"docs": {
-			"--kind docs",
-			"--meta-json",
-			"No docs impact: ",
-			"stage_yield",
-		},
-	}
-	for name, needles := range want {
-		data, err := os.ReadFile(filepath.Join(name, "SKILL.md"))
-		if err != nil {
-			t.Errorf("%s: %v", name, err)
-			continue
-		}
-		for _, needle := range needles {
-			if !strings.Contains(string(data), needle) {
-				t.Errorf("%s: SKILL.md no longer contains %q", name, needle)
-			}
-		}
-	}
-
+// TestGHRepoContract keeps the skills that call gh on the delivery
+// repository.
+func TestGHRepoContract(t *testing.T) {
 	// The repository comes from GH_REPO, never from gh's guess at the
 	// checkout's remotes, which can be an upstream project (gate 54).
 	for _, name := range []string{"drive/SKILL.md", "land/scripts/threads.sh"} {
@@ -1898,13 +1882,6 @@ func TestSchedulePipelineContracts(t *testing.T) {
 			"Never schedule `land` or `resolve`",
 			"**`rationale` is for the reviewer.**",
 			"Leave scheduling mechanics out of it",
-		},
-		"reflect/SKILL.md": {
-			`[ -n "$POLARIS_WORKTREE" ] && [ "$POLARIS_WORKTREE" != "$POLARIS_PROJECT_DIR" ]`,
-			"**never commit**",
-			"`.polaris/brain/` **in the order's worktree**",
-			"Don't push",
-			"stage_yield",
 		},
 	}
 	for path, needles := range want {

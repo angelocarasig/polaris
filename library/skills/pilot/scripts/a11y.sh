@@ -32,17 +32,20 @@ need "$AXE"
 udid=$(current_udid)
 
 rows=$(mktemp)
-trap 'rm -f "$rows"' EXIT
+errors=$(mktemp)
+trap 'rm -f "$rows" "$errors"' EXIT
 args=(describe-ui --agent --view full --udid "$udid")
 for _ in $(seq 1 200); do
-	# AXe prints its error envelope and exits non-zero when it cannot read
-	# the screen, so keep the output either way and report its message.
+	# AXe prints its error envelope on stdout and exits non-zero when it
+	# cannot read the screen, so keep stdout either way and report its
+	# message. Its stderr stays out of the JSON.
 	status=0
-	page=$("$AXE" "${args[@]}" 2>&1) || status=$?
+	page=$("$AXE" "${args[@]}" 2>"$errors") || status=$?
 	if jq -e '.didError == true' <<<"$page" >/dev/null 2>&1; then
 		die "axe could not read the screen: $(jq -r '.error.message // .error.code // "no message"' <<<"$page")"
 	fi
-	[ "$status" -eq 0 ] || die "axe ${args[*]} failed (exit $status): $(printf '%s\n' "$page" | tail -n 5)"
+	[ "$status" -eq 0 ] || die "axe ${args[*]} failed (exit $status): $(tail -n 5 "$errors") $(printf '%s\n' "$page" | tail -n 5)"
+	jq -e . <<<"$page" >/dev/null 2>&1 || die "axe ${args[*]} printed no JSON: $(printf '%s\n' "$page" | tail -n 5)"
 	# Rows are ref|actions|role|label|value|id. Observation rows (action
 	# text) take no input, so they need no label.
 	jq -r '.data.capture.targets[]? | split("|") | select(length >= 6)

@@ -36,6 +36,7 @@ func runA11y(t *testing.T, pages, screen string, env ...string) (stdout, stderr 
 		"*--row-offset*) cat '"+filepath.Join(pages, "page2.json")+"' ;;\n"+
 		"*) cat '"+filepath.Join(pages, "page1.json")+"' ;;\n"+
 		"esac\n"+
+		"[ -n \"${AXE_STDERR:-}\" ] && echo \"$AXE_STDERR\" >&2\n"+
 		"exit \"${AXE_EXIT:-0}\"\n")
 	if chmodErr := os.Chmod(axe, 0o755); chmodErr != nil {
 		t.Fatal(chmodErr)
@@ -88,6 +89,12 @@ func TestPilotA11yFindsUnlabeledControls(t *testing.T) {
 		if !strings.Contains(calls, call+"\n") {
 			t.Fatalf("axe calls:\n%s\nwant %q", calls, call)
 		}
+	}
+
+	// AXe's stderr stays out of the JSON a11y.sh reads.
+	out, stderr, err, _ = runA11y(t, pages, "library.main.populated", "AXE_STDERR=warning: slow accessibility read")
+	if exitCode(err) != 1 || out != string(want) {
+		t.Fatalf("with AXe writing to stderr: exit %v, %q\n%s; want the same findings", err, out, stderr)
 	}
 }
 

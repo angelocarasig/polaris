@@ -87,8 +87,9 @@ type Manifest struct {
 //   - tests: {passed, failed, skipped, duration_s, coverage_pct,
 //     coverage_delta_pct?, failures: [{name, message, file, line}]}
 //   - perf: PerfMeta, {base_sha, regressions, metrics: [{name, unit,
-//     better, runs, threshold_pct, base, head, base_range, head_range,
-//     change_pct, verdict}]}; Add fills change_pct, verdict and regressions
+//     better, runs, threshold_pct, base_runs, head_runs, base, head,
+//     base_iqr, head_iqr, base_range, head_range, change_pct, verdict}]};
+//     Add fills change_pct, verdict and regressions
 //   - docs: {files: [{path, summary}]}
 //   - any kind: dirty (true when the worktree had uncommitted changes)
 type ProofItem struct {

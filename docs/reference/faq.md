@@ -24,7 +24,7 @@ Sprites cloud sandboxes are a built-in runtime, but delivery orders need the loc
 
 ## Do agents need persistent memory?
 
-No. Polaris works without it. The library `reflect` stage writes learnings to `.polaris/brain/` in each order's PR, and [brainmaxxing](https://github.com/poteto/brainmaxxing) adds `meditate` and `ruminate` on top. See [Brain](/concepts/brain).
+No. Delivery orders keep their lessons in code instead: the `chronicle` role turns each order's corrections into checks that fail, and files existing occurrences as a backlog cleanup issue. A brain at `.polaris/brain/` is for your own sessions. See [Self-Learning](/cookbook/self-learning) and [Brain](/concepts/brain).
 
 ## Who is this for?
 

@@ -137,7 +137,7 @@ Run inside an agent session: these read ` + "`POLARIS_ORDER_ID`" + ` and write t
 
 Relative paths resolve from the directory you run the command in. Each item is stamped with the worktree's ` + "`HEAD`" + ` and gets ` + "`meta.dirty = true`" + ` when the worktree has uncommitted changes, so commit before registering proof. Videos and screenshots must be 10 MB or less; ` + "`docs`" + `, ` + "`quality`" + ` and ` + "`perf`" + ` take a markdown file.
 
-Meta schemas: ` + "`tests`" + ` takes ` + "`{passed, failed, skipped, duration_s, coverage_pct, coverage_delta_pct?, failures: [{name, message, file, line}]}`" + `; ` + "`perf`" + ` takes ` + "`{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_range, head_range}]}`" + ` (at least 5 runs a side; Polaris adds each metric's ` + "`change_pct`" + ` and ` + "`verdict`" + `, and ` + "`regressions`" + `); ` + "`docs`" + ` takes ` + "`{files: [{path, summary}]}`" + `.
+Meta schemas: ` + "`tests`" + ` takes ` + "`{passed, failed, skipped, duration_s, coverage_pct, coverage_delta_pct?, failures: [{name, message, file, line}]}`" + `; ` + "`perf`" + ` takes ` + "`{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_iqr, head_iqr, base_range, head_range, base_runs?, head_runs?}]}`" + ` (at least 5 runs a side; Polaris adds each metric's ` + "`change_pct`" + ` and ` + "`verdict`" + `, and ` + "`regressions`" + `); ` + "`docs`" + ` takes ` + "`{files: [{path, summary}]}`" + `.
 
 ### Agents
 
@@ -170,6 +170,7 @@ Every order shares ` + "`[proof.ios] simulators`" + ` (default 2) clones of the 
 | ` + "`polaris sim acquire --wait`" + ` | Lease a simulator for the calling agent (` + "`POLARIS_AGENT_ID`" + `, or the stage's ` + "`POLARIS_TASK_KEY`" + `) and print ` + "`{lease_id, udid, name}`" + ` once Polaris has cloned it. Queues behind other orders when all are taken; ` + "`--timeout`" + ` (default 30m) releases the lease when it runs out |
 | ` + "`polaris sim acquire`" + ` | Lease or queue without waiting; prints the lease's status and the holder it waits behind |
 | ` + "`polaris sim release <lease>`" + ` | Release the lease; Polaris deletes the clone |
+| ` + "`polaris issue create --title <t> --description-file <f> --label polaris --backlog --wait`" + ` | File a tracker issue through the loop; ` + "`--backlog`" + ` puts it where Polaris does not schedule it (Linear's backlog state, the local ` + "`## Backlog`" + ` section), and ` + "`--wait`" + ` prints its key and URL |
 
 A lease ends with its holder: when the agent or stage ends, Polaris releases it and deletes the clone. Run ` + "`xcodebuild test`" + ` with ` + "`-parallel-testing-enabled NO`" + `, so it uses the leased simulator rather than cloning its own.
 

@@ -1,4 +1,5 @@
-Help.tsx:8: const page = 1; // real
+Help.tsx:5: label:// x
+Help.tsx:9: const page = 1; // real
 notes.sql:3: last'); -- real
 page.html:2: <!-- a real comment -->
 theme.scss:3: color: red; // real

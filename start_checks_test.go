@@ -58,4 +58,12 @@ func TestStartWarnsWithoutTheAXeSkill(t *testing.T) {
 			t.Errorf("warnings with the skill installed for the %s = %q, want none", name, got)
 		}
 	}
+
+	// With $CLAUDE_CONFIG_DIR set, Claude Code reads it instead of
+	// ~/.claude, so a skill in ~/.claude does not count.
+	replaced := skillHomes{home: t.TempDir(), project: t.TempDir(), claudeConfig: t.TempDir()}
+	installAXeSkill(t, filepath.Join(replaced.home, ".claude", "skills"))
+	if got := toolWarnings(ios, replaced); len(got) != 1 {
+		t.Errorf("warnings with the skill only in ~/.claude while CLAUDE_CONFIG_DIR is set = %q, want the warning", got)
+	}
 }

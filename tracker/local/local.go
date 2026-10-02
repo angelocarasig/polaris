@@ -1,11 +1,12 @@
 // Package local is the tracker backed by .polaris/todos.md. A checked box is
-// done; every other state lives in .polaris/state/tracker-local.json as
+// done; an unchecked item under "## Backlog" is other, which Polaris leaves
+// alone; every other state lives in .polaris/state/tracker-local.json as
 // {key: {state, changed_at}}, and an unchecked item with no entry is todo.
 // You approve or rework a local issue by editing that file.
 //
 // Create files new items under "## Inbox" (the Polaris UI's New issue
-// dialog). The tracker never edits an item's text: the todo and refine
-// skills edit todos.md directly.
+// dialog), or "## Backlog" when asked. The tracker never edits an item's
+// text: the todo and refine skills edit todos.md directly.
 package local
 
 import (
@@ -15,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,7 +56,8 @@ type stateEntry struct {
 	ChangedAt time.Time          `json:"changed_at"`
 }
 
-// ListEligible returns every issue that is neither done nor cancelled.
+// ListEligible returns every issue that is neither done nor cancelled, nor
+// in the Backlog section.
 func (t *Tracker) ListEligible(context.Context) ([]tracker.Issue, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -64,7 +67,7 @@ func (t *Tracker) ListEligible(context.Context) ([]tracker.Issue, error) {
 	}
 	eligible := make([]tracker.Issue, 0, len(all))
 	for _, issue := range all {
-		if !issue.State.Terminal() {
+		if !issue.State.Terminal() && issue.State != tracker.IssueOther {
 			eligible = append(eligible, issue)
 		}
 	}
@@ -169,7 +172,10 @@ func (t *Tracker) issues() ([]tracker.Issue, error) {
 			Plan:        item.plan,
 			Meta:        itemMeta(item),
 		}
-		if entry, ok := entries[item.key]; ok {
+		if strings.EqualFold(item.section, BacklogSection) {
+			// Like Linear's backlog: Polaris leaves it alone.
+			issue.State = tracker.IssueOther
+		} else if entry, ok := entries[item.key]; ok {
 			issue.State = entry.State
 			issue.StateChangedAt = entry.ChangedAt
 		}

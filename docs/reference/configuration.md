@@ -194,7 +194,7 @@ feature_map = "Demos/ScreenMap/screens.json"
 
 ### `[proof.ios]`
 
-Turns on iOS proof: the `pilot` agent builds the app, runs a demo flow from `.polaris/proof/flows/` on a cloned simulator, and attaches the video and screenshots to the PR. When the official AXe skill is in none of `~/.claude/skills`, `$CLAUDE_CONFIG_DIR/skills` and the project's `.claude/skills`, `polaris start` warns, naming the fix: `axe init --client claude`. Omit it in projects without an iOS app. The section needs exactly one of `workspace` and `project`, and `scheme`. Otherwise Polaris prints a `proof.ios` config warning and ignores the section, so the project still starts without iOS proof.
+Turns on iOS proof: the `pilot` agent builds the app, runs a demo flow from `.polaris/proof/flows/` on a cloned simulator, and attaches the video and screenshots to the PR. When the official AXe skill is in neither your skills (`$CLAUDE_CONFIG_DIR/skills` when that is set, `~/.claude/skills` otherwise) nor the project's `.claude/skills`, `polaris start` warns, naming the fix: `axe init --client claude`. Omit it in projects without an iOS app. The section needs exactly one of `workspace` and `project`, and `scheme`. Otherwise Polaris prints a `proof.ios` config warning and ignores the section, so the project still starts without iOS proof.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|

@@ -140,6 +140,10 @@ type CreateInput struct {
 	Labels      []string `json:"labels,omitempty"`
 	// Priority is 0 (none) or 1 (urgent) to 4 (low).
 	Priority int `json:"priority,omitempty"`
+	// Backlog files the issue where Polaris does not pick it up until
+	// someone moves it on, such as a cleanup the chronicler leaves for
+	// later: Linear's backlog state, the local tracker's Backlog section.
+	Backlog bool `json:"backlog,omitempty"`
 }
 
 // ErrInvalidCreate reports a new issue the tracker refuses to file as given.
@@ -152,7 +156,7 @@ var ErrInvalidCreate = errors.New("new issue invalid")
 // but no other control characters; labels are trimmed and deduplicated
 // case-insensitively.
 func NormalizeCreate(in CreateInput) (CreateInput, error) {
-	out := CreateInput{Priority: in.Priority}
+	out := CreateInput{Priority: in.Priority, Backlog: in.Backlog}
 
 	out.RequestID = strings.TrimSpace(in.RequestID)
 	if n := len(out.RequestID); n > MaxRequestIDLength {

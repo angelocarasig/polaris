@@ -28,16 +28,14 @@ Prefer no new test over a bad test: one that mostly tests mocks, pins implementa
 
 Never weaken an existing assertion, and never change a test to match the code. An existing test the change breaks is a failure to report, not to fix.
 
-**A new test must fail at the base commit** when it covers behaviour the change adds or fixes. Show it:
+**A new test must fail at the base commit** when it covers behaviour the change adds or fixes. Show it in one call, which checks out the base in a throwaway worktree, copies in only your new test files, runs the command there, and removes the checkout however it ends:
 
 ```sh
-T=$(mktemp -d)/base
-git worktree add --detach "$T" "$B"
-# copy only your new test files into $T, run them there, keep the failure
-git worktree remove --force "$T"
+S=$POLARIS_SKILL_DIR/scripts
+"$S/at-commit.sh" --copy <new test file> [--copy <another>] -- "<command that runs them>"
 ```
 
-It must fail for the reason the change addresses, not for a missing helper. A test of behaviour the base already had passes there; say so. Commit your tests with a one-line message such as `test: cover the empty search state`.
+It exits as the test did, with a last line saying how and at which commit; 125 means it could not set up the run. It must fail for the reason the change addresses, not for a missing helper. A test of behaviour the base already had passes there; say so. Commit your tests with a one-line message such as `test: cover the empty search state`.
 
 ## 3. Heavier modes, only when your brief asks
 
@@ -53,7 +51,7 @@ Commit everything first: `polaris proof add` stamps the result with HEAD and fla
 
 ```sh
 S=$POLARIS_SKILL_DIR/scripts
-R=$("$S/detect.sh")
+RUNNER=$("$S/detect.sh")
 ```
 
 `detect.sh` prints the first match: `xcresult` (`[proof.ios]` configured and an Xcode project present), `gotest` (`go.mod`), `junit` (`package.json` depends on vitest or jest-junit), or `none`. The runners write `tests.json` (the meta) and `tests.md` (the table) to `<state_dir>/test-proof/$POLARIS_ORDER_ID/`, with their raw tool output in `raw/` there. Failing tests are results, not script errors: a runner exits non-zero only when it could not produce results.

@@ -139,6 +139,18 @@ func Commands() []Command {
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
 			}},
 		}},
+		{Name: "issue", Short: "File tracker issues", Subcommands: []Command{
+			{Name: "create", Short: "File a tracker issue through the loop, such as a cleanup in the backlog", Flags: []Flag{
+				{Name: "title", Type: "string", Desc: "Issue title (required)"},
+				{Name: "description", Type: "string", Desc: "Issue description, markdown"},
+				{Name: "description-file", Type: "string", Desc: "Read the description from this file, or - for stdin"},
+				{Name: "label", Type: "[]string", Desc: "Label to add; repeat for more"},
+				{Name: "backlog", Type: "bool", Desc: "File it in the tracker's backlog, which Polaris does not schedule"},
+				{Name: "request-id", Type: "string", Desc: "Request ID that makes a repeat file nothing new (default: from the order, title and description)"},
+				{Name: "wait", Type: "bool", Desc: "Wait until the tracker files it, then print its key and URL"},
+				{Name: "timeout", Type: "duration", Default: "2m0s", Desc: "How long --wait waits"},
+			}},
+		}},
 		{Name: "sim", Short: "Lease a clone of the golden simulator, shared by every order", Subcommands: []Command{
 			{Name: "acquire", Short: "Lease a simulator, or queue for one", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},

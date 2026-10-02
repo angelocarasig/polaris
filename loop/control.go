@@ -382,6 +382,7 @@ func (l *Loop) controlIssueCreate(cmd ControlCommand) error {
 		Description: cmd.Description,
 		Labels:      cmd.Labels,
 		Priority:    cmd.Priority,
+		Backlog:     cmd.Backlog,
 	})
 	if err != nil {
 		return fmt.Errorf("issue-create: %w", err)

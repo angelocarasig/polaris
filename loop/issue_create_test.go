@@ -75,6 +75,21 @@ func TestControlIssueCreateFilesIssueOnce(t *testing.T) {
 	}
 }
 
+// TestControlIssueCreateInBacklog files a cleanup issue, as the chronicler
+// does, in the tracker's backlog.
+func TestControlIssueCreateInBacklog(t *testing.T) {
+	ft := &fakeTracker{}
+	l := newIssueCreateLoop(t, ft)
+	line := `{"id":"cleanup-1","action":"issue-create","title":"Remove asyncAfter delays","labels":["polaris"],"backlog":true}`
+	if ack := l.processControlLine(line); ack.Status != "ok" {
+		t.Fatalf("ack = %+v, want ok", ack)
+	}
+	pumpEffects(t, l, 1)
+	if got := ft.createsSnapshot(); len(got) != 1 || !got[0].Backlog || got[0].Title != "Remove asyncAfter delays" {
+		t.Fatalf("creates = %#v, want one in the backlog", got)
+	}
+}
+
 func slicesEqualCreate(a, b tracker.CreateInput) bool {
 	return a.RequestID == b.RequestID && a.Title == b.Title && a.Description == b.Description &&
 		slices.Equal(a.Labels, b.Labels) && a.Priority == b.Priority

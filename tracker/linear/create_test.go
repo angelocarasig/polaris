@@ -114,6 +114,33 @@ func TestCreateFilesIssueOptedInAndEligible(t *testing.T) {
 	}
 }
 
+// TestCreateInBacklogFilesInTheBacklogState files a cleanup issue with the
+// opt-in label but in the team's backlog state, which Polaris does not
+// schedule until someone moves it.
+func TestCreateInBacklogFilesInTheBacklogState(t *testing.T) {
+	fake, srv := newFakeLinear(t, append(createTargetReplies(), reply{file: "issue_create_ok.json"})...)
+	tr := newTestTracker(srv, teamOptions(), nil)
+	if _, err := tr.Create(context.Background(), tracker.CreateInput{Title: "Remove asyncAfter delays", Labels: []string{"polaris"}, Backlog: true}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	reqs := fake.requests()
+	want := jsonValue(t, map[string]any{"input": map[string]any{
+		"teamId": "team-eng", "title": "Remove asyncAfter delays", "labelIds": []string{"label-polaris"}, "stateId": "state-backlog", "priority": 0,
+	}})
+	if got := jsonValue(t, reqs[len(reqs)-1].variables); !reflect.DeepEqual(got, want) {
+		t.Fatalf("create variables = %#v\nwant %#v", got, want)
+	}
+}
+
+func TestCreateInBacklogNeedsABacklogState(t *testing.T) {
+	_, srv := newFakeLinear(t, reply{file: "teams_eng.json"}, reply{file: "labels_polaris.json"}, reply{file: "workflow_states_no_backlog.json"})
+	tr := newTestTracker(srv, teamOptions(), nil)
+	_, err := tr.Create(context.Background(), tracker.CreateInput{Title: "Remove asyncAfter delays", Backlog: true})
+	if err == nil || !strings.Contains(err.Error(), "no backlog state") {
+		t.Fatalf("Create in a team with no backlog state: %v, want it named", err)
+	}
+}
+
 func TestCreateRetryReturnsFiledIssue(t *testing.T) {
 	fake, srv := newFakeLinear(t, append(createTargetReplies(), reply{file: "issues_created.json"})...)
 	tr := newTestTracker(srv, teamOptions(), nil)

@@ -20,6 +20,10 @@ import (
 const (
 	// InboxSection is the todos.md section Create files new items under.
 	InboxSection = "Inbox"
+	// BacklogSection holds items Polaris leaves alone, in state other, until
+	// someone moves them to another section; Create files a backlog item
+	// there.
+	BacklogSection = "Backlog"
 	// LockFileName is the advisory lock inside .polaris/state that every
 	// todos.md writer in Polaris holds.
 	LockFileName = "todos.lock"
@@ -35,7 +39,8 @@ var (
 var reLabel = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // Create appends `N. [ ] title #labels` under the "## Inbox" section of
-// todos.md, creating the section (and the file) when missing, with the
+// todos.md, or "## Backlog" for a backlog item, creating the section (and
+// the file) when missing, with the
 // description indented beneath it. N is the next-id counter, which Create
 // advances; it is never below one past the highest key, so a stale counter
 // cannot reuse an ID. The local tracker has no priorities, so a priority is
@@ -88,7 +93,11 @@ func (t *Tracker) Create(_ context.Context, in tracker.CreateInput) (tracker.Iss
 
 	id := max(parsed.nextID, parsed.maxID+1)
 	key := strconv.Itoa(id)
-	lines = insertItem(lines, itemLines(key, in))
+	section := InboxSection
+	if in.Backlog {
+		section = BacklogSection
+	}
+	lines = insertItem(lines, section, itemLines(key, in))
 	lines = setNextID(lines, id+1)
 	if err := filex.WriteFileAtomic(t.todosPath, []byte(strings.Join(lines, "\n")+"\n")); err != nil {
 		return tracker.Issue{}, fmt.Errorf("write %s: %w", t.todosPath, err)
@@ -137,15 +146,15 @@ func itemLines(key string, in tracker.CreateInput) []string {
 	return out
 }
 
-// insertItem puts item at the end of the Inbox section, adding the section
-// at the end of the file when there is none.
-func insertItem(lines, item []string) []string {
-	heading := sectionIndex(lines, InboxSection)
+// insertItem puts item at the end of section, adding the section at the end
+// of the file when there is none.
+func insertItem(lines []string, section string, item []string) []string {
+	heading := sectionIndex(lines, section)
 	if heading < 0 {
 		if n := len(lines); n > 0 && strings.TrimSpace(lines[n-1]) != "" {
 			lines = append(lines, "")
 		}
-		lines = append(lines, "## "+InboxSection, "")
+		lines = append(lines, "## "+section, "")
 		return append(lines, item...)
 	}
 	end := len(lines)

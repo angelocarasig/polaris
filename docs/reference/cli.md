@@ -91,7 +91,15 @@ polaris proof add <file> [flags]
 
 Videos and screenshots must be 10 MB or less. `docs`, `quality` and `perf` take a markdown file.
 
-A `perf` item's meta is what the profiler measured at the base commit and at head: `{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_range, head_range}]}`, where `better` is `lower` or `higher`, `base` and `head` are medians and each range is `[min, max]`. Polaris refuses a metric with fewer than 5 runs, no threshold, or a median outside its range, and judges each one: `change_pct` against the base, and a `verdict`. The verdict is `no measurable difference` when the two ranges overlap, `improved`, `regressed` when head is worse by more than the threshold (or worse at all from a base of 0), or `worse, within threshold`. `regressions` counts the regressed metrics; the PR body and the review page list items with a regression first.
+A `perf` item's meta is what the profiler measured at the base commit and at head: `{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_iqr, head_iqr, base_range, head_range, base_runs?, head_runs?}]}`. `better` is `lower` or `higher`, `base` and `head` are medians, each `_iqr` is `[q1, q3]` and each range is `[min, max]`. With `base_runs` and `head_runs` (the profiler's `bench.sh` writes them), the medians, quartiles and ranges must be theirs. Polaris refuses a metric with fewer than 5 runs, a name used twice, no threshold or one over 50%, or figures that don't nest, and judges each one: `change_pct` against the base, and a `verdict`, by the interquartile ranges, so one outlier run cannot hide a change:
+
+- `no measurable difference`: the ranges overlap and the change is within the threshold
+- `regressed`: head is worse by more than the threshold, or worse at all from a base of 0
+- `worse, within threshold`: worse, the ranges apart, within the threshold
+- `inconclusive`: better past the threshold, but the ranges overlap
+- `improved`: better, with the ranges apart
+
+`regressions` counts the regressed metrics; the PR body and the review page list items with a regression first.
 
 ### `polaris proof list`
 
@@ -289,6 +297,31 @@ Release a lease. Polaris deletes its clone.
 ```
 polaris sim release <lease>
 ```
+
+---
+
+## `polaris issue`
+
+### `polaris issue create`
+
+File a tracker issue through the running loop, as the New issue dialog does. With `--backlog` it lands where Polaris does not schedule it until someone moves it on: Linear's backlog state (a team with none is refused), or the local tracker's `## Backlog` section. The chronicler files an order's cleanup issue this way. Inside an order, the request ID comes from the order, the title and the description, so running the same command again files nothing new.
+
+```
+polaris issue create --title <title> [flags]
+```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--title` | string | — | Issue title (required) |
+| `--description` | string | — | Issue description, markdown |
+| `--description-file` | string | — | Read the description from this file, or `-` for stdin |
+| `--label` | string | — | Label to add; repeat for more |
+| `--backlog` | bool | `false` | File it in the tracker's backlog, which Polaris does not schedule |
+| `--request-id` | string | from the order, title and description | Request ID that makes a repeat file nothing new |
+| `--wait` | bool | `false` | Wait until the tracker files it, then print `{request_id, key, url, title}` |
+| `--timeout` | duration | `2m0s` | How long `--wait` waits; the request stays queued after it |
+
+Without `--wait` it prints `{request_id, status: "requested"}`. A refused issue (an unknown Linear label, say) fails with the tracker's reason.
 
 ---
 

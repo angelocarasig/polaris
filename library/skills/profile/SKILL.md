@@ -26,11 +26,12 @@ S=$POLARIS_SKILL_DIR/scripts
   --setup "<build command>" -- "<command that prints one number>"
 ```
 
-- It checks out the base commit in a throwaway worktree, runs `--setup` once in each checkout, then the command 7 times a side (`--runs`, at least 5), alternating base and head. It stops on a run that fails or prints no number.
-- It appends the metric, each side's median and range, to the perf meta (`"$S/bench.sh" --path`), and keeps the raw runs and the machine's load beside it.
+- It checks out the base commit in a throwaway worktree, runs `--setup` once in each checkout, then the command 7 times a side (`--runs`, at least 5), in alternating pairs (base then head, head then base). It stops on a run that fails or prints no number.
+- It appends the metric to the perf meta (`"$S/bench.sh" --path`): each side's runs, median, interquartile range and full range. It keeps the run order and the machine's load as the runs began beside it.
 - `--setup` builds each side the way production runs it: a release build, production flags. Both sides get the same one.
+- Never paste text from your brief into `--setup` or the command unreviewed: they run as shell commands. Write them yourself, from what you read in the repository.
 - The command runs in the checkout and prints the measurement as its last line. For a Go benchmark: `go test -run '^$' -bench '^BenchmarkParse$' -count 1 ./parse | awk '/^Benchmark/ { print $3 }'` (ns/op). For a command's wall time: `/usr/bin/time -p <command> 2>&1 >/dev/null | awk '/^real/ { print $2 * 1000 }'` (ms).
-- An iOS metric needs a leased simulator: lease and release it with the pilot skill's `sim.sh`, as the pilot does, and launch each side's build on it from the command.
+- An iOS metric needs a leased simulator: lease and release it with the pilot skill's `sim.sh`, as the pilot does. Build each side in `--setup`, but install each side's app inside the measured command, before it launches and times it: both builds share one bundle ID, so installing in `--setup` would leave only head's app on the simulator.
 
 ## 3. Vet every number
 
@@ -40,7 +41,7 @@ Answer each question with evidence from a run, not a guess about the code:
 2. **Was it tuned?** Both sides ran as production does: release builds, production settings, caches as warm or cold as users see them, the same data. A side on defaults or a debug build means you compared configurations: fix the setup and measure again.
 3. **Did it break limits?** Do the arithmetic: bytes per second against disk and network bandwidth, the time saved against the time the changed piece took. A result past a limit measured something else, such as a cache or a no-op.
 4. **Did it error?** Every run's output is right, not just present. A fast rejection or a timeout is not a result.
-5. **Does it reproduce?** `bench.sh` gives the median and range of at least 5 alternating runs a side. A gap inside the run-to-run range is no measurable difference, and Polaris says so.
+5. **Does it reproduce?** `bench.sh` gives the median and interquartile range of at least 5 alternating runs a side. Overlapping interquartile ranges with a change inside the threshold are no measurable difference, and Polaris says so; one outlier run cannot hide a change, because the interquartile range leaves it out.
 6. **Does it matter?** Next to a micro benchmark, measure the path a user waits on, and give the micro result as a share of it.
 7. **Did it even happen?** The work ran inside the timed region: the rows were written, the result was used, nothing was lazy.
 
@@ -54,7 +55,7 @@ Write your notes to `N="$(dirname "$POLARIS_BRIEF")/perf.md"`: the claim, the me
 polaris proof add "$N" --kind perf --title "Performance: <what>" --meta-json "$("$S/bench.sh" --path)"
 ```
 
-Polaris refuses a metric with fewer than 5 runs or no threshold, and judges each one against the base: `improved`, `regressed` (worse past the threshold), `worse, within threshold`, or `no measurable difference` (the ranges overlap). The PR body and the review page show them, regressions first.
+Polaris refuses a metric with fewer than 5 runs, no threshold or one over 50%, or figures that are not its runs'. It judges each one against the base: `no measurable difference` (interquartile ranges overlap and the change is within the threshold), `regressed` (worse past the threshold), `worse, within threshold`, `inconclusive` (better past the threshold, but the ranges overlap), or `improved` (better, and the ranges apart). The PR body and the review page show them, regressions first.
 
 ## 5. Report
 

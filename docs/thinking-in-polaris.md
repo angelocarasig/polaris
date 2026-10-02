@@ -79,7 +79,7 @@ You don't need ten skills on day one.
 - **schedule** reads the backlog and picks what to work on
 - **execute** picks up a task and does the work
 
-That's a working polaris loop. Run it. Watch what happens. You'll quickly feel what's missing. Agents commit with bad messages? Write a `commit` skill. You're reviewing every PR yourself? Write a `review` skill and schedule it. Agents keep making the same mistakes? Add a `reflect` skill.
+That's a working polaris loop. Run it. Watch what happens. You'll quickly feel what's missing. Agents commit with bad messages? Write a `commit` skill. You're reviewing every PR yourself? Write a `review` skill and schedule it. Agents keep making the same mistakes? Turn each one into a check that fails, as the `chronicle` skill does.
 
 Your skill library grows from what you notice, not what you plan.
 

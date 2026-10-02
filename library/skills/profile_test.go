@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/angelocarasig/polaris/proof"
 )
 
 // benchRepo is a repository whose base commit's value.txt holds 100 and
@@ -73,6 +75,10 @@ func TestBenchMeasuresBaseAndHeadAlike(t *testing.T) {
 			Base, Head         float64
 			BaseRange          [2]float64 `json:"base_range"`
 			HeadRange          [2]float64 `json:"head_range"`
+			BaseIQR            [2]float64 `json:"base_iqr"`
+			HeadIQR            [2]float64 `json:"head_iqr"`
+			BaseRuns           []float64  `json:"base_runs"`
+			HeadRuns           []float64  `json:"head_runs"`
 		}
 	}
 	if err := json.Unmarshal(data, &perf); err != nil {
@@ -80,13 +86,24 @@ func TestBenchMeasuresBaseAndHeadAlike(t *testing.T) {
 	}
 	m := perf.Metrics
 	if perf.BaseSHA != base || len(m) != 1 || m[0].Name != "value" || m[0].Better != "lower" || m[0].Runs != 5 || m[0].ThresholdPct != 5 ||
-		m[0].Base != 100 || m[0].Head != 120 || m[0].BaseRange != [2]float64{100, 100} || m[0].HeadRange != [2]float64{120, 120} {
-		t.Fatalf("perf.json = %s, want base 100 and head 120 over 5 runs", data)
+		m[0].Base != 100 || m[0].Head != 120 || m[0].BaseRange != [2]float64{100, 100} || m[0].HeadRange != [2]float64{120, 120} ||
+		m[0].BaseIQR != [2]float64{100, 100} || m[0].HeadIQR != [2]float64{120, 120} || len(m[0].BaseRuns) != 5 || len(m[0].HeadRuns) != 5 {
+		t.Fatalf("perf.json = %s, want base 100 and head 120 over 5 runs, with their runs and quartiles", data)
 	}
+	// Polaris accepts what bench.sh writes: its medians and quartiles are
+	// the ones polaris proof add computes from the runs.
+	var asMeta map[string]any
+	if err := json.Unmarshal(data, &asMeta); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := proof.NormalizePerfMeta(asMeta); err != nil {
+		t.Fatalf("polaris proof add would refuse bench.sh's perf.json: %v", err)
+	}
+	// Pairs run in ABBA order, so neither side always goes first.
 	raw, err := os.ReadFile(filepath.Join(work, "raw", "value.json"))
-	if err != nil || !strings.Contains(string(raw), `"order":["base","head","base","head","base","head","base","head","base","head"]`) ||
+	if err != nil || !strings.Contains(string(raw), `"order":["base","head","head","base","base","head","head","base","base","head"]`) ||
 		!strings.Contains(string(raw), `"load"`) {
-		t.Fatalf("raw runs = %s, %v; want the alternation and the load", raw, err)
+		t.Fatalf("raw runs = %s, %v; want the ABBA order and the load", raw, err)
 	}
 	if list := runGit(t, repo, "worktree", "list"); strings.Count(list, "\n") != 0 {
 		t.Fatalf("bench.sh left its base checkout:\n%s", list)
@@ -109,13 +126,14 @@ func TestBenchRefusals(t *testing.T) {
 	f := newFakePolaris(t, false)
 	repo, base := benchRepo(t)
 	for _, tt := range []struct {
-		name, runs, command, want string
+		name, metric, runs, command, want string
 	}{
-		{"errors at head", "5", `grep -q 100 value.txt && echo 1`, "run 1 at head failed"},
-		{"no number", "5", `echo fast`, "not a number"},
-		{"too few runs", "3", `cat value.txt`, "at least 5"},
+		{"errors at head", "v", "5", `grep -q 100 value.txt && echo 1`, "run 1 at head failed"},
+		{"no number", "v", "5", `echo fast`, "not a number"},
+		{"too few runs", "v", "3", `cat value.txt`, "at least 5"},
+		{"nameless metric", "--- !", "5", `cat value.txt`, "letters or digits"},
 	} {
-		_, stderr, err := runBench(t, f, repo, "--name", "v", "--unit", "ms", "--better", "lower", "--threshold", "5",
+		_, stderr, err := runBench(t, f, repo, "--name", tt.metric, "--unit", "ms", "--better", "lower", "--threshold", "5",
 			"--runs", tt.runs, "--base", base, "--", tt.command)
 		if err == nil || !strings.Contains(stderr, tt.want) {
 			t.Errorf("%s: %v, %q; want a refusal saying %q", tt.name, err, stderr, tt.want)
@@ -134,7 +152,7 @@ func TestTestAndProfileContracts(t *testing.T) {
 	want := map[string][]string{
 		"test/SKILL.md": {
 			"Assert what the code's users can observe", "**Break the behavior:**", "**Change the internals:**",
-			"must fail at the base commit", `git worktree add --detach "$T" "$B"`,
+			"must fail at the base commit", `"$S/at-commit.sh" --copy`, `RUNNER=$("$S/detect.sh")`,
 			"Prefer no new test over a bad test", "Never weaken an existing assertion", "never edit product code",
 			`"$S/xcresult.sh"`, "-parallel-testing-enabled NO", `"$S/gotest.sh"`, `"$S/junit.sh"`, `"$S/register.sh"`,
 			"**Property-based:**", "**Fuzz:**", "**Mutation:**", "only when your brief asks",
@@ -146,6 +164,8 @@ func TestTestAndProfileContracts(t *testing.T) {
 			"**Why not double?**", "**Was it tuned?**", "**Did it break limits?**", "**Did it error?**",
 			"**Does it reproduce?**", "**Does it matter?**", "**Did it even happen?**",
 			"`inconclusive`", "--kind perf", `R="$(dirname "$POLARIS_BRIEF")/report.md"`, `polaris agent report --summary "$R"`,
+			"install each side's app inside the measured command", "Never paste text from your brief into `--setup` or the command",
+			"interquartile range",
 		},
 		"NOTICE.md": {
 			"`test`: `tdd` and `principle-test-behavior-not-implementation`", "`profile`: `benchmark-checklist`",
@@ -163,4 +183,87 @@ func TestTestAndProfileContracts(t *testing.T) {
 			}
 		}
 	}
+	// R is the report path only, never the runner.
+	if data, err := os.ReadFile("test/SKILL.md"); err == nil && strings.Contains(string(data), "\n"+`R=$("$S/detect.sh")`) {
+		t.Error("test/SKILL.md still names the runner R, the report path's name")
+	}
+}
+
+// TestAtCommitRunsAtAnyCommit is the script the tester and the chronicler
+// share: it copies files into a throwaway checkout of a commit and runs a
+// command there, exiting as the command did. The tester shows a new test
+// fails at the base; the chronicler shows a new check fails on the commit
+// with the mistake and passes at HEAD. The checkout is removed however it
+// ends, and a missing file stops it with 125.
+func TestAtCommitRunsAtAnyCommit(t *testing.T) {
+	for _, tool := range []string{"bash", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	repo := auditRepo(t)
+	writeFile(t, filepath.Join(repo, "feature.sh"), "echo old\n")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "base")
+	base := runGit(t, repo, "rev-parse", "HEAD")
+	writeFile(t, filepath.Join(repo, "feature.sh"), "echo new\n")
+	if err := os.MkdirAll(filepath.Join(repo, "tests"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(repo, "tests", "feature_test.sh"), "[ \"$(sh feature.sh)\" = new ] || { echo 'want new'; exit 1; }\n")
+	// The chronicler's new check: a lint that bans the old output.
+	writeFile(t, filepath.Join(repo, "lint.sh"), "! grep -n 'echo old' feature.sh || { echo 'echo old: say new instead (see feature.sh)'; exit 1; }\n")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "feat: say new")
+
+	f := newFakePolaris(t, false)
+	script, err := filepath.Abs(filepath.Join("test", "scripts", "at-commit.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp := t.TempDir()
+	run := func(args ...string) (string, string, int) {
+		cmd := exec.Command("bash", append([]string{script}, args...)...)
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "POLARIS_BIN="+f.bin, "POLARIS_WORKTREE="+repo, "TMPDIR="+tmp)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		return stdout.String(), stderr.String(), exitCode(err)
+	}
+	clean := func() {
+		t.Helper()
+		if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 0 {
+			t.Fatalf("at-commit.sh left %d entries in TMPDIR", len(entries))
+		}
+		if list := runGit(t, repo, "worktree", "list"); strings.Count(list, "\n") != 0 {
+			t.Fatalf("at-commit.sh left a worktree:\n%s", list)
+		}
+	}
+
+	// The tester: the new test fails at the base.
+	out, stderr, code := run("--commit", base, "--copy", "tests/feature_test.sh", "--", "sh tests/feature_test.sh")
+	if code != 1 || !strings.Contains(out, "want new") || !strings.Contains(stderr, "exited 1 at "+base[:7]) {
+		t.Fatalf("at the base: exit %d, %q, %q; want the test failing there", code, out, stderr)
+	}
+	clean()
+
+	// The chronicler: the new check fails on the mistake and passes at HEAD.
+	out, _, code = run("--commit", base, "--copy", "lint.sh", "--", "sh lint.sh")
+	if code != 1 || !strings.Contains(out, "say new instead") {
+		t.Fatalf("check on the mistake: exit %d, %q; want it failing with its message", code, out)
+	}
+	if _, stderr, code := run("--commit", "HEAD", "--copy", "lint.sh", "--", "sh lint.sh"); code != 0 {
+		t.Fatalf("check at HEAD: exit %d, %q; want it passing", code, stderr)
+	}
+	clean()
+
+	if _, stderr, code := run("--commit", base, "--copy", "tests/missing_test.sh", "--", "true"); code != 125 || !strings.Contains(stderr, "missing_test.sh") {
+		t.Fatalf("a missing file: exit %d, %q; want 125 naming it", code, stderr)
+	}
+	// With no --commit it takes the order's base; this one has none.
+	if _, stderr, code := run("--copy", "lint.sh", "--", "true"); code != 125 || !strings.Contains(stderr, "no --commit") {
+		t.Fatalf("no commit anywhere: exit %d, %q; want 125", code, stderr)
+	}
+	clean()
 }

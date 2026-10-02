@@ -72,6 +72,45 @@ not a todo line
 	}
 }
 
+// TestCreateInBacklogFilesUnderBacklog files a cleanup item under "##
+// Backlog", which Polaris does not schedule: it is in state other, out of
+// ListEligible, until someone moves it to another section.
+func TestCreateInBacklogFilesUnderBacklog(t *testing.T) {
+	tr, layout := newTestTracker(t, sampleTodos)
+	issue, err := tr.Create(context.Background(), tracker.CreateInput{Title: "Remove asyncAfter delays", Labels: []string{"polaris"}, Backlog: true})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	want := tracker.Issue{
+		Key: "9", ID: "9", Title: "Remove asyncAfter delays", State: tracker.IssueOther,
+		Labels: []string{"polaris"}, Meta: map[string]string{"section": "Backlog"},
+	}
+	if !reflect.DeepEqual(issue, want) {
+		t.Fatalf("issue = %#v\nwant %#v", issue, want)
+	}
+	if got := readFile(t, layout.Todos); !strings.HasSuffix(got, "## Backlog\n\n9. [ ] Remove asyncAfter delays #polaris\n") {
+		t.Fatalf("todos.md =\n%s\nwant the item under a new Backlog section", got)
+	}
+	eligible, err := tr.ListEligible(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(eligible, func(i tracker.Issue) bool { return i.Key == "9" }) {
+		t.Fatalf("eligible = %#v, want the backlog item left out", eligible)
+	}
+
+	// Moved out of Backlog by hand, it is an ordinary todo again.
+	moved := strings.Replace(readFile(t, layout.Todos), "## Backlog\n\n9. [ ] Remove asyncAfter delays #polaris\n", "", 1)
+	moved = strings.Replace(moved, "## Inbox\n\n", "## Inbox\n\n9. [ ] Remove asyncAfter delays #polaris\n", 1)
+	if err := os.WriteFile(layout.Todos, []byte(moved), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	eligible, err = tr.ListEligible(context.Background())
+	if err != nil || !slices.ContainsFunc(eligible, func(i tracker.Issue) bool { return i.Key == "9" && i.State == tracker.IssueTodo }) {
+		t.Fatalf("eligible = %#v, %v; want the moved item as a todo", eligible, err)
+	}
+}
+
 func TestCreateAddsInboxAndCounter(t *testing.T) {
 	tests := []struct {
 		name  string
