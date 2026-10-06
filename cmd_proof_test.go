@@ -239,6 +239,7 @@ func TestProofAddPerf(t *testing.T) {
 	s := newProofSession(t)
 	writeTestFile(t, filepath.Join(s.caller, "perf.md"), "# Launch\nBound by asset decoding.\n")
 	measured := `{"base_sha":"9f8e7d6","metrics":[{"name":"cold launch","unit":"ms","better":"lower","runs":7,"threshold_pct":5,` +
+		`"base_runs":[98,99,99,100,101,101,102],"head_runs":[118,119,119,120,121,121,122],` +
 		`"base":100,"head":120,"base_iqr":[99,101],"head_iqr":[119,121],"base_range":[98,102],"head_range":[118,122]}]}`
 	if _, err := runProofCmd(t, measured, "add", "perf.md", "--kind", "perf", "--title", "Launch", "--meta-json", "-"); err != nil {
 		t.Fatalf("proof add --kind perf: %v", err)

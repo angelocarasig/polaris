@@ -5,6 +5,7 @@ import type {
   ControlAck,
   ConfigDefaults,
   DiffResponse,
+  HandoverFile,
   OrderStatus,
   Stage,
   StageStatus,
@@ -152,6 +153,39 @@ export async function fetchProofText(url: string): Promise<string> {
     throw new Error(`fetchProofText: ${res.status}${body ? ` — ${body.trim()}` : ""}`);
   }
   return res.text();
+}
+
+// handoverURL is where the server serves a handover file: the driver's plan
+// and log, or one agent's brief or report.
+export function handoverURL(
+  orderId: string,
+  file: Pick<HandoverFile, "kind" | "agent_id">,
+): string {
+  const order = encodeURIComponent(orderId);
+  const kind = encodeURIComponent(file.kind);
+  return file.agent_id
+    ? `/api/orders/${order}/agents/${encodeURIComponent(file.agent_id)}/${kind}`
+    : `/api/orders/${order}/handover/${kind}`;
+}
+
+export async function fetchHandover(url: string): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`fetchHandover: ${res.status}${body ? ` — ${body.trim()}` : ""}`);
+  }
+  return res.text();
+}
+
+// fetchOrderHead answers the commit the order branch is at.
+export async function fetchOrderHead(orderId: string): Promise<string> {
+  const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/head`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`fetchOrderHead: ${res.status}${body ? ` — ${body.trim()}` : ""}`);
+  }
+  const { head } = await jsonBody<{ head: string }>(res);
+  return head;
 }
 
 export async function fetchReviewDiff(reviewId: string): Promise<DiffResponse> {

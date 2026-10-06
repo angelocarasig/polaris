@@ -51,8 +51,8 @@ Two roles:
 Live Aletheia Polaris is **paused** (2026-12-01) until the gate: its library now has the drive pipeline but its binary and the phase 10–13 role skills don't yet.
 | 10 | audit-and-code-review | ✅ reviewed (2 rounds) and merged |
 | 11 | pilot | ✅ reviewed and merged (follow-ups queued) |
-| 12 | test-and-profile | ☐ |
-| 13 | scribe-and-chronicle | ☐ |
-| 14 | live-issue-page | ☐ |
+| 12 | test-and-profile | ✅ reviewed (3 rounds; IQR verdicts) and merged |
+| 13 | scribe-and-chronicle | ✅ reviewed (2 rounds; local `## Parked`) and merged |
+| 14 | live-issue-page | ✅ reviewed and merged (follow-ups queued) |
 | 15 | trust-metrics | ☐ |
 | 16 | gate | ☐ |

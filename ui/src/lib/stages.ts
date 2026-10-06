@@ -25,3 +25,9 @@ export function keyedStages(stages: Stage[]): KeyedStage[] {
     return { key: `${base}:${count}`, stage, index };
   });
 }
+
+// shownStages are the keyed stages every view lists: a stage a later stage
+// re-ran is folded into that stage's row, so it has none of its own.
+export function shownStages(stages: Stage[]): KeyedStage[] {
+  return keyedStages(stages).filter(({ stage }) => stage.superseded_by === undefined);
+}

@@ -793,12 +793,12 @@ func TestLoadSnapshotExposesDriverAndAgents(t *testing.T) {
 		{
 			ID: "tutor-1", Role: "teacher", Skill: "tutor", Model: "claude-opus-5-5", Effort: "medium",
 			Status: "running", SessionID: "s-tutor", Worktree: "ale-12--tutor-1", Branch: "ale-12--tutor-1",
-			BriefPath: "brief.md", ReportPath: "report.md", Goal: "zoom", RequestedAt: at, StartedAt: at, LastActivity: now,
+			BriefPath: "brief.md", ReportPath: "report.md", Goal: "zoom", Criteria: []string{}, RequestedAt: at, StartedAt: at, LastActivity: now,
 			Attempts: []StageAttempt{{AttemptID: "ALE-12-agent-tutor-1-0", SessionID: "s-tutor", Status: "running", StartedAt: at}},
 		},
-		{ID: "student-1", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: "queued", SpawnedBy: "tutor-1", RequestedAt: at, LastActivity: at},
+		{ID: "student-1", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: "queued", Criteria: []string{}, SpawnedBy: "tutor-1", RequestedAt: at, LastActivity: at},
 		{
-			ID: "student-2", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: "stopped", RequestedAt: at, LastActivity: now,
+			ID: "student-2", Role: "student", Skill: "learn", Model: "claude-haiku-5-5", Status: "stopped", Criteria: []string{}, RequestedAt: at, LastActivity: now,
 			Attempts: []StageAttempt{
 				{AttemptID: "ALE-12-agent-student-2-0", SessionID: "s-1", Status: "failed", StartedAt: at, CompletedAt: at, Error: "exit status 1"},
 				{AttemptID: "ALE-12-agent-student-2-1", SessionID: "s-2", Status: "cancelled", StartedAt: at, CompletedAt: now, Reason: "the driver stopped it"},

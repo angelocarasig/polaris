@@ -120,6 +120,8 @@ func agentViews(agents []state.AgentNode) []AgentView {
 			BriefPath:    a.BriefPath,
 			ReportPath:   a.ReportPath,
 			Goal:         a.Goal,
+			Criteria:     append([]string{}, a.Criteria...),
+			Resumes:      a.Resumes,
 			SpawnedBy:    a.SpawnedBy,
 			RequestedAt:  a.RequestedAt,
 			StartedAt:    a.StartedAt,

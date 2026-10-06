@@ -585,6 +585,25 @@ func newHeldStageEnv(t *testing.T) (orderWorktreeEnv, *mockSession) {
 	return env, stage
 }
 
+// TestHeldStageIsPublishedWithItsWriter tells the issue page which stage is
+// held and which writer it waits for, and clears it once released.
+func TestHeldStageIsPublishedWithItsWriter(t *testing.T) {
+	env, _ := newHeldStageEnv(t)
+	env.loop.publishState()
+	want := []HeldStage{{OrderID: "42", StageIndex: 0, WriterID: "w"}}
+	if got := env.loop.State().HeldStages; !reflect.DeepEqual(got, want) {
+		t.Fatalf("held stages = %+v, want %+v", got, want)
+	}
+	_, writer := env.agentCall(t, "w")
+	env.report(t, "w")
+	writer.complete("completed")
+	env.cycle(t)
+	env.loop.publishState()
+	if got := env.loop.State().HeldStages; len(got) != 0 {
+		t.Fatalf("held stages after the writer ended = %+v, want none", got)
+	}
+}
+
 // writeSessionMeta writes a session's meta.json as the monitor would.
 func (e orderWorktreeEnv) writeSessionMeta(t *testing.T, sessionID, meta string) {
 	t.Helper()

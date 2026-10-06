@@ -202,6 +202,11 @@ type AgentView struct {
 	BriefPath  string `json:"brief_path,omitempty"`
 	ReportPath string `json:"report_path,omitempty"`
 	Goal       string `json:"goal,omitempty"`
+	// Criteria are the success criteria its brief names. Never nil.
+	Criteria []string `json:"criteria"`
+	// Resumes counts the sessions started because the one before ended
+	// without a report, since the agent was requested or last reopened.
+	Resumes int `json:"resumes"`
 	// SpawnedBy is the agent that spawned this one, such as a student's
 	// teacher; empty for the driver.
 	SpawnedBy    string    `json:"spawned_by,omitempty"`
@@ -315,6 +320,9 @@ type Stage struct {
 	// EarlierAttempts are the runs the stage's row folds in before its last
 	// attempt, oldest first.
 	EarlierAttempts []StageAttempt `json:"earlier_attempts,omitempty"`
+	// WaitingForWriter is the agent writing on the order branch that this
+	// finished stage waits for before Polaris commits it; empty otherwise.
+	WaitingForWriter string `json:"waiting_for_writer,omitempty"`
 }
 
 // StageAttempt is one earlier run of a stage.

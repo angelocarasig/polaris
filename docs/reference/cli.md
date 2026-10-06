@@ -91,9 +91,9 @@ polaris proof add <file> [flags]
 
 Videos and screenshots must be 10 MB or less. `docs`, `quality` and `perf` take a markdown file.
 
-A `perf` item's meta is what the profiler measured at the base commit and at head: `{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_iqr, head_iqr, base_range, head_range, base_runs?, head_runs?}]}`. `better` is `lower` or `higher`, `base` and `head` are medians, each `_iqr` is `[q1, q3]` and each range is `[min, max]`. With `base_runs` and `head_runs` (the profiler's `bench.sh` writes them), the medians, quartiles and ranges must be theirs. Polaris refuses a metric with fewer than 5 runs, a name used twice, no threshold or one over 50%, or figures that don't nest, and judges each one: `change_pct` against the base, and a `verdict`, by the interquartile ranges, so one outlier run cannot hide a change:
+A `perf` item's meta is what the profiler measured at the base commit and at head: `{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_iqr, head_iqr, base_range, head_range, base_runs, head_runs}]}`. `better` is `lower` or `higher`, `base` and `head` are medians, each `_iqr` is `[q1, q3]` and each range is `[min, max]`. `base_runs` and `head_runs` are the runs themselves (the profiler's `bench.sh` writes them), and the medians, quartiles and ranges must be theirs. Polaris refuses a metric with fewer than 5 runs, missing runs, a name used twice, no threshold or one over 50%, or figures that don't nest, and judges each one: `change_pct` against the base, and a `verdict`, by the interquartile ranges, so one outlier run cannot hide a change:
 
-- `no measurable difference`: the ranges overlap and the change is within the threshold
+- `no measurable difference`: the ranges overlap and the change is within the threshold, or both sides are 0
 - `regressed`: head is worse by more than the threshold, or worse at all from a base of 0
 - `worse, within threshold`: worse, the ranges apart, within the threshold
 - `inconclusive`: better past the threshold, but the ranges overlap
@@ -304,7 +304,7 @@ polaris sim release <lease>
 
 ### `polaris issue create`
 
-File a tracker issue through the running loop, as the New issue dialog does. With `--backlog` it lands where Polaris does not schedule it until someone moves it on: Linear's backlog state (a team with none is refused), or the local tracker's `## Backlog` section. The chronicler files an order's cleanup issue this way. Inside an order, the request ID comes from the order, the title and the description, so running the same command again files nothing new.
+File a tracker issue through the running loop, as the New issue dialog does. With `--backlog` it lands where Polaris does not schedule it until someone moves it on: Linear's backlog state (a team with none is refused), or the local tracker's `## Parked` section. The chronicler files an order's cleanup issue this way. Inside an order, the request ID comes from the order, the title, the description, the labels and `--backlog`, so running the same command again files nothing new. A refusal is kept under its request ID: fix the request and pass a new `--request-id` to retry.
 
 ```
 polaris issue create --title <title> [flags]
@@ -317,7 +317,7 @@ polaris issue create --title <title> [flags]
 | `--description-file` | string | — | Read the description from this file, or `-` for stdin |
 | `--label` | string | — | Label to add; repeat for more |
 | `--backlog` | bool | `false` | File it in the tracker's backlog, which Polaris does not schedule |
-| `--request-id` | string | from the order, title and description | Request ID that makes a repeat file nothing new |
+| `--request-id` | string | from the order, title, description, labels and `--backlog` | Request ID that makes a repeat file nothing new |
 | `--wait` | bool | `false` | Wait until the tracker files it, then print `{request_id, key, url, title}` |
 | `--timeout` | duration | `2m0s` | How long `--wait` waits; the request stays queued after it |
 

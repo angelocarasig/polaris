@@ -1,4 +1,5 @@
 import { isLiveStageStatus } from "~/client/enums";
+import { shownStages } from "~/lib/stages";
 import type { Snapshot, Session, Order, LoopState, OrderStatus, StageStatus } from "~/client";
 
 interface TreeNodeBase {
@@ -55,7 +56,7 @@ function orderToNode(order: Order, sessions: Session[]): OrderNodeData {
     name: order.title || order.id,
     type: "order",
     status: order.status,
-    children: order.stages.map((stage): StageNodeData => {
+    children: shownStages(order.stages).map(({ stage }): StageNodeData => {
       const session = stage.session_id
         ? sessions.find((s) => s.id === stage.session_id)
         : undefined;

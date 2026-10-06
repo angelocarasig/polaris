@@ -104,7 +104,45 @@ func TestIssueCreateWaitsForTheKey(t *testing.T) {
 		writeIssueCreated(t, s2.runtimeDir, cmd.ID, `{"outcome":"rejected","error":"new issue invalid: linear labels not found: cleanup"}`)
 		return loop.ControlAck{Status: "ok"}
 	})
-	if _, err := runIssueCmd(t, "create", "--title", "x", "--label", "cleanup", "--wait"); err == nil || !strings.Contains(err.Error(), "labels not found") {
+	_, err = runIssueCmd(t, "create", "--title", "x", "--label", "cleanup", "--wait")
+	if err == nil || !strings.Contains(err.Error(), "labels not found") {
 		t.Fatalf("refused create: %v, want the tracker's reason", err)
+	}
+	// The refusal is stored under the request ID, so the same command
+	// would only read it again: the error says how to retry.
+	if !strings.Contains(err.Error(), "pass a new --request-id") {
+		t.Fatalf("refused create: %v, want it to say to pass a new --request-id to retry", err)
+	}
+}
+
+// TestIssueRequestIDCoversWhatIsFiled derives the request ID inside an
+// order from everything the issue is filed with: the same request with
+// other labels, or in or out of the backlog, is a new issue, not a repeat.
+// Label order does not matter.
+func TestIssueRequestIDCoversWhatIsFiled(t *testing.T) {
+	t.Setenv("POLARIS_ORDER_ID", "42")
+	id := func(labels []string, backlog bool) string {
+		t.Helper()
+		got, err := issueRequestID("Remove asyncAfter delays", "Replace each.", labels, backlog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	base := id([]string{"polaris"}, true)
+	if id([]string{"polaris"}, true) != base {
+		t.Fatal("the same request gave two request IDs")
+	}
+	if id([]string{"cleanup", "polaris"}, true) != id([]string{"polaris", "cleanup"}, true) {
+		t.Fatal("label order changed the request ID")
+	}
+	for name, other := range map[string]string{
+		"another label": id([]string{"polaris", "cleanup"}, true),
+		"no labels":     id(nil, true),
+		"not backlog":   id([]string{"polaris"}, false),
+	} {
+		if other == base {
+			t.Errorf("%s: request ID %s is the same as the original's", name, other)
+		}
 	}
 }

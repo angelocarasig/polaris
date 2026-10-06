@@ -450,6 +450,24 @@ func TestBootstrapPromptContainsHistoryDirForProvider(t *testing.T) {
 	}
 }
 
+// TestBootstrapExampleSchedulesDriverOrders keeps the bootstrap's example
+// schedule skill on the orders model the real one uses: one order per
+// issue with a single drive stage, its pipeline the driver's to run. It
+// must not teach stage chains such as execute, quality, reflect.
+func TestBootstrapExampleSchedulesDriverOrders(t *testing.T) {
+	prompt := buildBootstrapPrompt("claude")
+	for _, want := range []string{`{"do": "drive", "runtime": "process"}`, "One tracker issue = one order", "Never schedule `land` or `resolve`"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("bootstrap prompt lacks %q", want)
+		}
+	}
+	for _, stale := range []string{"Reflect after Quality", "Quality after Execute", "Execute → quality → reflect", "Synthesizing Follow-Up Stages", "use task_key on each stage"} {
+		if strings.Contains(prompt, stale) {
+			t.Errorf("bootstrap prompt still teaches %q", stale)
+		}
+	}
+}
+
 func TestBootstrapPromptIsNonEmpty(t *testing.T) {
 	prompt := buildBootstrapPrompt("claude")
 	if prompt == "" {

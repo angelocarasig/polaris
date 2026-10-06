@@ -28,6 +28,11 @@ export type {
   IssueCreateView,
   TrackerView,
   StageAttempt,
+  AgentView,
+  DriverView,
+  HandoverFile,
+  SimulatorsView,
+  SimLeaseView,
 } from "./generated-types";
 
 export type {
@@ -111,6 +116,10 @@ export type ControlCommand = { id?: string } & (
   | { action: "kill"; name: string }
   | { action: "stop"; name: string }
   | { action: "steer"; target: string; prompt: string }
+  // One of an order's agents, by its ID. Steering a finished agent reopens
+  // it with the prompt.
+  | { action: "agent-steer"; order_id: string; agent_id: string; prompt: string }
+  | { action: "agent-stop"; order_id: string; agent_id: string }
   // Review actions on an order in review. `value` is the review round the
   // reviewer was looking at; the loop refuses the action once it is stale.
   | { action: "review-approve"; order_id: string; value: string }

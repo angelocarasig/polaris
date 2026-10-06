@@ -1,4 +1,42 @@
-import type { Snapshot, Session, Order, Stage, DeliveryView, ProofView } from "~/client";
+import type {
+  AgentView,
+  DeliveryView,
+  HandoverFile,
+  Order,
+  ProofView,
+  Session,
+  Snapshot,
+  Stage,
+} from "~/client";
+
+export function buildAgent(overrides?: Partial<AgentView>): AgentView {
+  const id = overrides?.id ?? `agent-${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    id,
+    role: "student",
+    skill: "learn",
+    model: "claude-haiku-5-5",
+    status: "running",
+    requested_at: "2026-12-01T09:00:00Z",
+    last_activity: "2026-12-01T09:00:00Z",
+    criteria: [],
+    resumes: 0,
+    ...overrides,
+  };
+}
+
+// buildHandover lists a handover file as the snapshot does: plan and log
+// under orders/<order>/, briefs and reports under agents/<id>/.
+export function buildHandover(
+  orderId: string,
+  kind: HandoverFile["kind"],
+  agentId?: string,
+): HandoverFile {
+  const path = agentId
+    ? `orders/${orderId}/agents/${agentId}/${kind}.md`
+    : `orders/${orderId}/${kind}.md`;
+  return { kind, agent_id: agentId, path, bytes: 10, updated_at: "2026-12-01T09:00:00Z" };
+}
 
 const EXTENSION: Record<ProofView["kind"], string> = {
   video: ".mp4",

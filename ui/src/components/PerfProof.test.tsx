@@ -39,6 +39,8 @@ const regressedMeta = {
       name: "cold launch",
       base: 2304,
       head: 1395,
+      base_iqr: [2295, 2320],
+      head_iqr: [1390, 1405],
       base_range: [2280, 2350],
       head_range: [1380, 1420],
       change_pct: -39.45,
@@ -82,7 +84,11 @@ describe("PerfTable", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("cold launch");
     expect(rows[0]).toHaveTextContent("2304 ms");
-    expect(rows[0]).toHaveTextContent("1380–1420");
+    // Each side's interquartile range, which the verdict is judged by,
+    // beside its full range.
+    expect(rows[0]).toHaveTextContent("IQR 2295–2320");
+    expect(rows[0]).toHaveTextContent("IQR 1390–1405");
+    expect(rows[0]).toHaveTextContent("range 1380–1420");
     expect(rows[0]).toHaveTextContent("−39.5%");
     expect(rows[0]).toHaveTextContent("Improved");
     expect(rows[1]).toHaveClass("proof-row-fail");

@@ -6,8 +6,9 @@
 # It reads each file's whole text, so a comment marker inside a string is not a comment, even in a string that
 # spans lines (Swift, Kotlin, Python and Dart triple quotes, Go raw strings, JavaScript template literals, shell and
 # SQL quotes), and every line of a /* */ block is. # starts a comment only at the start of a line or after a space
-# or tab. In shell, a backslash quotes the next character and a here-document body (<<WORD or <<-WORD, the word
-# quoted or not, to its terminator line) is text. A URL in JSX text (scheme://address) and an unquoted CSS url(...)
+# or tab. In shell, a backslash quotes the next character, $'...' is a string with backslash escapes, a here-string
+# (<<<) is not a here-document, and a here-document body (<<WORD or <<-WORD, the word quoted or not, to its terminator
+# line) is text. A Rust char literal ('"', '\'') is text. A URL in JSX text (scheme://address) and an unquoted CSS url(...)
 # are not comments. In HTML, quotes count only inside a tag, and a tag starts with < followed by a letter, /, ! or ?.
 # Known limits, read as code: JavaScript regular expression literals, a template literal nested inside ${...}, an
 # apostrophe in JSX text, Swift raw strings (#"..."#), a here-document word that does not start with a letter or _,
@@ -20,7 +21,7 @@ start_audit comments "${1:?usage: comments.sh <base>}"
 
 # syntax sets how a file writes comments and strings:
 #   lang: slash (// and /* */), hash (#), css (/* */), html (<!-- -->), sql (-- and /* */) or none
-#   sq: what ' opens: str (a string with \ escapes), lit (one without), or - (nothing)
+#   sq: what ' opens: str (a string with \ escapes), lit (one without), chr (a one-character literal), or - (nothing)
 #   bt: what ` opens: raw (a string across lines, no escapes), tpl (across lines, with escapes), or -
 #   tq: the triple quotes that open a string across lines: dq ("""), both (""" and '''), or -
 #   ml: 1 when ' and " strings may span lines (shell, SQL)
@@ -35,7 +36,7 @@ syntax() {
 	*.tsx | *.jsx) lang=slash sq=str bt=tpl jsx=1 ;;
 	*.ts | *.js | *.mjs | *.cjs) lang=slash sq=str bt=tpl ;;
 	*.dart) lang=slash sq=str tq=both ;;
-	*.rs) lang=slash ;;
+	*.rs) lang=slash sq=chr ;;
 	*.scss) lang=slash sq=str url=1 ;;
 	*.java | *.c | *.h | *.cc | *.cpp | *.hpp | *.m | *.mm | *.cs | *.proto) lang=slash sq=str ;;
 	*.py) lang=hash sq=str tq=both ;;
@@ -121,11 +122,14 @@ findings=$(changed | while IFS=' ' read -r new path; do
 			# A URL in JSX text: a scheme, ://, then more of the address.
 			if (jsx && two == "//" && substr(line, 1, i - 1) ~ /[A-Za-z][A-Za-z0-9+.-]*:$/ && substr(line, i + 2, 1) ~ /[^ \t]/) { i += 2; continue }
 			if (lang == "hash" && ml) {
-				# Shell: a backslash quotes the next character, and <<WORD
-				# (or <<-WORD, the word quoted or not) starts a here-document
-				# on the next line.
+				# Shell: a backslash quotes the next character, $'...' is a
+				# string with backslash escapes, <<< is a here-string (its
+				# word stays on the line), and <<WORD (or <<-WORD, the word
+				# quoted or not) starts a here-document on the next line.
 				if (c == "\\") { i += 2; continue }
-				if (two == "<<" && substr(line, i + 2, 1) != "<" &&
+				if (two == "$\047") { open("\047", ml, 1); i += 2; continue }
+				if (three == "<<<") { i += 3; continue }
+				if (two == "<<" &&
 					match(substr(line, i + 2), /^-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/)) {
 					word = substr(line, i + 2, RLENGTH)
 					hdash = substr(word, 1, 1) == "-"
@@ -149,8 +153,14 @@ findings=$(changed | while IFS=' ' read -r new path; do
 			if ((lang == "slash" || lang == "css" || lang == "sql") && two == "/*") { hit = 1; state = "block"; i += 2; continue }
 			if ((tq == "dq" || tq == "both") && three == "\"\"\"") { open(three, 1, 1); i += 3; continue }
 			if (tq == "both" && three == "\047\047\047") { open(three, 1, 1); i += 3; continue }
+			# A Rust char literal (a quote, one character or escape, a
+			# quote) is text; a lifetime such as \047a has no closing quote.
+			if (sq == "chr" && c == "\047" && match(substr(line, i), /^\047(\\\047|\\[^\047]+|[^\\\047])\047/)) {
+				i += RLENGTH
+				continue
+			}
 			if (c == "\"") open(c, ml, lang != "sql")
-			else if (c == "\047" && sq != "-") open(c, ml, sq == "str")
+			else if (c == "\047" && (sq == "str" || sq == "lit")) open(c, ml, sq == "str")
 			else if (c == "`" && bt != "-") open(c, 1, bt == "tpl")
 			i++
 		}

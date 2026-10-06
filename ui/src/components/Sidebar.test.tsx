@@ -2,7 +2,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Sidebar } from "./Sidebar";
-import { buildSnapshot, buildOrder, buildStage, buildSession, buildDelivery } from "../test-utils";
+import {
+  buildALE9Order,
+  buildSnapshot,
+  buildOrder,
+  buildStage,
+  buildSession,
+  buildDelivery,
+} from "../test-utils";
 import type { Snapshot, ChannelId, StageStatus } from "~/client";
 
 const mockSetActiveChannel = vi.fn();
@@ -194,6 +201,20 @@ describe("Sidebar", () => {
       "false",
     );
     expect(inProgress.getByText("execute 1").closest(".tree-stages")).toHaveAttribute("inert");
+  });
+
+  it("folds a stage a later stage re-ran into the one that re-ran it", () => {
+    mockSnapshot = buildSnapshot({ updated_at: NOW, orders: [buildALE9Order()] });
+    render(<Sidebar />);
+    const review = group("In Review");
+    // One verify-ios row, numbered by the rows shown, linking to the run
+    // that finished.
+    expect(review.getAllByText(/^verify-ios/)).toHaveLength(1);
+    expect(review.getByRole("link", { name: "verify-ios 2" })).toHaveAttribute(
+      "href",
+      "/actor/ale-9-63474b4a-20261130-070758-5e98f5",
+    );
+    expect(review.getByRole("link", { name: "test-proof 3" })).toBeInTheDocument();
   });
 
   it("offers Review under an issue in review", async () => {

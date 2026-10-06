@@ -100,6 +100,8 @@ export interface PerfMetric {
   thresholdPct: number | null;
   base: number;
   head: number;
+  baseIQR: [number, number] | null;
+  headIQR: [number, number] | null;
   baseRange: [number, number] | null;
   headRange: [number, number] | null;
   // null when the base was 0, so no percentage exists.
@@ -141,6 +143,8 @@ function parsePerfMetric(value: unknown): PerfMetric | null {
     thresholdPct: readNumber(value, "threshold_pct"),
     base,
     head,
+    baseIQR: readRange(value, "base_iqr"),
+    headIQR: readRange(value, "head_iqr"),
     baseRange: readRange(value, "base_range"),
     headRange: readRange(value, "head_range"),
     changePct: readNumber(value, "change_pct"),
@@ -592,23 +596,27 @@ const VERDICT_TONE: Record<string, "pass" | "fail"> = {
   regressed: "fail",
 };
 
+// PerfSide is a median with its interquartile range, which the verdict is
+// judged by, and its full range.
 function PerfSide({
   value,
   unit,
+  iqr,
   range,
 }: {
   value: number;
   unit: string;
+  iqr: [number, number] | null;
   range: [number, number] | null;
 }) {
+  const spans = [
+    iqr ? `IQR ${iqr[0]}–${iqr[1]}` : null,
+    range ? `range ${range[0]}–${range[1]}` : null,
+  ].filter((span) => span !== null);
   return (
     <>
       {value} {unit}
-      {range && (
-        <span className="proof-perf-range">
-          {range[0]}–{range[1]}
-        </span>
-      )}
+      {spans.length > 0 && <span className="proof-perf-range">{spans.join(" · ")}</span>}
     </>
   );
 }
@@ -660,10 +668,10 @@ export function PerfTable({ item }: { item: ProofView }) {
                   </span>
                 </td>
                 <td>
-                  <PerfSide value={m.base} unit={m.unit} range={m.baseRange} />
+                  <PerfSide value={m.base} unit={m.unit} iqr={m.baseIQR} range={m.baseRange} />
                 </td>
                 <td>
-                  <PerfSide value={m.head} unit={m.unit} range={m.headRange} />
+                  <PerfSide value={m.head} unit={m.unit} iqr={m.headIQR} range={m.headRange} />
                 </td>
                 <td>{m.changePct === null ? "—" : `${formatDelta(m.changePct)}%`}</td>
                 <td>

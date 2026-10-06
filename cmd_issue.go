@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,7 +58,7 @@ func newIssueCreateCmd(app *App) *cobra.Command {
 				description = strings.TrimSpace(text)
 			}
 			if requestID == "" {
-				id, err := issueRequestID(title, description)
+				id, err := issueRequestID(title, description, labels, backlog)
 				if err != nil {
 					return err
 				}
@@ -87,7 +89,7 @@ func newIssueCreateCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&descriptionFile, "description-file", "", "Read the description from this file, or - for stdin")
 	cmd.Flags().StringArrayVar(&labels, "label", nil, "Label to add; repeat for more")
 	cmd.Flags().BoolVar(&backlog, "backlog", false, "File it in the tracker's backlog, which Polaris does not schedule")
-	cmd.Flags().StringVar(&requestID, "request-id", "", "Request ID that makes a repeat file nothing new (default: from the order, title and description)")
+	cmd.Flags().StringVar(&requestID, "request-id", "", "Request ID that makes a repeat file nothing new (default: from the order, title, description, labels and --backlog)")
 	cmd.Flags().BoolVar(&wait, "wait", false, "Wait until the tracker files it, then print its key and URL")
 	cmd.Flags().DurationVar(&timeout, "timeout", 2*time.Minute, "How long --wait waits")
 	return cmd
@@ -112,10 +114,12 @@ func readDescription(app *App, path string, stdin io.Reader) (string, error) {
 	return string(data), nil
 }
 
-// issueRequestID derives the request ID inside an order from the order,
-// title and description, so asking again files nothing new; outside one
-// it is random.
-func issueRequestID(title, description string) (string, error) {
+// issueRequestID derives the request ID inside an order from the order and
+// everything the issue is filed with (title, description, labels in any
+// order, and whether it goes to the backlog), so asking again files
+// nothing new but asking for something else does; outside an order it is
+// random.
+func issueRequestID(title, description string, labels []string, backlog bool) (string, error) {
 	order := strings.TrimSpace(os.Getenv("POLARIS_ORDER_ID"))
 	if order == "" {
 		suffix := make([]byte, 6)
@@ -124,7 +128,13 @@ func issueRequestID(title, description string) (string, error) {
 		}
 		return "issue-" + hex.EncodeToString(suffix), nil
 	}
-	sum := sha256.Sum256([]byte(strings.TrimSpace(title) + "\x00" + strings.TrimSpace(description)))
+	sorted := slices.Sorted(slices.Values(labels))
+	sum := sha256.Sum256([]byte(strings.Join([]string{
+		strings.TrimSpace(title),
+		strings.TrimSpace(description),
+		strings.Join(sorted, "\x1f"),
+		strconv.FormatBool(backlog),
+	}, "\x00")))
 	return "issue-" + order + "-" + hex.EncodeToString(sum[:6]), nil
 }
 
@@ -152,7 +162,9 @@ func waitForIssue(cmd *cobra.Command, runtimeDir, requestID string, timeout time
 					_ = json.Unmarshal(record.Result.Payload, &result)
 				}
 				if result.Key == "" {
-					return fmt.Errorf("the tracker refused issue %s: %s", requestID, result.Error)
+					// The refusal is kept under this request ID, so the same
+					// command would only read it again.
+					return fmt.Errorf("the tracker refused issue %s: %s; fix the request and pass a new --request-id to retry", requestID, result.Error)
 				}
 				return printJSON(cmd.OutOrStdout(), map[string]string{"request_id": requestID, "key": result.Key, "url": result.URL, "title": result.Title})
 			case reducer.EffectLedgerFailed:

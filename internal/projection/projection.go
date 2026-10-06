@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -236,22 +235,10 @@ func projectStages(stages []state.StageNode) []StageProjection {
 // re-running stage the earlier attempts: those of the stages it superseded,
 // then its own before the last.
 func foldSupersededStages(stages []state.StageNode, projected []StageProjection) {
-	type task struct {
-		key   string
-		round int
-	}
-	rerunBy := make(map[task]int, len(stages))
-	for i := len(stages) - 1; i >= 0; i-- {
-		stage := stages[i]
-		if stage.TaskKey == "" {
-			continue
-		}
-		t := task{stage.TaskKey, stage.ReviewRound}
-		if by, ok := rerunBy[t]; ok && endedWithoutRun(stage) {
+	for i, by := range state.SupersededBy(stages) {
+		if by >= 0 {
 			projected[i].SupersededBy = &by
-			continue
 		}
-		rerunBy[t] = i
 	}
 
 	for i, stage := range stages {
@@ -273,22 +260,6 @@ func foldSupersededStages(stages []state.StageNode, projected []StageProjection)
 				Error:       strings.TrimSpace(attempt.Error),
 			})
 		}
-	}
-}
-
-// endedWithoutRun reports a stage that is over but never finished a run of
-// its own: it failed, was skipped or cancelled, or was marked completed
-// with no completed attempt, as ALE-9's phantom verify-ios was.
-func endedWithoutRun(stage state.StageNode) bool {
-	switch stage.Status {
-	case state.StageFailed, state.StageSkipped, state.StageCancelled:
-		return true
-	case state.StageCompleted:
-		return !slices.ContainsFunc(stage.Attempts, func(a state.AttemptNode) bool {
-			return a.Status == state.AttemptCompleted
-		})
-	default:
-		return false
 	}
 }
 

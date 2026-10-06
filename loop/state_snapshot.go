@@ -47,6 +47,31 @@ type LoopState struct {
 	// IssueCreates are the New issue requests still in the effect ledger,
 	// oldest first.
 	IssueCreates []IssueCreateStatus `json:"issue_creates"`
+	// HeldStages are the finished stages whose completion waits for an
+	// agent writing on the order branch, by order.
+	HeldStages []HeldStage `json:"held_stages"`
+}
+
+// HeldStage is a finished stage the loop holds until WriterID, the agent
+// writing on its order branch, ends.
+type HeldStage struct {
+	OrderID    string `json:"order_id"`
+	StageIndex int    `json:"stage_index"`
+	WriterID   string `json:"writer_id"`
+}
+
+// heldStages lists the held completions, by order ID.
+func (l *Loop) heldStages() []HeldStage {
+	var held []HeldStage
+	for orderID, result := range l.cooks.heldCompletions {
+		writer, busy := l.canonical.Orders[orderID].OrderBranchWriter()
+		if !busy {
+			continue
+		}
+		held = append(held, HeldStage{OrderID: orderID, StageIndex: result.StageIndex, WriterID: writer.ID})
+	}
+	sort.Slice(held, func(i, j int) bool { return held[i].OrderID < held[j].OrderID })
+	return held
 }
 
 // TrackerInfo names the loop's tracker and the label that opts an issue in
@@ -198,6 +223,7 @@ func (l *Loop) buildLoopStateSnapshot() *LoopState {
 		Tracker:        l.trackerInfo(),
 		Links:          l.projectLinks(),
 		IssueCreates:   l.issueCreateStatuses(),
+		HeldStages:     l.heldStages(),
 	}
 }
 
@@ -276,6 +302,7 @@ func cloneLoopState(state LoopState) LoopState {
 	cloned.RecentHistory = append([]mise.HistoryItem(nil), state.RecentHistory...)
 	cloned.Warnings = append([]string(nil), state.Warnings...)
 	cloned.IssueCreates = append([]IssueCreateStatus(nil), state.IssueCreates...)
+	cloned.HeldStages = append([]HeldStage(nil), state.HeldStages...)
 	cloned.ActiveSummary = mise.ActiveSummary{
 		Total:     state.ActiveSummary.Total,
 		ByTaskKey: make(map[string]int, len(state.ActiveSummary.ByTaskKey)),

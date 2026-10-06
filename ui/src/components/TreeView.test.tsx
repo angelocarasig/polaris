@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isNodeActive, snapshotToHierarchy } from "./tree-utils";
 import type { StageNodeData, TreeNodeData } from "./tree-utils";
-import { buildSnapshot, buildOrder, buildSession, buildStage } from "~/test-utils";
+import { buildALE9Order, buildSnapshot, buildOrder, buildSession, buildStage } from "~/test-utils";
 
 function must<T>(value: T | undefined, message: string): T {
   if (value === undefined) {
@@ -19,6 +19,13 @@ function stageNode(value: TreeNodeData | undefined, message: string): StageNodeD
 }
 
 describe("snapshotToHierarchy", () => {
+  it("folds a stage a later stage re-ran into the one that re-ran it", () => {
+    const tree = snapshotToHierarchy(buildSnapshot({ orders: [buildALE9Order()] }));
+    const order = must(tree.children?.[0], "missing ALE-9");
+    const names = (order.children ?? []).map((node) => node.name);
+    expect(names).toEqual(["execute", "verify-ios", "test-proof", "docs", "quality", "reflect"]);
+  });
+
   it("returns scheduler root with no children for empty snapshot", () => {
     const snapshot = buildSnapshot();
     const tree = snapshotToHierarchy(snapshot);

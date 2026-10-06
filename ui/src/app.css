@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./starry-night-theme.css";
 @import "./polaris.css";
+@import "./cockpit.css";
 
 /* ============================================================
    THEME — black chrome around a white canvas, no light/dark mode.

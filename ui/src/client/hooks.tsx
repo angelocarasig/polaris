@@ -1,5 +1,11 @@
 import { createElement, createContext, useContext, useEffect, useSyncExternalStore } from "react";
-import { useQuery, useSuspenseQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useSuspenseQuery,
+  useQueryClient,
+  useMutation,
+} from "@tanstack/react-query";
 import {
   SNAPSHOT_KEY,
   subscribeSession,
@@ -15,6 +21,8 @@ import {
   sendControl,
   fetchReviewDiff,
   fetchProofText,
+  fetchHandover,
+  fetchOrderHead,
 } from "./api";
 import { chooseNewerSnapshot } from "./snapshot-freshness";
 import type {
@@ -99,6 +107,42 @@ export function useReviewDiff(
   return useQuery<DiffResponse>({
     queryKey: ["review-diff", orderId, delivery.base_sha, delivery.head_sha],
     queryFn: () => fetchReviewDiff(orderId),
+    staleTime: Infinity,
+  });
+}
+
+// useOrderHead polls the commit the order branch is at, every `pollMs`
+// while `live`; once the order is over it is fetched once.
+export function useOrderHead(orderId: string, live: boolean, pollMs: number) {
+  return useQuery<string>({
+    queryKey: ["order-head", orderId],
+    queryFn: () => fetchOrderHead(orderId),
+    refetchInterval: live ? pollMs : false,
+    staleTime: live ? 0 : Infinity,
+  });
+}
+
+// useLiveDiff is the order branch's diff against its base at `head`. Each
+// commit is a new head, so the diff is fetched again only after a commit;
+// the last diff stays on screen while the next one loads.
+export function useLiveDiff(orderId: string, head: string | undefined) {
+  return useQuery<DiffResponse>({
+    queryKey: ["live-diff", orderId, head],
+    queryFn: () => fetchReviewDiff(orderId),
+    enabled: head !== undefined,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+}
+
+// useHandoverText fetches a handover file. `version` is the file's
+// updated_at from the snapshot, so a rewritten file is fetched again and an
+// unchanged one is not.
+export function useHandoverText(url: string | undefined, version: string) {
+  return useQuery<string>({
+    queryKey: ["handover", url, version],
+    queryFn: () => fetchHandover(url ?? ""),
+    enabled: url !== undefined,
     staleTime: Infinity,
   });
 }

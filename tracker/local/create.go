@@ -20,10 +20,10 @@ import (
 const (
 	// InboxSection is the todos.md section Create files new items under.
 	InboxSection = "Inbox"
-	// BacklogSection holds items Polaris leaves alone, in state other, until
+	// ParkedSection holds items Polaris leaves alone, in state other, until
 	// someone moves them to another section; Create files a backlog item
-	// there.
-	BacklogSection = "Backlog"
+	// there. Any other section, "## Backlog" included, is scheduled.
+	ParkedSection = "Parked"
 	// LockFileName is the advisory lock inside .polaris/state that every
 	// todos.md writer in Polaris holds.
 	LockFileName = "todos.lock"
@@ -39,7 +39,7 @@ var (
 var reLabel = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // Create appends `N. [ ] title #labels` under the "## Inbox" section of
-// todos.md, or "## Backlog" for a backlog item, creating the section (and
+// todos.md, or "## Parked" for a backlog item, creating the section (and
 // the file) when missing, with the
 // description indented beneath it. N is the next-id counter, which Create
 // advances; it is never below one past the highest key, so a stale counter
@@ -95,7 +95,7 @@ func (t *Tracker) Create(_ context.Context, in tracker.CreateInput) (tracker.Iss
 	key := strconv.Itoa(id)
 	section := InboxSection
 	if in.Backlog {
-		section = BacklogSection
+		section = ParkedSection
 	}
 	lines = insertItem(lines, section, itemLines(key, in))
 	lines = setNextID(lines, id+1)

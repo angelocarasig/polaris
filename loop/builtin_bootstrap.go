@@ -47,21 +47,11 @@ Use ` + "`polaris schema mise`" + ` and ` + "`polaris schema orders`" + ` as the
 
 Operate fully autonomously. Only ask the user when backlog is empty and there is no actionable work; ask them to add items to .polaris/todos.md.
 
-## Task Types
+## Orders
 
-Read task_types from mise to discover every schedulable task type and its schedule hint.
-Each order contains sequential stages — use task_key on each stage to bind it to a task type.
-
-### Orders
-
-An order groups related stages into a pipeline. Execute → quality → reflect should be stages within ONE order, not separate orders.
-Use the plan ID (as a string) as the order id.
-
-### Synthesizing Follow-Up Stages
-
-After scheduling an execute stage, add follow-up stages to the same order:
-- Quality after Execute — review the cook's work
-- Reflect after Quality — capture learnings
+One tracker issue = one order = one branch = one PR. Every order has one stage, ` + "`" + `{"do": "drive", "runtime": "process"}` + "`" + `: Polaris starts a driver for it that runs the whole pipeline. Decide which backlog issues get orders and in what order, never how they are built.
+The order id is the issue id, exactly. Skip blocked issues and those in review.
+Never schedule ` + "`land` or `resolve`" + `: Polaris adds them itself.
 ` + "```" + `
 
 ## Constraints

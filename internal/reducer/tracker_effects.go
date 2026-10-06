@@ -1,6 +1,8 @@
 package reducer
 
 import (
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -132,19 +134,49 @@ func orderWorkpad(order state.OrderNode) delivery.Workpad {
 			pad.ProofLinks = append(pad.ProofLinks, delivery.ProofLink{Title: link.Title, URL: link.URL})
 		}
 	}
-	for _, stage := range order.Stages {
+	// A stage a later stage re-ran is folded into that stage's row, as on
+	// the issue page: its runs count as the row's earlier runs.
+	supersededBy := state.SupersededBy(order.Stages)
+	earlier := make([]int, len(order.Stages))
+	for i, stage := range order.Stages {
+		if by := supersededBy[i]; by >= 0 {
+			earlier[by] += len(stage.Attempts)
+		} else if len(stage.Attempts) > 1 {
+			earlier[i] += len(stage.Attempts) - 1
+		}
+	}
+	for i, stage := range order.Stages {
+		if supersededBy[i] >= 0 {
+			continue
+		}
 		kind := stage.Kind
 		if kind == "" {
 			kind = state.StageKindWork
+		}
+		note := latestAttemptError(stage)
+		if note == "" && earlier[i] > 0 && supersededFrom(supersededBy, i) {
+			note = fmt.Sprintf("re-run; %d earlier %s", earlier[i], plural(earlier[i], "run", "runs"))
 		}
 		pad.Stages = append(pad.Stages, delivery.WorkpadStage{
 			Name:   stringx.FirstNonEmpty(stage.TaskKey, stage.Skill),
 			Kind:   string(kind),
 			Status: string(stage.Status),
-			Note:   latestAttemptError(stage),
+			Note:   note,
 		})
 	}
 	return pad
+}
+
+// supersededFrom reports whether some stage's row folds into stage i.
+func supersededFrom(supersededBy []int, i int) bool {
+	return slices.Contains(supersededBy, i)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func latestAttemptError(stage state.StageNode) string {

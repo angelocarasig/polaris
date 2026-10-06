@@ -104,6 +104,9 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("GET /api/config", s.handleConfig)
 	mux.HandleFunc("GET /api/reviews/{id}/diff", s.handleReviewDiff)
 	mux.HandleFunc("GET /api/proof/{order}/{file}", s.handleProofFile)
+	mux.HandleFunc("GET /api/orders/{order}/handover/{file}", s.handleHandover)
+	mux.HandleFunc("GET /api/orders/{order}/agents/{agent}/{file}", s.handleAgentHandover)
+	mux.HandleFunc("GET /api/orders/{order}/head", s.handleOrderHead)
 	mux.Handle("GET /", uiOrPlaceholder(opts.UI))
 
 	s.httpServer = &http.Server{

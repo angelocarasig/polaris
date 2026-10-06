@@ -11,7 +11,7 @@ import { BOARD_COLUMN_LABEL, cardTitle } from "~/lib/board";
 import type { BoardCard } from "~/lib/board";
 import { issueGroups, issueKey, systemOrders } from "~/lib/issues";
 import { isReviewOrder, reviewOrders } from "~/lib/reviews";
-import { keyedStages } from "~/lib/stages";
+import { shownStages } from "~/lib/stages";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   LayoutGrid,
@@ -209,10 +209,10 @@ function StageList({
     // Collapsed stages stay mounted so opening fades them in; inert keeps
     // them out of the tab order and the accessibility tree meanwhile.
     <div className={`tree-stages ${open ? "open" : ""}`} inert={!open}>
-      {keyedStages(order.stages).map(({ key, stage, index }) => {
+      {shownStages(order.stages).map(({ key, stage }, shown) => {
         const sessionId = stageSessionId(stage, bootstrapSession);
         const info = stageIcon(stage.status);
-        const label = `${stage.task_key || stage.skill || "Stage"} ${index + 1}`;
+        const label = `${stage.task_key || stage.skill || "Stage"} ${shown + 1}`;
         const content = (
           <>
             <span className="tree-icon">{info.icon}</span>

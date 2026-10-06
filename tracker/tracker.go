@@ -142,7 +142,7 @@ type CreateInput struct {
 	Priority int `json:"priority,omitempty"`
 	// Backlog files the issue where Polaris does not pick it up until
 	// someone moves it on, such as a cleanup the chronicler leaves for
-	// later: Linear's backlog state, the local tracker's Backlog section.
+	// later: Linear's backlog state, the local tracker's Parked section.
 	Backlog bool `json:"backlog,omitempty"`
 }
 

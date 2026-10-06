@@ -72,10 +72,10 @@ not a todo line
 	}
 }
 
-// TestCreateInBacklogFilesUnderBacklog files a cleanup item under "##
-// Backlog", which Polaris does not schedule: it is in state other, out of
+// TestCreateInBacklogFilesUnderParked files a cleanup item under "##
+// Parked", which Polaris does not schedule: it is in state other, out of
 // ListEligible, until someone moves it to another section.
-func TestCreateInBacklogFilesUnderBacklog(t *testing.T) {
+func TestCreateInBacklogFilesUnderParked(t *testing.T) {
 	tr, layout := newTestTracker(t, sampleTodos)
 	issue, err := tr.Create(context.Background(), tracker.CreateInput{Title: "Remove asyncAfter delays", Labels: []string{"polaris"}, Backlog: true})
 	if err != nil {
@@ -83,24 +83,24 @@ func TestCreateInBacklogFilesUnderBacklog(t *testing.T) {
 	}
 	want := tracker.Issue{
 		Key: "9", ID: "9", Title: "Remove asyncAfter delays", State: tracker.IssueOther,
-		Labels: []string{"polaris"}, Meta: map[string]string{"section": "Backlog"},
+		Labels: []string{"polaris"}, Meta: map[string]string{"section": "Parked"},
 	}
 	if !reflect.DeepEqual(issue, want) {
 		t.Fatalf("issue = %#v\nwant %#v", issue, want)
 	}
-	if got := readFile(t, layout.Todos); !strings.HasSuffix(got, "## Backlog\n\n9. [ ] Remove asyncAfter delays #polaris\n") {
-		t.Fatalf("todos.md =\n%s\nwant the item under a new Backlog section", got)
+	if got := readFile(t, layout.Todos); !strings.HasSuffix(got, "## Parked\n\n9. [ ] Remove asyncAfter delays #polaris\n") {
+		t.Fatalf("todos.md =\n%s\nwant the item under a new Parked section", got)
 	}
 	eligible, err := tr.ListEligible(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if slices.ContainsFunc(eligible, func(i tracker.Issue) bool { return i.Key == "9" }) {
-		t.Fatalf("eligible = %#v, want the backlog item left out", eligible)
+		t.Fatalf("eligible = %#v, want the parked item left out", eligible)
 	}
 
-	// Moved out of Backlog by hand, it is an ordinary todo again.
-	moved := strings.Replace(readFile(t, layout.Todos), "## Backlog\n\n9. [ ] Remove asyncAfter delays #polaris\n", "", 1)
+	// Moved out of Parked by hand, it is an ordinary todo again.
+	moved := strings.Replace(readFile(t, layout.Todos), "## Parked\n\n9. [ ] Remove asyncAfter delays #polaris\n", "", 1)
 	moved = strings.Replace(moved, "## Inbox\n\n", "## Inbox\n\n9. [ ] Remove asyncAfter delays #polaris\n", 1)
 	if err := os.WriteFile(layout.Todos, []byte(moved), 0o644); err != nil {
 		t.Fatal(err)
@@ -108,6 +108,23 @@ func TestCreateInBacklogFilesUnderBacklog(t *testing.T) {
 	eligible, err = tr.ListEligible(context.Background())
 	if err != nil || !slices.ContainsFunc(eligible, func(i tracker.Issue) bool { return i.Key == "9" && i.State == tracker.IssueTodo }) {
 		t.Fatalf("eligible = %#v, %v; want the moved item as a todo", eligible, err)
+	}
+}
+
+// TestBacklogSectionIsScheduled keeps "## Backlog", the section the docs,
+// cookbook and examples list work under, an ordinary section: its items are
+// todos Polaris schedules. Only "## Parked" is left alone.
+func TestBacklogSectionIsScheduled(t *testing.T) {
+	tr, _ := newTestTracker(t, "# Todos\n\n## Backlog\n\n1. [ ] Add a hello-world CLI command\n\n## Parked\n\n2. [ ] Remove asyncAfter delays\n")
+	eligible, err := tr.ListEligible(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(eligible, func(i tracker.Issue) bool { return i.Key == "1" && i.State == tracker.IssueTodo }) {
+		t.Fatalf("eligible = %#v, want item 1 under Backlog as a todo", eligible)
+	}
+	if slices.ContainsFunc(eligible, func(i tracker.Issue) bool { return i.Key == "2" }) {
+		t.Fatalf("eligible = %#v, want item 2 under Parked left out", eligible)
 	}
 }
 

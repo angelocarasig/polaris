@@ -52,7 +52,7 @@ type PerfMetric struct {
 	// get before it is a regression; at most MaxPerfThresholdPct.
 	ThresholdPct *float64 `json:"threshold_pct"`
 	// BaseRuns and HeadRuns are the runs themselves, as bench.sh records
-	// them. When present, the medians, quartiles and ranges must be theirs.
+	// them; the medians, quartiles and ranges must be theirs.
 	BaseRuns  []float64 `json:"base_runs"`
 	HeadRuns  []float64 `json:"head_runs"`
 	Base      float64   `json:"base"`
@@ -61,8 +61,8 @@ type PerfMetric struct {
 	HeadIQR   []float64 `json:"head_iqr"`
 	BaseRange []float64 `json:"base_range"`
 	HeadRange []float64 `json:"head_range"`
-	// ChangePct is head against base in percent, rounded to 2 places; nil
-	// when the base is 0.
+	// ChangePct is head against base in percent, rounded to 2 places: 0
+	// when both are 0, nil when only the base is.
 	ChangePct *float64 `json:"change_pct"`
 	Verdict   string   `json:"verdict"`
 }
@@ -74,8 +74,8 @@ type PerfMetric struct {
 // Noise is judged by the interquartile ranges, so one outlier run cannot
 // hide a change. A metric is no measurable difference only when the two
 // sides' interquartile ranges overlap and the change is within the
-// threshold. A worse head past the threshold, or worse at all from a base
-// of 0, is a regression. A better head counts as improved only when the
+// threshold; 0 at both sides is no change. A worse head past the
+// threshold, or worse at all from a base of 0, is a regression. A better head counts as improved only when the
 // ranges are apart; past the threshold with overlapping ranges it is
 // inconclusive.
 func NormalizePerfMeta(meta map[string]any) (map[string]any, error) {
@@ -157,7 +157,7 @@ func (m *PerfMetric) check() error {
 			return fmt.Errorf("%s %v is outside its interquartile range [%v, %v]", side.name, side.median, side.iqr[0], side.iqr[1])
 		}
 		if side.runs == nil {
-			continue
+			return fmt.Errorf("no %s_runs: record each run, as bench.sh does, so its median, quartiles and range can be checked", side.name)
 		}
 		if len(side.runs) != m.Runs {
 			return fmt.Errorf("%s_runs holds %d runs, not %d", side.name, len(side.runs), m.Runs)
@@ -193,8 +193,14 @@ func near(a, b float64) bool {
 
 func (m *PerfMetric) judge() {
 	m.ChangePct = nil
-	if m.Base != 0 {
+	switch {
+	case m.Base != 0:
 		change := math.Round((m.Head-m.Base)/math.Abs(m.Base)*100*100) / 100
+		m.ChangePct = &change
+	case m.Head == 0:
+		// Nothing at either side, such as no errors before or after: no
+		// change at all.
+		change := 0.0
 		m.ChangePct = &change
 	}
 	worse := m.Head > m.Base

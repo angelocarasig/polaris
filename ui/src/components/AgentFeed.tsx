@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useSuspenseSnapshot, useSessionEvents, useSendControl, formatCost } from "~/client";
-import type { Session } from "~/client";
+import type { ControlCommand, Session } from "~/client";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { cardKey } from "~/lib/board";
@@ -79,15 +79,26 @@ function AgentHeader({
   );
 }
 
+// steerSession steers a cook session, such as the driver, by its ID.
+function steerSession(sessionId: string) {
+  return (prompt: string): ControlCommand => ({ action: "steer", target: sessionId, prompt });
+}
+
 // AgentFeed is one agent session's live feed with its steering input. On
 // its own it links back to the session's issue and shows the review banner;
-// the issue page embeds it (`embedded`) and already has both.
+// the issue page embeds it (`embedded`) and already has both. The input
+// steers the session as a cook; an order's agent passes `steer` and `stop`
+// to go through the loop's agent commands instead.
 export function AgentFeed({
   sessionId,
   embedded = false,
+  steer = steerSession(sessionId),
+  stop = { action: "stop", name: sessionId },
 }: {
   sessionId: string;
   embedded?: boolean;
+  steer?: (prompt: string) => ControlCommand;
+  stop?: ControlCommand;
 }) {
   const { data: snapshot } = useSuspenseSnapshot();
   const initialEvents = snapshot.events_by_session[sessionId];
@@ -118,7 +129,7 @@ export function AgentFeed({
     if (!prompt) {
       return;
     }
-    send({ action: "steer", target: sessionId, prompt });
+    send(steer(prompt));
     setInput("");
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
@@ -137,7 +148,7 @@ export function AgentFeed({
   }
 
   function handleStop() {
-    send({ action: "stop", name: sessionId });
+    send(stop);
   }
 
   // Find the order_id for this session by matching session_id on stages.

@@ -1,19 +1,20 @@
+import { useRef, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useSuspenseSnapshot } from "~/client";
-import type { IssueView } from "~/client";
-import {
-  BOARD_COLUMN_LABEL,
-  agentSessionId,
-  currentStage,
-  isBlocked,
-  priorityLabel,
-} from "~/lib/board";
+import type { HandoverFile, IssueView, Session, SimulatorsView } from "~/client";
+import { BOARD_COLUMN_LABEL, isBlocked, priorityLabel } from "~/lib/board";
 import type { BoardColumn, BoardOrder } from "~/lib/board";
+import { DRIVER, driverSessionId } from "~/lib/cockpit";
 import { findIssue } from "~/lib/issues";
 import { isReviewOrder } from "~/lib/reviews";
-import { stageName } from "~/lib/stages";
-import { AgentFeed } from "./AgentFeed";
+import { AgentRoster } from "./cockpit/AgentRoster";
+import { CockpitFeed } from "./cockpit/CockpitFeed";
+import { HandoverPanel } from "./cockpit/HandoverPanel";
+import type { HandoverView } from "./cockpit/HandoverPanel";
+import { LiveDiff } from "./cockpit/LiveDiff";
+import { LiveGallery } from "./cockpit/LiveGallery";
+import { SimulatorQueue } from "./cockpit/SimulatorQueue";
 import { ReviewHeader } from "./ReviewHeader";
 import { Workpad } from "./Workpad";
 
@@ -81,35 +82,64 @@ function BacklogHeader({ issue }: { issue: IssueView }) {
   );
 }
 
-function LatestFeed({ order }: { order: BoardOrder }) {
-  const sessionId = agentSessionId(order);
-  const stage = currentStage(order);
-  return (
-    <section className="issue-feed" aria-label="Latest agent feed">
-      <div className="issue-section-head">
-        <span>Latest agent{stage ? ` · ${stageName(stage)}` : ""}</span>
-        {sessionId && (
-          <Link to="/actor/$id" params={{ id: sessionId }} className="issue-section-link">
-            Open feed
-            <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
-          </Link>
-        )}
-      </div>
-      {sessionId ? (
-        <div className="feed-container issue-feed-body">
-          <AgentFeed key={sessionId} sessionId={sessionId} embedded />
-        </div>
-      ) : (
-        <p className="issue-empty">No agent has run on this issue yet.</p>
-      )}
-    </section>
-  );
+// feedSession is the session the feed shows for the selected agent.
+function feedSession(order: BoardOrder, selected: string): string | undefined {
+  return selected === DRIVER
+    ? driverSessionId(order)
+    : order.agents.find((agent) => agent.id === selected)?.session_id;
 }
 
-function OrderBody({ order, now }: { order: BoardOrder; now: number }) {
+// OrderBody is the live issue page: the feed of the driver or a chosen
+// agent with the live proof under it and the handover files, beside the
+// roster, the simulators and the workpad.
+function OrderBody({
+  order,
+  sessions,
+  simulators,
+  now,
+}: {
+  order: BoardOrder;
+  sessions: Session[];
+  simulators: SimulatorsView;
+  now: number;
+}) {
+  const [selected, setSelected] = useState(DRIVER);
+  const [view, setView] = useState<HandoverView>({ tab: "plan" });
+  const handoverRef = useRef<HTMLDivElement>(null);
+  const sessionId = feedSession(order, selected);
+  const sharesSimulators = simulators.capacity > 0 || simulators.leases.length > 0;
+
+  function openFile(file: HandoverFile) {
+    setView({ tab: "agents", file: file.path });
+    handoverRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
   return (
     <div className="issue-body">
-      <LatestFeed order={order} />
+      <div className="cockpit-main">
+        <CockpitFeed
+          order={order}
+          selected={selected}
+          onSelect={setSelected}
+          action={
+            sessionId ? (
+              <Link to="/actor/$id" params={{ id: sessionId }} className="issue-section-link">
+                Open feed
+                <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
+              </Link>
+            ) : null
+          }
+        />
+        <LiveGallery order={order} />
+        <div ref={handoverRef} className="cockpit-handover">
+          <HandoverPanel
+            order={order}
+            view={view}
+            onView={setView}
+            diff={<LiveDiff order={order} />}
+          />
+        </div>
+      </div>
       <aside className="issue-side" aria-label="Progress">
         {isReviewOrder(order) && (
           <Link
@@ -121,6 +151,15 @@ function OrderBody({ order, now }: { order: BoardOrder; now: number }) {
             <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
           </Link>
         )}
+        <AgentRoster
+          order={order}
+          sessions={sessions}
+          selected={selected}
+          onSelect={setSelected}
+          onOpenFile={openFile}
+          now={now}
+        />
+        {sharesSimulators ? <SimulatorQueue orderId={order.id} simulators={simulators} /> : null}
         {order.stages.length > 0 && (
           <>
             <div className="ctx-section-label">Workpad</div>
@@ -132,8 +171,8 @@ function OrderBody({ order, now }: { order: BoardOrder; now: number }) {
   );
 }
 
-// IssuePage is one issue: the header, and for an issue with an order its
-// workpad, the latest agent's feed and a way into the review.
+// IssuePage is one issue: the header, and for an issue with an order the
+// live page OrderBody lays out and a way into the review.
 export function IssuePage() {
   const { key } = useParams({ from: "/issues/$key" });
   const { data: snapshot } = useSuspenseSnapshot();
@@ -169,7 +208,14 @@ export function IssuePage() {
         <>
           {/* Keyed so a sent review action's waiting state stays with its order. */}
           <ReviewHeader key={card.order.id} order={card.order} />
-          <OrderBody order={card.order} now={now} />
+          {/* Keyed so the feed's target and the open file reset per issue. */}
+          <OrderBody
+            key={card.order.id}
+            order={card.order}
+            sessions={snapshot.sessions}
+            simulators={snapshot.simulators}
+            now={now}
+          />
         </>
       )}
     </main>

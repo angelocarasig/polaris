@@ -1,0 +1,4 @@
+lib.rs:2: let q = '"'; // real one
+lib.rs:4: let e = '\''; // real two
+lib.rs:5: let u = '\u{2F}'; // real three
+lib.rs:10: x // real four

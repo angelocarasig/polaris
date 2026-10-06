@@ -1,0 +1,2 @@
+run.sh:3: echo after # real one
+run.sh:5: echo again # real two

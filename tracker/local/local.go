@@ -1,11 +1,11 @@
 // Package local is the tracker backed by .polaris/todos.md. A checked box is
-// done; an unchecked item under "## Backlog" is other, which Polaris leaves
+// done; an unchecked item under "## Parked" is other, which Polaris leaves
 // alone; every other state lives in .polaris/state/tracker-local.json as
 // {key: {state, changed_at}}, and an unchecked item with no entry is todo.
 // You approve or rework a local issue by editing that file.
 //
 // Create files new items under "## Inbox" (the Polaris UI's New issue
-// dialog), or "## Backlog" when asked. The tracker never edits an item's
+// dialog), or "## Parked" when asked. The tracker never edits an item's
 // text: the todo and refine skills edit todos.md directly.
 package local
 
@@ -57,7 +57,7 @@ type stateEntry struct {
 }
 
 // ListEligible returns every issue that is neither done nor cancelled, nor
-// in the Backlog section.
+// in the Parked section.
 func (t *Tracker) ListEligible(context.Context) ([]tracker.Issue, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -172,7 +172,7 @@ func (t *Tracker) issues() ([]tracker.Issue, error) {
 			Plan:        item.plan,
 			Meta:        itemMeta(item),
 		}
-		if strings.EqualFold(item.section, BacklogSection) {
+		if strings.EqualFold(item.section, ParkedSection) {
 			// Like Linear's backlog: Polaris leaves it alone.
 			issue.State = tracker.IssueOther
 		} else if entry, ok := entries[item.key]; ok {

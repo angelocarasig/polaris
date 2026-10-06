@@ -244,11 +244,14 @@ function StageRow({ order, row }: { order: Order; row: WorkpadStageRow }) {
           {row.name}
         </span>
         {row.kind !== "work" && <span className="workpad-kind">{KIND_LABEL[row.kind]}</span>}
-        <span className="workpad-status">{status.label}</span>
+        <span className="workpad-status">{stage.waiting_for_writer ? "Held" : status.label}</span>
         <span className="workpad-duration">
           {row.durationSeconds === null ? "" : formatDuration(row.durationSeconds)}
         </span>
       </div>
+      {stage.waiting_for_writer && (
+        <p className="workpad-note">Waiting for writer {stage.waiting_for_writer}</p>
+      )}
       {stage.status === "failed" && stage.note && (
         <p className="workpad-note workpad-note-failed">{stage.note}</p>
       )}

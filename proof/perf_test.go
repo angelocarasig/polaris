@@ -17,10 +17,16 @@ func perfMeta(t *testing.T, s string) map[string]any {
 }
 
 // metric is one metric's JSON with the given medians and interquartile
-// ranges (the full ranges the same), over 7 runs and a 5% threshold.
+// ranges (the full ranges the same), over 7 runs and a 5% threshold. The
+// runs are three at each end of the range around the median, so the
+// figures are theirs.
 func metric(name, better string, base, head float64, baseIQR, headIQR [2]float64) string {
+	runs := func(median float64, iqr [2]float64) []float64 {
+		return []float64{iqr[0], iqr[0], iqr[0], median, iqr[1], iqr[1], iqr[1]}
+	}
 	data, _ := json.Marshal(map[string]any{
 		"name": name, "unit": "ms", "better": better, "runs": 7, "threshold_pct": 5,
+		"base_runs": runs(base, baseIQR), "head_runs": runs(head, headIQR),
 		"base": base, "head": head, "base_iqr": baseIQR, "head_iqr": headIQR, "base_range": baseIQR, "head_range": headIQR,
 	})
 	return string(data)
@@ -112,6 +118,20 @@ func TestPerfNeverClaimsAnUnclearImprovement(t *testing.T) {
 	}
 }
 
+// TestPerfZeroOnBothSidesIsNoDifference judges a metric that is 0 at base
+// and at head, such as an error count that stayed at none, as no
+// measurable difference with no change, not as inconclusive.
+func TestPerfZeroOnBothSidesIsNoDifference(t *testing.T) {
+	got := judge(t, metric("errors", "lower", 0, 0, [2]float64{0, 0}, [2]float64{0, 0}))
+	m := got.Metrics[0]
+	if m.Verdict != PerfNoMeasurableDifference || m.ChangePct == nil || *m.ChangePct != 0 {
+		t.Fatalf("verdict %q, change %v; want no measurable difference, 0", m.Verdict, deref(m.ChangePct))
+	}
+	if got.Regressions != 0 {
+		t.Fatalf("regressions = %d, want 0", got.Regressions)
+	}
+}
+
 func ptr(f float64) *float64 { return &f }
 
 func deref(f *float64) any {
@@ -141,6 +161,8 @@ func TestNormalizePerfMetaRefusals(t *testing.T) {
 		{"same name twice", `{"base_sha":"9f8e7d6","metrics":[` + ok + `,` + ok + `]}`, `"launch" twice`},
 		{"median not its runs'", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(withRuns, `"head":90,`, `"head":89,`, 1) + `]}`, "head 89 is not the median of its runs (90)"},
 		{"run count not runs", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(withRuns, `"runs":5`, `"runs":6`, 1) + `]}`, "base_runs holds 5 runs, not 6"},
+		{"no base runs", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(withRuns, `"base_runs":[98,99,100,101,102],`, ``, 1) + `]}`, "no base_runs"},
+		{"no head runs", `{"base_sha":"9f8e7d6","metrics":[` + strings.Replace(withRuns, `"head_runs":[88,89,90,91,92],`, ``, 1) + `]}`, "no head_runs"},
 	} {
 		if _, err := NormalizePerfMeta(perfMeta(t, tt.meta)); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: %v, want an error naming %s", tt.name, err, tt.want)

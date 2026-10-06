@@ -244,6 +244,15 @@ export interface AgentView {
   report_path?: string;
   goal?: string;
   /**
+   * Criteria are the success criteria its brief names. Never nil.
+   */
+  criteria: string[];
+  /**
+   * Resumes counts the sessions started because the one before ended
+   * without a report, since the agent was requested or last reopened.
+   */
+  resumes: number /* int */;
+  /**
    * SpawnedBy is the agent that spawned this one, such as a student's
    * teacher; empty for the driver.
    */
@@ -399,6 +408,11 @@ export interface Stage {
    * attempt, oldest first.
    */
   earlier_attempts?: StageAttempt[];
+  /**
+   * WaitingForWriter is the agent writing on the order branch that this
+   * finished stage waits for before Polaris commits it; empty otherwise.
+   */
+  waiting_for_writer?: string;
 }
 /**
  * StageAttempt is one earlier run of a stage.

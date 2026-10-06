@@ -85,11 +85,20 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 	backlogIssues := readBacklog(runtimeDir)
 	backlog := indexBacklog(backlogIssues)
 
+	type stageRef struct {
+		order string
+		index int
+	}
+	heldFor := make(map[stageRef]string, len(state.HeldStages))
+	for _, held := range state.HeldStages {
+		heldFor[stageRef{held.OrderID, held.StageIndex}] = held.WriterID
+	}
+
 	orders := make([]Order, 0, len(projected.Orders))
 	for _, order := range projected.Orders {
 		activeSessionID := cookSessionByOrder[order.ID]
 		stages := make([]Stage, 0, len(order.Stages))
-		for _, stage := range order.Stages {
+		for i, stage := range order.Stages {
 			s := Stage{
 				TaskKey:         stage.TaskKey,
 				Prompt:          stage.Prompt,
@@ -108,6 +117,7 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 				SupersededBy:    stage.SupersededBy,
 				EarlierAttempts: stageAttempts(stage.EarlierAttempts),
 			}
+			s.WaitingForWriter = heldFor[stageRef{order.ID, i}]
 			// A dispatching stage has no attempt yet, but its cook already
 			// has a session.
 			if stageHoldsActiveSession(stage.Status) && activeSessionID != "" {

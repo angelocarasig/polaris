@@ -232,8 +232,9 @@ func testsSection(current []proof.ProofItem) string {
 }
 
 // perfSection renders one table per perf item, items with a regression
-// first: each metric's runs, base and head medians with their ranges, the
-// change, the threshold and the verdict Polaris judged.
+// first: each metric's runs, base and head medians with their
+// interquartile and full ranges, the change, the threshold and the verdict
+// Polaris judged.
 func perfSection(current []proof.ProofItem) string {
 	items := ofKind(current, proof.KindPerf)
 	sort.SliceStable(items, func(i, j int) bool {
@@ -262,7 +263,7 @@ func perfSection(current []proof.ProofItem) string {
 			}
 			fmt.Fprintf(&b, "| %s | %d | %s | %s | %s | %s | %s |\n",
 				cell(fmt.Sprintf("%s (%s, %s is better)", m.Name, m.Unit, m.Better)), m.Runs,
-				perfSide(m.Base, m.BaseRange), perfSide(m.Head, m.HeadRange), change, threshold, verdict)
+				perfSide(m.Base, m.BaseIQR, m.BaseRange), perfSide(m.Head, m.HeadIQR, m.HeadRange), change, threshold, verdict)
 		}
 		b.WriteString("\n")
 	}
@@ -279,12 +280,20 @@ func metaPerf(meta map[string]any) proof.PerfMeta {
 	return perf
 }
 
-// perfSide is a median with its range: "8 (7.8–8.2)".
-func perfSide(median float64, rng []float64) string {
-	if len(rng) != 2 {
+// perfSide is a median with its interquartile range, which the verdict is
+// judged by, and its full range: "8 (IQR 7.9–8.1, range 7.8–8.2)".
+func perfSide(median float64, iqr, rng []float64) string {
+	var spans []string
+	if len(iqr) == 2 {
+		spans = append(spans, fmt.Sprintf("IQR %s–%s", number(iqr[0]), number(iqr[1])))
+	}
+	if len(rng) == 2 {
+		spans = append(spans, fmt.Sprintf("range %s–%s", number(rng[0]), number(rng[1])))
+	}
+	if len(spans) == 0 {
 		return number(median)
 	}
-	return fmt.Sprintf("%s (%s–%s)", number(median), number(rng[0]), number(rng[1]))
+	return fmt.Sprintf("%s (%s)", number(median), strings.Join(spans, ", "))
 }
 
 func number(f float64) string {

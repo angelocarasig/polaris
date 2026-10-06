@@ -238,6 +238,24 @@ describe("Workpad", () => {
     );
   });
 
+  it("says a finished stage waits for the order-branch writer", async () => {
+    await renderWorkpad(
+      buildOrder({
+        stages: [
+          buildStage({
+            task_key: "execute",
+            status: "running",
+            waiting_for_writer: "student-1",
+            started_at: at(0),
+          }),
+        ],
+      }),
+    );
+    const execute = within(rowFor("execute"));
+    expect(execute.getByText("Waiting for writer student-1")).toBeInTheDocument();
+    expect(execute.queryByText("Running")).not.toBeInTheDocument();
+  });
+
   it("shows a failed stage's error", async () => {
     await renderWorkpad(
       buildOrder({
