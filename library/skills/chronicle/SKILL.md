@@ -32,11 +32,12 @@ Take the highest level that works, and say in your report why each higher one di
 **Prove each new check fails on a real example from this ticket** before you keep it: run it on the commit the mistake was in, with your new rule copied in, and see it fail with its message. Then run it at HEAD and see it pass. The tester's script does both in a throwaway checkout it always removes:
 
 ```sh
-"$(dirname "$POLARIS_SKILL_DIR")/test/scripts/at-commit.sh" --commit <commit with the mistake> --copy <the rule's config file> -- "<the check>"
-"$(dirname "$POLARIS_SKILL_DIR")/test/scripts/at-commit.sh" --commit HEAD --copy <the rule's config file> -- "<the check>"
+AT="$(polaris skills path test)/scripts/at-commit.sh"
+"$AT" --commit <commit with the mistake> --copy <the rule's config file> -- <the check, word by word>
+"$AT" --commit HEAD --copy <the rule's config file> -- <the check, word by word>
 ```
 
-It exits as the check did, with a last line saying how and at which commit; 125 means it could not set up the run. A check that does not fail on the real example, or fails at HEAD, is wrong: fix it or drop it. Keep both commands and their output for your report.
+Give the check as separate words, as you would type it, such as `-- swiftlint lint --strict Reader/Zoom.swift`; wrap pipes or `&&` in `sh -c '...'`. It exits as the check did, with a last line saying how and at which commit; 125 means it could not set up the run. A check that does not fail on the real example, or fails at HEAD, is wrong: fix it or drop it. Keep both commands and their output for your report.
 
 ## 4. Block new occurrences first
 

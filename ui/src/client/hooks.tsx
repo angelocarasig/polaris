@@ -22,6 +22,7 @@ import {
   fetchReviewDiff,
   fetchProofText,
   fetchHandover,
+  fetchMetrics,
   fetchOrderHead,
 } from "./api";
 import { chooseNewerSnapshot } from "./snapshot-freshness";
@@ -31,6 +32,7 @@ import type {
   ControlCommand,
   ControlAck,
   DiffResponse,
+  MetricsReport,
   DeliveryView,
   ChannelId,
 } from "./types";
@@ -111,6 +113,19 @@ export function useReviewDiff(
   });
 }
 
+// useMetrics is the dashboard's trust metrics. They move with merges, not
+// seconds, so they are fetched again every few minutes, the last report
+// kept on screen meanwhile.
+export function useMetrics() {
+  return useQuery<MetricsReport>({
+    queryKey: ["metrics"],
+    queryFn: fetchMetrics,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
 // useOrderHead polls the commit the order branch is at, every `pollMs`
 // while `live`; once the order is over it is fetched once.
 export function useOrderHead(orderId: string, live: boolean, pollMs: number) {
@@ -137,13 +152,16 @@ export function useLiveDiff(orderId: string, head: string | undefined) {
 
 // useHandoverText fetches a handover file. `version` is the file's
 // updated_at from the snapshot, so a rewritten file is fetched again and an
-// unchanged one is not.
+// unchanged one is not. While a new version loads, the last text of the
+// same file stays up; another file's never does.
 export function useHandoverText(url: string | undefined, version: string) {
   return useQuery<string>({
     queryKey: ["handover", url, version],
     queryFn: () => fetchHandover(url ?? ""),
     enabled: url !== undefined,
     staleTime: Infinity,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === url ? previous : undefined,
   });
 }
 

@@ -152,7 +152,7 @@ func TestTestAndProfileContracts(t *testing.T) {
 	want := map[string][]string{
 		"test/SKILL.md": {
 			"Assert what the code's users can observe", "**Break the behavior:**", "**Change the internals:**",
-			"must fail at the base commit", `"$S/at-commit.sh" --copy`, `RUNNER=$("$S/detect.sh")`,
+			"must fail at the base commit", `"$S/at-commit.sh" --copy <new test file> [--copy <another>] -- <the command, word by word>`, `RUNNER=$("$S/detect.sh")`,
 			"Prefer no new test over a bad test", "Never weaken an existing assertion", "never edit product code",
 			`"$S/xcresult.sh"`, "-parallel-testing-enabled NO", `"$S/gotest.sh"`, `"$S/junit.sh"`, `"$S/register.sh"`,
 			"**Property-based:**", "**Fuzz:**", "**Mutation:**", "only when your brief asks",
@@ -242,19 +242,26 @@ func TestAtCommitRunsAtAnyCommit(t *testing.T) {
 	}
 
 	// The tester: the new test fails at the base.
-	out, stderr, code := run("--commit", base, "--copy", "tests/feature_test.sh", "--", "sh tests/feature_test.sh")
+	out, stderr, code := run("--commit", base, "--copy", "tests/feature_test.sh", "--", "sh", "tests/feature_test.sh")
 	if code != 1 || !strings.Contains(out, "want new") || !strings.Contains(stderr, "exited 1 at "+base[:7]) {
 		t.Fatalf("at the base: exit %d, %q, %q; want the test failing there", code, out, stderr)
 	}
 	clean()
 
 	// The chronicler: the new check fails on the mistake and passes at HEAD.
-	out, _, code = run("--commit", base, "--copy", "lint.sh", "--", "sh lint.sh")
+	out, _, code = run("--commit", base, "--copy", "lint.sh", "--", "sh", "lint.sh")
 	if code != 1 || !strings.Contains(out, "say new instead") {
 		t.Fatalf("check on the mistake: exit %d, %q; want it failing with its message", code, out)
 	}
-	if _, stderr, code := run("--commit", "HEAD", "--copy", "lint.sh", "--", "sh lint.sh"); code != 0 {
+	if _, stderr, code := run("--commit", "HEAD", "--copy", "lint.sh", "--", "sh", "lint.sh"); code != 0 {
 		t.Fatalf("check at HEAD: exit %d, %q; want it passing", code, stderr)
+	}
+	clean()
+
+	// The command's words reach it as given: spaces and quotes inside one
+	// word stay in that word.
+	if _, stderr, code := run("--commit", "HEAD", "--", "sh", "-c", `test "$1" = "it's a b"`, "_", "it's a b"); code != 0 {
+		t.Fatalf("a quoted argument: exit %d, %q; want it passed whole", code, stderr)
 	}
 	clean()
 

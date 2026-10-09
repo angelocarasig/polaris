@@ -3,16 +3,21 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { buildDelivery, buildOrder, buildSnapshot, buildSession, buildStage } from "~/test-utils";
 import { Dashboard } from "./Dashboard";
-import type { Snapshot } from "~/client";
+import type { MetricsReport, Snapshot } from "~/client";
 
 let mockSnapshot: Snapshot = buildSnapshot();
 const mockNavigate = vi.fn();
+let mockMetrics: { data?: MetricsReport; isLoading: boolean; error: Error | null } = {
+  isLoading: true,
+  error: null,
+};
 
 vi.mock("~/client", async () => {
   const actual = await vi.importActual("~/client");
   return {
     ...(actual as object),
     useSuspenseSnapshot: () => ({ data: mockSnapshot }),
+    useMetrics: () => mockMetrics,
   };
 });
 
@@ -27,6 +32,56 @@ vi.mock("@tanstack/react-router", () => ({
 function setSnapshot(overrides: Partial<Snapshot>) {
   mockSnapshot = buildSnapshot(overrides);
 }
+
+describe("Dashboard trust metrics", () => {
+  it("says it is measuring until the report arrives", () => {
+    mockMetrics = { isLoading: true, error: null };
+    render(<Dashboard />);
+    expect(screen.getByRole("region", { name: "Trust metrics" })).toHaveTextContent(
+      "Measuring the history",
+    );
+  });
+
+  it("shows the report's charts once it arrives", () => {
+    mockMetrics = {
+      isLoading: false,
+      error: null,
+      data: {
+        generated_at: "2026-12-01T09:00:00Z",
+        ref: "main",
+        head: "abc",
+        months: ["2026-11"],
+        merged_prs: [{ month: "2026-11", value: 3 }],
+        reverts: [{ month: "2026-11", commits: 3, reverts: 0 }],
+        lint_rules: [],
+        comments: [],
+        ratchets: [],
+        tickets: {
+          outcomes: [],
+          median_hours: null,
+          monthly: [],
+          cost: { tickets: 0, roles: [], classes: [] },
+        },
+        warnings: [],
+      },
+    };
+    render(<Dashboard />);
+    const trust = within(screen.getByRole("region", { name: "Trust metrics" }));
+    expect(trust.getByRole("region", { name: "PRs merged per month" })).toBeInTheDocument();
+  });
+
+  it("names a failed report", () => {
+    mockMetrics = {
+      isLoading: false,
+      error: new Error("fetchMetrics: 500 — read canonical state"),
+      data: undefined,
+    };
+    render(<Dashboard />);
+    expect(screen.getByRole("region", { name: "Trust metrics" })).toHaveTextContent(
+      "Could not measure: fetchMetrics: 500 — read canonical state",
+    );
+  });
+});
 
 describe("Dashboard", () => {
   it("clicking an active session row navigates to actor route", async () => {

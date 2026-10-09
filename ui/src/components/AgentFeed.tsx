@@ -88,17 +88,20 @@ function steerSession(sessionId: string) {
 // its own it links back to the session's issue and shows the review banner;
 // the issue page embeds it (`embedded`) and already has both. The input
 // steers the session as a cook; an order's agent passes `steer` and `stop`
-// to go through the loop's agent commands instead.
+// to go through the loop's agent commands instead, and `placeholder` to say
+// what sending does, such as reopening a finished agent.
 export function AgentFeed({
   sessionId,
   embedded = false,
   steer = steerSession(sessionId),
   stop = { action: "stop", name: sessionId },
+  placeholder = "Enter instructions or critique...",
 }: {
   sessionId: string;
   embedded?: boolean;
   steer?: (prompt: string) => ControlCommand;
   stop?: ControlCommand;
+  placeholder?: string;
 }) {
   const { data: snapshot } = useSuspenseSnapshot();
   const initialEvents = snapshot.events_by_session[sessionId];
@@ -220,7 +223,7 @@ export function AgentFeed({
                 resizeTextarea();
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Enter instructions or critique..."
+              placeholder={placeholder}
               rows={1}
               aria-label="Agent instructions"
             />

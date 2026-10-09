@@ -1,5 +1,5 @@
-import { useId } from "react";
-import type { ReactNode } from "react";
+import { useId, useRef } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { handoverURL, useHandoverText } from "~/client";
 import type { HandoverFile, Order } from "~/client";
 import { designReport, driverFile, stateChartSource } from "~/lib/cockpit";
@@ -141,19 +141,47 @@ export function HandoverPanel({
   diff: ReactNode;
 }) {
   const prefix = useId();
+  const tabs = useRef<Partial<Record<HandoverTab, HTMLButtonElement | null>>>({});
+
+  // moveTab selects and focuses the tab an arrow, Home or End key points
+  // at, wrapping around the ends.
+  function moveTab(event: KeyboardEvent<HTMLButtonElement>, from: HandoverTab) {
+    const at = TABS.findIndex((t) => t.tab === from);
+    const step: Record<string, number> = {
+      ArrowRight: at + 1,
+      ArrowLeft: at - 1,
+      Home: 0,
+      End: TABS.length - 1,
+    };
+    const next = step[event.key];
+    if (next === undefined) {
+      return;
+    }
+    event.preventDefault();
+    const { tab } = TABS[(next + TABS.length) % TABS.length];
+    onView({ tab });
+    tabs.current[tab]?.focus();
+  }
   return (
     <section className="cockpit-card handover" aria-label="Handover">
       <div className="handover-tabs surface-chrome" role="tablist" aria-label="Handover files">
         {TABS.map(({ tab, label }) => (
           <button
             key={tab}
+            ref={(el) => {
+              tabs.current[tab] = el;
+            }}
             type="button"
             role="tab"
             id={`${prefix}-${tab}`}
             aria-selected={view.tab === tab}
             aria-controls={`${prefix}-panel`}
+            // Roving tabindex: Tab reaches the selected tab, the arrow keys
+            // the others.
+            tabIndex={view.tab === tab ? 0 : -1}
             className="handover-tab"
             onClick={() => onView({ tab })}
+            onKeyDown={(event) => moveTab(event, tab)}
           >
             {label}
           </button>

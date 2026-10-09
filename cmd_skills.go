@@ -18,8 +18,33 @@ func newSkillsCmd(app *App) *cobra.Command {
 		Use:   "skills",
 		Short: cmdmeta.Short("skills"),
 	}
-	cmd.AddCommand(newSkillsListCmd(app), newSkillsInstallCmd(app))
+	cmd.AddCommand(newSkillsListCmd(app), newSkillsInstallCmd(app), newSkillsPathCmd(app))
 	return cmd
+}
+
+func newSkillsPathCmd(app *App) *cobra.Command {
+	return &cobra.Command{
+		Use:   "path <skill>",
+		Short: cmdmeta.Short("skills", "path"),
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runSkillsPath(app, args[0], cmd.OutOrStdout())
+		},
+	}
+}
+
+// runSkillsPath prints the folder skill name resolves to, the first match
+// in the skill paths, so one skill's scripts can call another's.
+func runSkillsPath(app *App, name string, out io.Writer) error {
+	resolved, err := (skill.Resolver{SearchPaths: app.Config.Skills.Paths}).Resolve(name)
+	if errors.Is(err, skill.ErrNotFound) {
+		return fmt.Errorf("skill %s not found in the skill paths", name)
+	}
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, resolved.Path)
+	return err
 }
 
 // librarySkillsRel is the shared skills library inside the Polaris repo.

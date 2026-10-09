@@ -9,7 +9,7 @@
     "lint": "oxlint src",
     "fmt": "oxfmt --write src",
     "fmt:check": "oxfmt --check src",
-    "generate:types": "go generate ../internal/snapshot/... && oxfmt --write src/client/generated-types.ts",
+    "generate:types": "go generate ../internal/snapshot/... && oxfmt --write src/client/generated-types.ts src/client/generated-metrics.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "concurrently --group --names tsc,lint,fmt \"pnpm typecheck\" \"pnpm lint\" \"pnpm fmt:check\""

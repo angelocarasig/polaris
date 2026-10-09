@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# at-commit.sh [--commit <sha>] [--copy <path>]... -- <command>
+# at-commit.sh [--commit <sha>] [--copy <path>]... -- <command> [<arg>...]
 #
 # Runs a command at another commit, with your new files in place: checks out the commit (default: the order's
 # recorded base) in a throwaway worktree, copies each --copy path from your worktree into it at the same place, runs
-# <command> there with sh -c, and exits with the command's status. The tester shows a new test fails at the base;
+# the command there with its arguments exactly as given (wrap shell syntax in sh -c '...'), and exits with the
+# command's status. The tester shows a new test fails at the base;
 # the chronicler shows a new check fails on the commit with the mistake, then passes at HEAD. The last line on stderr
 # says how the command exited and where. The checkout is removed however the script ends. Exits 125 when it cannot
 # set up the run: a bad commit, a missing file, no checkout.
@@ -12,17 +13,17 @@
 set -euo pipefail
 
 POLARIS_BIN=${POLARIS_BIN:-polaris}
-usage="usage: at-commit.sh [--commit <sha>] [--copy <path>]... -- <command>"
+usage="usage: at-commit.sh [--commit <sha>] [--copy <path>]... -- <command> [<arg>...]"
 
 die() {
 	echo "at-commit: $*" >&2
 	exit 125
 }
 
-commit="" command="" copies=()
+commit="" copies=()
 while [ $# -gt 0 ]; do
 	case "$1" in
-	--) shift; command=$*; break ;;
+	--) shift; break ;;
 	--commit | --copy)
 		[ $# -ge 2 ] || die "$usage"
 		if [ "$1" = --commit ]; then commit=$2; else copies+=("$2"); fi
@@ -31,7 +32,8 @@ while [ $# -gt 0 ]; do
 	*) die "$usage" ;;
 	esac
 done
-[ -n "$command" ] || die "no command to run: give it after --"
+# What is left is the command, word by word.
+[ $# -gt 0 ] || die "no command to run: give it after --"
 
 worktree=${POLARIS_WORKTREE:-$(git rev-parse --show-toplevel)}
 if [ -z "$commit" ]; then
@@ -69,7 +71,7 @@ for path in ${copies[@]+"${copies[@]}"}; do
 done
 
 status=0
-(cd "$tmp/at" && sh -c "$command") || status=$?
+(cd "$tmp/at" && "$@") || status=$?
 cleanup
-echo "at-commit: $command exited $status at $(git -C "$worktree" rev-parse --short "$sha")" >&2
+echo "at-commit: $* exited $status at $(git -C "$worktree" rev-parse --short "$sha")" >&2
 exit "$status"

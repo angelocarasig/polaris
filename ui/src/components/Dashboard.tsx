@@ -4,6 +4,7 @@ import { ArrowUp, ArrowDown } from "lucide-react";
 import { useSuspenseSnapshot, formatCost, formatDuration } from "~/client";
 import type { Snapshot } from "~/client";
 import { reviewOrderForSession } from "~/lib/reviews";
+import { TrustSection } from "./trust/TrustSection";
 
 type SortKey = "id" | "title" | "status" | "host" | "model" | "duration" | "cost";
 type SortDir = "asc" | "desc";
@@ -118,86 +119,91 @@ export function Dashboard() {
         <div className="feed-title">Dashboard</div>
       </header>
 
-      {/* Stats bar */}
-      <div className="flex gap-3 px-6 py-5" data-testid="stats-bar">
-        <StatCard label="TOTAL" value={totalCount} />
-        <StatCard label="ACTIVE" value={activeCount} />
-        <StatCard label="COMPLETED" value={recentCount} />
-        <StatCard label="COST" value={formatCost(snapshot.total_cost_usd)} />
-      </div>
+      <div className="flex-1 overflow-auto">
+        {/* Stats bar */}
+        <div className="flex gap-3 px-6 py-5" data-testid="stats-bar">
+          <StatCard label="TOTAL" value={totalCount} />
+          <StatCard label="ACTIVE" value={activeCount} />
+          <StatCard label="COMPLETED" value={recentCount} />
+          <StatCard label="COST" value={formatCost(snapshot.total_cost_usd)} />
+        </div>
 
-      {/* Session grid */}
-      <div className="flex-1 overflow-auto px-6 pb-6">
-        <table className="w-full border-separate border-spacing-0 rounded-[22px] bg-surface-raised shadow-[var(--elev-1)] overflow-hidden">
-          <thead>
-            <tr>
-              {COLUMNS.map((col) => (
-                <th
-                  key={col.key}
-                  onClick={() => handleSort(col.key)}
-                  className="text-left px-4 py-3 border-b border-line font-sans font-semibold text-[11px] text-fg-subtle tracking-[0.08em] cursor-pointer select-none hover:text-fg transition-colors duration-150"
-                >
-                  {col.label}
-                  {sortKey === col.key && (
-                    <span
-                      className="ml-1 inline-block align-middle"
-                      style={{ animation: "scale-in 0.15s cubic-bezier(0.16, 1, 0.3, 1) both" }}
-                    >
-                      {sortDir === "asc" ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
-                    </span>
-                  )}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, i) => (
-              <tr
-                key={row.id}
-                onClick={() => handleRowClick(row)}
-                className="[&>td]:border-b [&>td]:border-line last:[&>td]:border-b-0 hover:bg-surface-hover cursor-pointer"
-                style={{
-                  transition: "background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1)",
-                  animation: "fade-in 0.15s ease-out both",
-                  animationDelay: `${Math.min(i, 12) * 25}ms`,
-                }}
-              >
-                <td className="px-4 py-3 font-mono text-[13px] text-fg-muted">{row.id}</td>
-                <td className="px-4 py-3 text-sm font-medium max-w-[300px] truncate">
-                  {row.title}
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusClass(row.status)}`}
-                    data-testid="status-badge"
-                  >
-                    {row.status}
-                  </span>
-                </td>
-                <td className="px-4 py-3 font-mono text-[13px]">{row.host}</td>
-                <td className="px-4 py-3 font-mono text-[13px]">{row.model}</td>
-                <td className="px-4 py-3 font-mono text-[13px] tabular-nums">
-                  {formatDuration(row.duration)}
-                </td>
-                <td className="px-4 py-3 font-mono text-[13px] tabular-nums">
-                  {formatCost(row.cost)}
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
+        <TrustSection />
+
+        {/* Session grid */}
+        <div className="px-6 pb-6">
+          <h2 className="trust-title px-1 pb-3">Sessions</h2>
+          <table className="w-full border-separate border-spacing-0 rounded-[22px] bg-surface-raised shadow-[var(--elev-1)] overflow-hidden">
+            <thead>
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-sm text-fg-subtle">
-                  No sessions yet. Polaris runs sessions when the scheduler creates orders from your
-                  backlog.
-                  <br />
-                  <Link to="/onboarding" className="text-accent hover:underline">
-                    Learn how the loop works
-                  </Link>
-                </td>
+                {COLUMNS.map((col) => (
+                  <th
+                    key={col.key}
+                    onClick={() => handleSort(col.key)}
+                    className="text-left px-4 py-3 border-b border-line font-sans font-semibold text-[11px] text-fg-subtle tracking-[0.08em] cursor-pointer select-none hover:text-fg transition-colors duration-150"
+                  >
+                    {col.label}
+                    {sortKey === col.key && (
+                      <span
+                        className="ml-1 inline-block align-middle"
+                        style={{ animation: "scale-in 0.15s cubic-bezier(0.16, 1, 0.3, 1) both" }}
+                      >
+                        {sortDir === "asc" ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+                      </span>
+                    )}
+                  </th>
+                ))}
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((row, i) => (
+                <tr
+                  key={row.id}
+                  onClick={() => handleRowClick(row)}
+                  className="[&>td]:border-b [&>td]:border-line last:[&>td]:border-b-0 hover:bg-surface-hover cursor-pointer"
+                  style={{
+                    transition: "background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1)",
+                    animation: "fade-in 0.15s ease-out both",
+                    animationDelay: `${Math.min(i, 12) * 25}ms`,
+                  }}
+                >
+                  <td className="px-4 py-3 font-mono text-[13px] text-fg-muted">{row.id}</td>
+                  <td className="px-4 py-3 text-sm font-medium max-w-[300px] truncate">
+                    {row.title}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusClass(row.status)}`}
+                      data-testid="status-badge"
+                    >
+                      {row.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 font-mono text-[13px]">{row.host}</td>
+                  <td className="px-4 py-3 font-mono text-[13px]">{row.model}</td>
+                  <td className="px-4 py-3 font-mono text-[13px] tabular-nums">
+                    {formatDuration(row.duration)}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-[13px] tabular-nums">
+                    {formatCost(row.cost)}
+                  </td>
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-fg-subtle">
+                    No sessions yet. Polaris runs sessions when the scheduler creates orders from
+                    your backlog.
+                    <br />
+                    <Link to="/onboarding" className="text-accent hover:underline">
+                      Learn how the loop works
+                    </Link>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

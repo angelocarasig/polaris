@@ -118,6 +118,24 @@ func (r Ratchet) Check(ctx context.Context, baseSHA string) (Report, error) {
 	return report, nil
 }
 
+// CountAt counts each pattern at commit sha of the repository in dir, by
+// name, as the ratchet counts a base commit.
+func CountAt(ctx context.Context, dir, sha string, patterns []config.RatchetPattern) (map[string]int, error) {
+	compiled, err := compilePatterns(patterns)
+	if err != nil {
+		return nil, err
+	}
+	files, err := commitFiles(ctx, dir, sha, anyGlob(compiled))
+	if err != nil {
+		return nil, err
+	}
+	totals := make(map[string]int, len(compiled))
+	for name, perFile := range countFiles(compiled, files) {
+		totals[name] = total(perFile)
+	}
+	return totals, nil
+}
+
 // baseCounts returns each pattern's per-file counts at baseSHA, from the
 // stored baseline when it holds the same pattern and glob, else from git,
 // storing what it counted.

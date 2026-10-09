@@ -67,6 +67,14 @@ polaris skills install [flags]
 
 Outside the Polaris repository, pass `--from <polaris checkout>/library/skills`.
 
+### `polaris skills path`
+
+Print the folder a skill resolves to, the first match in `[skills] paths`, so one skill's scripts can call another's. The chronicler runs the tester's `at-commit.sh` as `"$(polaris skills path test)/scripts/at-commit.sh"`.
+
+```
+polaris skills path <skill>
+```
+
 ---
 
 ## `polaris proof`

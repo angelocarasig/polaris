@@ -31,8 +31,11 @@ function Criteria({ criteria }: { criteria: string[] }) {
       </button>
       {open ? (
         <ol className="roster-criteria-list">
-          {criteria.map((criterion) => (
-            <li key={criterion}>{criterion}</li>
+          {criteria.map((criterion, i) => (
+            // A brief may repeat a criterion; its place in the list keeps
+            // each key unique.
+            // oxlint-disable-next-line react/no-array-index-key -- the list is the brief's, in order, and never reorders
+            <li key={`${i}:${criterion}`}>{criterion}</li>
           ))}
         </ol>
       ) : null}

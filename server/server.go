@@ -36,8 +36,10 @@ type Options struct {
 	UI                fs.FS          // embedded SPA assets; nil = placeholder only
 	Config            *config.Config // project config; nil = zero config
 	LoopStateProvider LoopStateProvider
-	Warnings          []string
-	Broker            *SessionEventBroker
+	// Metrics computes the dashboard's trust metrics; nil serves none.
+	Metrics  MetricsSource
+	Warnings []string
+	Broker   *SessionEventBroker
 }
 
 type LoopStateProvider interface {
@@ -54,6 +56,7 @@ type Server struct {
 	ws           *wsHub
 	config       config.Config
 	provider     LoopStateProvider
+	metrics      MetricsSource
 	warnings     []string
 	ready        chan struct{}
 }
@@ -92,6 +95,7 @@ func New(opts Options) (*Server, error) {
 		ws:           newWSHub(broker),
 		config:       cfg,
 		provider:     opts.LoopStateProvider,
+		metrics:      opts.Metrics,
 		warnings:     opts.Warnings,
 		ready:        make(chan struct{}),
 	}
@@ -107,6 +111,7 @@ func New(opts Options) (*Server, error) {
 	mux.HandleFunc("GET /api/orders/{order}/handover/{file}", s.handleHandover)
 	mux.HandleFunc("GET /api/orders/{order}/agents/{agent}/{file}", s.handleAgentHandover)
 	mux.HandleFunc("GET /api/orders/{order}/head", s.handleOrderHead)
+	mux.HandleFunc("GET /api/metrics", s.handleMetrics)
 	mux.Handle("GET /", uiOrPlaceholder(opts.UI))
 
 	s.httpServer = &http.Server{

@@ -314,6 +314,27 @@ func TestPRForBranchFound(t *testing.T) {
 	}
 }
 
+// TestMergedPRs lists the PRs merged into the base branch since a day, for
+// the dashboard's PRs merged per month.
+func TestMergedPRs(t *testing.T) {
+	f := newFakeGH(t, `  "pr list "*) cat "$TESTDATA/pr_list_merged.json" ;;`)
+
+	prs, err := f.client.MergedPRs(context.Background(), time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("MergedPRs: %v", err)
+	}
+	f.onlyCall("pr", "list", "--state", "merged", "--base", "main", "--search", "merged:>=2026-09-01",
+		"--json", "number,title,mergedAt", "--limit", "1000")
+	want := []MergedPR{
+		{Number: 41, Title: "Pinch to zoom in the reader", MergedAt: time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)},
+		{Number: 39, Title: "Library sort", MergedAt: time.Date(2026, 10, 3, 8, 30, 0, 0, time.UTC)},
+		{Number: 37, Title: "Fix the login error", MergedAt: time.Date(2026, 10, 1, 23, 59, 59, 0, time.UTC)},
+	}
+	if !reflect.DeepEqual(prs, want) {
+		t.Fatalf("prs = %#v\nwant %#v", prs, want)
+	}
+}
+
 func TestPRForBranchNotFound(t *testing.T) {
 	f := newFakeGH(t, `  "pr list "*) cat "$TESTDATA/pr_list_empty.json" ;;`)
 

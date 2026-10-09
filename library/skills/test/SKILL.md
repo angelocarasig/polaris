@@ -32,10 +32,10 @@ Never weaken an existing assertion, and never change a test to match the code. A
 
 ```sh
 S=$POLARIS_SKILL_DIR/scripts
-"$S/at-commit.sh" --copy <new test file> [--copy <another>] -- "<command that runs them>"
+"$S/at-commit.sh" --copy <new test file> [--copy <another>] -- <the command, word by word>
 ```
 
-It exits as the test did, with a last line saying how and at which commit; 125 means it could not set up the run. It must fail for the reason the change addresses, not for a missing helper. A test of behaviour the base already had passes there; say so. Commit your tests with a one-line message such as `test: cover the empty search state`.
+Give the command as separate words, as you would type it, such as `-- go test ./reader -run TestZoom`; wrap pipes or `&&` in `sh -c '...'`. It exits as the test did, with a last line saying how and at which commit; 125 means it could not set up the run. It must fail for the reason the change addresses, not for a missing helper. A test of behaviour the base already had passes there; say so. Commit your tests with a one-line message such as `test: cover the empty search state`.
 
 ## 3. Heavier modes, only when your brief asks
 

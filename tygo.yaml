@@ -11,3 +11,10 @@ packages:
       loop.EventFailureMetadata: unknown
     include_files:
       - types.go
+  - path: github.com/angelocarasig/polaris/metrics
+    output_path: ../../ui/src/client/generated-metrics.ts
+    indent: "  "
+    type_mappings:
+      time.Time: string
+    include_files:
+      - types.go

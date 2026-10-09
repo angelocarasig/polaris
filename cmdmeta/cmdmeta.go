@@ -33,6 +33,7 @@ func Commands() []Command {
 			{Name: "install", Short: "Link the shared skills library into ~/.polaris/skills", Flags: []Flag{
 				{Name: "from", Type: "string", Desc: "Skills library to link from (default: <project>/library/skills)"},
 			}},
+			{Name: "path", Short: "Print the folder a skill resolves to"},
 		}},
 		{Name: "schema", Short: "Print generated schema docs for Polaris runtime contracts", Subcommands: []Command{
 			{Name: "list", Short: "List available schema targets"},

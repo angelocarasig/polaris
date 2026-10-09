@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/angelocarasig/polaris/agent"
@@ -71,6 +72,71 @@ func TestHandoverFilesAreServed(t *testing.T) {
 	}
 	if resp, _ := serveProof(t, s, "/api/orders/ALE-12/handover/log", nil); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("a log not written yet = %d, want 404", resp.StatusCode)
+	}
+}
+
+// TestHandoverFileSymlinkStaysInside serves a handover file only from
+// inside the state folder: a plan.md or report.md that is a symlink to a
+// file elsewhere is not found, one pointing inside is served.
+func TestHandoverFileSymlinkStaysInside(t *testing.T) {
+	layout := paths.New(t.TempDir())
+	secret := filepath.Join(t.TempDir(), "secret.txt")
+	writeTestFile(t, secret, []byte("api key\n"))
+	plan := agent.PlanPath(layout.State, "ALE-12")
+	report := agent.ReportPath(layout.State, "ALE-12", "tutor-1")
+	brief := agent.BriefPath(layout.State, "ALE-12", "tutor-1")
+	for _, dir := range []string{filepath.Dir(plan), filepath.Dir(report)} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeTestFile(t, brief, []byte("# Brief\n"))
+	if err := os.Symlink(secret, plan); err != nil {
+		t.Fatal(err)
+	}
+	// Inside the folder, a link is relative: os.Root reads an absolute one
+	// as leaving it, wherever it points.
+	if err := os.Symlink(filepath.Base(brief), report); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Options{
+		RuntimeDir: layout.State,
+		LoopStateProvider: &staticProvider{state: loop.LoopState{Projection: projection.SnapshotView{
+			Orders: []projection.OrderProjection{{ID: "ALE-12", Status: "active", Agents: []state.AgentNode{{ID: "tutor-1"}}}},
+		}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, body := serveProof(t, s, "/api/orders/ALE-12/handover/plan", nil); resp.StatusCode != http.StatusNotFound || strings.Contains(string(body), "api key") {
+		t.Fatalf("plan.md linking outside = %d %q, want 404", resp.StatusCode, body)
+	}
+	if resp, body := serveProof(t, s, "/api/orders/ALE-12/agents/tutor-1/report", nil); resp.StatusCode != http.StatusOK || string(body) != "# Brief\n" {
+		t.Fatalf("report.md linking inside = %d %q, want the brief", resp.StatusCode, body)
+	}
+}
+
+// TestOrderHeadNeedsAnOrderCheckout answers no head for an order folder
+// that is not a git checkout, rather than the repository around it.
+func TestOrderHeadNeedsAnOrderCheckout(t *testing.T) {
+	project := t.TempDir()
+	gitRun(t, project, "init", "-q", "-b", "main")
+	gitRun(t, project, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "project")
+	layout := paths.New(project)
+	if err := os.MkdirAll(filepath.Join(layout.Worktrees, loop.OrderWorktreeName("ALE-12")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Options{
+		RuntimeDir: layout.State, WorktreesDir: layout.Worktrees,
+		LoopStateProvider: &staticProvider{state: loop.LoopState{Projection: projection.SnapshotView{
+			Orders: []projection.OrderProjection{{ID: "ALE-12", Status: "active", Delivery: &state.OrderDeliveryNode{Branch: "polaris/ale-12"}}},
+		}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, body := serveProof(t, s, "/api/orders/ALE-12/head", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("head of a plain folder = %d %s, want 404", resp.StatusCode, body)
 	}
 }
 

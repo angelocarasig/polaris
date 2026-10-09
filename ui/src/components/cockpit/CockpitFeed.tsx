@@ -9,11 +9,13 @@ interface Target {
   sessionId: string | undefined;
   steer?: (prompt: string) => ControlCommand;
   stop?: ControlCommand;
+  placeholder?: string;
 }
 
 // target is how the feed reaches the selected agent: the driver is a cook
 // session the loop steers by session ID; an order's agent goes through the
-// loop's agent commands, which also reopen a finished one.
+// loop's agent commands, which also reopen a finished one, as its input
+// says.
 function target(order: Order, selected: string): Target {
   if (selected === DRIVER) {
     return { sessionId: driverSessionId(order) };
@@ -23,6 +25,7 @@ function target(order: Order, selected: string): Target {
     sessionId: agent?.session_id,
     steer: (prompt) => ({ action: "agent-steer", order_id: order.id, agent_id: selected, prompt }),
     stop: { action: "agent-stop", order_id: order.id, agent_id: selected },
+    placeholder: agent?.status === "done" ? `Send to reopen ${selected}` : undefined,
   };
 }
 
@@ -41,7 +44,7 @@ export function CockpitFeed({
   // Shown at the end of the header, such as a link to the full feed.
   action?: ReactNode;
 }) {
-  const { sessionId, steer, stop } = target(order, selected);
+  const { sessionId, steer, stop, placeholder } = target(order, selected);
   const stage = currentStage(order);
   const title =
     selected === DRIVER
@@ -72,7 +75,14 @@ export function CockpitFeed({
       </div>
       {sessionId ? (
         <div className="feed-container issue-feed-body">
-          <AgentFeed key={sessionId} sessionId={sessionId} embedded steer={steer} stop={stop} />
+          <AgentFeed
+            key={sessionId}
+            sessionId={sessionId}
+            embedded
+            steer={steer}
+            stop={stop}
+            placeholder={placeholder}
+          />
         </div>
       ) : (
         <p className="issue-empty">

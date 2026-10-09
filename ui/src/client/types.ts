@@ -34,6 +34,20 @@ export type {
   SimulatorsView,
   SimLeaseView,
 } from "./generated-types";
+export type {
+  Report as MetricsReport,
+  MonthValue,
+  RevertMonth,
+  RuleSample,
+  CountSample,
+  RatchetSample,
+  OutcomeCount,
+  MonthMedian,
+  TicketStats,
+  CostStats,
+  RoleCost,
+  ClassCost,
+} from "./generated-metrics";
 
 export type {
   LoopState,

@@ -33,7 +33,7 @@ func (s *Server) handleHandover(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "handover file not found: an order has a plan and a log", http.StatusNotFound)
 		return
 	}
-	serveMarkdown(w, path)
+	s.serveMarkdown(w, path)
 }
 
 // handleAgentHandover serves one of an order's agents' brief.md or
@@ -55,7 +55,7 @@ func (s *Server) handleAgentHandover(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "handover file not found: an agent has a brief and a report", http.StatusNotFound)
 		return
 	}
-	serveMarkdown(w, path)
+	s.serveMarkdown(w, path)
 }
 
 // handleOrderHead answers the commit the order branch's worktree is at, so
@@ -67,6 +67,12 @@ func (s *Server) handleOrderHead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := filepath.Join(s.worktreesDir, loop.OrderWorktreeName(id))
+	// Only the order's own checkout: without its .git, git would walk up
+	// and answer the project repository's HEAD.
+	if _, err := os.Lstat(filepath.Join(path, ".git")); err != nil {
+		http.Error(w, "order worktree no longer available", http.StatusNotFound)
+		return
+	}
 	out, err := exec.CommandContext(r.Context(), "git", "-C", path, "rev-parse", "--verify", "HEAD").Output()
 	if err != nil {
 		http.Error(w, "order worktree no longer available", http.StatusNotFound)
@@ -88,16 +94,31 @@ func (s *Server) orderAgents(order string) ([]state.AgentNode, bool) {
 	return nil, false
 }
 
-// serveMarkdown writes the file at path as markdown, never cached: handover
-// files change as the order runs. A file not written yet is not found.
-func serveMarkdown(w http.ResponseWriter, path string) {
-	data, err := os.ReadFile(path)
+// serveMarkdown writes the file at path, inside the state folder, as
+// markdown, never cached: handover files change as the order runs. It is
+// read through the state folder as a root, so a symlink cannot lead out of
+// it. A file not written yet, or one that would leave the folder, is not
+// found.
+func (s *Server) serveMarkdown(w http.ResponseWriter, path string) {
+	rel, err := filepath.Rel(s.runtimeDir, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		http.Error(w, "handover file not found", http.StatusNotFound)
+		return
+	}
+	root, err := os.OpenRoot(s.runtimeDir)
+	if err != nil {
+		http.Error(w, "handover file not written yet", http.StatusNotFound)
+		return
+	}
+	defer root.Close()
+	data, err := root.ReadFile(rel)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		http.Error(w, "handover file not written yet", http.StatusNotFound)
 		return
 	case err != nil:
-		http.Error(w, "handover file unreadable", http.StatusInternalServerError)
+		// A path escaping the root reads as not found, as proof files do.
+		http.Error(w, "handover file not found", http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")

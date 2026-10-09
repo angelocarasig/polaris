@@ -44,6 +44,32 @@ func TestSkillsListRespectsPrecedence(t *testing.T) {
 	}
 }
 
+// TestSkillsPathPrintsTheResolvedFolder prints the folder a skill resolves
+// to, first match winning as everywhere else, so a skill's script can find
+// another skill's scripts without guessing where skills live.
+func TestSkillsPathPrintsTheResolvedFolder(t *testing.T) {
+	project := t.TempDir()
+	library := writeLibrary(t, "test", "chronicle")
+	mustMkdirAll(t, filepath.Join(project, "test"))
+	mustWriteFile(t, filepath.Join(project, "test", "SKILL.md"), "---\nname: test\n---\n")
+	app := &App{Config: config.Config{Skills: config.SkillsConfig{Paths: []string{project, library}}}}
+
+	var out strings.Builder
+	if err := runSkillsPath(app, "test", &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(project, "test") + "\n"; out.String() != want {
+		t.Fatalf("path = %q, want the project's %q", out.String(), want)
+	}
+	out.Reset()
+	if err := runSkillsPath(app, "chronicle", &out); err != nil || out.String() != filepath.Join(library, "chronicle")+"\n" {
+		t.Fatalf("path = %q, %v; want the library's chronicle", out.String(), err)
+	}
+	if err := runSkillsPath(app, "astrology", io.Discard); err == nil || !strings.Contains(err.Error(), "skill astrology not found") {
+		t.Fatalf("unknown skill: %v, want it named as not found", err)
+	}
+}
+
 // writeLibrary creates a skills library with the named skills, plus a stray
 // file and a folder without SKILL.md that install must skip.
 func writeLibrary(t *testing.T, names ...string) string {

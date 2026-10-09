@@ -1,7 +1,8 @@
 #!/bin/sh
-# comments.sh <base>: lists each line holding a comment that the change from <base> adds (see lib.sh), as
+# comments.sh <base> [<head>]: lists each line holding a comment that the change from <base> adds (see lib.sh), as
 # path:line: text, and exits 1 when there is any. A Swift file's header, the // block its first lines hold, is not
-# a finding, nor are Go build directives or a shebang.
+# a finding, nor are Go build directives or a shebang. With the empty tree as <base> and a commit as <head>, it
+# lists every comment at that commit; the dashboard counts them so.
 #
 # It reads each file's whole text, so a comment marker inside a string is not a comment, even in a string that
 # spans lines (Swift, Kotlin, Python and Dart triple quotes, Go raw strings, JavaScript template literals, shell and
@@ -17,7 +18,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$here/lib.sh"
-start_audit comments "${1:?usage: comments.sh <base>}"
+start_audit comments "${1:?usage: comments.sh <base> [<head>]}" "${2:-}"
 
 # syntax sets how a file writes comments and strings:
 #   lang: slash (// and /* */), hash (#), css (/* */), html (<!-- -->), sql (-- and /* */) or none

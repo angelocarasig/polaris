@@ -152,7 +152,8 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 
 	if startServer {
 		go func() {
-			if err := runWebServer(ctx, paths.New(cwd), app.Config, runtimeLoop, warnings, broker, apiLogger.With("component", "server")); err != nil {
+			trust := newMetricsSource(cwd, paths.New(cwd), app.Config, gh)
+			if err := runWebServer(ctx, paths.New(cwd), app.Config, runtimeLoop, trust, warnings, broker, apiLogger.With("component", "server")); err != nil {
 				apiLogger.Error("web server exited", "error", err)
 			}
 		}()
@@ -176,6 +177,7 @@ func runWebServer(
 	layout paths.Layout,
 	cfg config.Config,
 	provider server.LoopStateProvider,
+	trust server.MetricsSource,
 	warnings []string,
 	broker *server.SessionEventBroker,
 	logger *charmlog.Logger,
@@ -195,6 +197,7 @@ func runWebServer(
 		UI:                uiClientFS(),
 		Config:            &cfg,
 		LoopStateProvider: provider,
+		Metrics:           trust,
 		Warnings:          warnings,
 		Broker:            broker,
 	})

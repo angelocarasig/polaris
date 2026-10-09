@@ -88,6 +88,57 @@ describe("HandoverPanel", () => {
     expect(screen.getByText("diff here")).toBeInTheDocument();
   });
 
+  it("keeps the last text up while a rewritten file loads", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const ui = (o: typeof order) => (
+      <QueryClientProvider client={client}>
+        <HandoverPanel order={o} view={{ tab: "log" }} onView={vi.fn()} diff={null} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(ui(order));
+    expect(await screen.findByText("09:00 started")).toBeInTheDocument();
+
+    // The driver appends to log.md: the snapshot's updated_at moves, and the
+    // new text has not arrived yet.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(vi.fn())),
+    );
+    const appended = buildHandover("ALE-12", "log");
+    appended.updated_at = "2026-12-01T09:05:00Z";
+    rerender(
+      ui({
+        ...order,
+        handover: [...order.handover.filter((f) => f.kind !== "log"), appended],
+      }),
+    );
+    expect(screen.getByText("09:00 started")).toBeInTheDocument();
+    expect(screen.queryByText(/Loading/)).not.toBeInTheDocument();
+  });
+
+  it("moves between tabs with the arrow keys, one tab in the tab order", () => {
+    render(<Harness initial={{ tab: "plan" }} />, { wrapper });
+    const tab = (name: string) => screen.getByRole("tab", { name });
+    expect(tab("Plan")).toHaveAttribute("tabindex", "0");
+    expect(tab("Log")).toHaveAttribute("tabindex", "-1");
+
+    tab("Plan").focus();
+    fireEvent.keyDown(tab("Plan"), { key: "ArrowRight" });
+    expect(tab("Log")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Log")).toHaveFocus();
+    expect(tab("Log")).toHaveAttribute("tabindex", "0");
+    expect(tab("Plan")).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.keyDown(tab("Log"), { key: "ArrowLeft" });
+    fireEvent.keyDown(tab("Plan"), { key: "ArrowLeft" });
+    expect(tab("Diff")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Diff")).toHaveFocus();
+    fireEvent.keyDown(tab("Diff"), { key: "Home" });
+    expect(tab("Plan")).toHaveFocus();
+    fireEvent.keyDown(tab("Plan"), { key: "End" });
+    expect(tab("Diff")).toHaveFocus();
+  });
+
   it("says when a file has not been written yet", () => {
     const bare = buildOrder({ id: "ALE-13", handover: [] });
     render(<HandoverPanel order={bare} view={{ tab: "plan" }} onView={() => {}} diff={null} />, {

@@ -82,6 +82,29 @@ describe("AgentRoster", () => {
     expect(within(tutor).getByText("Reading the student's diff")).toBeInTheDocument();
   });
 
+  it("lists a criterion written twice twice, each with its own key", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(vi.fn());
+    const twice = buildOrder({
+      id: "ALE-14",
+      agents: [buildAgent({ id: "tutor-2", criteria: ["builds", "builds"] })],
+    });
+    render(
+      <AgentRoster
+        order={twice}
+        sessions={[]}
+        selected="driver"
+        onSelect={vi.fn()}
+        onOpenFile={vi.fn()}
+        now={NOW}
+      />,
+    );
+    const tutor = row("tutor-2");
+    fireEvent.click(within(tutor).getByText("2 criteria"));
+    expect(within(tutor).getAllByText("builds")).toHaveLength(2);
+    expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
+    errors.mockRestore();
+  });
+
   it("nests a student under the teacher that spawned it", () => {
     renderRoster();
     expect(within(row("tutor-1")).getByRole("listitem", { name: "student-1" })).toBeInTheDocument();

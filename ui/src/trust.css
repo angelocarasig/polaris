@@ -1,0 +1,436 @@
+/* ============================================================
+   TRUST METRICS — the dashboard's charts. White cards on the canvas, ink
+   for text, hairline recessive axes; the data is the only colour.
+   ============================================================ */
+
+.trust-section {
+  padding: 4px 24px 28px;
+}
+.trust-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 4px 14px;
+}
+.trust-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+.trust-meta {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--fg-subtle);
+}
+.trust-meta code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.trust-stale {
+  opacity: 0.55;
+  transition: opacity 0.2s var(--ease-out);
+}
+.trust-empty {
+  margin: 0;
+  padding: 28px 20px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--fg-subtle);
+  text-align: center;
+  text-wrap: pretty;
+}
+.trust-section > .trust-empty {
+  border-radius: var(--radius-xl);
+  background: var(--surface-raised);
+  box-shadow: var(--elev-1);
+}
+
+/* What could not be measured: a quiet ruled note, not an alarm. */
+.trust-note {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  box-shadow: inset 3px 0 0 var(--fg);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--fg-muted);
+}
+.trust-note-title {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.trust-note ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.trust-note li {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+/* ── Headline figures ─────────────────────────────────────── */
+.trust-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 12px;
+  margin: 0 0 26px;
+  padding: 0;
+  list-style: none;
+}
+.trust-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 18px 15px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--elev-1);
+}
+.trust-figure-label {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+.trust-figure-value {
+  font-family: var(--font-sans);
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--fg);
+}
+.trust-figure-note {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  color: var(--fg-subtle);
+}
+
+/* ── Groups and cards ─────────────────────────────────────── */
+.trust-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 4px 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+.trust-group::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.trust-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 500px), 1fr));
+  align-items: start;
+  gap: 14px;
+  margin-bottom: 26px;
+}
+.trust-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 18px 14px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-raised);
+  box-shadow: var(--elev-1);
+}
+.trust-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.trust-card-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.trust-card-sub {
+  margin: 2px 0 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--fg-subtle);
+  text-wrap: pretty;
+}
+.trust-table-toggle {
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition:
+    background 0.15s var(--ease-out),
+    color 0.15s var(--ease-out);
+}
+.trust-table-toggle:hover {
+  color: var(--fg);
+}
+.trust-table-toggle[aria-pressed="true"] {
+  background: var(--fg);
+  box-shadow: none;
+  color: var(--surface);
+}
+.trust-table-toggle:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+/* ── Legend: the key mirrors the mark ─────────────────────── */
+.trust-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.trust-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.trust-key-rect {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.trust-key-line {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+/* ── Plot ─────────────────────────────────────────────────── */
+.trust-plot {
+  position: relative;
+}
+.trust-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.trust-gridline {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.trust-baseline {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.trust-tick {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--fg-subtle);
+}
+.trust-value,
+.trust-end-label {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--fg);
+}
+.trust-end-label {
+  font-weight: 500;
+  fill: var(--fg-muted);
+}
+.trust-dot {
+  stroke: var(--surface-raised);
+  stroke-width: 2;
+}
+.trust-crosshair {
+  stroke: var(--fg-faint);
+  stroke-width: 1;
+}
+.trust-hit {
+  fill: transparent;
+  cursor: default;
+  outline: none;
+}
+.trust-hit:hover,
+.trust-hit:focus-visible {
+  fill: rgb(0 0 0 / 0.035);
+}
+
+/* ── Tooltip: value leads, label follows ──────────────────── */
+.trust-tip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 96px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-chrome);
+  box-shadow: var(--elev-pop);
+  color: var(--on-chrome);
+  font-family: var(--font-sans);
+  pointer-events: none;
+  transform: translate(10px, -50%);
+  animation: var(--animate-fade-in);
+}
+.trust-tip-left {
+  transform: translate(calc(-100% - 10px), -50%);
+}
+.trust-tip-value {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.trust-tip-label {
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: rgb(235 235 245 / 0.65);
+}
+.trust-tip-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.trust-tip-rows li {
+  display: grid;
+  grid-template-columns: 12px auto 1fr;
+  align-items: center;
+  gap: 6px;
+}
+.trust-tip-rows strong {
+  font-variant-numeric: tabular-nums;
+}
+.trust-tip-rows span:last-child {
+  color: rgb(235 235 245 / 0.65);
+}
+
+/* ── Horizontal bars ──────────────────────────────────────── */
+.trust-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.trust-bar-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+.trust-bar-label {
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trust-bar-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding-right: 52px;
+  border-radius: 4px;
+  outline: none;
+}
+.trust-bar-track:hover,
+.trust-bar-track:focus-visible {
+  background: rgb(0 0 0 / 0.035);
+}
+/* 4px rounded data-end, square at the baseline. */
+.trust-bar {
+  flex: none;
+  height: 16px;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+}
+.trust-bar-value {
+  flex: none;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.trust-tip-bar {
+  top: 50%;
+  left: 100%;
+  transform: translate(-100%, -50%);
+}
+
+/* ── Table view ───────────────────────────────────────────── */
+.trust-table-wrap {
+  max-height: 240px;
+  overflow: auto;
+}
+.trust-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+}
+.trust-table th {
+  position: sticky;
+  top: 0;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--surface-raised);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--fg-subtle);
+}
+.trust-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.trust-table td:not(:first-child),
+.trust-table th:not(:first-child) {
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trust-tip {
+    animation: none;
+  }
+}

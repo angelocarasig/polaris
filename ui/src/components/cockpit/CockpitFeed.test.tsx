@@ -77,6 +77,22 @@ describe("CockpitFeed", () => {
     });
   });
 
+  it("says steering a finished agent reopens it", () => {
+    const finished = buildOrder({
+      ...order,
+      agents: [buildAgent({ id: "student-1", status: "done", session_id: "s-student" })],
+    });
+    mockSnapshot = buildSnapshot({
+      orders: [finished],
+      sessions: [buildSession({ id: "s-student", display_name: "student", status: "exited" })],
+    });
+    render(<CockpitFeed order={finished} selected="student-1" onSelect={vi.fn()} />);
+    expect(screen.getByLabelText("Agent instructions")).toHaveAttribute(
+      "placeholder",
+      "Send to reopen student-1",
+    );
+  });
+
   it("says so when the chosen agent has no session yet", () => {
     const queued = buildOrder({
       ...order,

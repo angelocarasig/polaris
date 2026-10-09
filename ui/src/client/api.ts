@@ -6,6 +6,7 @@ import type {
   ConfigDefaults,
   DiffResponse,
   HandoverFile,
+  MetricsReport,
   OrderStatus,
   Stage,
   StageStatus,
@@ -175,6 +176,16 @@ export async function fetchHandover(url: string): Promise<string> {
     throw new Error(`fetchHandover: ${res.status}${body ? ` — ${body.trim()}` : ""}`);
   }
   return res.text();
+}
+
+// fetchMetrics asks the server for the trust metrics, computed on request.
+export async function fetchMetrics(): Promise<MetricsReport> {
+  const res = await fetch("/api/metrics");
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`fetchMetrics: ${res.status}${body ? ` — ${body.trim()}` : ""}`);
+  }
+  return jsonBody<MetricsReport>(res);
 }
 
 // fetchOrderHead answers the commit the order branch is at.
