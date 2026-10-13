@@ -130,6 +130,30 @@ func TestCostPerTicketByRole(t *testing.T) {
 	}
 }
 
+// TestTicketFiguresKeepToTheWindow times and prices only the tickets that
+// merged within the report's months, as the revert rate counts only its
+// commits, so every headline figure covers the same window. Outcomes still
+// count every ticket.
+func TestTicketFiguresKeepToTheWindow(t *testing.T) {
+	got := Tickets(ticketState(), ticketCosts, []string{"2026-11"})
+	if got.MedianHours == nil || *got.MedianHours != 12 {
+		t.Fatalf("median = %v, want 12h: only ALE-2 merged in November", deref(got.MedianHours))
+	}
+	if got.Cost.Tickets != 1 || len(got.Cost.Roles) != 1 || got.Cost.Roles[0] != (RoleCost{Role: "driver", Class: ClassGeneration, TotalUSD: 1, PerTicketUSD: 1}) {
+		t.Fatalf("cost = %+v, want only ALE-2's driver", got.Cost)
+	}
+	if got.Outcomes[0] != (OutcomeCount{Outcome: OutcomeMerged, Count: 2}) {
+		t.Fatalf("outcomes = %+v, want both merged tickets counted", got.Outcomes)
+	}
+}
+
+func deref(f *float64) any {
+	if f == nil {
+		return nil
+	}
+	return *f
+}
+
 // TestRoleClasses names which roles generate the change and which verify it.
 func TestRoleClasses(t *testing.T) {
 	for role, want := range map[string]Class{

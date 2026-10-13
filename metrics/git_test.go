@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -96,13 +97,62 @@ func TestLintRulesAtCommit(t *testing.T) {
 		{oct, []SourceCount{{Source: "swift-format", Count: 2}, {Source: "swiftlint", Count: 3}, {Source: "eslint/oxlint", Count: 2}, {Source: "golangci-lint", Count: 2}, {Source: "ratchet", Count: 2}}},
 		{none, []SourceCount{}},
 	} {
-		got, err := LintRules(context.Background(), r.dir, tt.sha)
+		got, warnings, err := LintRules(context.Background(), r.dir, tt.sha)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(got, tt.want) {
-			t.Errorf("LintRules at %s = %+v\nwant %+v", tt.sha[:7], got, tt.want)
+		if !reflect.DeepEqual(got, tt.want) || len(warnings) != 0 {
+			t.Errorf("LintRules at %s = %+v, %v\nwant %+v and no warnings", tt.sha[:7], got, warnings, tt.want)
 		}
+	}
+}
+
+// TestLintRulesReadEveryConfigItCan counts rules in JSON with comments and
+// trailing commas, as oxlint and eslint accept, and in a YAML .eslintrc; a
+// config that still will not parse is skipped with a warning naming it,
+// and the others are counted.
+func TestLintRulesReadEveryConfigItCan(t *testing.T) {
+	r := newFixtureRepo(t)
+	sha := r.commit("2026-10-10T10:00:00Z", map[string]string{
+		".swift-format": `{"rules": {"UseEarlyExits": true}}`,
+		"ui/.oxlintrc.json": `{
+  // Polaris's own UI config has comments like this.
+  "rules": {
+    /* a block comment */
+    "no-console": "error", // and a trailing one
+    "eqeqeq": "off",
+    "no-debugger": ["warn", {"url": "https://example.com/a//b"}],
+  },
+}
+`,
+		"web/.eslintrc.yml":  "rules:\n  no-alert: error\n  no-eval: off\n  curly: [warn, all]\n",
+		"api/.eslintrc.json": `{"rules": {"no-var": "error"`,
+	}, "feat: configs")
+
+	got, warnings, err := LintRules(context.Background(), r.dir, sha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []SourceCount{{Source: "swift-format", Count: 1}, {Source: "eslint/oxlint", Count: 4}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("LintRules = %+v, want %+v: the oxlint JSONC (2) and the YAML eslintrc (2)", got, want)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "api/.eslintrc.json") || !strings.Contains(warnings[0], "skipped") {
+		t.Fatalf("warnings = %q, want one naming the broken api/.eslintrc.json as skipped", warnings)
+	}
+}
+
+// TestGitCallsReadTheRefAsARef refuses a ref that looks like an option,
+// rather than letting git act on it.
+func TestGitCallsReadTheRefAsARef(t *testing.T) {
+	r := newFixtureRepo(t)
+	r.commit("2026-10-10T10:00:00Z", map[string]string{"a.txt": "a"}, "feat: a")
+	months := []string{"2026-10"}
+	if _, err := MonthEnds(context.Background(), r.dir, "--all", months); err == nil {
+		t.Fatal("MonthEnds read --all as an option, not a ref")
+	}
+	if _, err := Reverts(context.Background(), r.dir, "--all", months); err == nil {
+		t.Fatal("Reverts read --all as an option, not a ref")
 	}
 }
 

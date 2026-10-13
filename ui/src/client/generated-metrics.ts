@@ -39,6 +39,11 @@ export interface Report {
    * Warnings name what could not be measured, each as "<source>: <why>".
    */
   warnings: string[];
+  /**
+   * Measuring counts the months whose last commit is still being
+   * measured in the background; their samples join a later report.
+   */
+  measuring: number /* int */;
 }
 /**
  * MonthValue is one month's count, by month (YYYY-MM).
@@ -154,7 +159,8 @@ export interface TicketStats {
   outcomes: OutcomeCount[];
   /**
    * MedianHours is the median time from an order's creation to the end of
-   * its last run, over merged tickets; nil when none merged.
+   * its last run, over the tickets merged within the report's months;
+   * nil when none did.
    */
   median_hours: number | null;
   monthly: MonthMedian[];
@@ -181,7 +187,8 @@ export const ClassOther: Class = "other";
  */
 export interface CostStats {
   /**
-   * Tickets is how many merged tickets the per-ticket figures divide by.
+   * Tickets is how many tickets merged within the report's months, which
+   * the per-ticket figures divide by.
    */
   tickets: number /* int */;
   roles: RoleCost[];

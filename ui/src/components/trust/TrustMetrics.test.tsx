@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { TrustMetrics } from "./TrustMetrics";
 import type { MetricsReport } from "~/client";
@@ -86,6 +86,7 @@ const report: MetricsReport = {
     },
   },
   warnings: [],
+  measuring: 0,
 };
 
 function card(name: string) {
@@ -111,7 +112,9 @@ function rowsOf(table: HTMLElement): string[][] {
 describe("TrustMetrics", () => {
   it("leads with the headline figures", () => {
     render(<TrustMetrics report={report} />);
-    const figures = within(screen.getByRole("list", { name: "Headline figures" }));
+    // All four cover the report's window, and say so.
+    const figures = within(screen.getByRole("list", { name: "Headline figures, last 2 months" }));
+    expect(screen.getByText("Last 2 months")).toBeInTheDocument();
     expect(figures.getByText("Median ticket time").nextSibling).toHaveTextContent("1d 6h");
     expect(figures.getByText("Revert rate").nextSibling).toHaveTextContent("6.7%");
     expect(figures.getByText("Cost per merged ticket").nextSibling).toHaveTextContent("$3.13");
@@ -197,6 +200,43 @@ describe("TrustMetrics", () => {
     expect(merged.getByRole("tooltip")).toHaveTextContent("7Nov 2026");
     fireEvent.pointerLeave(merged.getByRole("img", { name: "Nov 2026: 7" }));
     expect(merged.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("is one tab stop per chart, the arrow keys moving between its marks", () => {
+    render(<TrustMetrics report={report} />);
+    const merged = card("PRs merged per month");
+    const marks = merged.getAllByRole("img");
+    // The latest month is the chart's one tab stop.
+    expect(marks.filter((m) => m.getAttribute("tabindex") === "0")).toEqual([
+      merged.getByRole("img", { name: "Nov 2026: 7" }),
+    ]);
+    const nov = merged.getByRole("img", { name: "Nov 2026: 7" });
+    act(() => nov.focus());
+    expect(merged.getByRole("tooltip")).toHaveTextContent("7Nov 2026");
+    fireEvent.keyDown(nov, { key: "ArrowLeft" });
+    const oct = merged.getByRole("img", { name: "Oct 2026: 4" });
+    expect(oct).toHaveFocus();
+    expect(oct).toHaveAttribute("tabindex", "0");
+    expect(nov).toHaveAttribute("tabindex", "-1");
+    expect(merged.getByRole("tooltip")).toHaveTextContent("4Oct 2026");
+    fireEvent.keyDown(oct, { key: "End" });
+    expect(nov).toHaveFocus();
+
+    // Bars too: one stop, the arrows moving down the list.
+    const outcomes = card("Tickets by outcome");
+    const bars = outcomes.getAllByRole("img");
+    expect(bars.filter((b) => b.getAttribute("tabindex") === "0")).toHaveLength(1);
+    act(() => bars[0].focus());
+    fireEvent.keyDown(bars[0], { key: "ArrowDown" });
+    expect(bars[1]).toHaveFocus();
+    expect(outcomes.getByRole("tooltip")).toHaveTextContent("1Closed");
+  });
+
+  it("says how many months are still being measured", () => {
+    render(<TrustMetrics report={{ ...report, measuring: 3 }} />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Measuring 3 months of history; their charts fill in as each is done.",
+    );
   });
 
   it("names what it could not measure, and still shows the rest", () => {

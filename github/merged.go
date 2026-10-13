@@ -7,8 +7,9 @@ import (
 	"time"
 )
 
-// mergedLimit caps how many merged PRs one MergedPRs call reads.
-const mergedLimit = 1000
+// MergedPRLimit caps how many merged PRs one MergedPRs call reads; an
+// answer this long may be missing the oldest.
+const MergedPRLimit = 1000
 
 // MergedPR is a PR merged into the base branch.
 type MergedPR struct {
@@ -18,7 +19,7 @@ type MergedPR struct {
 }
 
 // MergedPRs lists the PRs merged into the base branch on or after since's
-// day, newest first, at most mergedLimit of them.
+// day, newest first, at most MergedPRLimit of them.
 func (c *Client) MergedPRs(ctx context.Context, since time.Time) ([]MergedPR, error) {
 	out, err := c.gh(ctx, "",
 		"pr", "list",
@@ -26,7 +27,7 @@ func (c *Client) MergedPRs(ctx context.Context, since time.Time) ([]MergedPR, er
 		"--base", c.base(),
 		"--search", "merged:>="+since.UTC().Format(time.DateOnly),
 		"--json", "number,title,mergedAt",
-		"--limit", fmt.Sprint(mergedLimit),
+		"--limit", fmt.Sprint(MergedPRLimit),
 	)
 	if err != nil {
 		return nil, err

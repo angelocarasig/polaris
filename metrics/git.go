@@ -59,7 +59,8 @@ func Reverts(ctx context.Context, dir, ref string, months []string) ([]RevertMon
 	}
 	log, err := gitOut(ctx, dir, "log", "--first-parent", "--format=%cI%x1f%B%x1e",
 		"--since="+monthStart(months[0]).Format(time.RFC3339),
-		"--until="+monthEnd(months[len(months)-1]).Add(-time.Second).Format(time.RFC3339), ref)
+		"--until="+monthEnd(months[len(months)-1]).Add(-time.Second).Format(time.RFC3339),
+		"--end-of-options", ref, "--")
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +91,7 @@ func MonthEnds(ctx context.Context, dir, ref string, months []string) ([]MonthSH
 	var out []MonthSHA
 	for _, m := range months {
 		sha, err := gitOut(ctx, dir, "rev-list", "-1", "--first-parent",
-			"--before="+monthEnd(m).Add(-time.Second).Format(time.RFC3339), ref)
+			"--before="+monthEnd(m).Add(-time.Second).Format(time.RFC3339), "--end-of-options", ref, "--")
 		if err != nil {
 			return nil, err
 		}
@@ -151,7 +152,7 @@ func emptyTree(ctx context.Context, dir string) (string, error) {
 
 // fileAt is a file's content at commit sha; ok is false when it has none.
 func fileAt(ctx context.Context, dir, sha, path string) (content []byte, ok bool, err error) {
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "cat-file", "blob", sha+":"+path)
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "cat-file", "blob", "--end-of-options", sha+":"+path)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

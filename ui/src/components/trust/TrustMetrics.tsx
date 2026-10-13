@@ -77,16 +77,22 @@ function Figures({ report }: { report: MetricsReport }) {
         : "no merged tickets yet",
     },
   ];
+  // Every figure covers the report's window: the tickets merged and the
+  // commits made in it.
+  const span = `${report.months.length} ${report.months.length === 1 ? "month" : "months"}`;
   return (
-    <ul className="trust-figures" aria-label="Headline figures">
-      {figures.map((f) => (
-        <li key={f.label} className="trust-figure">
-          <span className="trust-figure-label">{f.label}</span>
-          <span className="trust-figure-value">{f.value}</span>
-          <span className="trust-figure-note">{f.note}</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <p className="trust-window">Last {span}</p>
+      <ul className="trust-figures" aria-label={`Headline figures, last ${span}`}>
+        {figures.map((f) => (
+          <li key={f.label} className="trust-figure">
+            <span className="trust-figure-label">{f.label}</span>
+            <span className="trust-figure-value">{f.value}</span>
+            <span className="trust-figure-note">{f.note}</span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -335,6 +341,12 @@ function GuardrailCards({ report }: { report: MetricsReport }) {
 export function TrustMetrics({ report }: { report: MetricsReport }) {
   return (
     <div className="trust">
+      {report.measuring > 0 && (
+        <p role="status" className="trust-measuring">
+          Measuring {report.measuring} {report.measuring === 1 ? "month" : "months"} of history;
+          their charts fill in as each is done.
+        </p>
+      )}
       {report.warnings.length > 0 && (
         <div role="note" className="trust-note">
           <span className="trust-note-title">Not everything could be measured</span>

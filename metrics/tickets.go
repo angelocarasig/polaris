@@ -130,11 +130,15 @@ func lastRunEnd(order state.OrderNode) time.Time {
 	return end
 }
 
-// Tickets sorts every ticket in canonical state by outcome, times the
-// merged ones (from the order's creation to the end of its last run), by
-// the month they merged among months too, and adds up what they cost by
-// role. Orders that track no issue are not tickets.
+// Tickets sorts every ticket in canonical state by outcome. For the ones
+// merged within months it times each (from the order's creation to the end
+// of its last run), overall and by the month it merged, and adds up what
+// they cost by role. Orders that track no issue are not tickets.
 func Tickets(st state.State, costs SessionCosts, months []string) TicketStats {
+	inWindow := make(map[string]bool, len(months))
+	for _, m := range months {
+		inWindow[m] = true
+	}
 	counts := map[Outcome]int{}
 	byMonth := map[string][]float64{}
 	var hours []float64
@@ -149,8 +153,14 @@ func Tickets(st state.State, costs SessionCosts, months []string) TicketStats {
 		if result != OutcomeMerged {
 			continue
 		}
+		// Time and cost cover the tickets merged in the window, as the
+		// revert rate covers its commits.
+		end := lastRunEnd(order)
+		if !inWindow[end.UTC().Format(monthLayout)] {
+			continue
+		}
 		merged++
-		if end := lastRunEnd(order); !order.CreatedAt.IsZero() && end.After(order.CreatedAt) {
+		if !order.CreatedAt.IsZero() && end.After(order.CreatedAt) {
 			h := end.Sub(order.CreatedAt).Hours()
 			hours = append(hours, h)
 			month := end.UTC().Format(monthLayout)

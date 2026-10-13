@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { compact, monthLabel, monthShort, niceTicks } from "./format";
 
 // The plot's frame in pixels. Its width is the card's, measured, so text
@@ -65,14 +65,19 @@ function HitBand({
   x,
   width,
   label,
+  stop,
   onShow,
   onHide,
+  onFocus,
 }: {
   x: number;
   width: number;
   label: string;
+  // The chart's one tab stop; the arrow keys reach the other marks.
+  stop: boolean;
   onShow: () => void;
   onHide: () => void;
+  onFocus: () => void;
 }) {
   return (
     <rect
@@ -83,13 +88,51 @@ function HitBand({
       className="trust-hit"
       role="img"
       aria-label={label}
-      tabIndex={0}
+      data-mark=""
+      tabIndex={stop ? 0 : -1}
       onPointerEnter={onShow}
       onPointerLeave={onHide}
-      onFocus={onShow}
+      onFocus={() => {
+        onFocus();
+        onShow();
+      }}
       onBlur={onHide}
+      onKeyDown={moveBetweenMarks}
     />
   );
+}
+
+// moveBetweenMarks moves focus to the chart's next or previous mark, or
+// its first or last, so a chart is one tab stop that the arrow keys walk.
+// Focus shows each mark's tooltip, as hovering does.
+function moveBetweenMarks(event: KeyboardEvent<Element>) {
+  const marks = [
+    ...(event.currentTarget
+      .closest("[data-marks]")
+      ?.querySelectorAll<HTMLElement | SVGElement>("[data-mark]") ?? []),
+  ];
+  const at = marks.indexOf(event.currentTarget as HTMLElement | SVGElement);
+  const step: Record<string, number> = {
+    ArrowRight: at + 1,
+    ArrowDown: at + 1,
+    ArrowLeft: at - 1,
+    ArrowUp: at - 1,
+    Home: 0,
+    End: marks.length - 1,
+  };
+  const next = step[event.key];
+  if (next === undefined || at === -1) {
+    return;
+  }
+  event.preventDefault();
+  marks[Math.max(0, Math.min(marks.length - 1, next))]?.focus();
+}
+
+// useTabStop is which of a chart's marks holds its tab stop: the one last
+// focused, else the latest.
+function useTabStop(last: number): [number, (i: number) => void] {
+  const [focused, setFocused] = useState<number | null>(null);
+  return [focused ?? last, setFocused];
 }
 
 // usePlotWidth is the plot's rendered width in pixels, kept up to date as
@@ -216,7 +259,7 @@ function Plot({
   plotRef: (el: HTMLDivElement | null) => void;
 }) {
   return (
-    <div className="trust-plot" ref={plotRef}>
+    <div className="trust-plot" ref={plotRef} data-marks="">
       <svg viewBox={`0 0 ${width} ${H}`} role="group" aria-label={label} className="trust-svg">
         {children}
       </svg>
@@ -251,6 +294,7 @@ export function Columns({ label, months, values, color, format, tickFormat, unit
   const barW = Math.min(BAR_MAX, f.band * 0.56);
   const last = values.findLastIndex((v) => v !== null);
   const lastValue = last === -1 ? null : values[last];
+  const [stop, setStop] = useTabStop(months.length - 1);
   return (
     <Plot label={label} tip={tip} width={width} plotRef={plotRef}>
       <Axes f={f} months={months} format={tickFormat ?? format} />
@@ -288,6 +332,8 @@ export function Columns({ label, months, values, color, format, tickFormat, unit
             x={f.cx(i) - f.band / 2}
             width={f.band}
             label={`${monthLabel(month)}: ${text}`}
+            stop={i === stop}
+            onFocus={() => setStop(i)}
             onShow={() =>
               setTip({
                 x: (f.cx(i) / f.w) * 100,
@@ -363,6 +409,7 @@ export function StackedColumns({
   const sampled = months.map((_, i) => series.some((s) => s.values[i] !== null));
   const f = frame({ count: months.length, max: Math.max(0, ...totals), right: RIGHT, width });
   const barW = Math.min(BAR_MAX, f.band * 0.56);
+  const [stop, setStop] = useTabStop(sampled.lastIndexOf(true));
   return (
     <Plot label={label} tip={tip} width={width} plotRef={plotRef}>
       <Axes f={f} months={months} />
@@ -376,6 +423,8 @@ export function StackedColumns({
             x={f.cx(i) - f.band / 2}
             width={f.band}
             label={`${monthLabel(month)}: ${totals[i]} ${unit}`}
+            stop={i === stop}
+            onFocus={() => setStop(i)}
             onShow={() =>
               setTip({
                 x: (f.cx(i) / f.w) * 100,
@@ -434,6 +483,7 @@ export function Lines({
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const [plotRef, width] = usePlotWidth();
+  const [stop, setStop] = useTabStop(months.length - 1);
   const max = Math.max(0, ...series.flatMap((s) => s.values.map((v) => v ?? 0)));
   // Direct end labels for two to four series while they stand apart; when
   // lines converge the labels would collide, so the legend and the
@@ -533,6 +583,8 @@ export function Lines({
           label={`${monthLabel(month)}: ${readout(series, i, format)
             .map((row) => (single ? row.value : `${row.name} ${row.value}`))
             .join(", ")}`}
+          stop={i === stop}
+          onFocus={() => setStop(i)}
           onShow={() => setHover(i)}
           onHide={() => setHover(null)}
         />
@@ -553,21 +605,27 @@ export interface Bar {
 
 export function Bars({ bars }: { bars: Bar[] }) {
   const [tip, setTip] = useState<string | null>(null);
+  const [stop, setStop] = useTabStop(0);
   const max = Math.max(0, ...bars.map((b) => b.value));
   return (
-    <ul className="trust-bars">
-      {bars.map((bar) => (
+    <ul className="trust-bars" data-marks="">
+      {bars.map((bar, i) => (
         <li key={bar.label} className="trust-bar-row">
           <span className="trust-bar-label">{bar.label}</span>
           <span
             className="trust-bar-track"
             role="img"
             aria-label={`${bar.label}: ${bar.text}`}
-            tabIndex={0}
+            data-mark=""
+            tabIndex={i === stop ? 0 : -1}
             onPointerEnter={() => setTip(bar.label)}
             onPointerLeave={() => setTip(null)}
-            onFocus={() => setTip(bar.label)}
+            onFocus={() => {
+              setStop(i);
+              setTip(bar.label);
+            }}
             onBlur={() => setTip(null)}
+            onKeyDown={moveBetweenMarks}
           >
             {bar.value > 0 && (
               <span

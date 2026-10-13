@@ -102,6 +102,24 @@ func runAudit(t *testing.T, repo, script, base string, env ...string) (string, i
 	return "", 0
 }
 
+// TestAuditBaseThatIsNeitherCommitNorTree names what the base may be: a
+// commit, or a tree such as the empty tree the dashboard counts from.
+func TestAuditBaseThatIsNeitherCommitNorTree(t *testing.T) {
+	repo := auditRepo(t)
+	runGit(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	path, err := filepath.Abs(filepath.Join("audit", "scripts", "comments.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", path, "nope")
+	cmd.Dir = repo
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 2 || !strings.Contains(string(out), "nope is not a commit or tree") {
+		t.Fatalf("comments.sh nope: %v, %q; want exit 2 saying it is not a commit or tree", err, out)
+	}
+}
+
 // TestAuditCommentsFixtures runs comments.sh on each case in
 // audit/testdata/comments: the change from base/ to head/, both
 // committed, plus a case's worktree/ files left uncommitted, must report

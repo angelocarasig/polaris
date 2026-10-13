@@ -26,7 +26,7 @@ In `$POLARIS_PROJECT_DIR/.polaris/state/orders/$POLARIS_ORDER_ID/`:
 | 2 | reviewer | `review-design` | claude-opus-5-5 | medium | order | `design-review.md`: approach, state chart, panel verdict |
 | 3 | teacher ⇄ student | `tutor`, `learn` | claude-opus-5-5, claude-haiku-5-5 | medium, low | student on `sub` | the teacher's pass, with the student's branch to merge |
 | 4 | auditor ‖ reviewer | `audit`, `review-code` | claude-opus-5-5 | medium | order | findings |
-| 5 | pilot ‖ tester ‖ profiler | `pilot`, `test`, `profile` | claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5-5 | medium | order | proof artifacts |
+| 5 | pilot ‖ tester ‖ profiler | `pilot`, `test`, `profile` | claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5-5 | medium | pilot, tester on `sub`; profiler on order | proof artifacts |
 | 6 | scribe | `scribe` | claude-sonnet-5-5 | medium | order | docs the change made wrong, fixed |
 | 7 | chronicler | `chronicle` | claude-sonnet-5-5 | medium | order | corrections turned into checks |
 
@@ -48,6 +48,7 @@ polaris agent spawn --role teacher --skill tutor --model claude-opus-5-5 --effor
 
 - Pass earlier agents' reports as `--input`, never their raw output.
 - **Step 3:** Start one teacher per work unit, as above, with the unit's goal and acceptance criteria and `plan.md`, `gather.md` and `design-review.md` as inputs; the teacher starts its own student on a sub-branch and checks it. Polaris records the teacher as the student's spawner from its `POLARIS_AGENT_ID`, so only it and you may reopen the student: a guard against mistakes between cooperating agents, not security. A pair counts as 2 of your 6 agents, so at most 3 pairs run at once. When a teacher reports pass, run the `polaris agent merge <student>` its report names. On a conflict the merge is aborted and names the files: spawn a student on the order branch to run `git merge <its branch>` itself, with a brief naming those files and both sides' intent. A teacher reporting blocked after 5 rounds is yours to decide: re-plan the unit, or log it as an escalation.
+- **Step 5:** The pilot commits flows and the feature map and the tester commits tests, so start each with `--branch sub` and merge its branch with `polaris agent merge <id>` when it reports; the profiler changes nothing and runs on the order branch. All three run at once.
 - **Step 7:** Start the chronicler with `corrections.md` as its `--input`. With no corrections, skip it and log why. The chronicler edits no product code: an architecture or type change it calls for goes back to step 3 as a work unit, or becomes an escalation.
 - Work you abandon (a failed or stopped agent whose sub-branch you won't merge) is removed with `polaris agent discard <id>`, `--force` if its worktree has uncommitted changes; finished work you reject needs `--reject`. It is logged, and order ready stops counting it.
 - A fix round goes to a fresh teacher and student pair: the original brief, the findings, and the previous report as inputs. Don't steer a finished agent of yours back to work.

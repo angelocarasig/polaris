@@ -93,17 +93,14 @@ func TestSourceReport(t *testing.T) {
 		Ratchet: config.DefaultRatchetPatterns(), GitHub: prs, Months: 2,
 		Now: func() time.Time { return at("2026-11-30T12:00:00Z") },
 	}
-	report, err := src.Report(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := measured(t, src)
 	if report.Head != nov || !reflect.DeepEqual(report.Months, []string{"2026-10", "2026-11"}) {
 		t.Fatalf("head %s months %v", report.Head, report.Months)
 	}
 	if !reflect.DeepEqual(report.MergedPRs, []MonthValue{{Month: "2026-10", Value: 0}, {Month: "2026-11", Value: 1}}) {
 		t.Fatalf("merged = %+v", report.MergedPRs)
 	}
-	if len(prs.since) != 1 || !prs.since[0].Equal(at("2026-10-01T00:00:00Z")) {
+	if len(prs.since) == 0 || !prs.since[0].Equal(at("2026-10-01T00:00:00Z")) {
 		t.Fatalf("GitHub asked since %v, want the window's first day", prs.since)
 	}
 	if want := []CountSample{{Month: "2026-10", SHA: oct, Count: 1}, {Month: "2026-11", SHA: nov, Count: 0}}; !reflect.DeepEqual(report.Comments, want) {
@@ -128,7 +125,7 @@ func TestSourceReport(t *testing.T) {
 	// Asked again: the month-end commits are measured already, and a
 	// GitHub that fails now leaves a warning and an empty series.
 	prs.err = errors.New("gh: HTTP 401")
-	report, err = src.Report(context.Background())
+	report, err := src.Report(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,16 +143,129 @@ func TestSourceReport(t *testing.T) {
 	}
 }
 
+// measured asks src for reports until no month is still being measured.
+func measured(t *testing.T, src *Source) Report {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		report, err := src.Report(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.Measuring == 0 {
+			return report
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("still measuring %d months", report.Measuring)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// waitingScript is a comment check that waits for release to exist before
+// running the real one, so a test can hold it mid-run.
+func waitingScript(t *testing.T) (script, release string) {
+	t.Helper()
+	dir := t.TempDir()
+	release = filepath.Join(dir, "release")
+	script = filepath.Join(dir, "comments.sh")
+	body := "#!/bin/sh\nwhile [ ! -e '" + release + "' ]; do sleep 0.05; done\nexec sh '" + commentScript(t) + "' \"$@\"\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return script, release
+}
+
+// TestReportNeverWaitsOnTheCommentCheck answers at once while month-end
+// commits are still measured, saying how many, and keeps each commit's
+// measurements on disk, so a later source (a restart) never runs the
+// comment check for a commit again.
+func TestReportNeverWaitsOnTheCommentCheck(t *testing.T) {
+	r := newFixtureRepo(t)
+	r.commit("2026-10-05T10:00:00Z", map[string]string{"main.go": "package main\n// one\n"}, "feat: a")
+	r.commit("2026-11-03T10:00:00Z", map[string]string{"main.go": "package main\n// one\n// two\n"}, "feat: b")
+	runtime := t.TempDir()
+	script, release := waitingScript(t)
+	newSource := func(script string) *Source {
+		return &Source{RepoDir: r.dir, Ref: "main", RuntimeDir: runtime, CommentScript: script, Months: 2,
+			Ratchet: config.DefaultRatchetPatterns(), Now: func() time.Time { return at("2026-11-30T12:00:00Z") }}
+	}
+	src := newSource(script)
+
+	start := time.Now()
+	report, err := src.Report(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("report took %s with the comment check held", took)
+	}
+	if report.Measuring != 2 || len(report.Comments) != 0 {
+		t.Fatalf("measuring %d, comments %+v; want 2 months still measuring and no comments yet", report.Measuring, report.Comments)
+	}
+	if err := os.WriteFile(release, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	report = measured(t, src)
+	if len(report.Comments) != 2 || report.Comments[1].Count != 2 {
+		t.Fatalf("comments = %+v, want both months, 2 in November", report.Comments)
+	}
+	if _, err := os.Stat(filepath.Join(runtime, "metrics-samples.json")); err != nil {
+		t.Fatalf("samples not kept on disk: %v", err)
+	}
+
+	counting, log := countingScript(t)
+	report = measured(t, newSource(counting))
+	if n := runs(t, log); n != 0 || len(report.Comments) != 2 {
+		t.Fatalf("a new source ran the comment check %d times, comments %+v; want the kept samples", n, report.Comments)
+	}
+}
+
+// TestSourceKeepsWhatItCouldMeasure measures lint rules, ratchets and
+// comments apart: a comment check that fails costs only the comments, with
+// a warning, not the month's rules and ratchets.
+func TestSourceKeepsWhatItCouldMeasure(t *testing.T) {
+	r := newFixtureRepo(t)
+	r.commit("2026-11-03T10:00:00Z", map[string]string{".swift-format": `{"rules": {"A": true}}`, "A.swift": "q.asyncAfter(x)\n"}, "feat: a")
+	broken := filepath.Join(t.TempDir(), "comments.sh")
+	if err := os.WriteFile(broken, []byte("#!/bin/sh\necho 'comments: no such base' >&2\nexit 2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := &Source{RepoDir: r.dir, Ref: "main", RuntimeDir: t.TempDir(), CommentScript: broken, Months: 1,
+		Ratchet: config.DefaultRatchetPatterns(), Now: func() time.Time { return at("2026-11-30T12:00:00Z") }}
+	report := measured(t, src)
+	if len(report.LintRules) != 1 || len(report.Ratchets) != 1 || report.Ratchets[0].Counts[0].Count != 1 {
+		t.Fatalf("rules %+v, ratchets %+v; want November's, whatever the comment check did", report.LintRules, report.Ratchets)
+	}
+	if len(report.Comments) != 0 || !strings.Contains(strings.Join(report.Warnings, "\n"), "no such base") {
+		t.Fatalf("comments %+v, warnings %v; want no comments and the check's failure", report.Comments, report.Warnings)
+	}
+}
+
+// TestSourceWarnsAtTheMergedPRLimit says when GitHub's answer filled the
+// limit one call reads, since older months may then be short.
+func TestSourceWarnsAtTheMergedPRLimit(t *testing.T) {
+	r := newFixtureRepo(t)
+	r.commit("2026-11-03T10:00:00Z", nil, "feat: a")
+	many := make([]github.MergedPR, github.MergedPRLimit)
+	for i := range many {
+		many[i] = github.MergedPR{Number: i + 1, MergedAt: at("2026-11-02T10:00:00Z")}
+	}
+	src := &Source{RepoDir: r.dir, Ref: "main", RuntimeDir: t.TempDir(), Months: 1, GitHub: &fakePRs{prs: many},
+		Now: func() time.Time { return at("2026-11-30T12:00:00Z") }}
+	report := measured(t, src)
+	if joined := strings.Join(report.Warnings, "\n"); !strings.Contains(joined, "GitHub") || !strings.Contains(joined, "1000") {
+		t.Fatalf("warnings = %v, want GitHub's limit named", report.Warnings)
+	}
+}
+
 // TestSourceReportWithoutGitHubOrScript reports what it can: no GitHub and
 // no comment check each leave a warning.
 func TestSourceReportWithoutGitHubOrScript(t *testing.T) {
 	r := newFixtureRepo(t)
 	r.commit("2026-11-03T10:00:00Z", nil, "feat: a")
 	src := &Source{RepoDir: r.dir, Ref: "main", RuntimeDir: t.TempDir(), Months: 1, Now: func() time.Time { return at("2026-11-30T12:00:00Z") }}
-	report, err := src.Report(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	report := measured(t, src)
 	joined := strings.Join(report.Warnings, "\n")
 	if !strings.Contains(joined, "GitHub") || !strings.Contains(joined, "comment check") {
 		t.Fatalf("warnings = %v, want GitHub and the comment check named", report.Warnings)

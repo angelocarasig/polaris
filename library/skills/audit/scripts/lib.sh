@@ -12,7 +12,7 @@ start_audit() {
 	base=$2
 	head=${3:-HEAD}
 	git rev-parse --verify --quiet "$base^{tree}" >/dev/null || {
-		echo "$1: $base is not a commit" >&2
+		echo "$1: $base is not a commit or tree" >&2
 		exit 2
 	}
 	git rev-parse --verify --quiet "$head^{commit}" >/dev/null || {

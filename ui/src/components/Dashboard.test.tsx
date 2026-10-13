@@ -63,6 +63,7 @@ describe("Dashboard trust metrics", () => {
           cost: { tickets: 0, roles: [], classes: [] },
         },
         warnings: [],
+        measuring: 0,
       },
     };
     render(<Dashboard />);

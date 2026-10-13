@@ -26,6 +26,9 @@ type Report struct {
 	Tickets   TicketStats     `json:"tickets"`
 	// Warnings name what could not be measured, each as "<source>: <why>".
 	Warnings []string `json:"warnings"`
+	// Measuring counts the months whose last commit is still being
+	// measured in the background; their samples join a later report.
+	Measuring int `json:"measuring"`
 }
 
 // MonthValue is one month's count, by month (YYYY-MM).
@@ -112,7 +115,8 @@ type MonthMedian struct {
 type TicketStats struct {
 	Outcomes []OutcomeCount `json:"outcomes"`
 	// MedianHours is the median time from an order's creation to the end of
-	// its last run, over merged tickets; nil when none merged.
+	// its last run, over the tickets merged within the report's months;
+	// nil when none did.
 	MedianHours *float64      `json:"median_hours" tstype:"number | null,required"`
 	Monthly     []MonthMedian `json:"monthly"`
 	Cost        CostStats     `json:"cost"`
@@ -130,7 +134,8 @@ const (
 
 // CostStats is what merged tickets cost, by the role of each session.
 type CostStats struct {
-	// Tickets is how many merged tickets the per-ticket figures divide by.
+	// Tickets is how many tickets merged within the report's months, which
+	// the per-ticket figures divide by.
 	Tickets int        `json:"tickets"`
 	Roles   []RoleCost `json:"roles"`
 	// Classes are generation, then verification, then other when any role
