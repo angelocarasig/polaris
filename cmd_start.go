@@ -151,8 +151,11 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 	}
 
 	if startServer {
+		// The metrics worker measures in the background; stop it, and the
+		// comment check it may be running, when the loop stops.
+		trust := newMetricsSource(cwd, paths.New(cwd), app.Config, gh)
+		defer trust.Close()
 		go func() {
-			trust := newMetricsSource(cwd, paths.New(cwd), app.Config, gh)
 			if err := runWebServer(ctx, paths.New(cwd), app.Config, runtimeLoop, trust, warnings, broker, apiLogger.With("component", "server")); err != nil {
 				apiLogger.Error("web server exited", "error", err)
 			}

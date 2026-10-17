@@ -1,8 +1,10 @@
 package skills_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,9 +46,22 @@ func TestDriveContract(t *testing.T) {
 		"run step 6, then step 7", "`polaris order ready`",
 		"a guard against mistakes between cooperating agents, not security",
 		"`corrections.md`",
+		"**Before order ready:** if the chronicler committed anything but markdown, run the tester again",
+		"Polaris refuses order ready while the latest test results are stale at the head",
+		"reopen the student whose branch conflicted",
+		"to merge the order branch into its sub-branch, resolve, commit and report",
+		"**A fix round reopens the original pair's teacher**",
+		"Spawn a fresh pair only when the original agents failed or were discarded",
 	} {
 		if !strings.Contains(text, needle) {
 			t.Errorf("drive/SKILL.md no longer contains %q", needle)
+		}
+	}
+	// Reopening keeps an agent's context and sub-branch, which is why it
+	// exists: the skill must not forbid it.
+	for _, gone := range []string{"Don't steer a finished agent", "spawn a student on the order branch to run `git merge"} {
+		if strings.Contains(text, gone) {
+			t.Errorf("drive/SKILL.md still says %q", gone)
 		}
 	}
 }
@@ -69,7 +84,10 @@ func TestDrivePipelineKeepsOneWriterOnTheOrderBranch(t *testing.T) {
 			continue
 		}
 		rows++
-		onOrder := orderBranchRoles(cells[2], cells[6])
+		onOrder, err := orderBranchRoles(cells[2], cells[6])
+		if err != nil {
+			t.Fatalf("step %s: %v", strings.TrimSpace(cells[1]), err)
+		}
 		var writers []string
 		for _, role := range onOrder {
 			if state.WritesCode(role) {
@@ -86,24 +104,75 @@ func TestDrivePipelineKeepsOneWriterOnTheOrderBranch(t *testing.T) {
 	}
 }
 
+// TestOrderBranchRolesRejectsWhatItCannotRead keeps the writer check from
+// passing on a branch cell it misread: every segment must say where its
+// roles run, on order or `sub`, and must place each of the row's roles
+// once, and no other role.
+func TestOrderBranchRolesRejectsWhatItCannotRead(t *testing.T) {
+	const roles = "pilot ‖ tester ‖ profiler"
+	for _, tt := range []struct {
+		branch string
+		want   []string
+	}{
+		{"order", []string{"pilot", "tester", "profiler"}},
+		{"pilot, tester on `sub`; profiler on order", []string{"profiler"}},
+		{"pilot, tester, profiler on `sub`", nil},
+	} {
+		got, err := orderBranchRoles(roles, tt.branch)
+		if err != nil || !slices.Equal(got, tt.want) {
+			t.Errorf("orderBranchRoles(%q) = %v, %v; want %v", tt.branch, got, err, tt.want)
+		}
+	}
+	for _, branch := range []string{
+		"pilot, tester in `sub`; profiler on order",
+		"pilot, tester on main; profiler on order",
+		"pilot on `sub`; profiler on order",
+		"pilot, tester on `sub`; profiler, scribe on order",
+		"pilot, tester on `sub`; tester, profiler on order",
+		"sub",
+		"",
+	} {
+		if got, err := orderBranchRoles(roles, branch); err == nil {
+			t.Errorf("orderBranchRoles(%q) = %v, want an error", branch, got)
+		}
+	}
+}
+
 // orderBranchRoles is the roles a row puts on the order branch. The
 // branch cell is "order" for all of them, or segments such as "pilot,
-// tester on `sub`; profiler on order".
-func orderBranchRoles(rolesCell, branchCell string) []string {
+// tester on `sub`; profiler on order". A cell it cannot read, or one that
+// leaves a role out, places one twice or names one the row lacks, is an
+// error.
+func orderBranchRoles(rolesCell, branchCell string) ([]string, error) {
 	roles := strings.FieldsFunc(rolesCell, func(r rune) bool { return r == '‖' || r == ' ' })
 	branch := strings.TrimSpace(branchCell)
 	if branch == "order" {
-		return roles
+		return roles, nil
 	}
+	placed := map[string]bool{}
 	var onOrder []string
 	for _, segment := range strings.Split(branch, ";") {
 		names, where, ok := strings.Cut(strings.TrimSpace(segment), " on ")
-		if !ok || strings.Trim(where, "` ") != "order" {
-			continue
+		if !ok {
+			return nil, fmt.Errorf("branch segment %q says no branch: want \"<roles> on order\" or \"<roles> on `sub`\"", segment)
+		}
+		where = strings.Trim(where, "` ")
+		if where != "order" && where != "sub" {
+			return nil, fmt.Errorf("branch segment %q names branch %q: want order or sub", segment, where)
 		}
 		for _, name := range strings.Split(names, ",") {
-			onOrder = append(onOrder, strings.TrimSpace(name))
+			name = strings.TrimSpace(name)
+			if !slices.Contains(roles, name) || placed[name] {
+				return nil, fmt.Errorf("branch segment %q places %q, which is not one of %v or is placed twice", segment, name, roles)
+			}
+			placed[name] = true
+			if where == "order" {
+				onOrder = append(onOrder, name)
+			}
 		}
 	}
-	return onOrder
+	if len(placed) != len(roles) {
+		return nil, fmt.Errorf("branch cell %q places %d of the roles %v", branch, len(placed), roles)
+	}
+	return onOrder, nil
 }

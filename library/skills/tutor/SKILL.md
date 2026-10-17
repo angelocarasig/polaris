@@ -57,6 +57,8 @@ Reject quick fixes: timers, sleeps, retries, catch-and-ignore, and any justifica
 
 **At most 5 rounds.** When the fifth still fails, stop: report with `--blocked`, saying what still fails and why you think it does.
 
+**Reopened by the driver:** after you reported, the driver may reopen you with findings from the audit or code review, or a merge conflict. Turn them into numbered corrections for your student, as above; its branch already holds its earlier work. Then check the round (step 4) and report again. These are new rounds, with 5 more at most.
+
 ## 6. Report
 
 Write your report to `R="$(dirname "$POLARIS_BRIEF")/report.md"`, never inside your worktree, and register it with `polaris agent report --summary "$R"`:

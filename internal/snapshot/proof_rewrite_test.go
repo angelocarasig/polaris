@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/angelocarasig/polaris/proof"
 	"github.com/angelocarasig/polaris/worktree"
 )
 
@@ -35,14 +36,14 @@ func TestProofStaysFreshAfterMessageRewrite(t *testing.T) {
 		t.Fatal("the commit was not rewritten")
 	}
 	checker := &staleChecker{cache: map[staleKey]bool{}}
-	if checker.isStale(wt, stamped, res.Head) {
+	if checker.isStale(wt, proof.KindTests, stamped, res.Head) {
 		t.Fatal("proof stamped before the message rewrite is stale at the rewritten head")
 	}
 
 	// A real code change after the rewrite still makes it stale.
 	writeRepoFile(t, filepath.Join(wt, "feature.go"), "package main\n\nfunc feature() { println() }\n")
 	runGit(t, wt, "commit", "-q", "-am", "fix: print in feature")
-	if !checker.isStale(wt, stamped, runGit(t, wt, "rev-parse", "HEAD")) {
+	if !checker.isStale(wt, proof.KindTests, stamped, runGit(t, wt, "rev-parse", "HEAD")) {
 		t.Fatal("a code change after the rewrite left the proof current")
 	}
 }

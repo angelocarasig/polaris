@@ -31,3 +31,5 @@ Register it with `polaris agent report --summary "$R"`.
 ## Corrections
 
 When you are reopened with corrections, apply exactly those corrections, commit them, run the checks again and report again.
+
+**A merge conflict:** when you are reopened because your branch conflicts with the order branch, merge the order branch into yours (`git merge <order branch>`), resolve each conflicting file keeping both sides' intent as the message says, commit the merge, run the checks again and report again, naming each file and how you resolved it.

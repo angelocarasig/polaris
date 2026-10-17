@@ -153,13 +153,17 @@ func TestDriverEndingWithoutReadyFailsTheStage(t *testing.T) {
 // polaris proof add does.
 func (e orderWorktreeEnv) registerProof(t *testing.T, at time.Time) {
 	t.Helper()
+	e.writeProof(t, proof.ProofItem{ID: "p1", Kind: proof.KindScreenshot, Title: "Zoomed", SHA: "x", CreatedAt: at})
+}
+
+// writeProof makes items order 42's proof manifest.
+func (e orderWorktreeEnv) writeProof(t *testing.T, items ...proof.ProofItem) {
+	t.Helper()
 	dir, err := paths.New(e.loop.projectDir).ProofState("42")
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.Marshal(proof.Manifest{OrderID: "42", Items: []proof.ProofItem{
-		{ID: "p1", Kind: proof.KindTests, Title: "Tests: 3 passed", SHA: "x", CreatedAt: at},
-	}})
+	data, err := json.Marshal(proof.Manifest{OrderID: "42", Items: items})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,6 +182,23 @@ func (e orderWorktreeEnv) orderReady(t *testing.T) {
 	e.registerProof(t, time.Now())
 	if ack := e.control(t, ControlCommand{ID: "ready", Action: "order-ready", OrderID: "42"}); ack.Status != "ok" {
 		t.Fatalf("order-ready: %s", ack.Message)
+	}
+}
+
+// TestOrderReadyRefusesStaleTestResults refuses an order whose latest test
+// results are not current at the order branch's head, as when the
+// chronicler committed a check after the tester ran: the driver runs the
+// tester again. An earlier tests item a later one replaced does not count.
+func TestOrderReadyRefusesStaleTestResults(t *testing.T) {
+	env, _ := newDriveEnv(t)
+	now := time.Now()
+	env.writeProof(t,
+		proof.ProofItem{ID: "p1", Kind: proof.KindTests, Title: "Tests: 3 passed", Stage: "test", SHA: "x", CreatedAt: now},
+		proof.ProofItem{ID: "p2", Kind: proof.KindScreenshot, Title: "Zoomed", Stage: "pilot", SHA: "x", CreatedAt: now},
+	)
+	ack := env.control(t, ControlCommand{ID: "ready-stale", Action: "order-ready", OrderID: "42"})
+	if ack.Status != "error" || !strings.Contains(ack.Message, "test results") || !strings.Contains(ack.Message, "run the tester again") {
+		t.Fatalf("order ready with stale test results = %s %q, want it refused", ack.Status, ack.Message)
 	}
 }
 

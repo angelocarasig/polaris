@@ -126,6 +126,7 @@ func Comments(ctx context.Context, dir, sha, script string) (int, error) {
 	}
 	cmd := exec.CommandContext(ctx, "sh", script, empty, sha)
 	cmd.Dir = dir
+	killGroupOnCancel(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()

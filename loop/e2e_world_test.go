@@ -16,6 +16,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/mise"
+	"github.com/angelocarasig/polaris/proof"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 	"github.com/angelocarasig/polaris/simulator"
 	"github.com/angelocarasig/polaris/tracker/local"
@@ -72,6 +73,7 @@ func newE2EWorld(t *testing.T) *e2eWorld {
 	e2eGit(t, w.project, "init", "-q", "-b", "main")
 	writeIn(t, w.project, "app/reader.go", "package app\n\nfunc ZoomLevel() int { return 1 }\n")
 	writeIn(t, w.project, "README.md", "# App\n")
+	writeIn(t, w.project, "Demos/ScreenMap/screens.json", `{"start":"login","screens":[{"id":"login"}]}`+"\n")
 	writeIn(t, w.project, ".polaris/.gitignore", "state/\nworktrees/\n")
 	writeIn(t, w.project, ".polaris/config.toml", fmt.Sprintf(`mode = "auto"
 
@@ -180,6 +182,15 @@ func (w *e2eWorld) start(s *e2eSession, args ...string) *e2eCall {
 		call.out, call.err = stdout.String(), stderr.String()
 		close(call.done)
 	}()
+	// A test that fails while a call still runs (a sim acquire --wait,
+	// say) must not leave it running: kill it, and wait for it, before
+	// the temp dirs it works in go.
+	w.t.Cleanup(func() {
+		if !call.finished() {
+			_ = cmd.Process.Kill()
+			<-call.done
+		}
+	})
 	return call
 }
 
@@ -407,4 +418,34 @@ func (w *e2eWorld) scratchFile(name, content string) string {
 	path := filepath.Join(w.scratch, name)
 	writeIn(w.t, w.scratch, name, content)
 	return path
+}
+
+// assertProofCurrent checks that order's published proof holds want
+// current items, none of them stale at its PR's head by proof.Stale, as
+// the review page judges them.
+func (w *e2eWorld) assertProofCurrent(orderID string, want int) {
+	w.t.Helper()
+	head := w.loop.canonical.Orders[orderID].Delivery.HeadSHA
+	dir, err := w.layout.ProofState(orderID)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	manifest, err := proof.Read(dir)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	superseded := proof.Superseded(manifest.Items, nil)
+	current := 0
+	for i, item := range manifest.Items {
+		if superseded[i] {
+			continue
+		}
+		current++
+		if stale, err := proof.Stale(w.layout.State, item.Kind, item.SHA, head); stale || err != nil {
+			w.t.Errorf("order %s: %s proof %q at %s is stale at the head %s (%v)", orderID, item.Kind, item.Title, item.SHA, head, err)
+		}
+	}
+	if current != want {
+		w.t.Errorf("order %s: current proof items = %d, want %d", orderID, current, want)
+	}
 }

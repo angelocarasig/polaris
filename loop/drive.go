@@ -43,8 +43,8 @@ func (l *Loop) isDriveStage(stage Stage) bool {
 // controlOrderReady records that the order's driver finished it. The drive
 // stage completes when the driver's session ends. It refuses an order that
 // is not finished: one with a live agent, with sub-branch commits the
-// order branch lacks, or with no proof registered since its drive stage
-// began.
+// order branch lacks, with no proof registered since its drive stage
+// began, or whose latest test results are stale at the head.
 func (l *Loop) controlOrderReady(cmd ControlCommand) error {
 	orderID := strings.TrimSpace(cmd.OrderID)
 	if orderID == "" {
@@ -65,7 +65,8 @@ func (l *Loop) controlOrderReady(cmd ControlCommand) error {
 
 // unfinishedWork says why order is not ready for review, or nil when it
 // is: an agent still live, a sub-branch with commits the order branch
-// lacks, or no proof registered since the drive stage at stageIndex began.
+// lacks, no proof registered since the drive stage at stageIndex began, or
+// test results stale at the head.
 func (l *Loop) unfinishedWork(order state.OrderNode, stageIndex int) error {
 	var live, unmerged []string
 	for _, agent := range order.Agents {
@@ -83,7 +84,53 @@ func (l *Loop) unfinishedWork(order state.OrderNode, stageIndex int) error {
 	if len(unmerged) > 0 {
 		return fmt.Errorf("order %q has sub-branch commits not merged into the order branch; run %s", order.OrderID, strings.Join(unmerged, ", "))
 	}
-	return l.proofSince(order.OrderID, stageStart(order, stageIndex))
+	if err := l.proofSince(order.OrderID, stageStart(order, stageIndex)); err != nil {
+		return err
+	}
+	return l.staleTestResults(order.OrderID)
+}
+
+// staleTestResults refuses an order whose latest test results are stale at
+// the order branch's head, by proof.Stale: code, tests or checks changed
+// after the tests ran, as when the chronicler commits a check after the
+// tester. An order with no test results has none to be stale.
+func (l *Loop) staleTestResults(orderID string) error {
+	dir, err := paths.New(l.projectDir).ProofState(orderID)
+	if err != nil {
+		return err
+	}
+	manifest, err := proof.Read(dir)
+	if err != nil {
+		return err
+	}
+	superseded := proof.Superseded(manifest.Items, nil)
+	var latest *proof.ProofItem
+	for i := range manifest.Items {
+		item := &manifest.Items[i]
+		if superseded[i] || item.Kind != proof.KindTests {
+			continue
+		}
+		if latest == nil || item.CreatedAt.After(latest.CreatedAt) {
+			latest = item
+		}
+	}
+	if latest == nil {
+		return nil
+	}
+	head, err := l.deps.Worktree.Head(orderWorktreeName(orderID))
+	if err != nil {
+		return fmt.Errorf("read order %q's head to check its test results: %w", orderID, err)
+	}
+	stale, err := proof.Stale(l.runtimeDir, proof.KindTests, latest.SHA, head)
+	if !stale {
+		return nil
+	}
+	why := "code, tests or checks changed after they ran"
+	if err != nil {
+		why = err.Error()
+	}
+	return fmt.Errorf("order %q's test results (%q, at %s) are stale at the order branch's head %s: %s; run the tester again on this head, then order ready",
+		orderID, latest.Title, latest.SHA, head, why)
 }
 
 // agentWorkUnmerged reports whether agent worked on a sub-branch whose

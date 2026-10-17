@@ -183,7 +183,7 @@ func proofViews(runtimeDir, orderID, headSHA string, stageStarts proof.StageStar
 			AgentID:    item.AgentID,
 			SessionID:  item.SessionID,
 			Meta:       item.Meta,
-			Stale:      stale.isStale(runtimeDir, item.SHA, headSHA),
+			Stale:      stale.isStale(runtimeDir, item.Kind, item.SHA, headSHA),
 			Superseded: superseded[i],
 		})
 	}

@@ -102,15 +102,15 @@ func TestStaleCheckerIgnoresDocsAndBrainCommits(t *testing.T) {
 		{"unknown commit", "0123456789abcdef0123456789abcdef01234567", r.code, true},
 	}
 	for _, tc := range cases {
-		if got := checker.isStale(r.dir, tc.from, tc.to); got != tc.want {
+		if got := checker.isStale(r.dir, proof.KindTests, tc.from, tc.to); got != tc.want {
 			t.Errorf("%s: isStale = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 	// The unknown commit is not cached, so a later fetch can still resolve it.
-	if _, ok := checker.cache[staleKey{r.dir, "0123456789abcdef0123456789abcdef01234567", r.code}]; ok {
+	if _, ok := checker.cache[staleKey{r.dir, proof.KindTests, "0123456789abcdef0123456789abcdef01234567", r.code}]; ok {
 		t.Error("failed comparison was cached")
 	}
-	if stale, ok := checker.cache[staleKey{r.dir, r.code, r.docs}]; !ok || stale {
+	if stale, ok := checker.cache[staleKey{r.dir, proof.KindTests, r.code, r.docs}]; !ok || stale {
 		t.Errorf("docs comparison cache = %v/%v, want false/true", stale, ok)
 	}
 }
@@ -130,21 +130,21 @@ func TestStaleCheckerRejectsOptionSHAs(t *testing.T) {
 		{"too short", r.code[:6], r.code},
 	}
 	for _, tc := range cases {
-		if !checker.isStale(r.dir, tc.from, tc.to) {
+		if !checker.isStale(r.dir, proof.KindTests, tc.from, tc.to) {
 			t.Errorf("%s: isStale = false, want true", tc.name)
 		}
-		if _, ok := checker.cache[staleKey{r.dir, tc.from, tc.to}]; ok {
+		if _, ok := checker.cache[staleKey{r.dir, proof.KindTests, tc.from, tc.to}]; ok {
 			t.Errorf("%s: invalid sha result was cached", tc.name)
 		}
 	}
 	// --end-of-options guards git even if validation is bypassed.
-	if _, err := proof.CodeChanged(r.dir, evil, r.code); err == nil {
+	if _, err := proof.CodeChanged(r.dir, proof.KindTests, evil, r.code); err == nil {
 		t.Error("CodeChanged with an option sha succeeded, want an error")
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatalf("git wrote %s (stat err %v)", out, err)
 	}
-	if checker.isStale(r.dir, r.code[:7], r.docs) {
+	if checker.isStale(r.dir, proof.KindTests, r.code[:7], r.docs) {
 		t.Error("abbreviated sha before a docs-only commit reported stale")
 	}
 }
@@ -157,8 +157,27 @@ func TestStaleCheckerCountsCodeRenamedToMarkdown(t *testing.T) {
 	renamed := runGit(t, r.dir, "rev-parse", "HEAD")
 
 	checker := &staleChecker{cache: map[staleKey]bool{}}
-	if !checker.isStale(r.dir, r.codeMore, renamed) {
+	if !checker.isStale(r.dir, proof.KindTests, r.codeMore, renamed) {
 		t.Error("renaming code to markdown left proof current")
+	}
+}
+
+// TestStaleCheckerJudgesByKind applies the proof kind's rule and caches
+// each kind's answer apart: a commit of only a test leaves a screenshot
+// current and makes the test results stale.
+func TestStaleCheckerJudgesByKind(t *testing.T) {
+	t.Parallel()
+	r := newProofRepo(t)
+	test := commitFiles(t, r.dir, map[string]string{"main_test.go": "package main\n"})
+	checker := &staleChecker{cache: map[staleKey]bool{}}
+	if checker.isStale(r.dir, proof.KindScreenshot, r.codeMore, test) {
+		t.Error("a test-only commit made a screenshot stale")
+	}
+	if !checker.isStale(r.dir, proof.KindTests, r.codeMore, test) {
+		t.Error("a test-only commit left the test results current")
+	}
+	if checker.isStale(r.dir, proof.KindScreenshot, r.codeMore, test) {
+		t.Error("the screenshot's cached answer took the test results'")
 	}
 }
 

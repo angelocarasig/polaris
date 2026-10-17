@@ -209,6 +209,7 @@ func TestTutorAndLearnContracts(t *testing.T) {
 			"**At most 5 rounds.**", "--blocked",
 			`polaris agent merge $S`, "the exact command and its output",
 			`R="$(dirname "$POLARIS_BRIEF")/report.md"`, "**no_live_agents:**",
+			"**Reopened by the driver:**",
 		},
 		"learn/SKILL.md": {
 			"**Do exactly what your instructions say, in their order, and nothing more.**",
@@ -217,6 +218,7 @@ func TestTutorAndLearnContracts(t *testing.T) {
 			"the exact command and its output", "polaris agent report --summary",
 			"\"It would be a larger change\"", "--blocked",
 			"apply exactly those corrections",
+			"**A merge conflict:**", "merge the order branch into yours",
 			`R="$(dirname "$POLARIS_BRIEF")/report.md"`, "never inside your worktree, and never commit it",
 		},
 	}

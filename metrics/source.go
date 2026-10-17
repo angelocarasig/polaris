@@ -70,6 +70,26 @@ type Source struct {
 	running bool
 	prs     []github.MergedPR
 	prsAt   time.Time
+	// stop is the worker's context, which Close cancels; closed stops new
+	// workers starting, and worker is the one running.
+	stop   context.Context
+	cancel context.CancelFunc
+	closed bool
+	worker sync.WaitGroup
+}
+
+// Close stops the background worker: it cancels the measurement running,
+// killing the comment check's processes, and returns once the worker has
+// stopped. Reports after Close serve what was measured and start nothing.
+func (s *Source) Close() {
+	s.mu.Lock()
+	s.closed = true
+	cancel := s.cancel
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	s.worker.Wait()
 }
 
 // sample is what a month-end commit measured, part by part, as kept in
@@ -190,9 +210,13 @@ func (s *Source) collect(ends []MonthSHA, report *Report) {
 			}
 		}
 	}
-	if len(s.queue) > 0 && !s.running {
+	if len(s.queue) > 0 && !s.running && !s.closed {
+		if s.stop == nil {
+			s.stop, s.cancel = context.WithCancel(context.Background())
+		}
 		s.running = true
-		go s.work()
+		s.worker.Add(1)
+		go s.work(s.stop)
 	}
 }
 
@@ -224,11 +248,13 @@ func (s *Source) missing(sha, key string) []string {
 
 // work measures queued commits one by one, the fast parts first, without
 // holding s.mu while git or the comment check runs, and keeps each part as
-// it is measured.
-func (s *Source) work() {
+// it is measured. It stops when stop ends; a part cut short then is not a
+// failure, and is measured after the next start.
+func (s *Source) work(stop context.Context) {
+	defer s.worker.Done()
 	for {
 		s.mu.Lock()
-		if len(s.queue) == 0 {
+		if len(s.queue) == 0 || stop.Err() != nil {
 			s.running = false
 			s.mu.Unlock()
 			return
@@ -241,9 +267,12 @@ func (s *Source) work() {
 		s.mu.Unlock()
 
 		for _, part := range parts {
-			ctx, cancel := context.WithTimeout(context.Background(), measureTimeout)
+			ctx, cancel := context.WithTimeout(stop, measureTimeout)
 			update, err := s.measure(ctx, sha, part, key)
 			cancel()
+			if stop.Err() != nil {
+				break
+			}
 			s.mu.Lock()
 			if err != nil {
 				if s.failed[sha] == nil {
