@@ -119,6 +119,7 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 			handles:     map[state.AgentRef]*agentHandle{},
 			retiring:    map[string]*retiringSession{},
 			keptDirty:   map[string]string{},
+			keptLogged:  map[string]string{},
 			orphans:     map[string]time.Time{},
 			resumeLater: map[state.AgentRef]*agentHandle{},
 		},

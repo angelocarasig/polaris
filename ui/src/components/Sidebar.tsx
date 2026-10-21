@@ -518,7 +518,7 @@ export function Sidebar() {
       <ProjectLinks trackerUrl={snapshot.links.tracker_url} repoUrl={snapshot.links.repo_url} />
 
       <div className="sidebar-footer">
-        <span className="footer-label">Session Cost</span>
+        <span className="footer-label">Total Cost</span>
         <span className="footer-value">{formatCost(snapshot.total_cost_usd)}</span>
       </div>
     </aside>

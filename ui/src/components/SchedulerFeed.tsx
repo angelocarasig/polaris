@@ -137,16 +137,20 @@ export function SchedulerFeed() {
           {schedulerSession && <span className="feed-badge">{schedulerSession.model}</span>}
         </div>
         <div className="feed-actions">
-          <span
-            style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: 12,
-              fontVariantNumeric: "tabular-nums",
-              color: "var(--fg-subtle)",
-            }}
-          >
-            {formatCost(snapshot.total_cost_usd)}
-          </span>
+          {schedulerSession && (
+            <span
+              style={{
+                fontFamily: "var(--font-mono)",
+                fontSize: 12,
+                fontVariantNumeric: "tabular-nums",
+                color: "var(--fg-subtle)",
+              }}
+            >
+              {formatCost(
+                snapshot.session_costs[schedulerSession.id] ?? schedulerSession.total_cost_usd,
+              )}
+            </span>
+          )}
           <button
             type="button"
             className="feed-action-btn stop-btn"

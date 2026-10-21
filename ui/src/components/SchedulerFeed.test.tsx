@@ -35,6 +35,26 @@ describe("SchedulerFeed", () => {
     expect(screen.getByText("Scheduler")).toBeInTheDocument();
   });
 
+  it("shows the scheduler session's own cost in its header, not the total", () => {
+    const scheduler = buildSession({
+      id: "schedule-1",
+      task_key: "schedule",
+      status: "running",
+      total_cost_usd: 0.44,
+    });
+    mockSnapshot = buildSnapshot({
+      sessions: [scheduler],
+      active: [scheduler],
+      total_cost_usd: 6.59,
+      session_costs: { "schedule-1": 0.44, "7-driver": 1.17 },
+    });
+
+    render(<SchedulerFeed />);
+
+    expect(screen.getByText("$0.44")).toBeInTheDocument();
+    expect(screen.queryByText("$6.59")).not.toBeInTheDocument();
+  });
+
   it("renders empty state when no scheduler session", () => {
     render(<SchedulerFeed />);
     expect(screen.getByText(/The scheduler starts when you run/)).toBeInTheDocument();

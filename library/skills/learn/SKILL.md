@@ -26,6 +26,8 @@ Run every check the instructions name, in your worktree. Then write your report 
 - each step: done (its commit) or not, and why
 - each check: the exact command and its output
 
+**Before you report, commit every change:** `git status --porcelain` must print nothing. Your teacher merges your branch, not your worktree, so an uncommitted change is lost work. Polaris refuses a report while your worktree has uncommitted changes, naming them; with `--blocked` it takes the report as is.
+
 Register it with `polaris agent report --summary "$R"`.
 
 ## Corrections

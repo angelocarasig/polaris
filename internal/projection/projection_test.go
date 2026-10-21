@@ -420,6 +420,47 @@ func TestWriteProjectionFilesAtomicWriteLeavesNoTempFiles(t *testing.T) {
 	}
 }
 
+// TestWriteProjectionFilesLeavesUnchangedFilesAlone writes nothing when a
+// file's bytes would not change. orders.json wakes the loop when written,
+// so rewriting it with the same state on every cycle made the loop wake
+// itself without end; a changed state is still written.
+func TestWriteProjectionFilesLeavesUnchangedFilesAlone(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	s := fixtureStateForProjection()
+	modeState := mode.ModeState{EffectiveMode: state.RunModeAuto, Epoch: 1}
+	if err := WriteProjectionFiles(dir, mustProject(t, s, modeState)); err != nil {
+		t.Fatal(err)
+	}
+	stat := func(name string) os.FileInfo {
+		t.Helper()
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+	orders, marker := stat(ordersFileName), stat(stateFileName)
+	if err := WriteProjectionFiles(dir, mustProject(t, s, modeState)); err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(orders, stat(ordersFileName)) || !os.SameFile(marker, stat(stateFileName)) {
+		t.Fatal("an unchanged projection replaced its files")
+	}
+
+	for id, order := range s.Orders {
+		order.Title += " (renamed)"
+		s.Orders[id] = order
+	}
+	if err := WriteProjectionFiles(dir, mustProject(t, s, modeState)); err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(orders, stat(ordersFileName)) {
+		t.Fatal("a changed projection left orders.json as it was")
+	}
+}
+
 func TestComputeDeltaDetectsAddedRemovedAndChangedOrders(t *testing.T) {
 	t.Parallel()
 

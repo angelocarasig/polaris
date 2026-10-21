@@ -135,6 +135,14 @@ describe("Sidebar", () => {
     expect(screen.getByText("Topology")).toBeInTheDocument();
   });
 
+  it("labels the footer cost as the total of every session", () => {
+    mockSnapshot = buildSnapshot({ total_cost_usd: 6.59 });
+    render(<Sidebar />);
+    expect(screen.getByText("Total Cost")).toBeInTheDocument();
+    expect(screen.getByText("$6.59")).toBeInTheDocument();
+    expect(screen.queryByText("Session Cost")).not.toBeInTheDocument();
+  });
+
   it("renders scheduler channel item", () => {
     render(<Sidebar />);
     expect(screen.getByText("Scheduler")).toBeInTheDocument();

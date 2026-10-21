@@ -130,6 +130,7 @@ export function buildSnapshot(overrides?: Partial<Snapshot>): Snapshot {
     events_by_session: {},
     feed_events: [],
     total_cost_usd: 0,
+    session_costs: {},
     mode: "supervised",
     max_concurrency: 4,
     warnings: [],

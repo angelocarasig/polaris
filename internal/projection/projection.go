@@ -1,10 +1,12 @@
 package projection
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -76,7 +78,7 @@ func WriteProjectionFiles(dir string, bundle ProjectionBundle) error {
 	if err != nil {
 		return fmt.Errorf("encode orders projection: %w", err)
 	}
-	if err := filex.WriteFileAtomic(ordersPath, append(ordersData, '\n')); err != nil {
+	if err := writeIfChanged(ordersPath, append(ordersData, '\n')); err != nil {
 		return fmt.Errorf("write projected orders file: %w", err)
 	}
 
@@ -87,11 +89,22 @@ func WriteProjectionFiles(dir string, bundle ProjectionBundle) error {
 	if err != nil {
 		return fmt.Errorf("encode state marker projection: %w", err)
 	}
-	if err := filex.WriteFileAtomic(statePath, append(stateData, '\n')); err != nil {
+	if err := writeIfChanged(statePath, append(stateData, '\n')); err != nil {
 		return fmt.Errorf("write projected state marker file: %w", err)
 	}
 
 	return nil
+}
+
+// writeIfChanged writes data to path atomically unless path already holds
+// exactly data. The loop writes its projection at the end of every cycle,
+// and a write to orders.json wakes the loop: writing unchanged bytes would
+// start a cycle that writes them again, without end.
+func writeIfChanged(path string, data []byte) error {
+	if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, data) {
+		return nil
+	}
+	return filex.WriteFileAtomic(path, data)
 }
 
 // ComputeHash returns a deterministic SHA-256 hash of projection content.
@@ -321,6 +334,12 @@ func projectStageStatus(status state.StageLifecycleStatus) string {
 	return string(status)
 }
 
+// CloneOrders deep-copies orders, every field of each: the loop publishes
+// its state and hands each reader its own copy.
+func CloneOrders(orders []OrderProjection) []OrderProjection {
+	return cloneOrderProjections(orders)
+}
+
 func cloneOrderProjections(orders []OrderProjection) []OrderProjection {
 	if len(orders) == 0 {
 		return []OrderProjection{}
@@ -336,6 +355,7 @@ func cloneOrderProjections(orders []OrderProjection) []OrderProjection {
 					stageClone.Extra[key] = append(json.RawMessage(nil), value...)
 				}
 			}
+			stageClone.EarlierAttempts = append([]AttemptProjection(nil), stage.EarlierAttempts...)
 			stageCopy = append(stageCopy, stageClone)
 		}
 		cloned = append(cloned, OrderProjection{
@@ -358,6 +378,7 @@ func cloneDelivery(delivery *state.OrderDeliveryNode) *state.OrderDeliveryNode {
 		return nil
 	}
 	out := *delivery
+	out.ProofLinks = append([]state.ProofLink(nil), delivery.ProofLinks...)
 	return &out
 }
 

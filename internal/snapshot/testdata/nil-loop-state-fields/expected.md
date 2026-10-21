@@ -21,6 +21,7 @@ source_hash: 752b99984aad2c64ccf6701edac5616d4bc51f0f548d4640709f8cabbd395a2b
   "events_by_session": {},
   "feed_events": [],
   "total_cost_usd": 0,
+  "session_costs": {},
   "mode": "",
   "max_concurrency": 0,
   "warnings": null,

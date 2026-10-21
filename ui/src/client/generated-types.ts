@@ -58,7 +58,16 @@ export interface Snapshot {
   action_needed: string[];
   events_by_session: { [key: string]: EventLine[] };
   feed_events: FeedEvent[];
+  /**
+   * TotalCostUSD sums SessionCosts: every session the snapshot knows.
+   */
   total_cost_usd: number /* float64 */;
+  /**
+   * SessionCosts is, by session ID, the cost of every session the
+   * snapshot knows: live cooks, finished ones, and each order's stage
+   * attempts, driver and agent attempts. Never nil.
+   */
+  session_costs: { [key: string]: number /* float64 */ };
   mode: string;
   max_concurrency: number /* int */;
   warnings: string[];

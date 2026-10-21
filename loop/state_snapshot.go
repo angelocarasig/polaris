@@ -9,7 +9,6 @@ import (
 	"github.com/angelocarasig/polaris/internal/mode"
 	"github.com/angelocarasig/polaris/internal/projection"
 	"github.com/angelocarasig/polaris/internal/reducer"
-	canonstate "github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/stringx"
 	"github.com/angelocarasig/polaris/mise"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
@@ -37,7 +36,6 @@ type LoopState struct {
 	RecentHistory  []mise.HistoryItem      `json:"recent_history"`
 	Status         string                  `json:"status"`
 	ActiveSummary  mise.ActiveSummary      `json:"active_summary"`
-	TotalCostUSD   float64                 `json:"total_cost_usd"`
 	MaxConcurrency int                     `json:"max_concurrency"`
 	Warnings       []string                `json:"warnings"`
 	// Tracker is the tracker new issues are filed in.
@@ -199,13 +197,12 @@ func (l *Loop) buildLoopStateSnapshot() *LoopState {
 		projected = bundle.SnapshotView
 	}
 	activeCooks := make([]CookSummary, 0, len(l.cooks.activeCooksByOrder)+1)
-	totalCost := 0.0
 	for _, cook := range l.cooks.activeCooksByOrder {
-		l.appendActiveCookSummary(&activeCooks, &totalCost, cook)
+		l.appendActiveCookSummary(&activeCooks, cook)
 	}
 	// Bootstrap sessions are tracked separately from activeCooksByOrder but
 	// still need to appear in snapshots so the UI can route to the live actor.
-	l.appendActiveCookSummary(&activeCooks, &totalCost, l.bootstrapInFlight)
+	l.appendActiveCookSummary(&activeCooks, l.bootstrapInFlight)
 	sort.Slice(activeCooks, func(i, j int) bool {
 		return activeCooks[i].SessionID < activeCooks[j].SessionID
 	})
@@ -217,7 +214,6 @@ func (l *Loop) buildLoopStateSnapshot() *LoopState {
 		RecentHistory:  l.snapshotRecentHistory(),
 		Status:         string(l.state),
 		ActiveSummary:  l.snapshotActiveSummary(),
-		TotalCostUSD:   totalCost,
 		MaxConcurrency: l.config.Concurrency.MaxConcurrency,
 		Warnings:       append(append([]string(nil), l.lastMiseWarnings...), l.keptWorktreeWarnings()...),
 		Tracker:        l.trackerInfo(),
@@ -227,12 +223,11 @@ func (l *Loop) buildLoopStateSnapshot() *LoopState {
 	}
 }
 
-func (l *Loop) appendActiveCookSummary(activeCooks *[]CookSummary, totalCost *float64, cook *cookHandle) {
+func (l *Loop) appendActiveCookSummary(activeCooks *[]CookSummary, cook *cookHandle) {
 	if cook == nil || cook.session == nil {
 		return
 	}
 	sessionCost := cook.session.TotalCost()
-	*totalCost += sessionCost
 	runtime := cook.dispatchedRuntime
 	if runtime == "" {
 		runtime = cook.stage.Runtime
@@ -253,51 +248,16 @@ func (l *Loop) appendActiveCookSummary(activeCooks *[]CookSummary, totalCost *fl
 	})
 }
 
-// cloneDelivery deep-copies an order's delivery state for a published
-// snapshot.
-func cloneDelivery(d *canonstate.OrderDeliveryNode) *canonstate.OrderDeliveryNode {
-	if d == nil {
-		return nil
-	}
-	clone := *d
-	clone.ProofLinks = append([]canonstate.ProofLink(nil), d.ProofLinks...)
-	return &clone
-}
-
+// cloneLoopState copies state for one reader. The projection is copied
+// whole, then its slices deep: listing fields here dropped each order's
+// driver and agents and the simulator pool once.
 func cloneLoopState(state LoopState) LoopState {
 	cloned := state
-	cloned.Projection = projection.SnapshotView{
-		Orders:         make([]projection.OrderProjection, 0, len(state.Projection.Orders)),
-		ActiveOrderIDs: append([]string(nil), state.Projection.ActiveOrderIDs...),
-		ActionNeeded:   append([]string(nil), state.Projection.ActionNeeded...),
-		Mode:           state.Projection.Mode,
-		ModeEpoch:      state.Projection.ModeEpoch,
-		SchemaVersion:  state.Projection.SchemaVersion,
-		LastEventID:    state.Projection.LastEventID,
-		GeneratedAt:    state.Projection.GeneratedAt,
-	}
-	for _, order := range state.Projection.Orders {
-		stageCopy := make([]projection.StageProjection, 0, len(order.Stages))
-		for _, stage := range order.Stages {
-			stageClone := stage
-			if stage.Extra != nil {
-				stageClone.Extra = make(map[string]json.RawMessage, len(stage.Extra))
-				for key, value := range stage.Extra {
-					stageClone.Extra[key] = append(json.RawMessage(nil), value...)
-				}
-			}
-			stageCopy = append(stageCopy, stageClone)
-		}
-		cloned.Projection.Orders = append(cloned.Projection.Orders, projection.OrderProjection{
-			ID:        order.ID,
-			Title:     order.Title,
-			Plan:      append([]string(nil), order.Plan...),
-			Rationale: order.Rationale,
-			Status:    order.Status,
-			Stages:    stageCopy,
-			Delivery:  cloneDelivery(order.Delivery),
-		})
-	}
+	cloned.Projection = state.Projection
+	cloned.Projection.Orders = projection.CloneOrders(state.Projection.Orders)
+	cloned.Projection.ActiveOrderIDs = append([]string(nil), state.Projection.ActiveOrderIDs...)
+	cloned.Projection.ActionNeeded = append([]string(nil), state.Projection.ActionNeeded...)
+	cloned.Projection.Simulators = state.Projection.Simulators.Clone()
 	cloned.ActiveCooks = append([]CookSummary(nil), state.ActiveCooks...)
 	cloned.RecentHistory = append([]mise.HistoryItem(nil), state.RecentHistory...)
 	cloned.Warnings = append([]string(nil), state.Warnings...)

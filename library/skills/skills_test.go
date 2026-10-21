@@ -220,6 +220,8 @@ func TestTutorAndLearnContracts(t *testing.T) {
 			"apply exactly those corrections",
 			"**A merge conflict:**", "merge the order branch into yours",
 			`R="$(dirname "$POLARIS_BRIEF")/report.md"`, "never inside your worktree, and never commit it",
+			"**Before you report, commit every change:** `git status --porcelain` must print nothing",
+			"Polaris refuses a report while your worktree has uncommitted changes",
 		},
 	}
 	for path, needles := range want {

@@ -36,8 +36,10 @@ type fakeWorktree struct {
 	commits map[string][]string
 	// dirty names worktrees whose stages leave changes to commit. Other
 	// worktrees have nothing to commit.
-	dirty     map[string]bool
-	commitErr error
+	dirty map[string]bool
+	// dirtyFiles, when set for a dirty worktree, is what Status lists.
+	dirtyFiles map[string][]string
+	commitErr  error
 	// sanitized records SanitizeMessages calls as "name@branch:exclude,...".
 	sanitized []string
 	// root, when set, makes Create add the worktree directory under it, so
@@ -167,6 +169,9 @@ func (f *fakeWorktree) IsAncestor(_, ancestor, _ string) (bool, error) {
 // Status reports a dirty worktree as having one changed file.
 func (f *fakeWorktree) Status(name string) ([]string, error) {
 	if f.dirty[name] {
+		if files, ok := f.dirtyFiles[name]; ok {
+			return files, nil
+		}
 		return []string{"changed.swift"}, nil
 	}
 	return nil, nil

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -629,6 +630,79 @@ func (e orderWorktreeEnv) driveSession(t *testing.T) *mockSession {
 		t.Fatal("no drive stage session")
 	}
 	return drive
+}
+
+// TestReportRefusesUncommittedSubBranchWork refuses a done report from an
+// agent whose own sub-branch worktree has uncommitted changes: its merge
+// would leave them behind, and nobody else commits in that worktree. The
+// message names the files and says to commit them. A blocked report is
+// taken: the agent stopped part-way, and its teacher reads the worktree.
+func TestReportRefusesUncommittedSubBranchWork(t *testing.T) {
+	env := newAgentEnv(t)
+	env.wt.root = env.loop.projectDir
+	env.spawn(t, "a", "sub")
+	env.cycle(t)
+	name := orderWorktreeName("42") + "--a"
+	env.wt.dirty = map[string]bool{name: true}
+	env.wt.dirtyFiles = map[string][]string{name: {"cmd/web/index.html"}}
+
+	ack := env.control(t, ControlCommand{Action: "agent-report", OrderID: "42", AgentID: "a", ReportPath: "/r/a.md"})
+	if ack.Status != "error" || !strings.Contains(ack.Message, "cmd/web/index.html") || !strings.Contains(ack.Message, "commit") {
+		t.Fatalf("report with uncommitted work = %s %q; want it refused, naming the file and saying to commit", ack.Status, ack.Message)
+	}
+	if got := env.agent(t, "a").ReportPath; got != "" {
+		t.Fatalf("refused report recorded as %q", got)
+	}
+	if ack := env.control(t, ControlCommand{ID: "blocked", Action: "agent-report", OrderID: "42", AgentID: "a", ReportPath: "/r/a-blocked.md", Blocked: true}); ack.Status != "ok" {
+		t.Fatalf("blocked report with uncommitted work: %s", ack.Message)
+	}
+	env.wt.dirty = nil
+	if ack := env.control(t, ControlCommand{ID: "clean", Action: "agent-report", OrderID: "42", AgentID: "a", ReportPath: "/r/a.md"}); ack.Status != "ok" {
+		t.Fatalf("report once committed: %s", ack.Message)
+	}
+}
+
+// TestKeptWorktreeWarnsOncePerChange warns about a done agent's dirty
+// worktree only once its order has ended, as designed: while the order is
+// active, its teacher or driver may still reopen the agent to commit. It
+// warns once for each set of changes, not on every cycle.
+func TestKeptWorktreeWarnsOncePerChange(t *testing.T) {
+	env := newAgentEnv(t)
+	env.wt.root = env.loop.projectDir
+	var logs lockedBuffer
+	env.loop.logger = slog.New(slog.NewTextHandler(&logs, nil))
+	env.spawn(t, "a", "sub")
+	env.cycle(t)
+	name := orderWorktreeName("42") + "--a"
+	_, session := env.agentCall(t, "a")
+	env.report(t, "a")
+	session.complete("completed")
+	env.wt.dirty = map[string]bool{name: true}
+	env.wt.dirtyFiles = map[string][]string{name: {"cmd/web/index.html"}}
+	warnings := func() int { return logs.count("agent worktree kept") }
+	for range 3 {
+		env.cycle(t)
+	}
+	if n := warnings(); n != 0 {
+		t.Fatalf("warned %d times about a done agent's dirty worktree in an active order; want none", n)
+	}
+
+	if err := env.loop.emitOrderEvent(ingest.EventOrderCancelled, map[string]any{"order_id": "42"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		env.cycle(t)
+	}
+	if n := warnings(); n != 1 {
+		t.Fatalf("warned %d times over 3 cycles of an ended order; want once", n)
+	}
+	env.wt.dirtyFiles[name] = []string{"cmd/web/index.html", "cmd/web/app.js"}
+	for range 3 {
+		env.cycle(t)
+	}
+	if n := warnings(); n != 2 {
+		t.Fatalf("warned %d times once the changes grew; want once more, 2 in all", n)
+	}
 }
 
 // TestFinishedAgentWorktreesAreRemoved removes a sub-branch worktree once

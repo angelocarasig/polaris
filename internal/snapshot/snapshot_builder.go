@@ -23,6 +23,7 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 	active := make([]Session, 0, len(state.ActiveCooks))
 	recent := make([]Session, 0, len(state.RecentHistory))
 	projected := state.Projection
+	costs := sessionCosts(runtimeDir, state.ActiveCooks, state.RecentHistory, projected.Orders)
 
 	reader := event.NewEventReader(runtimeDir)
 	for _, cook := range state.ActiveCooks {
@@ -45,7 +46,7 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 			LastActivity:    now.UTC(),
 			WorktreeName:    cook.WorktreeName,
 			TaskKey:         cook.TaskKey,
-			TotalCostUSD:    cook.TotalCostUSD,
+			TotalCostUSD:    costs[cook.SessionID],
 			DurationSeconds: int64(now.Sub(cook.StartedAt).Seconds()),
 			RemoteHost:      remoteHost,
 		}
@@ -61,6 +62,7 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 			Status:       stringx.Normalize(item.Status),
 			LastActivity: item.CompletedAt,
 			TaskKey:      item.TaskKey,
+			TotalCostUSD: costs[item.SessionID],
 		}
 		sessions = append(sessions, session)
 		recent = append(recent, session)
@@ -159,7 +161,8 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 		ActionNeeded:    nonNilStrings(projected.ActionNeeded),
 		EventsBySession: map[string][]EventLine{},
 		FeedEvents:      nonNilFeedEvents(feedEvents),
-		TotalCostUSD:    state.TotalCostUSD,
+		TotalCostUSD:    totalCost(costs),
+		SessionCosts:    costs,
 		Mode:            projected.Mode,
 		MaxConcurrency:  state.MaxConcurrency,
 		Tracker:         TrackerView{Provider: state.Tracker.Provider, Label: state.Tracker.Label},

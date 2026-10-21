@@ -428,6 +428,7 @@ func TestLoadSnapshotFromLoopState(t *testing.T) {
 				WorktreeName: "order-1-0-execute",
 				DisplayName:  "Cook Alpha",
 				Status:       "running",
+				TotalCostUSD: 1.23,
 			},
 		},
 		RecentHistory: []mise.HistoryItem{
@@ -453,7 +454,6 @@ func TestLoadSnapshotFromLoopState(t *testing.T) {
 			ActionNeeded:   []string{"check order-1"},
 			Mode:           "auto",
 		},
-		TotalCostUSD:   1.23,
 		MaxConcurrency: 4,
 	}
 

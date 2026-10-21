@@ -51,7 +51,12 @@ type Snapshot struct {
 	ActionNeeded    []string               `json:"action_needed"`
 	EventsBySession map[string][]EventLine `json:"events_by_session"`
 	FeedEvents      []FeedEvent            `json:"feed_events"`
-	TotalCostUSD    float64                `json:"total_cost_usd"`
+	// TotalCostUSD sums SessionCosts: every session the snapshot knows.
+	TotalCostUSD float64 `json:"total_cost_usd"`
+	// SessionCosts is, by session ID, the cost of every session the
+	// snapshot knows: live cooks, finished ones, and each order's stage
+	// attempts, driver and agent attempts. Never nil.
+	SessionCosts map[string]float64 `json:"session_costs"`
 
 	Mode           string   `json:"mode"`
 	MaxConcurrency int      `json:"max_concurrency"`

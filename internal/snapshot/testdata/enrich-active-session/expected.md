@@ -79,7 +79,10 @@ source_hash: 57fa65db1376e4f3813f5ae58f7895a0d75bf3634c3e3f8e736b6fef676ba09d
   "action_needed": [],
   "events_by_session": {},
   "feed_events": [],
-  "total_cost_usd": 0,
+  "total_cost_usd": 0.12,
+  "session_costs": {
+    "cook-active": 0.12
+  },
   "mode": "",
   "max_concurrency": 0,
   "warnings": null,

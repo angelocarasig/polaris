@@ -23,11 +23,14 @@ function statusColor(status: string): string {
 
 function AgentHeader({
   session,
+  cost,
   issueKey,
   onStopAll,
   isPending,
 }: {
   session: Session;
+  // The session's own cost, finished or live.
+  cost: number;
   // The issue the session works on, linked back to its page.
   issueKey: string | undefined;
   onStopAll: () => void;
@@ -64,7 +67,7 @@ function AgentHeader({
             color: "var(--fg-subtle)",
           }}
         >
-          {formatCost(session.total_cost_usd)}
+          {formatCost(cost)}
         </span>
         <button
           type="button"
@@ -184,6 +187,7 @@ export function AgentFeed({
     <>
       <AgentHeader
         session={session}
+        cost={snapshot.session_costs[sessionId] ?? session.total_cost_usd}
         issueKey={!embedded && orderForSession?.delivery ? cardKey(orderForSession) : undefined}
         onStopAll={handleStopAll}
         isPending={isControlPending}
