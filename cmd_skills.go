@@ -143,6 +143,10 @@ func runSkillsInstall(out io.Writer, src, dest string) error {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", dest, err)
 	}
+	removed, err := removeDeadSkillLinks(out, src, dest)
+	if err != nil {
+		return err
+	}
 	linked := 0
 	for _, l := range links {
 		if l.exists {
@@ -154,8 +158,42 @@ func runSkillsInstall(out io.Writer, src, dest string) error {
 		fmt.Fprintf(out, "linked %s -> %s\n", l.link, l.target)
 		linked++
 	}
-	fmt.Fprintf(out, "%d linked, %d already linked, in %s\n", linked, len(links)-linked, dest)
+	fmt.Fprintf(out, "%d linked, %d already linked, %d removed, in %s\n", linked, len(links)-linked, removed, dest)
 	return nil
+}
+
+// removeDeadSkillLinks removes the links in dest that an install made into
+// src, the library, whose skill folder is gone: deleted from the library
+// since. Each removal is reported. A link to anywhere else, dead or not,
+// and every real file or folder are not the install's, and stay.
+func removeDeadSkillLinks(out io.Writer, src, dest string) (int, error) {
+	entries, err := os.ReadDir(dest)
+	if err != nil {
+		return 0, fmt.Errorf("read %s: %w", dest, err)
+	}
+	removed := 0
+	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink == 0 {
+			continue
+		}
+		link := filepath.Join(dest, entry.Name())
+		target, err := os.Readlink(link)
+		if err != nil {
+			return removed, fmt.Errorf("read link %s: %w", link, err)
+		}
+		if filepath.Dir(target) != src {
+			continue
+		}
+		if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err := os.Remove(link); err != nil {
+			return removed, fmt.Errorf("remove %s: %w", link, err)
+		}
+		fmt.Fprintf(out, "removed %s: its skill %s is gone from the library\n", link, target)
+		removed++
+	}
+	return removed, nil
 }
 
 func newSkillsListCmd(app *App) *cobra.Command {

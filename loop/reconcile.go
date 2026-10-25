@@ -262,12 +262,13 @@ func (l *Loop) resetStagesWithoutSession(reason string) (bool, error) {
 
 // reconcileFailedOrders archives failed orders with order_archived and stores
 // summaries so the scheduler can decide whether to re-queue the work. The
-// schedule order is kept, and so are orders with a branch: they keep it,
-// their PR and tracker link, and resume on the same branch through requeue.
+// schedule order is kept, and so are orders with delivery work (a branch or
+// a PR): they keep it and their tracker link, and resume on the same branch
+// through requeue.
 func (l *Loop) reconcileFailedOrders() error {
 	var failures []reconciledFailure
 	for _, order := range canonicalOrdersBySequence(l.canonical) {
-		if order.Status != state.OrderFailed || reducer.HasOrderBranch(order) {
+		if order.Status != state.OrderFailed || order.HasDeliveryWork() {
 			continue
 		}
 		if strings.EqualFold(strings.TrimSpace(order.OrderID), scheduleOrderID) {

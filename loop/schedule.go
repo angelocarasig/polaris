@@ -13,6 +13,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/schemadoc"
+	"github.com/angelocarasig/polaris/internal/state"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
@@ -375,25 +376,34 @@ func buildOrderTaskTypesPrompt(taskTypes []TaskType) string {
 	return b.String()
 }
 
-// rescheduleForChefPrompt replaces every order with a fresh schedule order
-// that carries the chef's prompt. It changes nothing when that schedule order
-// is already the only order and hasn't started.
+// rescheduleForChefPrompt replaces the orders nothing is lost with by a
+// fresh schedule order that carries the chef's prompt: the schedule order
+// itself, and orders that never started and have no branch or PR. Every
+// other order (in review, landing, delivered or started) is kept as it is,
+// as the registry audit keeps them. It changes nothing when the schedule
+// order is already that one, unstarted, and nothing else is replaceable.
 func (l *Loop) rescheduleForChefPrompt(prompt string) error {
 	next := scheduleOrder(l.config, prompt)
 	if err := l.ensureCanonicalLoaded(); err != nil {
 		return err
 	}
-	visible := legacyOrdersView(l.canonical).Orders
-	if len(visible) == 1 && len(l.canonical.Orders) == 1 &&
-		reflect.DeepEqual(orderCreatedPayload(visible[0], l.registry), orderCreatedPayload(next, l.registry)) {
-		return nil
-	}
-
-	ids := make([]string, 0, len(l.canonical.Orders))
-	for id := range l.canonical.Orders {
-		ids = append(ids, id)
+	var ids []string
+	for id, order := range l.canonical.Orders {
+		if id == scheduleOrderID || replaceableForChefPrompt(order) {
+			ids = append(ids, id)
+		}
 	}
 	slices.Sort(ids)
+	if len(ids) == 1 && ids[0] == scheduleOrderID && !orderStarted(l.canonical.Orders[scheduleOrderID]) {
+		if current, ok := legacyOrderView(l.canonical, scheduleOrderID); ok &&
+			reflect.DeepEqual(orderCreatedPayload(current, l.registry), orderCreatedPayload(next, l.registry)) {
+			return nil
+		}
+	}
+	if kept := len(l.canonical.Orders) - len(ids); kept > 0 {
+		l.logger.Info("chef prompt reschedules; started and delivered orders kept", "replaced", ids, "kept", kept)
+	}
+
 	for _, id := range ids {
 		if err := l.emitOrderEvent(ingest.EventOrderRemoved, reducer.OrderRemovedPayload{
 			OrderID: id,
@@ -406,6 +416,16 @@ func (l *Loop) rescheduleForChefPrompt(prompt string) error {
 		return err
 	}
 	return l.writeProjectionState()
+}
+
+// replaceableForChefPrompt reports an order a chef prompt may replace:
+// one that never started and has no branch or PR, so nothing is lost
+// with it. In-review and landing orders never are.
+func replaceableForChefPrompt(order state.OrderNode) bool {
+	if order.Status == state.OrderInReview || order.Status == state.OrderLanding {
+		return false
+	}
+	return !orderStarted(order) && !order.HasDeliveryWork()
 }
 
 func ordersSchemaPrompt() string {

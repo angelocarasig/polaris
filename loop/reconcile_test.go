@@ -10,6 +10,7 @@ import (
 
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/paths"
+	canonstate "github.com/angelocarasig/polaris/internal/state"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
 )
 
@@ -96,6 +97,46 @@ func TestReconcileFailedOrdersArchivesAndSummarizes(t *testing.T) {
 	}
 	if f.TaskKey != "execute" {
 		t.Fatalf("failure TaskKey = %q, want %q", f.TaskKey, "execute")
+	}
+}
+
+// TestReconcileFailedOrdersKeepsDeliveryWork keeps a failed order with a
+// branch or only a PR, by the one rule for delivery work: it resumes
+// through requeue, so it is neither archived nor summarized as a failure
+// for the scheduler.
+func TestReconcileFailedOrdersKeepsDeliveryWork(t *testing.T) {
+	projectDir := t.TempDir()
+	runtimeDir := paths.New(projectDir).State
+	if err := os.MkdirAll(filepath.Join(runtimeDir, "sessions"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ordersPath := filepath.Join(runtimeDir, "orders.json")
+	if err := writeOrdersAtomic(ordersPath, OrdersFile{}); err != nil {
+		t.Fatal(err)
+	}
+	l := New(projectDir, "polaris", config.DefaultConfig(), Dependencies{
+		Runtimes: map[string]loopruntime.Runtime{"process": newMockRuntime()},
+		Worktree: &fakeWorktree{}, Tracker: &fakeTracker{}, Mise: &fakeMise{}, Monitor: fakeMonitor{},
+		Registry: testLoopRegistry(), Now: time.Now, OrdersFile: ordersPath,
+	})
+	if err := l.ensureCanonicalLoaded(); err != nil {
+		t.Fatal(err)
+	}
+	failed := []canonstate.StageNode{{TaskKey: "execute", Status: canonstate.StageFailed}}
+	l.canonical.Orders = map[string]canonstate.OrderNode{
+		"branch":  {OrderID: "branch", Status: canonstate.OrderFailed, Stages: failed, Delivery: &canonstate.OrderDeliveryNode{Branch: "polaris/branch"}},
+		"pr-only": {OrderID: "pr-only", Status: canonstate.OrderFailed, Stages: failed, Delivery: &canonstate.OrderDeliveryNode{PRNumber: 5}},
+	}
+	if err := l.reconcileFailedOrders(); err != nil {
+		t.Fatalf("reconcileFailedOrders: %v", err)
+	}
+	for _, id := range []string{"branch", "pr-only"} {
+		if _, ok := l.canonical.Orders[id]; !ok {
+			t.Fatalf("archived %s, a failed order with delivery work", id)
+		}
+	}
+	if len(l.reconciledFailures) != 0 {
+		t.Fatalf("reconciled failures = %+v, want none", l.reconciledFailures)
 	}
 }
 

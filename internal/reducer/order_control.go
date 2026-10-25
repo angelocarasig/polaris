@@ -33,6 +33,10 @@ type OrderCancelledPayload struct {
 // OrderRequeuedPayload is the payload of an order_requeued event.
 type OrderRequeuedPayload struct {
 	OrderID string `json:"order_id"`
+	// PRState is the failed order's PR state as the loop read it from
+	// GitHub (PRStateOpen, PRStateClosed or PRStateMerged); empty when it
+	// has no PR to read.
+	PRState string `json:"pr_state"`
 }
 
 // OrdersReorderedPayload is the payload of an orders_reordered event. The
@@ -187,6 +191,17 @@ func reduceOrderRequeued(current state.State, event ingest.StateEvent) (state.St
 	if order.Status == state.OrderCancelled && HasOrderBranch(order) {
 		return current, nil, nil
 	}
+	// A failed order's PR as GitHub has it: merged leaves nothing to
+	// resume (the loop refuses first); closed requeues it fresh, as a
+	// cancelled order is replaced, so its next run opens a new PR.
+	if order.Status == state.OrderFailed && order.HasDeliveryWork() {
+		switch payload.PRState {
+		case PRStateMerged:
+			return current, nil, nil
+		case PRStateClosed:
+			return requeueFresh(current, order, event), nil, nil
+		}
+	}
 	reset := false
 	for _, stage := range order.Stages {
 		if stage.Status == state.StageFailed || stage.Status == state.StageCancelled {
@@ -214,6 +229,41 @@ func reduceOrderRequeued(current state.State, event ingest.StateEvent) (state.St
 	next.Orders[orderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
+}
+
+// requeueFresh requeues failed, whose PR was closed, as a fresh order, so
+// its next run starts a new branch and PR. Only the scheduler's stages
+// stay, pending with no attempts and numbered from 0: every stage delivery
+// synthesized (land, resolve, rework, proof clones, re-proves) belonged to
+// the closed PR, in whatever review round. It has no driver or agents, and
+// of its delivery only the tracker link, or no delivery when it has none,
+// as a created order. Its queue position and plan are kept.
+func requeueFresh(current state.State, failed state.OrderNode, event ingest.StateEvent) state.State {
+	next := current.Clone()
+	order := next.Orders[failed.OrderID]
+	stages := make([]state.StageNode, 0, len(order.Stages))
+	for _, stage := range order.Stages {
+		if stage.Synthesized {
+			continue
+		}
+		stage.ReviewRound = 0
+		stage.StageIndex = len(stages)
+		stage.Status = state.StagePending
+		stage.Attempts = nil
+		stages = append(stages, stage)
+	}
+	order.Stages = stages
+	order.Driver = nil
+	order.Agents = nil
+	order.Delivery = nil
+	if ref := failed.Delivery.Tracker; strings.TrimSpace(ref.Key) != "" {
+		order.Delivery = &state.OrderDeliveryNode{Tracker: ref}
+	}
+	order.Status = state.OrderPending
+	order.UpdatedAt = event.Timestamp
+	next.Orders[failed.OrderID] = order
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+	return next
 }
 
 func reduceOrdersReordered(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {

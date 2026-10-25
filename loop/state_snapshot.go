@@ -2,6 +2,7 @@ package loop
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"time"
 
@@ -215,7 +216,7 @@ func (l *Loop) buildLoopStateSnapshot() *LoopState {
 		Status:         string(l.state),
 		ActiveSummary:  l.snapshotActiveSummary(),
 		MaxConcurrency: l.config.Concurrency.MaxConcurrency,
-		Warnings:       append(append([]string(nil), l.lastMiseWarnings...), l.keptWorktreeWarnings()...),
+		Warnings:       slices.Concat(l.lastMiseWarnings, l.keptWorktreeWarnings(), l.unresolvedWarnings),
 		Tracker:        l.trackerInfo(),
 		Links:          l.projectLinks(),
 		IssueCreates:   l.issueCreateStatuses(),

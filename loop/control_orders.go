@@ -144,17 +144,28 @@ func (l *Loop) controlSkip(orderID string) error {
 }
 
 // controlRequeue resets an order's failed and cancelled stages to pending.
+// A failed order's PR is read from GitHub first: merged is refused, as
+// there is nothing to resume; closed requeues the order fresh, for a new
+// PR; open resumes it on its branch and PR.
 func (l *Loop) controlRequeue(orderID string) error {
 	orderID = strings.TrimSpace(orderID)
 	if orderID == "" {
 		return fmt.Errorf("requeue requires order_id")
 	}
-	if _, ok, err := l.canonicalOrder(orderID); err != nil {
+	order, ok, err := l.canonicalOrder(orderID)
+	if err != nil {
 		return err
 	} else if !ok {
 		return fmt.Errorf("order %q not found", orderID)
 	}
-	applied, err := l.emitOrderEventApplied(ingest.EventOrderRequeued, reducer.OrderRequeuedPayload{OrderID: orderID})
+	prState, err := l.failedOrderPRState(order)
+	if err != nil {
+		return fmt.Errorf("order %q not requeued: %w", orderID, err)
+	}
+	if prState == reducer.PRStateMerged {
+		return fmt.Errorf("order %q not requeued: its PR #%d merged on GitHub, so there is nothing to resume; schedule new work as a new order", orderID, order.Delivery.PRNumber)
+	}
+	applied, err := l.emitOrderEventApplied(ingest.EventOrderRequeued, reducer.OrderRequeuedPayload{OrderID: orderID, PRState: prState})
 	if err != nil {
 		return err
 	}

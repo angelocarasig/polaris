@@ -81,8 +81,16 @@ func (l *Loop) canonicalOrder(orderID string) (state.OrderNode, bool, error) {
 // emitOrderCreated creates order, or replaces it if its canonical copy is
 // terminal. A create for a live order is a no-op.
 func (l *Loop) emitOrderCreated(order Order) error {
+	return l.emitOrderCreatedOnPR(order, "")
+}
+
+// emitOrderCreatedOnPR creates order, carrying prState, the state of the
+// PR of the failed order it replaces as read from GitHub
+// (failedOrderPRState), so the reducer requeues or replaces it.
+func (l *Loop) emitOrderCreatedOnPR(order Order, prState string) error {
 	payload := orderCreatedPayload(order, l.registry)
 	payload.TrackerRef = l.backlogTrackerRef(payload.OrderID)
+	payload.PRState = prState
 	return l.emitOrderEvent(ingest.EventOrderCreated, payload)
 }
 

@@ -30,7 +30,7 @@ func Commands() []Command {
 		{Name: "status", Short: "Show compact runtime status"},
 		{Name: "skills", Short: "List resolved skills", Subcommands: []Command{
 			{Name: "list", Short: "List all resolved skills"},
-			{Name: "install", Short: "Link the shared skills library into ~/.polaris/skills", Flags: []Flag{
+			{Name: "install", Short: "Link the shared skills library into ~/.polaris/skills, removing links to deleted skills", Flags: []Flag{
 				{Name: "from", Type: "string", Desc: "Skills library to link from (default: <project>/library/skills)"},
 			}},
 			{Name: "path", Short: "Print the folder a skill resolves to"},

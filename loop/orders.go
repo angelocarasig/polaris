@@ -114,10 +114,15 @@ type IncomingOrder struct {
 // promotion is the parsed content of orders-next.json.
 type promotion struct {
 	Orders []IncomingOrder
-	// Promoted reports that orders-next.json existed and was valid.
+	// Promoted reports that orders-next.json existed and was valid. With
+	// no Orders it scheduled nothing, whether the scheduler proposed none
+	// or every one was dropped or refused, and the scheduler cools down.
 	Promoted bool
-	// EmptyPromotion reports that the scheduler proposed no orders at all.
-	EmptyPromotion bool
+	// Unresolved are the incoming stages no skill runs, dropped from the
+	// orders promoted.
+	Unresolved []orderx.UnresolvedStage
+	// Refused say why proposed orders were not promoted (refusedProposal).
+	Refused []string
 }
 
 // consumeOrdersNext reads orders-next.json, normalizes and validates the
@@ -154,7 +159,7 @@ func consumeOrdersNext(nextPath string, canonical state.State, reg taskreg.Regis
 	if err != nil {
 		return reject(err)
 	}
-	emptyPromotion := len(incoming.Orders) == 0
+	unresolved := orderx.UnresolvedStages(incoming, reg)
 
 	normalized, _, err := NormalizeAndValidateOrders(incoming, reg, cfg)
 	if err != nil {
@@ -164,17 +169,40 @@ func consumeOrdersNext(nextPath string, canonical state.State, reg taskreg.Regis
 	normalized, _ = ApplyOrderRoutingDefaults(normalized, reg, cfg)
 
 	orders := make([]IncomingOrder, 0, len(normalized.Orders))
+	var refused []string
 	for _, order := range normalized.Orders {
+		if reason := refusedProposal(canonical, order.ID); reason != "" {
+			refused = append(refused, reason)
+			continue
+		}
 		orders = append(orders, IncomingOrder{
 			Order:  order,
 			Intent: incomingOrderIntent(canonical, order.ID),
 		})
 	}
 	return promotion{
-		Orders:         orders,
-		Promoted:       true,
-		EmptyPromotion: emptyPromotion,
+		Orders:     orders,
+		Promoted:   true,
+		Unresolved: unresolved,
+		Refused:    refused,
 	}, nil
+}
+
+// refusedProposal says why a proposed order may not be promoted, or ""
+// when it may: its ID is a completed order with a branch or PR, which
+// merged, so new work cannot run on it. A failed one is requeued on its
+// branch and PR instead (order_created does), and a cancelled one has
+// nothing open to lose.
+func refusedProposal(canonical state.State, orderID string) string {
+	existing, ok := canonical.Orders[orderID]
+	if !ok || existing.Status != state.OrderCompleted || !existing.HasDeliveryWork() {
+		return ""
+	}
+	what := "branch " + existing.Delivery.Branch
+	if existing.Delivery.PRNumber > 0 {
+		what = fmt.Sprintf("PR #%d", existing.Delivery.PRNumber)
+	}
+	return fmt.Sprintf("order %s is already completed, its %s merged: new work on it needs an order with a new ID, so it was not scheduled", orderID, what)
 }
 
 // incomingOrderIntent creates orders that are unknown or terminal and amends

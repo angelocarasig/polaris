@@ -293,6 +293,10 @@ type Loop struct {
 	schedulePromoted     bool      // set when consumeOrdersNext promotes after a schedule dispatch
 	scheduleNothingUntil time.Time // cooldown: suppress schedule re-spawn until this time
 	lastPromotionError   string    // latest scheduler-output validation issue to inject into next schedule prompt
+	// unresolvedWarnings name the stages the last promotion dropped because
+	// no skill runs them; the snapshot shows them until a promotion drops
+	// none.
+	unresolvedWarnings []string
 	// schedulerWake tracks the unscheduled backlog the live scheduler
 	// session last saw, so a change to it starts a new turn.
 	schedulerWake schedulerWake

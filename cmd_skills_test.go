@@ -138,6 +138,49 @@ func TestSkillsInstallLinksAndIsIdempotent(t *testing.T) {
 	}
 }
 
+// TestSkillsInstallRemovesLinksToDeletedSkills prunes what an earlier
+// install left behind: a link it made into the library whose skill folder
+// was deleted since (as phase 7 deleted execute) is removed, and reported.
+// A dead link into somewhere else and the user's own folders are not its
+// own, and stay.
+func TestSkillsInstallRemovesLinksToDeletedSkills(t *testing.T) {
+	lib := writeLibrary(t, "execute", "schedule")
+	dest := filepath.Join(t.TempDir(), ".polaris", "skills")
+	var out strings.Builder
+	if err := runSkillsInstall(&out, lib, dest); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	if err := os.RemoveAll(filepath.Join(lib, "execute")); err != nil {
+		t.Fatal(err)
+	}
+	foreign := filepath.Join(dest, "elsewhere")
+	if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), foreign); err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(dest, "mine")
+	mustMkdirAll(t, mine)
+	mustWriteFile(t, filepath.Join(mine, "SKILL.md"), "# mine")
+
+	out.Reset()
+	if err := runSkillsInstall(&out, lib, dest); err != nil {
+		t.Fatalf("second install: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dest, "execute")); !os.IsNotExist(err) {
+		t.Fatalf("the link to the deleted execute skill is still there: %v", err)
+	}
+	if want := "removed " + filepath.Join(dest, "execute"); !strings.Contains(out.String(), want) {
+		t.Fatalf("output = %q, want it to report %q", out.String(), want)
+	}
+	if !strings.Contains(out.String(), "1 removed") {
+		t.Fatalf("output = %q, want the count of removed links", out.String())
+	}
+	for _, kept := range []string{foreign, mine, filepath.Join(dest, "schedule")} {
+		if _, err := os.Lstat(kept); err != nil {
+			t.Fatalf("%s was removed: %v", kept, err)
+		}
+	}
+}
+
 func TestSkillsInstallRefusesConflicts(t *testing.T) {
 	cases := map[string]func(t *testing.T, link string){
 		"real folder": func(t *testing.T, link string) {

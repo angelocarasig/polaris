@@ -23,7 +23,19 @@ type OrderCreatedPayload struct {
 	// TrackerRef is the tracker issue the order delivers: the mise backlog
 	// item whose id is the order ID. Zero for orders with no issue.
 	TrackerRef state.TrackerRef `json:"tracker_ref,omitzero"`
+	// PRState is the state of the PR of the failed order this replaces, as
+	// the loop read it from GitHub: PRStateOpen, PRStateClosed or
+	// PRStateMerged; empty when there was none to read.
+	PRState string `json:"pr_state"`
 }
+
+// The states of a failed order's PR the loop reads from GitHub before
+// requeueing it, carried by order_created and order_requeued.
+const (
+	PRStateOpen   = "open"
+	PRStateClosed = "closed"
+	PRStateMerged = "merged"
+)
 
 // OrderAmendedPayload is the payload of an order_amended event. It rewrites
 // the not-yet-started tail of a pending or active order, keeping its
@@ -52,6 +64,25 @@ func reduceOrderCreated(current state.State, event ingest.StateEvent) (state.Sta
 		// order_amended.
 		return current, nil, nil
 	}
+	// A terminal order with a branch or PR is never replaced by a fresh
+	// one, which would lose them. A failed one is requeued in place on
+	// them, with the proposal as its next run, unless its PR merged on
+	// GitHub (changing nothing, as for a completed one) or was closed
+	// (replaced fresh below, as a cancelled one is). A completed one's PR
+	// merged: new work cannot run on its branch, so the create changes
+	// nothing. The loop refuses both merged cases first. A cancelled one's
+	// branch is queued for deletion and its PR closed, so nothing open is
+	// lost: it is replaced below.
+	if exists && existing.HasDeliveryWork() {
+		switch {
+		case existing.Status == state.OrderCompleted:
+			return current, nil, nil
+		case existing.Status == state.OrderFailed && payload.PRState == PRStateMerged:
+			return current, nil, nil
+		case existing.Status == state.OrderFailed && payload.PRState != PRStateClosed:
+			return requeueWithProposal(current, existing, payload, event), nil, nil
+		}
+	}
 
 	next := current.Clone()
 	if next.Orders == nil {
@@ -75,12 +106,44 @@ func reduceOrderCreated(current state.State, event ingest.StateEvent) (state.Sta
 		UpdatedAt: event.Timestamp,
 		Metadata:  payload.Metadata,
 	}
-	if ref := payload.TrackerRef; strings.TrimSpace(ref.Key) != "" {
+	ref := payload.TrackerRef
+	if strings.TrimSpace(ref.Key) == "" && exists && existing.Delivery != nil {
+		// A replaced order keeps its tracker link when the proposal has none.
+		ref = existing.Delivery.Tracker
+	}
+	if strings.TrimSpace(ref.Key) != "" {
 		order.Delivery = &state.OrderDeliveryNode{Tracker: ref}
 	}
 	next.Orders[orderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil
+}
+
+// requeueWithProposal requeues failed, an order with a branch or PR the
+// scheduler proposed again, on them, as order_requeued does: it resumes
+// on its branch as it stands, keeping its delivery, agents, driver, queue
+// position and creation time, and taking the proposal's tracker link when
+// it had none. The proposal's title, plan, rationale and stages are its
+// next run.
+func requeueWithProposal(current state.State, failed state.OrderNode, payload OrderCreatedPayload, event ingest.StateEvent) state.State {
+	next := current.Clone()
+	order := next.Orders[failed.OrderID]
+	if strings.TrimSpace(order.Delivery.Tracker.Key) == "" && strings.TrimSpace(payload.TrackerRef.Key) != "" {
+		delivery := *order.Delivery
+		delivery.Tracker = payload.TrackerRef
+		order.Delivery = &delivery
+	}
+	order.Title = strings.TrimSpace(payload.Title)
+	order.Plan = slices.Clone(payload.Plan)
+	order.Rationale = strings.TrimSpace(payload.Rationale)
+	order.Stages = freshStages(payload.Stages)
+	order.Metadata = payload.Metadata
+	order.Status = state.OrderPending
+	releaseSync(&order)
+	order.UpdatedAt = event.Timestamp
+	next.Orders[failed.OrderID] = order
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+	return next
 }
 
 func reduceOrderAmended(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {

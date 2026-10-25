@@ -506,7 +506,8 @@ func (b *effectBatch) deleteBranch(order state.OrderNode) error {
 
 // HasOrderBranch reports whether the order has a branch of its own. A
 // tracked order has a Delivery from creation but no branch until its first
-// dispatch; until then there is nothing to keep, publish or delete.
+// dispatch; until then there is nothing to keep, publish or delete. A
+// blank branch name is no branch, as for state.OrderNode.HasDeliveryWork.
 func HasOrderBranch(order state.OrderNode) bool {
-	return order.Delivery != nil && order.Delivery.Branch != ""
+	return order.Delivery != nil && strings.TrimSpace(order.Delivery.Branch) != ""
 }

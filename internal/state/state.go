@@ -122,6 +122,13 @@ type OrderNode struct {
 	Agents []AgentNode `json:"agents"`
 }
 
+// HasDeliveryWork reports an order with a branch or a PR: work that
+// removing or replacing the order would lose track of. Such an order is
+// never archived, dropped or recreated fresh.
+func (o OrderNode) HasDeliveryWork() bool {
+	return o.Delivery != nil && (strings.TrimSpace(o.Delivery.Branch) != "" || o.Delivery.PRNumber > 0)
+}
+
 // StageNode represents a stage within an order.
 type StageNode struct {
 	StageIndex  int                        `json:"stage_index"`
@@ -138,8 +145,13 @@ type StageNode struct {
 	// Kind is the stage's delivery role; empty means StageKindWork.
 	Kind StageKind `json:"kind,omitempty"`
 	// ReviewRound is the review round in which the stage was appended
-	// (0 for the original pipeline).
+	// (0 for the original pipeline, and for stages delivery added before
+	// the first rework).
 	ReviewRound int `json:"review_round,omitempty"`
+	// Synthesized marks a stage delivery added to the scheduler's pipeline:
+	// land, resolve, a rework, a proof clone, a re-prove or a drive
+	// re-prove. The scheduler's own stages are not.
+	Synthesized bool `json:"synthesized"`
 }
 
 // AttemptNode represents a dispatch attempt for a stage.

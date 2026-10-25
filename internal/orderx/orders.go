@@ -154,6 +154,55 @@ func applyOrderLifecycleDefaults(order *Order) bool {
 	return changed
 }
 
+// UnresolvedStage is an incoming stage that no skill in the registry runs,
+// which NormalizeAndValidateOrders drops.
+type UnresolvedStage struct {
+	OrderID string
+	// Index is the stage's place in its order, from 0.
+	Index   int
+	TaskKey string
+	Skill   string
+	// OrderDropped says none of the order's stages resolve, so the order
+	// is dropped with them.
+	OrderDropped bool
+}
+
+// MissingSkill names the skill the stage needs: its skill, else its task
+// key.
+func (u UnresolvedStage) MissingSkill() string {
+	if skill := strings.TrimSpace(u.Skill); skill != "" {
+		return skill
+	}
+	return strings.TrimSpace(u.TaskKey)
+}
+
+// UnresolvedStages lists, in order, the stages of of that
+// NormalizeAndValidateOrders drops because no skill runs them, so a caller
+// can say so instead of dropping them silently.
+func UnresolvedStages(of OrdersFile, reg taskreg.Registry) []UnresolvedStage {
+	var out []UnresolvedStage
+	for _, order := range of.Orders {
+		id := strings.TrimSpace(order.ID)
+		if id == "" {
+			continue
+		}
+		first := len(out)
+		for i := range order.Stages {
+			stage := order.Stages[i]
+			if isValidStageTaskType(&stage, reg) || isFoundationalScheduleStage(id, &stage) {
+				continue
+			}
+			out = append(out, UnresolvedStage{OrderID: id, Index: i, TaskKey: stage.TaskKey, Skill: stage.Skill})
+		}
+		if len(order.Stages) > 0 && len(out)-first == len(order.Stages) {
+			for j := first; j < len(out); j++ {
+				out[j].OrderDropped = true
+			}
+		}
+	}
+	return out
+}
+
 // NormalizeAndValidateOrders validates stage task types against registry, drops
 // orders with no valid main stages, normalizes IDs, and validates lifecycle
 // statuses.

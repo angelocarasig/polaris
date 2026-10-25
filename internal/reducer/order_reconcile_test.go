@@ -32,6 +32,10 @@ func reconcileTestState() state.State {
 			"delivery": {OrderID: "delivery", Status: state.OrderFailed, Delivery: &state.OrderDeliveryNode{Branch: "polaris/delivery"}, Stages: []state.StageNode{
 				stageNode(0, "execute", "", state.StageFailed),
 			}},
+			// A PR recorded without a branch is delivery work too.
+			"pr-only": {OrderID: "pr-only", Status: state.OrderFailed, Delivery: &state.OrderDeliveryNode{PRNumber: 5}, Stages: []state.StageNode{
+				stageNode(0, "execute", "", state.StageFailed),
+			}},
 		},
 		LastEventID: "10",
 	}
@@ -167,7 +171,7 @@ func TestOrderArchivedDeletesTerminalOrder(t *testing.T) {
 }
 
 func TestOrderArchivedKeepsLiveAndDeliveryOrders(t *testing.T) {
-	for _, orderID := range []string{"run", "rev", "delivery", "missing"} {
+	for _, orderID := range []string{"run", "rev", "delivery", "pr-only", "missing"} {
 		t.Run(orderID, func(t *testing.T) {
 			current := reconcileTestState()
 			next, _, err := Reduce(current, mustStateEvent(11, ingest.EventOrderArchived, map[string]any{

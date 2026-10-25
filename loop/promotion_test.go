@@ -202,9 +202,6 @@ func TestConsumeOrdersNextNormalizesIncomingOrders(t *testing.T) {
 	if stage.Provider != "codex" || stage.Model != "gpt-5.4" {
 		t.Fatalf("stage routing = %s/%s, want routing defaults codex/gpt-5.4", stage.Provider, stage.Model)
 	}
-	if result.EmptyPromotion {
-		t.Fatal("a non-empty proposal must not count as an empty promotion")
-	}
 }
 
 func TestPromotionCopiesStageKindFromRegistry(t *testing.T) {

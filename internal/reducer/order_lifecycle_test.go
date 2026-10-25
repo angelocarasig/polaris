@@ -3,6 +3,7 @@ package reducer
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/angelocarasig/polaris/internal/ingest"
 	"github.com/angelocarasig/polaris/internal/state"
@@ -124,6 +125,121 @@ func TestOrderCreatedReplacesTerminalOrder(t *testing.T) {
 				t.Fatal("reducer mutated its input state")
 			}
 		})
+	}
+}
+
+// TestOrderCreatedKeepsATerminalOrdersDeliveryWork never wipes the branch
+// and PR of a terminal order the scheduler proposes again:
+//   - failed: requeued in place, as order_requeued does, on its branch and
+//     PR, with the proposal's stages as its next run. Its delivery, agents,
+//     queue position and creation time are kept.
+//   - completed: its PR merged, so the create is refused and nothing
+//     changes; the loop refuses the proposal before it gets here.
+//   - cancelled: its branch is queued for deletion and its PR closed, so
+//     nothing open is lost, and it is replaced as before.
+func TestOrderCreatedKeepsATerminalOrdersDeliveryWork(t *testing.T) {
+	created := fixtureTime()
+	delivery := &state.OrderDeliveryNode{
+		Branch: "polaris/ALE-10", BaseSHA: "base", HeadSHA: "head", PRNumber: 7, ReviewRound: 2,
+		Tracker: state.TrackerRef{Provider: "linear", ID: "uuid-10", Key: "ALE-10"},
+	}
+	existing := func(status state.OrderLifecycleStatus) state.State {
+		return state.State{Orders: map[string]state.OrderNode{"ALE-10": {
+			OrderID: "ALE-10", Sequence: 4, Title: "old", Status: status, CreatedAt: created,
+			Stages:   []state.StageNode{stageNode(0, "execute", "", state.StageFailed)},
+			Delivery: delivery,
+			Driver:   &state.DriverNode{SessionID: "d0", Status: state.AgentFailed},
+			Agents:   []state.AgentNode{{ID: "student-1", Status: state.AgentDone}},
+		}}}
+	}
+	event := mustStateEvent(90, ingest.EventOrderCreated, map[string]any{
+		"order_id": "ALE-10", "title": "new",
+		"stages":      []map[string]any{stageDef("drive", "")},
+		"tracker_ref": map[string]any{"provider": "linear", "id": "uuid-10", "key": "ALE-10"},
+	}, created.Add(time.Hour))
+
+	t.Run("failed", func(t *testing.T) {
+		next, _, err := Reduce(existing(state.OrderFailed), event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		order := next.Orders["ALE-10"]
+		if order.Status != state.OrderPending || order.Title != "new" {
+			t.Fatalf("order = %+v, want it requeued, pending, titled new", order)
+		}
+		if got, want := stageKeys(order.Stages), []string{"drive:pending"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("stages = %v, want the proposal's %v", got, want)
+		}
+		if !reflect.DeepEqual(order.Delivery, delivery) {
+			t.Fatalf("delivery = %+v, want it kept: %+v", order.Delivery, delivery)
+		}
+		if order.Sequence != 4 || !order.CreatedAt.Equal(created) || len(order.Agents) != 1 || order.Driver == nil {
+			t.Fatalf("order = %+v, want its sequence, creation time, agents and driver kept", order)
+		}
+	})
+	t.Run("completed", func(t *testing.T) {
+		current := existing(state.OrderCompleted)
+		next, _, err := Reduce(current, event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(next.Orders["ALE-10"], current.Orders["ALE-10"]) {
+			t.Fatalf("completed order = %+v, want it unchanged", next.Orders["ALE-10"])
+		}
+	})
+	t.Run("cancelled", func(t *testing.T) {
+		next, _, err := Reduce(existing(state.OrderCancelled), event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		order := next.Orders["ALE-10"]
+		if order.Status != state.OrderPending || order.Delivery == nil || order.Delivery.Branch != "" || order.Delivery.Tracker.Key != "ALE-10" {
+			t.Fatalf("order = %+v, want it replaced fresh, keeping only its tracker link", order)
+		}
+	})
+}
+
+// TestOrderCreatedOnAFailedOrderFollowsItsPR acts on the PR state the loop
+// read from GitHub: merged leaves the failed order as it is (the loop
+// refuses the proposal first); closed replaces it fresh, as a cancelled
+// one is; open requeues it in place, taking the proposal's tracker link
+// when it had none. A failed order with only a PR requeues on it too.
+func TestOrderCreatedOnAFailedOrderFollowsItsPR(t *testing.T) {
+	failed := func(branch string, pr int, tracker state.TrackerRef) state.State {
+		return state.State{Orders: map[string]state.OrderNode{"ALE-10": {
+			OrderID: "ALE-10", Sequence: 4, Title: "old", Status: state.OrderFailed,
+			Stages:   []state.StageNode{stageNode(0, "execute", "", state.StageFailed)},
+			Delivery: &state.OrderDeliveryNode{Branch: branch, PRNumber: pr, Tracker: tracker},
+		}}}
+	}
+	ref := state.TrackerRef{Provider: "linear", ID: "uuid-10", Key: "ALE-10"}
+	create := func(current state.State, prState string) state.OrderNode {
+		t.Helper()
+		next, _, err := Reduce(current, mustStateEvent(91, ingest.EventOrderCreated, map[string]any{
+			"order_id": "ALE-10", "title": "new", "pr_state": prState,
+			"stages":      []map[string]any{stageDef("drive", "")},
+			"tracker_ref": map[string]any{"provider": ref.Provider, "id": ref.ID, "key": ref.Key},
+		}, fixtureTime()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return next.Orders["ALE-10"]
+	}
+
+	merged := failed("polaris/ALE-10", 7, ref)
+	if got := create(merged, PRStateMerged); !reflect.DeepEqual(got, merged.Orders["ALE-10"]) {
+		t.Fatalf("merged PR: order = %+v, want it unchanged", got)
+	}
+	if got := create(failed("polaris/ALE-10", 7, ref), PRStateClosed); got.Status != state.OrderPending || !reflect.DeepEqual(got.Delivery, &state.OrderDeliveryNode{Tracker: ref}) {
+		t.Fatalf("closed PR: order = %+v, want it fresh, keeping only the tracker link", got)
+	}
+	got := create(failed("polaris/ALE-10", 7, state.TrackerRef{}), PRStateOpen)
+	if got.Status != state.OrderPending || got.Delivery.PRNumber != 7 || got.Delivery.Branch != "polaris/ALE-10" || got.Delivery.Tracker != ref {
+		t.Fatalf("open PR, no tracker link: order = %+v, want it requeued on PR #7 with the proposal's tracker link", got)
+	}
+	got = create(failed("", 5, ref), "")
+	if got.Status != state.OrderPending || got.Delivery.PRNumber != 5 || got.Title != "new" {
+		t.Fatalf("PR-only order = %+v, want it requeued on PR #5 with the proposal", got)
 	}
 }
 

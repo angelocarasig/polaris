@@ -58,6 +58,7 @@ func TestSynthesizeReworkReentersTheDriver(t *testing.T) {
 		Status:      state.StagePending,
 		ReviewRound: 1,
 		ExtraPrompt: "rework round 1 · PR #42 · feedback since 2026-11-28T03:04:05Z · fix the flaky test",
+		Synthesized: true,
 	}
 	if !reflect.DeepEqual(stages[1], want) {
 		t.Fatalf("drive stage = %+v\nwant %+v", stages[1], want)
@@ -86,6 +87,7 @@ func TestSynthesizeReworkRerunsTheOrdersOwnWorkStage(t *testing.T) {
 		Status:      state.StagePending,
 		ReviewRound: 1,
 		ExtraPrompt: "rework round 1 · PR #42 · feedback since 2026-11-28T03:04:05Z · fix the flaky test",
+		Synthesized: true,
 	}
 	if !reflect.DeepEqual(stages[3], want) {
 		t.Fatalf("rework stage = %+v\nwant %+v", stages[3], want)
@@ -151,7 +153,7 @@ func TestSynthesizeLandAppendsLandStage(t *testing.T) {
 
 	stages := SynthesizeLand(order)
 
-	want := state.StageNode{StageIndex: 3, TaskKey: "land", Skill: "land", Kind: state.StageKindLand, Status: state.StagePending, ReviewRound: 2}
+	want := state.StageNode{StageIndex: 3, TaskKey: "land", Skill: "land", Kind: state.StageKindLand, Status: state.StagePending, ReviewRound: 2, Synthesized: true}
 	if len(stages) != 4 || !reflect.DeepEqual(stages[3], want) {
 		t.Fatalf("stages = %+v, want land appended as %+v", stages, want)
 	}
@@ -162,7 +164,7 @@ func TestSynthesizeResolveAppendsResolveAndProofClones(t *testing.T) {
 
 	stages := SynthesizeResolve(order)
 
-	want := state.StageNode{StageIndex: 3, TaskKey: "resolve", Skill: "resolve", Kind: state.StageKindResolve, Status: state.StagePending, ReviewRound: 1}
+	want := state.StageNode{StageIndex: 3, TaskKey: "resolve", Skill: "resolve", Kind: state.StageKindResolve, Status: state.StagePending, ReviewRound: 1, Synthesized: true}
 	if len(stages) != 6 || !reflect.DeepEqual(stages[3], want) {
 		t.Fatalf("stages = %+v, want resolve appended as %+v", stages, want)
 	}

@@ -213,8 +213,11 @@ func TestRescheduleForChefPromptReplacesOrdersOnce(t *testing.T) {
 	if err := l.rescheduleForChefPrompt("focus on auth"); err != nil {
 		t.Fatalf("rescheduleForChefPrompt: %v", err)
 	}
-	if len(l.canonical.Orders) != 1 {
-		t.Fatalf("canonical orders = %v, want only the schedule order", l.canonical.Orders)
+	if _, ok := l.canonical.Orders["a"]; ok {
+		t.Fatal("kept a, which never started and has no delivery")
+	}
+	if _, ok := l.canonical.Orders["b"]; !ok {
+		t.Fatal("removed b, whose stage ran")
 	}
 	schedule, ok := l.canonical.Orders[scheduleOrderID]
 	if !ok || schedule.Rationale != "Chef steer: focus on auth" || schedule.Status != state.OrderPending {
@@ -229,6 +232,63 @@ func TestRescheduleForChefPromptReplacesOrdersOnce(t *testing.T) {
 	if !reflect.DeepEqual(l.canonical, before) {
 		t.Fatal("repeating the same chef prompt changed canonical state")
 	}
+	if err := l.rescheduleForChefPrompt("focus on billing"); err != nil {
+		t.Fatalf("third rescheduleForChefPrompt: %v", err)
+	}
+	if got := l.canonical.Orders[scheduleOrderID].Rationale; got != "Chef steer: focus on billing" {
+		t.Fatalf("schedule rationale = %q, want the new prompt's", got)
+	}
+}
+
+// TestRescheduleForChefPromptKeepsStartedAndDeliveredOrders replaces only
+// orders nothing is lost with: never started, no branch, no PR. A steer to
+// the scheduler while no scheduler session runs once removed every order,
+// in-review ones with open PRs included, as the registry audit removed
+// ALE-9. In review, landing, with a branch or PR, or started: kept as
+// they are, and no tracker issue moves.
+func TestRescheduleForChefPromptKeepsStartedAndDeliveredOrders(t *testing.T) {
+	l, runtimeDir := controlEventsTestLoop(t, OrdersFile{Orders: []Order{
+		{ID: "fresh", Status: OrderStatusActive, Stages: []Stage{pendingStage("execute")}},
+	}})
+	done := state.StageNode{StageIndex: 0, TaskKey: "execute", Skill: "execute", Status: state.StageCompleted,
+		Attempts: []state.AttemptNode{{AttemptID: "a0", SessionID: "s0", Status: state.AttemptCompleted}}}
+	pending := state.StageNode{StageIndex: 1, TaskKey: "execute", Skill: "execute", Status: state.StagePending}
+	delivery := func(id string, pr int) *state.OrderDeliveryNode {
+		return &state.OrderDeliveryNode{Branch: "polaris/" + id, PRNumber: pr, Tracker: state.TrackerRef{Key: id}}
+	}
+	kept := map[string]state.OrderNode{
+		"ALE-9":  {OrderID: "ALE-9", Status: state.OrderInReview, Stages: []state.StageNode{done}, Delivery: delivery("ALE-9", 1)},
+		"ALE-8":  {OrderID: "ALE-8", Status: state.OrderLanding, Stages: []state.StageNode{done}, Delivery: delivery("ALE-8", 2)},
+		"branch": {OrderID: "branch", Status: state.OrderPending, Stages: []state.StageNode{{TaskKey: "execute", Status: state.StagePending}}, Delivery: delivery("branch", 0)},
+		"begun":  {OrderID: "begun", Status: state.OrderActive, Stages: []state.StageNode{done, pending}},
+	}
+	for id, order := range kept {
+		l.canonical.Orders[id] = order
+	}
+	tr := l.deps.Tracker.(*fakeTracker)
+
+	if err := l.rescheduleForChefPrompt("focus on auth"); err != nil {
+		t.Fatalf("rescheduleForChefPrompt: %v", err)
+	}
+	if _, ok := l.canonical.Orders["fresh"]; ok {
+		t.Fatal("kept fresh, which never started and has no delivery")
+	}
+	for id, want := range kept {
+		got, ok := l.canonical.Orders[id]
+		if !ok {
+			t.Fatalf("order %s was removed", id)
+		}
+		if got.Status != want.Status || !reflect.DeepEqual(got.Delivery, want.Delivery) || !reflect.DeepEqual(got.Stages, want.Stages) {
+			t.Fatalf("order %s =\n%+v\nwant it unchanged:\n%+v", id, got, want)
+		}
+	}
+	if got := l.canonical.Orders[scheduleOrderID].Rationale; got != "Chef steer: focus on auth" {
+		t.Fatalf("schedule rationale = %q, want the chef's prompt", got)
+	}
+	if len(tr.transitions) != 0 {
+		t.Fatalf("tracker transitions = %v, want none", tr.transitions)
+	}
+	assertOrdersJSONMatchesCanonical(t, l, runtimeDir)
 }
 
 func TestPromotionSupersedingActiveCookResumesFromCanonical(t *testing.T) {

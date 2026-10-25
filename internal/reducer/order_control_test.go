@@ -353,6 +353,211 @@ func TestRequeueRejectsCancelledDeliveryOrder(t *testing.T) {
 	}
 }
 
+// TestRequeueFollowsTheFailedOrdersPR acts on the PR state the loop read
+// from GitHub before requeueing: a merged PR leaves the order as it is (the
+// loop refuses first); a closed one makes the requeue fresh, as for a
+// cancelled order: every stage pending again and only the tracker link
+// kept, so the next run opens a new PR. A failed order with only a PR
+// requeues in place on it.
+func TestRequeueFollowsTheFailedOrdersPR(t *testing.T) {
+	requeue := func(current state.State, prState string) state.State {
+		t.Helper()
+		next, _, err := Reduce(current, mustStateEvent(11, ingest.EventOrderRequeued,
+			map[string]any{"order_id": deliveryOrderID, "pr_state": prState}, fixtureTime()))
+		if err != nil {
+			t.Fatalf("reduce: %v", err)
+		}
+		return next
+	}
+	failed := func() state.State {
+		s := deliveryState(state.OrderFailed, 7)
+		order := s.Orders[deliveryOrderID]
+		order.Stages = append([]state.StageNode{stageNode(0, "gather", "", state.StageCompleted)}, stageNode(1, "execute", "", state.StageFailed))
+		order.Delivery.Tracker = state.TrackerRef{Provider: "linear", Key: "ALE-7"}
+		s.Orders[deliveryOrderID] = order
+		return s
+	}
+
+	current := failed()
+	if next := requeue(current, PRStateMerged); !reflect.DeepEqual(next, current) {
+		t.Fatalf("requeue on a merged PR changed state: %+v", next.Orders[deliveryOrderID])
+	}
+
+	order := requeue(failed(), PRStateClosed).Orders[deliveryOrderID]
+	if order.Status != state.OrderPending {
+		t.Fatalf("status = %q, want pending", order.Status)
+	}
+	for _, stage := range order.Stages {
+		if stage.Status != state.StagePending {
+			t.Fatalf("stages = %v, want every stage pending again", stageKeys(order.Stages))
+		}
+	}
+	if want := (&state.OrderDeliveryNode{Tracker: state.TrackerRef{Provider: "linear", Key: "ALE-7"}}); !reflect.DeepEqual(order.Delivery, want) {
+		t.Fatalf("delivery = %+v, want only the tracker link %+v", order.Delivery, want)
+	}
+
+	prOnly := deliveryState(state.OrderFailed, 5)
+	prOnly.Orders[deliveryOrderID].Delivery.Branch = ""
+	order = requeue(prOnly, PRStateOpen).Orders[deliveryOrderID]
+	if order.Status != state.OrderPending || order.Delivery == nil || order.Delivery.PRNumber != 5 {
+		t.Fatalf("PR-only order = %+v, want it requeued on PR #5", order)
+	}
+}
+
+// scheduledDeliveryOrder is a delivery order in review round 0 with the
+// stages the scheduler gave it, all done: a drive stage, or an execute
+// stage then a test-proof stage.
+func scheduledDeliveryOrder(drive bool, tracker string) state.OrderNode {
+	done := func(index int, taskKey string, kind state.StageKind) state.StageNode {
+		stage := stageNode(index, taskKey, "", state.StageCompleted)
+		stage.Kind = kind
+		stage.Attempts = []state.AttemptNode{{AttemptID: taskKey + "-a0", SessionID: "s0", Status: state.AttemptCompleted}}
+		return stage
+	}
+	stages := []state.StageNode{done(0, "execute", state.StageKindWork), done(1, "test-proof", state.StageKindProof)}
+	if drive {
+		stages = []state.StageNode{done(0, "drive", state.StageKindDrive)}
+	}
+	return state.OrderNode{
+		OrderID: deliveryOrderID, Status: state.OrderInReview, Stages: stages,
+		Delivery: &state.OrderDeliveryNode{Branch: "polaris/d1", PRNumber: 7, Tracker: state.TrackerRef{Key: tracker}},
+	}
+}
+
+// failAt marks order's stages from the first unfinished one failed, then
+// cancelled, and the order failed, as a stage failing ends it.
+func failAt(order state.OrderNode) state.OrderNode {
+	failed := false
+	for i := range order.Stages {
+		if order.Stages[i].Status.IsTerminal() {
+			continue
+		}
+		order.Stages[i].Status = state.StageCancelled
+		if !failed {
+			order.Stages[i].Status = state.StageFailed
+			failed = true
+		}
+	}
+	order.Status = state.OrderFailed
+	return order
+}
+
+// TestSynthesizersMarkTheirStages: every stage delivery adds (land,
+// resolve, rework, proof clones, re-prove, drive re-prove) says it was
+// synthesized, whatever review round it is in, and the scheduler's stages
+// stay unmarked. The round cannot tell them apart: before the first
+// rework every synthesized stage is in round 0.
+func TestSynthesizersMarkTheirStages(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		drive bool
+		run   func(state.OrderNode) []state.StageNode
+	}{
+		{"land", false, SynthesizeLand},
+		{"resolve", false, SynthesizeResolve},
+		{"resolve, drive order", true, SynthesizeResolve},
+		{"rework", false, func(o state.OrderNode) []state.StageNode { return SynthesizeRework(o, "fix it") }},
+		{"rework, drive order", true, func(o state.OrderNode) []state.StageNode { return SynthesizeRework(o, "fix it") }},
+		{"reprove", false, SynthesizeReprove},
+		{"drive reprove", true, func(o state.OrderNode) []state.StageNode { return SynthesizeDriveReprove(o, "main") }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			order := scheduledDeliveryOrder(tt.drive, "ALE-7")
+			out := tt.run(order)
+			if len(out) <= len(order.Stages) {
+				t.Fatalf("%s added no stage: %v", tt.name, stageKeys(out))
+			}
+			var scheduled []string
+			for _, stage := range out {
+				if !stage.Synthesized {
+					scheduled = append(scheduled, stage.TaskKey)
+				}
+			}
+			var want []string
+			for _, stage := range order.Stages {
+				want = append(want, stage.TaskKey)
+			}
+			if !reflect.DeepEqual(scheduled, want) {
+				t.Fatalf("unmarked stages = %v, want only the scheduler's %v (all: %v)", scheduled, want, stageKeys(out))
+			}
+		})
+	}
+}
+
+// TestFreshRequeueKeepsOnlyScheduledStages: a closed PR's requeue starts a
+// fresh branch, so every stage delivery added for the closed PR goes and
+// only the scheduler's stages stay, pending, with no attempts, numbered
+// from 0. Two round-0 histories, where the review round cannot tell them
+// apart: approved, a land conflict, then failed in resolve; and a
+// re-prove after a rebase before review, failed. An order with no tracker
+// link keeps no delivery, as a created one has none.
+func TestFreshRequeueKeepsOnlyScheduledStages(t *testing.T) {
+	landConflict := func(order state.OrderNode) state.OrderNode {
+		order.Stages = SynthesizeLand(order)
+		order.Stages[len(order.Stages)-1].Status = state.StageFailed
+		order.Stages = SynthesizeResolve(order)
+		return failAt(order)
+	}
+	reprove := func(order state.OrderNode) state.OrderNode {
+		if order.Stages[0].Kind == state.StageKindDrive {
+			order.Stages = SynthesizeDriveReprove(order, "main")
+		} else {
+			order.Stages = SynthesizeReprove(order)
+		}
+		return failAt(order)
+	}
+	for _, tt := range []struct {
+		name    string
+		drive   bool
+		history func(state.OrderNode) state.OrderNode
+		want    []string
+	}{
+		{"land conflict then resolve failed", false, landConflict, []string{"execute:pending", "test-proof:pending"}},
+		{"land conflict then resolve failed, drive order", true, landConflict, []string{"drive:pending"}},
+		{"round-0 reprove failed", false, reprove, []string{"execute:pending", "test-proof:pending"}},
+		{"round-0 drive reprove failed", true, reprove, []string{"drive:pending"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			order := tt.history(scheduledDeliveryOrder(tt.drive, ""))
+			if order.Delivery.ReviewRound != 0 || len(order.Stages) <= len(tt.want) {
+				t.Fatalf("history = round %d, stages %v; want round 0 with stages added", order.Delivery.ReviewRound, stageKeys(order.Stages))
+			}
+			current := state.State{Orders: map[string]state.OrderNode{deliveryOrderID: order}}
+			next, _, err := Reduce(current, mustStateEvent(11, ingest.EventOrderRequeued,
+				map[string]any{"order_id": deliveryOrderID, "pr_state": PRStateClosed}, fixtureTime()))
+			if err != nil {
+				t.Fatalf("reduce: %v", err)
+			}
+			got := next.Orders[deliveryOrderID]
+			if !reflect.DeepEqual(stageKeys(got.Stages), tt.want) {
+				t.Fatalf("stages = %v (from %v), want only the scheduler's, pending: %v", stageKeys(got.Stages), stageKeys(order.Stages), tt.want)
+			}
+			for i, stage := range got.Stages {
+				if stage.StageIndex != i || len(stage.Attempts) != 0 || stage.Synthesized {
+					t.Fatalf("stage %d = %+v, want index %d, no attempts, scheduled", i, stage, i)
+				}
+			}
+			if got.Status != state.OrderPending || got.Delivery != nil {
+				t.Fatalf("order = %+v, want pending with no delivery (no tracker link)", got)
+			}
+		})
+	}
+}
+
+// TestBranchChecksAgreeOnBlankBranches: a blank or whitespace branch name
+// is no branch, for HasOrderBranch and HasDeliveryWork alike.
+func TestBranchChecksAgreeOnBlankBranches(t *testing.T) {
+	for branch, want := range map[string]bool{"": false, "  ": false, "polaris/d1": true} {
+		order := state.OrderNode{Delivery: &state.OrderDeliveryNode{Branch: branch}}
+		if got := HasOrderBranch(order); got != want {
+			t.Errorf("HasOrderBranch(%q) = %v, want %v", branch, got, want)
+		}
+		if got := order.HasDeliveryWork(); got != want {
+			t.Errorf("HasDeliveryWork(%q) = %v, want %v", branch, got, want)
+		}
+	}
+}
+
 func TestRequeueResumesFailedDeliveryOrderOnItsBranch(t *testing.T) {
 	current := deliveryState(state.OrderFailed, 7)
 	next, _, err := Reduce(current, mustStateEvent(11, ingest.EventOrderRequeued,

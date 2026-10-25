@@ -42,12 +42,12 @@ func SynthesizeRework(order state.OrderNode, summary string) []state.StageNode {
 }
 
 // reworkSource is the stage a rework runs again: the order's drive stage,
-// or else its first work stage. Only round 0's stages count, so a rework
-// stage is never the source of the next.
+// or else its first work stage. Only the scheduler's stages count, so a
+// rework or re-prove stage is never the source of the next.
 func reworkSource(stages []state.StageNode) (state.StageNode, bool) {
 	var work []state.StageNode
 	for _, stage := range stages {
-		if stage.ReviewRound != 0 {
+		if stage.Synthesized {
 			continue
 		}
 		if stage.Kind == state.StageKindDrive {
@@ -100,6 +100,7 @@ func SynthesizeResolve(order state.OrderNode) []state.StageNode {
 		Skill:       "resolve",
 		Status:      state.StagePending,
 		ReviewRound: round,
+		Synthesized: true,
 	}
 	stages = slices.Insert(stages, at, resolve)
 	// A proof stage or drive stage still to run proves the resolved branch.
@@ -207,10 +208,13 @@ func truncateRunes(s string, limit int) string {
 	return strings.TrimSpace(string(runes[:limit-1])) + "…"
 }
 
-// appendStage appends stage at the next index as a pending stage.
+// appendStage appends stage at the next index as a pending stage that
+// delivery synthesized: every stage the synthesizers add but resolve goes
+// through here.
 func appendStage(stages []state.StageNode, stage state.StageNode) []state.StageNode {
 	stage.StageIndex = len(stages)
 	stage.Status = state.StagePending
+	stage.Synthesized = true
 	return append(stages, stage)
 }
 

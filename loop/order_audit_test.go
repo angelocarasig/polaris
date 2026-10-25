@@ -138,8 +138,11 @@ func TestRegistryErrorResetOnRebuild(t *testing.T) {
 
 func TestPrepareOrdersDropsIncomingUnknownTaskTypes(t *testing.T) {
 	// Simulate: the scheduler proposes orders with both known and unknown
-	// task types. Promotion normalizes the incoming orders, so the unknown
-	// order is silently dropped and the known one is created.
+	// task types, as ALE-10's drive stage was when the user's library
+	// lacked drive. Promotion creates the known one and drops the unknown
+	// one, loudly: a promotion.failed event names the order, its stage and
+	// the missing skill, the next scheduler is told, and the snapshot warns
+	// until a later promotion resolves every stage.
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
 	projectDir := t.TempDir()
@@ -211,6 +214,43 @@ func TestPrepareOrdersDropsIncomingUnknownTaskTypes(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("execute-1 should still be in orders, got: %+v", result.Orders)
+	}
+
+	events, err := os.ReadFile(filepath.Join(runtimeDir, "loop-events.ndjson"))
+	if err != nil {
+		t.Fatalf("loop events: %v", err)
+	}
+	var failed string
+	for _, line := range strings.Split(string(events), "\n") {
+		if strings.Contains(line, `"promotion.failed"`) {
+			failed = line
+		}
+	}
+	for _, want := range []string{"deploy-1", "stage 1", "deploy"} {
+		if !strings.Contains(failed, want) {
+			t.Fatalf("promotion.failed = %q, want it to name %q", failed, want)
+		}
+	}
+	if !strings.Contains(l.lastPromotionError, "deploy-1") || !strings.Contains(l.lastPromotionError, "deploy") {
+		t.Fatalf("next schedule prompt's promotion error = %q, want the dropped order and skill", l.lastPromotionError)
+	}
+	l.publishState()
+	if warnings := l.State().Warnings; !anyContains(warnings, "deploy-1") {
+		t.Fatalf("snapshot warnings = %q, want one naming deploy-1", warnings)
+	}
+
+	// A later promotion whose stages all resolve clears the warning.
+	writeCompactOrders(t, filepath.Join(runtimeDir, "orders-next.json"), orderx.CompactOrdersFile{
+		Orders: []orderx.CompactOrder{
+			{ID: "execute-2", Title: "execute task", Stages: []orderx.CompactStage{{Do: "execute", With: "claude", Model: "opus"}}},
+		},
+	})
+	if _, _, err := l.prepareOrdersForCycle(brief, false); err != nil {
+		t.Fatalf("second prepareOrdersForCycle: %v", err)
+	}
+	l.publishState()
+	if warnings := l.State().Warnings; anyContains(warnings, "deploy-1") {
+		t.Fatalf("snapshot warnings = %q after a clean promotion, want the dropped-stage warning gone", warnings)
 	}
 }
 
@@ -418,6 +458,7 @@ func TestAuditOrdersPreservesScheduleOrderWhenScheduleTaskTypeMissing(t *testing
 		config:     config.DefaultConfig(),
 		registry:   reg,
 		events:     event.NewLoopEventWriter(filepath.Join(runtimeDir, "loop-events.ndjson")),
+		logger:     slog.New(slog.DiscardHandler),
 		deps: Dependencies{
 			Now:        time.Now,
 			OrdersFile: ordersPath,

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/angelocarasig/polaris/internal/dispatch"
+	"github.com/angelocarasig/polaris/internal/orderx"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/mise"
 )
@@ -55,18 +56,37 @@ func (l *Loop) handlePromotionResult(result promotion, err error) error {
 	l.logger.Info("orders-next promoted")
 	l.schedulePromoted = true
 	l.lastPromotionError = ""
-	if result.EmptyPromotion {
+	// A proposal replacing a failed order with a PR requeues it on that
+	// PR, as GitHub has it: refused when it merged, fresh when it closed.
+	prStates := map[string]string{}
+	kept := make([]IncomingOrder, 0, len(result.Orders))
+	for _, incoming := range result.Orders {
+		if incoming.Intent == OrderIntentCreated {
+			prState, refusal := l.proposedOrderPRState(incoming.Order.ID)
+			if refusal != "" {
+				result.Refused = append(result.Refused, refusal)
+				continue
+			}
+			prStates[incoming.Order.ID] = prState
+		}
+		kept = append(kept, incoming)
+	}
+	result.Orders = kept
+	l.reportDroppedProposals(result.Unresolved, result.Refused)
+	if len(result.Orders) == 0 {
 		l.scheduleNothingUntil = l.deps.Now().Add(5 * time.Minute)
 		l.logger.Info("schedule produced no orders, entering cooldown")
 	} else {
 		l.scheduleNothingUntil = time.Time{}
 	}
 	for _, incoming := range result.Orders {
-		emit := l.emitOrderCreated
+		var err error
 		if incoming.Intent == OrderIntentAmended {
-			emit = l.emitOrderAmended
+			err = l.emitOrderAmended(incoming.Order)
+		} else {
+			err = l.emitOrderCreatedOnPR(incoming.Order, prStates[incoming.Order.ID])
 		}
-		if err := emit(incoming.Order); err != nil {
+		if err != nil {
 			l.handlePromotionError(err)
 			return nil
 		}
@@ -84,6 +104,40 @@ func (l *Loop) handlePromotionResult(result promotion, err error) error {
 		return nil
 	}
 	return nil
+}
+
+// reportDroppedProposals makes what a promotion left out a loud failure
+// rather than a silent one: stages no installed skill runs, and orders
+// refused (refusedProposal). Each gets a promotion.failed event and a
+// warning in the loop's log naming the order (and the stage and missing
+// skill); the next scheduler is told; and the snapshot warns until a
+// promotion leaves nothing out.
+func (l *Loop) reportDroppedProposals(unresolved []orderx.UnresolvedStage, refused []string) {
+	l.unresolvedWarnings = nil
+	if len(unresolved) == 0 && len(refused) == 0 {
+		return
+	}
+	var lines []string
+	for _, u := range unresolved {
+		dropped := "the stage was dropped"
+		if u.OrderDropped {
+			dropped = "the order was dropped, as none of its stages resolve"
+		}
+		reason := fmt.Sprintf("order %s stage %d (%s): no skill %q is installed, so %s", u.OrderID, u.Index+1, u.TaskKey, u.MissingSkill(), dropped)
+		_ = l.events.Emit(LoopEventPromotionFailed, PromotionFailedPayload{Reason: reason})
+		l.logger.Warn("orders-next stage dropped: its skill is not installed", "order", u.OrderID, "stage", u.Index+1, "task_key", u.TaskKey, "skill", u.MissingSkill(), "order_dropped", u.OrderDropped)
+		l.unresolvedWarnings = append(l.unresolvedWarnings, reason+"; install the skill (polaris skills install) and schedule it again")
+		lines = append(lines, "- "+reason)
+	}
+	for _, reason := range refused {
+		_ = l.events.Emit(LoopEventPromotionFailed, PromotionFailedPayload{Reason: reason})
+		l.logger.Warn("orders-next order refused", "reason", reason)
+		l.unresolvedWarnings = append(l.unresolvedWarnings, reason)
+		lines = append(lines, "- "+reason)
+	}
+	l.lastPromotionError = "The loop could not schedule some of your last orders:\n" +
+		strings.Join(lines, "\n") +
+		"\nThose are not scheduled. Schedule only stages whose skills are listed, never an order ID that is already completed, and tell the user what is missing."
 }
 
 // cancelSupersededActiveCooks cancels each active cook whose order is gone
