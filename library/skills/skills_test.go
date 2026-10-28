@@ -251,6 +251,7 @@ func TestAuditAndReviewCodeContracts(t *testing.T) {
 			"`markdown.sh`", "`hygiene.sh`", "`polaris enforce commits`", "`polaris enforce ratchet`", "`[enforce]` commands",
 			"zero warnings", "xcodebuild", "## Judgment", "references/ux-writing.md", "Magic numbers", "## Verdict",
 			`polaris agent report --summary "$A"`,
+			"**Long violation listings stay in `$A`**", "keep it to the findings summary",
 		},
 		"audit/references/ux-writing.md": {"## The substitution test", "## Patterns to rewrite", "## Voice"},
 		"review-code/SKILL.md": {

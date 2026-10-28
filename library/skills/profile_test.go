@@ -157,6 +157,7 @@ func TestTestAndProfileContracts(t *testing.T) {
 			`"$S/xcresult.sh"`, "-parallel-testing-enabled NO", `"$S/gotest.sh"`, `"$S/junit.sh"`, `"$S/register.sh"`,
 			"**Property-based:**", "**Fuzz:**", "**Mutation:**", "only when your brief asks",
 			`R="$(dirname "$POLARIS_BRIEF")/report.md"`, `polaris agent report --summary "$R"`,
+			"**Register only the test results.**",
 		},
 		"profile/SKILL.md": {
 			"**You never edit product code.**", `"$S/bench.sh"`, "--threshold", "at least 5", "alternating",

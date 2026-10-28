@@ -295,6 +295,74 @@ func TestPublishPRUsesProjectTemplate(t *testing.T) {
 	}
 }
 
+// TestPublishPRFitsALongQualityNote is ALE-10: a quality note listing
+// every violation made a body GitHub refuses. The published body fits the
+// limit, and the cut note says where its full text is: the proof file,
+// repo-relative, and the issue's page in Polaris.
+func TestPublishPRFitsALongQualityNote(t *testing.T) {
+	h := newDeliveryHarness(t)
+	h.effects.uiPort = 3000
+	note := "Findings: 412 minor.\n\n" + strings.Repeat("Sources/Reader/Zoom.swift:12: comment explains what, not why\n", 2000)
+	item := h.addProof(t, proof.KindQuality, "Quality review", ".md", note, time.Now())
+	mustComplete(t, h.effects.publishPR(context.Background(), publishEffect(t)))
+	body := h.gh.Body(1)
+	if len(body) > delivery.MaxPRBodyBytes {
+		t.Fatalf("published body is %d bytes, want at most %d", len(body), delivery.MaxPRBodyBytes)
+	}
+	for _, want := range []string{"Findings: 412 minor.", ".polaris/state/proof/" + pubOrder + "/" + item.File, "http://localhost:3000/issues/" + pubOrder} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body lacks %q:\n%s", want, body[len(body)-800:])
+		}
+	}
+}
+
+// TestPublishPRRefitsAfterLongUploadLinks re-checks the body GitHub
+// stores, its attachment links rewritten to upload URLs: when those came
+// out longer than the renderer allowed for, pushing the body past the
+// limit, publish_pr renders it again for the growth it measured and edits
+// the PR, so the stored body fits.
+func TestPublishPRRefitsAfterLongUploadLinks(t *testing.T) {
+	h := newDeliveryHarness(t)
+	h.gh.uploadURLPad = 120
+	for i := range 60 {
+		h.addProof(t, proof.KindScreenshot, fmt.Sprintf("Screen %d", i), ".png", "png", time.Now())
+	}
+	note := strings.Repeat("Sources/Reader/Zoom.swift:12: warning: sort imports\n", 2500)
+	h.addProof(t, proof.KindQuality, "Lint listing", ".md", note, time.Now())
+
+	mustComplete(t, h.effects.publishPR(context.Background(), publishEffect(t)))
+	body := h.gh.Body(1)
+	if len(body) > delivery.MaxPRBodyBytes {
+		t.Fatalf("stored body is %d bytes, want at most %d", len(body), delivery.MaxPRBodyBytes)
+	}
+	calls := h.gh.Calls()
+	created := slices.IndexFunc(calls, func(c string) bool { return strings.HasPrefix(c, "CreatePR[") })
+	if created < 0 || slices.IndexFunc(calls[created:], func(c string) bool { return strings.HasPrefix(c, "EditPR[1 ") }) < 0 {
+		t.Fatalf("calls = %q, want the PR edited after its create, to refit", calls)
+	}
+	if n := strings.Count(body, "](https://github.com/user-attachments/assets/"); n != 60 {
+		t.Fatalf("stored body links %d uploads, want all 60", n)
+	}
+}
+
+// TestPublishPRBodyThatCannotFitFailsForGood: when the parts of the body
+// that are never cut pass the limit on their own, publish_pr fails for
+// good, saying why, rather than retrying a request GitHub always refuses.
+func TestPublishPRBodyThatCannotFitFailsForGood(t *testing.T) {
+	h := newDeliveryHarness(t)
+	effect := deliveryEffect(t, reducer.EffectPublishPR, reducer.PublishPRPayload{
+		OrderID: pubOrder, Branch: pubBranch, Title: "Show login errors",
+		Rationale: strings.Repeat("A very long summary. ", 4000), TrackerKey: pubOrder,
+	})
+	result := h.effects.publishPR(context.Background(), effect)
+	if result.Status != reducer.EffectResultFailed || !errors.Is(result.Err, errEffectFinal) || !errors.Is(result.Err, delivery.ErrPRBodyTooLong) {
+		t.Fatalf("result = %+v (err %v), want a final failure for the body's length", result, result.Err)
+	}
+	if h.gh.PRCount() != 0 {
+		t.Fatalf("PRs = %d, want none created", h.gh.PRCount())
+	}
+}
+
 func TestPublishPRQuotesQualityReview(t *testing.T) {
 	h := newDeliveryHarness(t)
 	h.addProof(t, proof.KindQuality, "Quality review", ".md", "No blocking issues.", time.Now())

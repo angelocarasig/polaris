@@ -22,9 +22,12 @@ var _ GitHub = (*fakeGitHub)(nil)
 type fakeGitHub struct {
 	mu sync.Mutex
 
-	prs          map[int]*github.PRState
-	bodies       map[int]string // PR body as GitHub stores it, uploads replaced
-	uploads      int
+	prs     map[int]*github.PRState
+	bodies  map[int]string // PR body as GitHub stores it, uploads replaced
+	uploads int
+	// uploadURLPad lengthens every upload link by this many bytes, as a
+	// longer-than-usual link GitHub might return.
+	uploadURLPad int
 	lineComments map[int][]github.LineComment
 	branches     map[string]string // remote branch -> head SHA
 	nextNumber   int
@@ -152,7 +155,7 @@ func (f *fakeGitHub) storeBody(number int, bodyFile string, attachments []github
 			continue
 		}
 		body = strings.ReplaceAll(body, "]("+filepath.ToSlash(rel)+")",
-			fmt.Sprintf("](https://github.com/user-attachments/assets/fake-%d)", f.uploads))
+			fmt.Sprintf("](https://github.com/user-attachments/assets/fake-%d%s)", f.uploads, strings.Repeat("x", f.uploadURLPad)))
 	}
 	f.bodies[number] = body
 }

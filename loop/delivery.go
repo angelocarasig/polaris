@@ -68,6 +68,9 @@ type deliveryEffects struct {
 	draftOnStart bool
 	base         string     // the branch PRs target; rebases fetch it
 	fetchMu      sync.Mutex // rebases of different orders fetch in turn
+	// uiPort is the port of the Polaris web UI, whose issue pages a PR
+	// body links to; 0 when the server is off.
+	uiPort int
 }
 
 // registerDeliveryEffects registers the GitHub effect handlers. They are
@@ -80,6 +83,9 @@ func (l *Loop) registerDeliveryEffects() {
 		layout:       paths.New(l.projectDir),
 		draftOnStart: l.config.GitHub.DraftPROnStart,
 		base:         l.config.GitHub.Base,
+	}
+	if enabled := l.config.Server.Enabled; enabled == nil || *enabled {
+		d.uiPort = l.config.Server.Port
 	}
 	handlers := map[reducer.EffectType]EffectHandler{
 		reducer.EffectOpenDraftPR:     d.openDraftPR,
@@ -180,7 +186,11 @@ func (d *deliveryEffects) publishPR(ctx context.Context, effect reducer.Effect) 
 	if err := d.github.Push(ctx, payload.Branch); err != nil {
 		return effectFailed(fmt.Errorf("push %s: %w", payload.Branch, err))
 	}
-	body, manifest, err := d.renderBody(payload)
+	body, manifest, err := d.renderBody(payload, 0)
+	if errors.Is(err, delivery.ErrPRBodyTooLong) {
+		// GitHub would refuse it on every attempt.
+		return effectFailedForGood(err)
+	}
 	if err != nil {
 		return effectFailed(err)
 	}
@@ -209,12 +219,18 @@ func (d *deliveryEffects) publishPR(ctx context.Context, effect reducer.Effect) 
 			// A PR created with failed uploads is found and edited on retry.
 			return effectFailed(fmt.Errorf("create PR for %s: %w", payload.Branch, err))
 		}
+		if result, failed := d.refitStoredBody(ctx, payload, ref.Number, body.Markdown, attachments); failed {
+			return result
+		}
 		links := d.uploadedLinks(ctx, ref.Number, titles)
 		return effectDone(deliveryOutcomeApplied, prPublishedEvent(payload.OrderID, ref.Number, ref.URL, links))
 	}
 
 	if err := d.github.EditPR(ctx, existing.Number, bodyFile, attachments); err != nil {
 		return effectFailed(fmt.Errorf("edit PR #%d: %w", existing.Number, err))
+	}
+	if result, failed := d.refitStoredBody(ctx, payload, existing.Number, body.Markdown, attachments); failed {
+		return result
 	}
 	if existing.Draft {
 		if err := d.github.MarkReady(ctx, existing.Number); err != nil {
@@ -307,48 +323,6 @@ func (d *deliveryEffects) deleteBranch(ctx context.Context, effect reducer.Effec
 		}
 	}
 	return effectDone(deliveryOutcomeApplied, nil)
-}
-
-// renderBody renders the PR body from the order's proof manifest, its docs
-// and quality markdown, and the project's pr-body.md template, if any.
-func (d *deliveryEffects) renderBody(payload reducer.PublishPRPayload) (delivery.PRBody, proof.Manifest, error) {
-	dir, err := d.layout.ProofState(payload.OrderID)
-	if err != nil {
-		return delivery.PRBody{}, proof.Manifest{}, err
-	}
-	manifest, err := proof.Read(dir)
-	if err != nil {
-		return delivery.PRBody{}, proof.Manifest{}, err
-	}
-	tmpl, err := readOptional(filepath.Join(filepath.Dir(d.layout.ProofFlows), delivery.PRBodyTemplateFile))
-	if err != nil {
-		return delivery.PRBody{}, proof.Manifest{}, fmt.Errorf("read PR body template: %w", err)
-	}
-	texts := map[string]string{}
-	for _, item := range manifest.Items {
-		if item.Kind != proof.KindDocs && item.Kind != proof.KindQuality {
-			continue
-		}
-		if text, ok := readProofText(dir, item.File); ok {
-			texts[item.ID] = text
-		}
-	}
-	body, err := delivery.RenderPRBody(delivery.PRBodyInput{
-		OrderID:     payload.OrderID,
-		IssueKey:    payload.TrackerKey,
-		Title:       payload.Title,
-		Rationale:   payload.Rationale,
-		Plan:        payload.Plan,
-		Round:       payload.ReviewRound,
-		Manifest:    manifest,
-		StageStarts: payload.StageStarts,
-		Texts:       texts,
-		Template:    tmpl,
-	})
-	if err != nil {
-		return delivery.PRBody{}, proof.Manifest{}, err
-	}
-	return body, manifest, nil
 }
 
 // writeBody writes a PR body into the order's proof directory and returns
@@ -494,4 +468,15 @@ func effectDone(outcome string, followUp *ingest.StateEvent) EffectResult {
 
 func effectFailed(err error) EffectResult {
 	return EffectResult{Status: reducer.EffectResultFailed, Err: err}
+}
+
+// errEffectFinal marks an effect failure another attempt cannot change.
+var errEffectFinal = errors.New("cannot succeed on a retry")
+
+// effectFailedForGood fails an effect without retrying it: err is a
+// failure another attempt would meet again, such as a PR body over
+// GitHub's limit. A failed publish_pr is then offered for retry in the
+// review UI, as after its last attempt.
+func effectFailedForGood(err error) EffectResult {
+	return effectFailed(fmt.Errorf("%w (%w)", err, errEffectFinal))
 }

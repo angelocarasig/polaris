@@ -33,6 +33,7 @@
 - [x] [[archive/plans/113-deterministic-completion-detection/overview]]
 - [x] [[archive/plans/114-agent-native-onboarding/overview]]
 - [x] [[archive/plans/120-delivery-model/overview]]
+- [x] [[archive/plans/121-driver-pipeline/overview]]
 
 ## Archived upstream (not done)
 

@@ -55,6 +55,17 @@ type PRBodyInput struct {
 	// Template replaces the default section layout when non-empty. See
 	// PRBodySections for the fields it can use.
 	Template string
+	// NotesDir is where the order's proof files are on the machine Polaris
+	// runs on, relative to the project; a note cut to fit names its files
+	// there.
+	NotesDir string
+	// IssuePage is the order's page in Polaris, which shows the full
+	// notes; empty when there is none.
+	IssuePage string
+	// LinkGrowth is how many bytes the body grew when its attachment links
+	// were rewritten to upload URLs, as measured on a published body; 0
+	// estimates it at UploadLinkBytes a link.
+	LinkGrowth int
 }
 
 // PRBodySections are the rendered sections a custom template arranges. Each
@@ -75,7 +86,12 @@ const defaultPRBodyTemplate = "{{.Summary}}{{.Demo}}{{.Screenshots}}{{.Tests}}{{
 // RenderPRBody renders the PR description for an order from its current
 // (not superseded) proof. It is pure: the same input gives the same body. The
 // footer, with PRBodyMarker, is appended when a custom template leaves it
-// out. It fails only on a template that does not parse or execute.
+// out. The body always fits MaxPRBodyBytes, its upload links' growth
+// counted: when it would not, the docs and quality notes are cut, each
+// keeping its title line and a fair share of its head and naming its file
+// (fitNotes). The summary, the tests and perf tables and the attachments
+// are never cut. It fails on a template that does not parse or execute,
+// and with ErrPRBodyTooLong when the uncut parts alone pass the limit.
 func RenderPRBody(in PRBodyInput) (PRBody, error) {
 	current := currentItems(in.Manifest.Items, in.StageStarts)
 	var attachments []string
@@ -85,10 +101,10 @@ func RenderPRBody(in PRBodyInput) (PRBody, error) {
 		Screenshots: screenshotsSection(current, &attachments),
 		Tests:       testsSection(current),
 		Perf:        perfSection(current),
-		Docs:        docsSection(current, in.Texts),
-		Quality:     qualitySection(current, in.Texts),
 		Footer:      footerSection(in),
 	}
+	texts := closedTexts(in.Texts)
+	notes := shownNotes(current, texts, in)
 
 	text := in.Template
 	if strings.TrimSpace(text) == "" {
@@ -98,15 +114,26 @@ func RenderPRBody(in PRBodyInput) (PRBody, error) {
 	if err != nil {
 		return PRBody{}, fmt.Errorf("parse PR body template: %w", err)
 	}
-	var b strings.Builder
-	if err := tmpl.Execute(&b, sections); err != nil {
-		return PRBody{}, fmt.Errorf("render PR body template: %w", err)
+	render := func() (string, error) {
+		sections.Docs = docsSection(current, texts)
+		sections.Quality = qualitySection(current, texts)
+		return execute(tmpl, sections)
 	}
-	markdown := strings.TrimSpace(b.String())
-	if !strings.Contains(markdown, PRBodyMarker) {
-		markdown = strings.TrimSpace(markdown + "\n\n" + sections.Footer)
+	markdown, err := render()
+	if err != nil {
+		return PRBody{}, err
 	}
-	return PRBody{Markdown: markdown + "\n", Attachments: referenced(markdown, attachments)}, nil
+	limit := MaxPRBodyBytes - linkGrowth(in, referenced(markdown, attachments))
+	for round := 0; len(markdown) > limit; round++ {
+		if round == maxFitRounds || !fitNotes(texts, notes, len(markdown)-limit) {
+			return PRBody{}, fmt.Errorf("%w: %d bytes with every note cut, %d allowed once its upload links grow; the summary, tests and perf tables are never cut",
+				ErrPRBodyTooLong, len(markdown), limit)
+		}
+		if markdown, err = render(); err != nil {
+			return PRBody{}, err
+		}
+	}
+	return PRBody{Markdown: markdown, Attachments: referenced(markdown, attachments)}, nil
 }
 
 // currentItems drops superseded items, keeping manifest order.
@@ -298,39 +325,6 @@ func perfSide(median float64, iqr, rng []float64) string {
 
 func number(f float64) string {
 	return strconv.FormatFloat(f, 'f', -1, 64)
-}
-
-func docsSection(current []proof.ProofItem, texts map[string]string) string {
-	var b strings.Builder
-	for _, item := range ofKind(current, proof.KindDocs) {
-		b.WriteString(itemLine(item) + "\n\n")
-		files := metaDocFiles(item.Meta)
-		for _, f := range files {
-			if f.summary != "" {
-				fmt.Fprintf(&b, "- `%s`: %s\n", code(f.path), inline(f.summary))
-			} else {
-				fmt.Fprintf(&b, "- `%s`\n", code(f.path))
-			}
-		}
-		if len(files) == 0 {
-			if text := strings.TrimSpace(texts[item.ID]); text != "" {
-				b.WriteString(text + "\n")
-			}
-		}
-		b.WriteString("\n")
-	}
-	return section("Docs", b.String())
-}
-
-func qualitySection(current []proof.ProofItem, texts map[string]string) string {
-	var b strings.Builder
-	for _, item := range ofKind(current, proof.KindQuality) {
-		b.WriteString(itemLine(item) + "\n\n")
-		if text := strings.TrimSpace(texts[item.ID]); text != "" {
-			b.WriteString(text + "\n\n")
-		}
-	}
-	return section("Quality review", b.String())
 }
 
 func footerSection(in PRBodyInput) string {

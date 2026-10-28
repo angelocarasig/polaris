@@ -39,6 +39,7 @@
 - [[codebase/control-file-appends-take-the-lock]]
 - [[codebase/delivery-e2e-ios]]
 - [[codebase/delivery-e2e-local]]
+- [[codebase/driver-pipeline-gate]]
 - [[codebase/failed-target-auto-repair-for-requeued-orders]]
 - [[codebase/fixture-directories]]
 - [[codebase/ios-simulator-capacity]]

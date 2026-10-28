@@ -54,5 +54,5 @@ Live Aletheia Polaris is **paused** (2026-12-01) until the gate: its library now
 | 12 | test-and-profile | ✅ reviewed (3 rounds; IQR verdicts) and merged |
 | 13 | scribe-and-chronicle | ✅ reviewed (2 rounds; local `## Parked`) and merged |
 | 14 | live-issue-page | ✅ reviewed and merged (follow-ups queued) |
-| 15 | trust-metrics | ☐ |
-| 16 | gate | ☐ |
+| 15 | trust-metrics | ✅ reviewed (2 rounds) and merged |
+| 16 | gate | ✅ GATE PASSED: e2e test, live sandbox and Aletheia runs, 14 live bugs fixed ([[codebase/driver-pipeline-gate]]). The user's review of aletheia #2 is pending |

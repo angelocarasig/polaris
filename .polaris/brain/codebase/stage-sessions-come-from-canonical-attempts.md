@@ -6,4 +6,4 @@ A stage's session link (issue page "latest agent", workpad durations, proof chip
 
 A stage completed with no attempt never ran, so the reducer marks it **skipped**, not completed. The projection folds a stage that ended without a run of its own (failed, skipped, cancelled) into the next stage with the same task key and review round, as that stage's earlier attempts.
 
-See [[plans/121-driver-pipeline/phase-01-truthful-issue-page]] and [[codebase/add-stage-must-not-shift-dispatched-stages]].
+See [[archive/plans/121-driver-pipeline/phase-01-truthful-issue-page]] and [[codebase/add-stage-must-not-shift-dispatched-stages]].

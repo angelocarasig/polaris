@@ -8,4 +8,4 @@ Before this, the live loop SIGTERMed whatever process group had inherited an old
 
 Regression tests: `TestRunOnceLeavesAProcessThatReusedASessionPID`, `TestSignalLeavesAProcessThatReusedThePID`. Sessions recorded without a start time read as not live and are never signalled.
 
-Plan 121: [[plans/121-driver-pipeline/overview]].
+Plan 121: [[archive/plans/121-driver-pipeline/overview]].

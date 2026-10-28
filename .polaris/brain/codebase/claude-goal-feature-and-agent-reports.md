@@ -9,4 +9,4 @@ Polaris's equivalent for agents (plan 121 phase 6):
 - A `--settings` Stop hook blocks stopping until the report exists, which is the documented way to get the same effect inside one session.
 - A session that still ends cleanly without a report is resumed with `claude --resume <uuid>` and "Goal not met yet", up to 3 times. The UUID is the `session_id` on any `raw.ndjson` line. A crashed session is not resumed.
 
-See [[plans/121-driver-pipeline/phase-06-handover-and-goals]].
+See [[archive/plans/121-driver-pipeline/phase-06-handover-and-goals]].

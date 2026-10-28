@@ -6,4 +6,4 @@ Back to [[index]]
 
 `loop.SendControl` appends a command with a unique ID and polls `control-ack.ndjson` for its ack, so a CLI command can report the loop's answer (or "is `polaris start` running for this project?" on timeout).
 
-Found in plan 121 phase 4: [[plans/121-driver-pipeline/phase-04-agent-cli]].
+Found in plan 121 phase 4: [[archive/plans/121-driver-pipeline/phase-04-agent-cli]].

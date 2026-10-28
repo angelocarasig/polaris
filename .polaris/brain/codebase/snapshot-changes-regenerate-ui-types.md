@@ -6,4 +6,4 @@ The UI's TypeScript types are generated from the Go snapshot types. A commit tha
 
 A new top-level snapshot field also needs `ui/src/test-utils.ts` `buildSnapshot` updated; otherwise only the UI typecheck fails, while generate and the tests pass.
 
-Seen in plan 121 phases 4 and 5: [[plans/121-driver-pipeline/phase-04-agent-cli]].
+Seen in plan 121 phases 4 and 5: [[archive/plans/121-driver-pipeline/phase-04-agent-cli]].

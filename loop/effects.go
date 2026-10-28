@@ -194,7 +194,10 @@ func (l *Loop) applyEffectResult(result EffectResult) error {
 		Type:     record.Effect.Type,
 		Error:    errText,
 	}
-	if until, ok := effectBackoffUntil(record, result.Err, now); ok {
+	if errors.Is(result.Err, errEffectFinal) {
+		// Another attempt cannot change the outcome: fail for good now.
+		l.logger.Warn("effect failed for good", "effect_id", result.EffectID, "type", string(record.Effect.Type), "error", errText)
+	} else if until, ok := effectBackoffUntil(record, result.Err, now); ok {
 		failed.RetryAt, failed.Deferred = until, true
 		l.logger.Info("effect deferred until the tracker takes requests again",
 			"effect_id", result.EffectID, "type", string(record.Effect.Type),

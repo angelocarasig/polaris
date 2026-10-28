@@ -71,6 +71,27 @@ func TestEffectExecutorDefersTrackerBackoff(t *testing.T) {
 	}
 }
 
+// TestEffectExecutorDoesNotRetryAFinalFailure: an effect that failed in a
+// way another attempt cannot change, such as a PR body over GitHub's
+// limit, fails for good on its first attempt instead of retrying.
+func TestEffectExecutorDoesNotRetryAFinalFailure(t *testing.T) {
+	l, _ := newEffectTestLoop(t)
+	var calls atomic.Int32
+	handler := func(context.Context, reducer.Effect) EffectResult {
+		calls.Add(1)
+		return effectFailedForGood(errors.New("PR body too long"))
+	}
+	if err := l.registerEffectHandler(reducer.EffectNoopTest, handler); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	l.effectLedger.Record(noopTestEffect("e1", "o1"))
+	pumpEffects(t, l, 2)
+	record := ledgerRecord(t, l, "e1")
+	if record.Status != reducer.EffectLedgerFailed || !record.RetryAt.IsZero() || calls.Load() != 1 {
+		t.Fatalf("record = %+v after %d calls, want failed for good after 1", record, calls.Load())
+	}
+}
+
 // TestEffectExecutorCapsTrackerDeferrals checks a tracker that keeps backing
 // off eventually counts against the attempts like any failure, so an
 // effect can't wait forever.

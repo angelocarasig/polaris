@@ -77,6 +77,8 @@ Read `tests.md`. Failures come first, with their location and the first line of 
 
 `"$S/register.sh"` runs `polaris proof add tests.md --kind tests --title "Tests: <n> passed, <m> failed" --meta-json tests.json`. Check it with `polaris proof list`.
 
+**Register only the test results.** Other tool output your brief asks for, such as lint or comment-check listings and their counts, goes in your report, never in a proof note: proof notes go into the PR description, which GitHub caps.
+
 ## 6. Report
 
 Write your report to `R="$(dirname "$POLARIS_BRIEF")/report.md"`, never inside your worktree:

@@ -48,3 +48,5 @@ Then `## Verdict`: `pass`, or the count of findings.
 ## 3. Report
 
 `polaris agent report --summary "$A"`.
+
+**Long violation listings stay in `$A`**, your report: every lint hit or comment line belongs there, not in proof. If your brief asks you to register a quality note (`polaris proof add --kind quality`), keep it to the findings summary: the counts, the verdict and the findings that need a decision. Quality notes go into the PR description, which GitHub caps, and Polaris cuts a long one to fit.
