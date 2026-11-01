@@ -102,8 +102,14 @@ function availability(order: ReviewOrder) {
   } else if (!hasPR) {
     rework = "No PR to comment on";
   }
+  let approve: string | null = null;
+  if (!hasIssue) {
+    approve = "No tracker issue to move to Merging";
+  } else if (order.delivery.hold_pr) {
+    approve = "The PR is held; turn on Raise PR first";
+  }
   return {
-    approve: hasIssue ? null : "No tracker issue to move to Merging",
+    approve,
     rework,
     close: hasIssue || hasPR ? null : "No tracker issue or PR to close",
   } satisfies Record<ReviewAction, string | null>;
@@ -319,6 +325,92 @@ function PublishError({ order, error }: { order: BoardOrder; error: string }) {
   );
 }
 
+const HOLD_LOCKED_STATUSES = new Set(["landing", "completed", "failed", "cancelled"]);
+
+// holdLockedReason says why the Raise PR switch can't change, mirroring the
+// loop: a hold applies only until the PR is published, and only to a live
+// order.
+function holdLockedReason(order: BoardOrder): string | null {
+  if (HOLD_LOCKED_STATUSES.has(order.status)) {
+    return "The order is no longer running";
+  }
+  const { pr, hold_pr } = order.delivery;
+  if (!hold_pr && pr && !pr.draft) {
+    return "The PR is already raised";
+  }
+  return null;
+}
+
+// RaisePRSwitch turns the order's PR hold off (raise, the default) or on.
+// Held, the work stays on the local branch: the diff, proof and agents
+// still show here, and turning the switch on raises the PR. The local
+// value bridges the second before the snapshot reflects the change.
+export function RaisePRSwitch({ order }: { order: BoardOrder }) {
+  const { mutate: send, isPending } = useSendControl();
+  const [wanted, setWanted] = useState<boolean | null>(null);
+  const raise = !order.delivery.hold_pr;
+  if (wanted !== null && wanted === raise) {
+    setWanted(null);
+  }
+  useEffect(() => {
+    if (wanted === null) {
+      return;
+    }
+    // The loop refused it: show the snapshot's value again.
+    const timer = globalThis.setTimeout(() => setWanted(null), UNCONFIRMED_AFTER_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [wanted]);
+  const checked = wanted ?? raise;
+  const locked = holdLockedReason(order);
+  const title =
+    locked ??
+    (checked
+      ? "Polaris raises a PR once the work is ready. Turn off to keep it local."
+      : "The work stays local. Turn on to raise the PR.");
+
+  return (
+    <label className="raise-pr-switch" title={title}>
+      <input
+        type="checkbox"
+        role="switch"
+        className="raise-pr-switch-input"
+        checked={checked}
+        disabled={locked !== null || isPending || wanted !== null}
+        onChange={(e) => {
+          const next = e.target.checked;
+          setWanted(next);
+          send(
+            { action: "pr-hold", order_id: order.id, value: next ? "off" : "on" },
+            { onError: () => setWanted(null) },
+          );
+        }}
+      />
+      <span className="raise-pr-switch-track" aria-hidden="true" />
+      <span className="raise-pr-switch-label">Raise PR</span>
+    </label>
+  );
+}
+
+// PRStatus shows the order's PR, or that it is held or not opened yet.
+function PRStatus({ pr, held }: { pr: BoardOrder["delivery"]["pr"]; held: boolean }) {
+  if (pr) {
+    return (
+      <>
+        <a href={pr.url} target="_blank" rel="noreferrer">
+          #{pr.number}
+        </a>
+        <span className={`review-pill ${pr.draft ? "review-pill-neutral" : "review-pill-green"}`}>
+          {pr.draft ? "Draft" : "Ready"}
+        </span>
+      </>
+    );
+  }
+  if (held) {
+    return <span className="review-pill review-pill-neutral">Held, kept local</span>;
+  }
+  return <span className="review-header-muted">Not opened</span>;
+}
+
 // ReviewHeader heads the review page and the issue page: the tracker
 // issue, the PR and where the order stands, plus the reviewer's actions
 // while the order is in review.
@@ -362,20 +454,8 @@ export function ReviewHeader({ order }: { order: BoardOrder }) {
           <div>
             <dt>PR</dt>
             <dd>
-              {pr ? (
-                <>
-                  <a href={pr.url} target="_blank" rel="noreferrer">
-                    #{pr.number}
-                  </a>
-                  <span
-                    className={`review-pill ${pr.draft ? "review-pill-neutral" : "review-pill-green"}`}
-                  >
-                    {pr.draft ? "Draft" : "Ready"}
-                  </span>
-                </>
-              ) : (
-                <span className="review-header-muted">Not opened</span>
-              )}
+              <PRStatus pr={pr} held={delivery.hold_pr} />
+              <RaisePRSwitch order={order} />
             </dd>
           </div>
           <div>

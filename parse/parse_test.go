@@ -68,6 +68,11 @@ func TestDetectProvider(t *testing.T) {
 			expected: "claude",
 		},
 		{
+			name:     "claude_tool_progress",
+			line:     `{"type":"tool_progress","tool_name":"Bash","elapsed_time_seconds":30,"heartbeat":true}`,
+			expected: "claude",
+		},
+		{
 			name:     "claude_controlresponse",
 			line:     `{"type":"controlresponse","request_id":"req-1","allow":true}`,
 			expected: "claude",
@@ -276,6 +281,17 @@ func TestClaudeAdapterSkipsRateLimitEvent(t *testing.T) {
 	events, err := adapter.Parse([]byte(line))
 	if err != nil {
 		t.Fatalf("parse rate_limit_event: %v", err)
+	}
+	if len(events) != 0 {
+		t.Fatalf("event count: got %d want 0", len(events))
+	}
+}
+
+func TestClaudeAdapterSkipsToolProgress(t *testing.T) {
+	line := `{"type":"tool_progress","tool_name":"Bash","elapsed_time_seconds":30,"heartbeat":true,"_ts":"2026-12-01T11:04:23.35602Z"}`
+	events, err := ClaudeAdapter{}.Parse([]byte(line))
+	if err != nil {
+		t.Fatalf("parse tool_progress: %v", err)
 	}
 	if len(events) != 0 {
 		t.Fatalf("event count: got %d want 0", len(events))

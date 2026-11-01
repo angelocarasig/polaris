@@ -44,10 +44,12 @@ export function stageDurationSeconds(stage: Stage, now: number): number | null {
   }
   const start = Date.parse(stage.started_at);
   let end = Number.NaN;
-  if (stage.completed_at) {
-    end = Date.parse(stage.completed_at);
-  } else if (isLiveStageStatus(stage.status)) {
+  // A live stage runs until now, even if it still carries an earlier run's
+  // end.
+  if (isLiveStageStatus(stage.status)) {
     end = now;
+  } else if (stage.completed_at) {
+    end = Date.parse(stage.completed_at);
   }
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
     return null;

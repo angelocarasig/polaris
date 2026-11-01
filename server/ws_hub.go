@@ -388,7 +388,7 @@ func parseControlRequest(action string, req controlRequest) (loop.ControlCommand
 		"reorder": true, "stop": true, "set-max-concurrency": true,
 		"advance": true, "add-stage": true, "park-review": true,
 		"review-approve": true, "review-rework": true, "review-close": true,
-		"retry-publish": true, "issue-create": true,
+		"retry-publish": true, "pr-hold": true, "issue-create": true,
 	}
 	if !validActions[action] {
 		return loop.ControlCommand{}, fmt.Errorf("unknown action: %s", action)

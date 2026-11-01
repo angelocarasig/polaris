@@ -296,6 +296,8 @@ func (l *Loop) dispatchControlCommand(cmd ControlCommand) error {
 		return l.controlReviewAction(cmd, state.ReviewActionClose)
 	case "retry-publish":
 		return l.controlRetryPublish(cmd.OrderID)
+	case "pr-hold":
+		return l.controlPRHold(cmd)
 	case "issue-create":
 		return l.controlIssueCreate(cmd)
 	default:

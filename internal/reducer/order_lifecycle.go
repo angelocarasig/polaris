@@ -23,6 +23,9 @@ type OrderCreatedPayload struct {
 	// TrackerRef is the tracker issue the order delivers: the mise backlog
 	// item whose id is the order ID. Zero for orders with no issue.
 	TrackerRef state.TrackerRef `json:"tracker_ref,omitzero"`
+	// HoldPR starts the order with its PR held: its issue carries the
+	// hold label.
+	HoldPR bool `json:"hold_pr"`
 	// PRState is the state of the PR of the failed order this replaces, as
 	// the loop read it from GitHub: PRStateOpen, PRStateClosed or
 	// PRStateMerged; empty when there was none to read.
@@ -112,7 +115,7 @@ func reduceOrderCreated(current state.State, event ingest.StateEvent) (state.Sta
 		ref = existing.Delivery.Tracker
 	}
 	if strings.TrimSpace(ref.Key) != "" {
-		order.Delivery = &state.OrderDeliveryNode{Tracker: ref}
+		order.Delivery = &state.OrderDeliveryNode{Tracker: ref, HoldPR: payload.HoldPR}
 	}
 	next.Orders[orderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)

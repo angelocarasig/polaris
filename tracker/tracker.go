@@ -107,6 +107,20 @@ type Issue struct {
 	Meta map[string]string `json:"meta,omitempty"`
 }
 
+// HoldPRLabel is the issue label that starts its order with the PR held:
+// the work stays local until the user raises the PR.
+const HoldPRLabel = "no-pr"
+
+// HoldsPR reports whether the issue carries HoldPRLabel, in any case.
+func HoldsPR(issue Issue) bool {
+	for _, label := range issue.Labels {
+		if strings.EqualFold(strings.TrimSpace(label), HoldPRLabel) {
+			return true
+		}
+	}
+	return false
+}
+
 // Ref returns the reference that addresses this issue in its tracker.
 func (i Issue) Ref() Ref {
 	return Ref{ID: i.ID, Key: i.Key}

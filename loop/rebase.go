@@ -81,8 +81,10 @@ func (d *deliveryEffects) rebaseOrder(ctx context.Context, effect reducer.Effect
 	if head := strings.TrimSpace(sanitized.Head); err == nil && head != "" {
 		result.Head = head
 	}
-	if err := d.pushRebased(ctx, branch, result, strings.TrimSpace(payload.LeaseSHA)); err != nil {
-		return effectFailed(err)
+	if !payload.Local {
+		if err := d.pushRebased(ctx, branch, result, strings.TrimSpace(payload.LeaseSHA)); err != nil {
+			return effectFailed(err)
+		}
 	}
 	return effectDone(deliveryOutcomeApplied, followUpEvent(ingest.EventRebaseCompleted, reducer.RebaseCompletedPayload{
 		OrderID:    payload.OrderID,

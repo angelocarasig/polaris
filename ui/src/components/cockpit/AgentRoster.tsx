@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSendControl } from "~/client";
 import type { HandoverFile, Order, Session } from "~/client";
-import { DRIVER, agentFile, agoLabel, isLiveAgent, rosterTree } from "~/lib/cockpit";
+import { DRIVER, agentFile, agoLabel, driverStatus, isLiveAgent, rosterTree } from "~/lib/cockpit";
 import type { RosterNode } from "~/lib/cockpit";
 
 interface RosterProps {
@@ -142,7 +142,7 @@ function DriverRow({
   selected,
   onSelect,
 }: Pick<RosterProps, "order" | "selected" | "onSelect">) {
-  const status = order.driver?.status ?? "not started";
+  const status = driverStatus(order);
   return (
     <li
       aria-label={DRIVER}

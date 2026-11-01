@@ -2,7 +2,7 @@ Back to [[archive/plans/121-driver-pipeline/phase-16-gate]]
 
 # Driver Pipeline Gate (Plan 121 Phase 16)
 
-**Status: GATE PASSED** on 2026-12-01: steps 1–3 met, except the user's review of aletheia #2 (step 3), which is pending. An independent review checked every claim against GitHub, Linear, the ledgers and the logs.
+**Status: GATE PASSED** on 2026-12-01: steps 1–3 met. An independent review checked every claim against GitHub, Linear, the ledgers and the logs. The user then chose to start fresh instead of reviewing aletheia #2: it was closed unreviewed, `aletheia-ios/aletheia` was deleted and recreated from its full git history (main and tags), the test issues were deleted, and the ALE team is being rebuilt so numbering restarts at ALE-1. The PR links below no longer resolve.
 
 ## Step 1: end-to-end loop test
 

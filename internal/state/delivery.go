@@ -59,6 +59,16 @@ type OrderDeliveryNode struct {
 	// LastReviewActionError is the error of the last review action whose
 	// tracker or GitHub effect failed for good. The next request clears it.
 	LastReviewActionError string `json:"last_review_action_error,omitempty"`
+	// HoldPR keeps the order off GitHub: no draft PR opens, nothing is
+	// pushed, and finishing the pipeline does not publish. The work stays
+	// on the local branch, reviewable in the UI. Releasing it raises the PR.
+	HoldPR bool `json:"hold_pr"`
+}
+
+// Offline reports whether the order is held with no PR yet, so nothing of
+// it is on GitHub and nothing should be pushed.
+func (d *OrderDeliveryNode) Offline() bool {
+	return d != nil && d.HoldPR && d.PRNumber <= 0
 }
 
 // ReviewActionRequest records a reviewer's action on an order in review.

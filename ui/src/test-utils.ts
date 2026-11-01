@@ -69,6 +69,7 @@ export function buildDelivery(overrides?: Partial<DeliveryView>): DeliveryView {
     base_sha: "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
     head_sha: "3f2a9c1d8e7b6a5f4c3d2e1f0a9b8c7d6e5f4a3b",
     review_round: 1,
+    hold_pr: false,
     proof: [],
     ...overrides,
   };

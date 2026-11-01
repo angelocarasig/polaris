@@ -55,6 +55,10 @@ func reduceReviewActionRequested(current state.State, event ingest.StateEvent) (
 	if payload.Action == state.ReviewActionRework && order.Delivery.PRNumber <= 0 {
 		return current, nil, nil
 	}
+	// Approving lands the PR, and a held order's PR is not published.
+	if payload.Action == state.ReviewActionApprove && order.Delivery.HoldPR {
+		return current, nil, nil
+	}
 
 	next := current.Clone()
 	order = next.Orders[order.OrderID]
@@ -179,7 +183,7 @@ func reducePublishRetryRequested(current state.State, event ingest.StateEvent) (
 		return current, nil, fmt.Errorf("reduce publish_retry_requested: %w", err)
 	}
 	order, ok := liveDeliveryOrder(current, payload.OrderID)
-	if !ok || order.Status != state.OrderInReview || order.Delivery.LastPublishError == "" {
+	if !ok || order.Status != state.OrderInReview || order.Delivery.LastPublishError == "" || order.Delivery.HoldPR {
 		return current, nil, nil
 	}
 
@@ -195,4 +199,63 @@ func reducePublishRetryRequested(current state.State, event ingest.StateEvent) (
 		return current, nil, fmt.Errorf("reduce publish_retry_requested: %w", err)
 	}
 	return next, effects.effects, nil
+}
+
+// PRHoldSetPayload is the payload of a pr_hold_set event: the user turned
+// the order's PR hold on or off.
+type PRHoldSetPayload struct {
+	OrderID string `json:"order_id"`
+	Hold    bool   `json:"hold"`
+}
+
+// reducePRHoldSet turns an order's PR hold on or off. A hold applies only
+// until the PR is published, so it can't be set on a published PR or a
+// landing order. Releasing it raises the PR as if the hold had never been
+// on: an order in review publishes, and an order with stage commits opens
+// its draft PR.
+func reducePRHoldSet(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
+	var payload PRHoldSetPayload
+	if err := decodeEventPayload(event, &payload); err != nil {
+		return current, nil, fmt.Errorf("reduce pr_hold_set: %w", err)
+	}
+	order, ok := liveDeliveryOrder(current, payload.OrderID)
+	if !ok || order.Delivery.HoldPR == payload.Hold {
+		return current, nil, nil
+	}
+	if payload.Hold && !CanHoldPR(order) {
+		return current, nil, nil
+	}
+
+	next := current.Clone()
+	order = next.Orders[order.OrderID]
+	order.Delivery.HoldPR = payload.Hold
+	order.UpdatedAt = event.Timestamp
+	next.Orders[order.OrderID] = order
+	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
+
+	effects := newEffectBatch(event)
+	if !payload.Hold {
+		var err error
+		switch {
+		case order.Status == state.OrderInReview:
+			order.Delivery.LastPublishError = ""
+			err = effects.publishPR(order)
+		case order.Delivery.HeadSHA != "" && order.Delivery.HeadSHA != order.Delivery.BaseSHA:
+			err = effects.pushStageCommit(order)
+		}
+		if err != nil {
+			return current, nil, fmt.Errorf("reduce pr_hold_set: %w", err)
+		}
+	}
+	return next, effects.effects, nil
+}
+
+// CanHoldPR reports whether the order's PR may still be held: it is live,
+// not landing, and its PR, if any, is still a draft.
+func CanHoldPR(order state.OrderNode) bool {
+	d := order.Delivery
+	if d == nil || order.Status.IsTerminal() || order.Status == state.OrderLanding {
+		return false
+	}
+	return d.PRNumber <= 0 || d.PRDraft
 }

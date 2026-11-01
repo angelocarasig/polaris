@@ -78,6 +78,8 @@ git push --force-with-lease "$REMOTE" "$BRANCH"
 
 The lease refuses the push if someone else pushed to the branch since Polaris last did. Don't overwrite their work: stop and report it (step 6, blocking).
 
+Skip the push when the branch isn't on the remote (`git ls-remote --exit-code --heads "$REMOTE" "$BRANCH"` fails): the order's PR is held, so its work stays local until the user raises it.
+
 ## 5. Register the note
 
 Write the note **outside the worktree**:

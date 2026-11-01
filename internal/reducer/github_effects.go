@@ -78,9 +78,10 @@ func trackerKey(order state.OrderNode) string {
 }
 
 // pushStageCommit plans showing a new stage commit on GitHub: the draft PR
-// opens after the first commit, and later commits are pushed to it.
+// opens after the first commit, and later commits are pushed to it. An
+// order held off GitHub shows nothing there.
 func (b *effectBatch) pushStageCommit(order state.OrderNode) error {
-	if !HasOrderBranch(order) {
+	if !HasOrderBranch(order) || order.Delivery.Offline() {
 		return nil
 	}
 	if order.Delivery.PRNumber == 0 {
@@ -118,10 +119,15 @@ func (b *effectBatch) publishPR(order state.OrderNode) error {
 // reviewReady plans the effects of an order entering review: the workpad,
 // then publishing the PR. The issue moves to In Review only from publish's
 // pr_published follow-up, so a reviewer can't approve an issue whose PR is
-// still a draft, missing, or failed to publish.
+// still a draft, missing, or failed to publish. An order whose PR is held
+// waits in review unpublished, with its issue left where it was, until the
+// hold is released.
 func (b *effectBatch) reviewReady(order state.OrderNode) error {
 	if err := b.trackerWorkpad(order); err != nil {
 		return fmt.Errorf("tracker workpad: %w", err)
+	}
+	if order.Delivery.HoldPR {
+		return nil
 	}
 	if err := b.publishPR(order); err != nil {
 		return fmt.Errorf("publish: %w", err)

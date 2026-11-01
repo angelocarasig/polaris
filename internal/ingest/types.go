@@ -87,6 +87,8 @@ const (
 	// EventPublishRetryRequested re-plans publish_pr for an order in review
 	// whose last publish failed for good.
 	EventPublishRetryRequested EventType = "publish_retry_requested"
+	// EventPRHoldSet turns an order's PR hold on or off from the UI.
+	EventPRHoldSet EventType = "pr_hold_set"
 
 	// EventMainAdvanced reports a new head of the delivery base branch on
 	// the remote. Open delivery orders are rebased onto it.
@@ -179,6 +181,7 @@ var allEventTypes = []EventType{
 	EventReviewActionRequested,
 	EventReviewCommentPosted,
 	EventPublishRetryRequested,
+	EventPRHoldSet,
 	EventMainAdvanced,
 	EventRebaseCompleted,
 	EventRebaseConflicted,

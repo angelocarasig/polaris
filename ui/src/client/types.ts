@@ -140,6 +140,8 @@ export type ControlCommand = { id?: string } & (
   | { action: "review-rework"; order_id: string; value: string; prompt: string }
   | { action: "review-close"; order_id: string; value: string }
   | { action: "retry-publish"; order_id: string }
+  // Holds the order's PR ("on") or raises it ("off").
+  | { action: "pr-hold"; order_id: string; value: "on" | "off" }
   // A new tracker issue. The command id is the request id the snapshot's
   // issue_creates report the outcome under.
   | {

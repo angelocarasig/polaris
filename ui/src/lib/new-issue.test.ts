@@ -66,6 +66,7 @@ describe("createCommand", () => {
     description: "  Follow the system.\n",
     labels: ["ui"],
     priority: 2 as const,
+    raisePR: true,
   };
 
   it("sends a one-line title and leaves the opt-in label to the tracker", () => {
@@ -77,6 +78,16 @@ describe("createCommand", () => {
       labels: ["ui"],
       priority: 2,
     });
+  });
+
+  it("adds the hold label when the PR is not raised, once", () => {
+    expect(createCommand("issue-1", { ...draft, raisePR: false }, LINEAR).labels).toEqual([
+      "ui",
+      "no-pr",
+    ]);
+    expect(
+      createCommand("issue-1", { ...draft, labels: ["no-pr"], raisePR: false }, LINEAR).labels,
+    ).toEqual(["no-pr"]);
   });
 
   it("drops the priority for the local tracker and empty fields", () => {

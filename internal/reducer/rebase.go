@@ -29,6 +29,9 @@ type RebaseOrderPayload struct {
 	Branch   string `json:"branch"`
 	BaseSHA  string `json:"base_sha"`
 	LeaseSHA string `json:"lease_sha"`
+	// Local keeps the rebased branch off the remote: the order is held
+	// with no PR, so nothing of it is on GitHub.
+	Local bool `json:"local"`
 }
 
 // RebaseCompletedPayload is the payload of a rebase_completed event: the
@@ -462,5 +465,6 @@ func (b *effectBatch) rebaseOrderLease(order state.OrderNode, base, lease string
 		Branch:   order.Delivery.Branch,
 		BaseSHA:  base,
 		LeaseSHA: lease,
+		Local:    order.Delivery.Offline(),
 	})
 }

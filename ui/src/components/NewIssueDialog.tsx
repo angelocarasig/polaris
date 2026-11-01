@@ -16,6 +16,7 @@ import type { IssueCreateView, TrackerView } from "~/client";
 import {
   DESCRIPTION_MAX,
   EMPTY_DRAFT,
+  HOLD_PR_LABEL,
   PRIORITIES,
   TITLE_MAX,
   charCount,
@@ -290,6 +291,10 @@ export function NewIssueDialog({ onClose }: { onClose: () => void }) {
                   onChange={(priority) => setDraft((d) => ({ ...d, priority }))}
                 />
               )}
+              <RaisePRField
+                value={draft.raisePR}
+                onChange={(raisePR) => setDraft((d) => ({ ...d, raisePR }))}
+              />
             </fieldset>
 
             <Status
@@ -559,6 +564,32 @@ function PriorityField({
         ))}
       </div>
     </fieldset>
+  );
+}
+
+// RaisePRField chooses whether the issue's order raises a PR once the work
+// is ready. Off, the issue is filed with HOLD_PR_LABEL and the work stays
+// local; the issue page's switch raises it later.
+function RaisePRField({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <div className="new-issue-field">
+      <label className="raise-pr-switch new-issue-raise-pr">
+        <input
+          type="checkbox"
+          role="switch"
+          className="raise-pr-switch-input"
+          checked={value}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span className="raise-pr-switch-track" aria-hidden="true" />
+        <span className="raise-pr-switch-label">Raise PR when ready</span>
+      </label>
+      <p className="new-issue-help">
+        {value
+          ? "Polaris opens a PR once the work is ready."
+          : `Filed with the ${HOLD_PR_LABEL} label: the work stays local and shows on the issue page until you raise the PR there.`}
+      </p>
+    </div>
   );
 }
 

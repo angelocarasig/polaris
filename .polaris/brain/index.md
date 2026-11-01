@@ -26,6 +26,7 @@
 - [[principles/subtract-before-you-add]]
 
 ## Codebase
+- [[codebase/a-held-pr-keeps-the-order-off-github]]
 - [[codebase/add-stage-must-not-shift-dispatched-stages]]
 - [[codebase/adopted-session-reconciliation]]
 - [[codebase/agent-gh-calls-use-gh-repo]]

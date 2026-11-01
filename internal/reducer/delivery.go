@@ -329,7 +329,9 @@ func reduceReviewApprovedExternal(current state.State, event ingest.StateEvent) 
 		return current, nil, fmt.Errorf("reduce review_approved_external: %w", err)
 	}
 	order, ok := reviewingOrder(current, payload.OrderID, payload.ReviewRound)
-	if !ok {
+	// A held order has no published PR to land; it waits for the hold to
+	// be released.
+	if !ok || order.Delivery.HoldPR {
 		return current, nil, nil
 	}
 

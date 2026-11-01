@@ -12,6 +12,7 @@ import (
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
 	"github.com/angelocarasig/polaris/internal/taskreg"
+	"github.com/angelocarasig/polaris/tracker"
 )
 
 // ordersView returns canonical state's live orders in the legacy shape. It is
@@ -90,6 +91,7 @@ func (l *Loop) emitOrderCreated(order Order) error {
 func (l *Loop) emitOrderCreatedOnPR(order Order, prState string) error {
 	payload := orderCreatedPayload(order, l.registry)
 	payload.TrackerRef = l.backlogTrackerRef(payload.OrderID)
+	payload.HoldPR = l.backlogHoldsPR(payload.OrderID)
 	payload.PRState = prState
 	return l.emitOrderEvent(ingest.EventOrderCreated, payload)
 }
@@ -109,6 +111,17 @@ func (l *Loop) backlogTrackerRef(orderID string) state.TrackerRef {
 		}
 	}
 	return state.TrackerRef{}
+}
+
+// backlogHoldsPR reports whether the backlog issue whose key is orderID
+// carries the hold label, so its order starts with the PR held.
+func (l *Loop) backlogHoldsPR(orderID string) bool {
+	for _, issue := range l.backlog {
+		if issue.Key == orderID && orderID != "" {
+			return tracker.HoldsPR(issue)
+		}
+	}
+	return false
 }
 
 // emitOrderAmended amends a live order's stages and metadata from a new

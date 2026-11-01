@@ -1,4 +1,5 @@
 import type { AgentView, HandoverFile, Order, ProofView } from "~/client";
+import { isLiveStageStatus } from "~/client/enums";
 import { agentSessionId } from "./board";
 
 // DRIVER is the steer target that means the order's driver (its latest
@@ -10,6 +11,20 @@ export const DRIVER = "driver";
 // driver's, else the latest stage agent's, as on an order with no driver.
 export function driverSessionId(order: Order): string | undefined {
   return order.driver?.session_id || agentSessionId(order);
+}
+
+// driverStatus is how the driver stands: its live stage's status while one runs,
+// else what it said when it finished (order.driver is only set then), else
+// how its last stage ended. "not started" before any stage ran.
+export function driverStatus(order: Order): string {
+  const live = order.stages.find((stage) => isLiveStageStatus(stage.status));
+  if (live) {
+    return live.status;
+  }
+  if (order.driver) {
+    return order.driver.status;
+  }
+  return order.stages.findLast((stage) => stage.session_id)?.status ?? "not started";
 }
 
 // LIVE_AGENT are the agent statuses the loop can still stop.

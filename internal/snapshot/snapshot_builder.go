@@ -125,6 +125,11 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 			if stageHoldsActiveSession(stage.Status) && activeSessionID != "" {
 				s.SessionID = activeSessionID
 			}
+			// A requeued stage keeps its last run's end until its new run
+			// ends; a live stage has not ended.
+			if stageHoldsActiveSession(stage.Status) {
+				s.CompletedAt = time.Time{}
+			}
 			stages = append(stages, s)
 		}
 		orders = append(orders, Order{
@@ -141,6 +146,8 @@ func LoadSnapshot(runtimeDir string, now time.Time, state loop.LoopState) (Snaps
 			Handover:    handoverFiles(runtimeDir, order.ID, order.Agents),
 		})
 	}
+
+	sessions = appendOrderSessions(sessions, orders, costs, now)
 
 	feedEvents := readSteerEvents(filepath.Join(runtimeDir, "control.ndjson"))
 	loopEvents := readLoopEvents(runtimeDir)

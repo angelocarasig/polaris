@@ -58,6 +58,9 @@ func (l *Loop) controlReviewAction(cmd ControlCommand, action state.ReviewAction
 		if !hasTracker {
 			return fmt.Errorf("order %q has no tracker issue to approve", orderID)
 		}
+		if delivery.HoldPR {
+			return fmt.Errorf("order %q PR is held; raise it before approving", orderID)
+		}
 	case state.ReviewActionRework:
 		if comment == "" {
 			return fmt.Errorf("review rework: comment empty")
@@ -106,6 +109,44 @@ func (l *Loop) controlRetryPublish(orderID string) error {
 	}
 	if err := l.emitOrderEvent(ingest.EventPublishRetryRequested, reducer.PublishRetryRequestedPayload{
 		OrderID: orderID,
+	}); err != nil {
+		return err
+	}
+	return l.writeProjectionState()
+}
+
+// controlPRHold turns an order's PR hold on (cmd.Value "on") or off
+// ("off"). Turning it off raises the PR: an order in review publishes, and
+// an order mid-pipeline opens its draft PR.
+func (l *Loop) controlPRHold(cmd ControlCommand) error {
+	orderID := strings.TrimSpace(cmd.OrderID)
+	if orderID == "" {
+		return fmt.Errorf("pr-hold: order ID empty")
+	}
+	var hold bool
+	switch strings.TrimSpace(cmd.Value) {
+	case "on":
+		hold = true
+	case "off":
+	default:
+		return fmt.Errorf("pr-hold: value %q is neither on nor off", cmd.Value)
+	}
+	order, ok, err := l.canonicalOrder(orderID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("order %q not found", orderID)
+	}
+	if order.Delivery == nil || order.Status.IsTerminal() {
+		return fmt.Errorf("order %q has no PR to hold (status %s)", orderID, order.Status)
+	}
+	if hold && !reducer.CanHoldPR(order) {
+		return fmt.Errorf("order %q PR already raised", orderID)
+	}
+	if err := l.emitOrderEvent(ingest.EventPRHoldSet, reducer.PRHoldSetPayload{
+		OrderID: orderID,
+		Hold:    hold,
 	}); err != nil {
 		return err
 	}

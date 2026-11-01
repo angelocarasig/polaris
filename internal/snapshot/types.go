@@ -240,6 +240,9 @@ type DeliveryView struct {
 	// LastPublishError is set when publishing the PR failed for good; the
 	// review page offers a retry.
 	LastPublishError string `json:"last_publish_error,omitempty"`
+	// HoldPR is on while the order is kept off GitHub: no PR is raised
+	// until the user turns it off.
+	HoldPR bool `json:"hold_pr"`
 	// ReviewAction is the action ("approve", "rework" or "close") the
 	// reviewer requested for the current round of an order still in
 	// review: sent to the tracker, waiting for the poller to see it.

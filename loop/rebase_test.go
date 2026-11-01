@@ -147,6 +147,26 @@ func TestRebaseOrderCleanRebasePushes(t *testing.T) {
 	}
 }
 
+// TestRebaseOrderLocalKeepsRemote rebases a held order's branch without
+// pushing it: the remote branch stays where it was.
+func TestRebaseOrderLocalKeepsRemote(t *testing.T) {
+	r := newRebaseRepo(t)
+	before := r.remoteBranchHead()
+	main2 := r.moveMain("other.txt", "from main\n")
+
+	result := r.effects.rebaseOrder(context.Background(), deliveryEffect(r.t, reducer.EffectRebaseOrder,
+		reducer.RebaseOrderPayload{OrderID: "o1", Branch: "polaris/o1", BaseSHA: main2, Local: true}))
+	if got := mustComplete(t, result); got != deliveryOutcomeApplied {
+		t.Fatalf("outcome = %q", got)
+	}
+	if parent := r.git(r.worktree(), "rev-parse", "HEAD~1"); parent != main2 {
+		t.Fatalf("rebased commit's parent = %s, want main %s", parent, main2)
+	}
+	if remote := r.remoteBranchHead(); remote != before {
+		t.Fatalf("remote branch = %s, want it left at %s", remote, before)
+	}
+}
+
 // TestRebaseOrderReportsStaleProof says whether the order's proof is out of
 // date at the rebased head: proof stamped at the old head is, once main
 // brought code; a change only to markdown leaves it current; an order

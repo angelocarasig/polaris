@@ -26,9 +26,21 @@ export interface IssueDraft {
   description: string;
   labels: string[];
   priority: Priority;
+  // raisePR off files the issue with HOLD_PR_LABEL, so its order keeps the
+  // work local until the PR is raised from the issue page.
+  raisePR: boolean;
 }
 
-export const EMPTY_DRAFT: IssueDraft = { title: "", description: "", labels: [], priority: 0 };
+// HOLD_PR_LABEL is the label that starts an issue's order with its PR held.
+export const HOLD_PR_LABEL = "no-pr";
+
+export const EMPTY_DRAFT: IssueDraft = {
+  title: "",
+  description: "",
+  labels: [],
+  priority: 0,
+  raisePR: true,
+};
 
 export function charCount(text: string): number {
   return [...text].length;
@@ -98,12 +110,16 @@ export function validateDraft(draft: IssueDraft): DraftErrors {
 // is not sent: the tracker always adds it.
 export function createCommand(requestId: string, draft: IssueDraft, tracker: TrackerView) {
   const description = draft.description.trim();
+  const labels =
+    draft.raisePR || draft.labels.includes(HOLD_PR_LABEL)
+      ? draft.labels
+      : [...draft.labels, HOLD_PR_LABEL];
   const command: ControlCommand = {
     id: requestId,
     action: "issue-create",
     title: oneLine(draft.title),
     ...(description && { description }),
-    ...(draft.labels.length > 0 && { labels: draft.labels }),
+    ...(labels.length > 0 && { labels }),
     ...(isLinear(tracker) && draft.priority > 0 && { priority: draft.priority }),
   };
   return command;

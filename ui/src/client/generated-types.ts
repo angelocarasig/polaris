@@ -303,6 +303,11 @@ export interface DeliveryView {
    */
   last_publish_error?: string;
   /**
+   * HoldPR is on while the order is kept off GitHub: no PR is raised
+   * until the user turns it off.
+   */
+  hold_pr: boolean;
+  /**
    * ReviewAction is the action ("approve", "rework" or "close") the
    * reviewer requested for the current round of an order still in
    * review: sent to the tracker, waiting for the poller to see it.

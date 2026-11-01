@@ -51,6 +51,7 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventReviewActionRequested:  reduceReviewActionRequested,
 	ingest.EventReviewCommentPosted:    reduceReviewCommentPosted,
 	ingest.EventPublishRetryRequested:  reducePublishRetryRequested,
+	ingest.EventPRHoldSet:              reducePRHoldSet,
 	ingest.EventMainAdvanced:           reduceMainAdvanced,
 	ingest.EventRebaseCompleted:        reduceRebaseCompleted,
 	ingest.EventRebaseConflicted:       reduceRebaseConflicted,

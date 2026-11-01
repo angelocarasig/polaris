@@ -93,15 +93,24 @@ func resolveTemplateVars(tmpl string, vars map[string]string) string {
 	return result
 }
 
+// disableBackgroundTasksEnv makes Claude run subagents and long commands in
+// the foreground.
+const disableBackgroundTasksEnv = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"
+
 func buildDispatchEnv(req DispatchRequest) []string {
 	env := make([]string, 0, len(os.Environ())+len(req.EnvVars)+4)
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if strings.EqualFold(key, "CLAUDECODE") {
+		if strings.EqualFold(key, "CLAUDECODE") || strings.EqualFold(key, disableBackgroundTasksEnv) {
 			continue
 		}
 		env = append(env, entry)
 	}
+	// A headless session ends when its turn does, killing any subagent it
+	// started in the background. Claude starts them in the background by
+	// default, so an agent that waits for them would end its turn and lose
+	// their work; this makes them run in the foreground.
+	env = append(env, disableBackgroundTasksEnv+"=1")
 
 	env = append(env, "POLARIS_WORKTREE="+req.WorktreePath)
 	env = append(env, "POLARIS_PROVIDER="+req.Provider)

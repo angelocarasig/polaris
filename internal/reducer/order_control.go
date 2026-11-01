@@ -257,7 +257,7 @@ func requeueFresh(current state.State, failed state.OrderNode, event ingest.Stat
 	order.Agents = nil
 	order.Delivery = nil
 	if ref := failed.Delivery.Tracker; strings.TrimSpace(ref.Key) != "" {
-		order.Delivery = &state.OrderDeliveryNode{Tracker: ref}
+		order.Delivery = &state.OrderDeliveryNode{Tracker: ref, HoldPR: failed.Delivery.HoldPR}
 	}
 	order.Status = state.OrderPending
 	order.UpdatedAt = event.Timestamp

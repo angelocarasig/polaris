@@ -1,3 +1,3 @@
 # Plans
 
-No active plans.
+- [[plans/125-issue-refiner/overview]]

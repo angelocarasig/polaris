@@ -220,4 +220,31 @@ describe("ReviewHeader", () => {
     expect(mockMutate).toHaveBeenCalledWith({ action: "retry-publish", order_id: "o-1" });
     expect(screen.getByRole("button", { name: "Retrying…" })).toBeDisabled();
   });
+
+  it("holds a PR not yet raised, and raises it again", () => {
+    const { rerender } = render(<ReviewHeader order={reviewOrder({ pr: undefined })} />);
+    const toggle = screen.getByRole("switch", { name: "Raise PR" });
+    expect(toggle).toBeChecked();
+
+    fireEvent.click(toggle);
+    expect(mockMutate).toHaveBeenCalledWith(
+      { action: "pr-hold", order_id: "o-1", value: "on" },
+      expect.anything(),
+    );
+
+    rerender(<ReviewHeader order={reviewOrder({ pr: undefined, hold_pr: true })} />);
+    expect(screen.getByText("Held, kept local")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("switch", { name: "Raise PR" }));
+    expect(mockMutate).toHaveBeenLastCalledWith(
+      { action: "pr-hold", order_id: "o-1", value: "off" },
+      expect.anything(),
+    );
+  });
+
+  it("locks the switch once the PR is raised", () => {
+    render(<ReviewHeader order={reviewOrder()} />);
+
+    expect(screen.getByRole("switch", { name: "Raise PR" })).toBeDisabled();
+  });
 });

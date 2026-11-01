@@ -123,6 +123,7 @@ func buildDelivery(
 		ReviewRound:      d.ReviewRound,
 		LastLandError:    d.LastLandError,
 		LastPublishError: d.LastPublishError,
+		HoldPR:           d.HoldPR,
 		Proof:            proofViews(runtimeDir, orderID, d.HeadSHA, latestStageStarts(order.Stages), stale),
 	}
 	if order.Status == string(state.OrderInReview) {
