@@ -38,18 +38,26 @@ type ProcessHandle struct {
 }
 
 // processMetadata is written to process.json for crash recovery: the
-// process's identity, so it can be verified before it is signalled.
+// identity of the session's host, so it can be verified before it is
+// signalled. Host marks a session a later Polaris can reattach to.
 type processMetadata struct {
 	procx.Identity
 	SessionID string    `json:"session_id"`
 	StartedAt time.Time `json:"started_at"`
+	Host      bool      `json:"host"`
 }
 
 // StartProcess spawns a child process with process group isolation and
 // returns a handle for lifecycle management.
 func StartProcess(cmd *exec.Cmd) (*ProcessHandle, error) {
 	configureChildProcess(cmd)
+	return startProcess(cmd)
+}
 
+// startProcess spawns cmd as it is configured: a session host starts its
+// agent this way, in the host's own process group, so a signal to the
+// group reaches both.
+func startProcess(cmd *exec.Cmd) (*ProcessHandle, error) {
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("create stdin pipe: %w", err)
@@ -221,7 +229,8 @@ func (h *ProcessHandle) wait() {
 	h.stderr.closeWhenIdle(exited)
 }
 
-// WriteProcessMetadata writes process.json to the session directory.
+// WriteProcessMetadata writes process.json, naming the session's host, to
+// the session directory.
 func WriteProcessMetadata(sessionDir, sessionID string, id procx.Identity, startedAt time.Time) error {
 	sessionDir = strings.TrimSpace(sessionDir)
 	if sessionDir == "" {
@@ -231,6 +240,7 @@ func WriteProcessMetadata(sessionDir, sessionID string, id procx.Identity, start
 		Identity:  id,
 		SessionID: sessionID,
 		StartedAt: startedAt.UTC(),
+		Host:      true,
 	})
 	if err != nil {
 		return fmt.Errorf("encode process metadata: %w", err)

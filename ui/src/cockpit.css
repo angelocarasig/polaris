@@ -88,6 +88,13 @@
 .issue-side > * {
   flex: none;
 }
+/* A scroll box clips its children's shadows at its padding edge. The cards
+   draw their outline as a 1px ring shadow, so with no top padding the first
+   card's top edge was cut off: the padding leaves room for the ring and its
+   soft drop, and lines the card up with the feed's heading opposite. */
+.issue-body:has(.cockpit-main) .issue-side {
+  padding-top: 4px;
+}
 
 /* ── Cards (roster, simulators, handover) ─────────────────── */
 .cockpit-card {
@@ -122,36 +129,109 @@
 }
 
 /* ── Roster ───────────────────────────────────────────────── */
+/* Each row is a rounded tile tinted by status, like the workpad's stages;
+   the list's inset keeps the tile radius concentric with the card's. */
 .roster-list,
 .roster-children {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.roster-row + .roster-row {
-  border-top: 1px solid var(--line);
+.roster-list {
+  padding: 6px;
 }
 /* A spawned agent hangs off its spawner on a hairline guide. */
 .roster-children {
-  margin: 0 0 10px 21px;
+  margin: 4px 0 2px 17px;
+  padding-left: 6px;
   border-left: 1px solid var(--line-strong);
 }
-.roster-children .roster-row + .roster-row {
-  border-top: 0;
-}
-.roster-children .roster-card {
-  padding-left: 12px;
-}
 .roster-card {
+  --roster-tint: transparent;
+  --roster-ring: transparent;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 11px 14px;
-  transition: background 0.15s var(--ease-out);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--roster-tint);
+  box-shadow: inset 0 0 0 1px var(--roster-ring);
+  transition:
+    background-color 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out);
 }
+/* The row whose feed the page shows: a solid ink ring over its tint. */
 .roster-row-selected > .roster-card {
-  background: var(--surface-sunken);
-  box-shadow: inset 3px 0 0 var(--fg);
+  box-shadow:
+    inset 0 0 0 1.5px var(--fg),
+    0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+/* Status tints: soft fill, hairline ring, coloured dot and word, as the
+   review pills. Running is the only one that moves. */
+.roster-tone-running > .roster-card {
+  --roster-tint: var(--success-soft);
+  --roster-ring: var(--success-line);
+}
+.roster-tone-running > .roster-card .roster-dot {
+  background: var(--success-solid);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success-solid) 22%, transparent);
+  animation: var(--animate-pulse-dot);
+}
+.roster-tone-running > .roster-card .roster-status {
+  color: var(--success);
+  font-weight: 600;
+}
+.roster-tone-done > .roster-card {
+  --roster-tint: color-mix(in srgb, var(--success-soft) 45%, var(--surface-raised));
+}
+.roster-tone-done > .roster-card .roster-dot {
+  background: var(--success-line);
+}
+.roster-tone-done > .roster-card .roster-status {
+  color: var(--success);
+}
+.roster-tone-failed > .roster-card {
+  --roster-tint: var(--danger-soft);
+  --roster-ring: var(--danger-line);
+}
+.roster-tone-failed > .roster-card .roster-dot {
+  background: var(--danger-solid);
+}
+.roster-tone-failed > .roster-card .roster-status {
+  color: var(--danger);
+  font-weight: 600;
+}
+.roster-tone-blocked > .roster-card {
+  --roster-tint: color-mix(in srgb, var(--warning-soft) 70%, var(--surface-raised));
+  --roster-ring: var(--warning-line);
+}
+.roster-tone-blocked > .roster-card .roster-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--warning);
+}
+.roster-tone-blocked > .roster-card .roster-status {
+  color: var(--warning);
+  font-weight: 600;
+}
+.roster-tone-stopped > .roster-card {
+  --roster-tint: var(--surface-sunken);
+}
+.roster-tone-stopped > .roster-card .roster-id,
+.roster-tone-stopped > .roster-card .roster-status {
+  color: var(--fg-subtle);
+}
+/* Queued has not begun: no fill, a dashed outline and an empty ring. */
+.roster-tone-queued > .roster-card {
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
+}
+.roster-tone-queued > .roster-card .roster-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--fg-faint);
 }
 .roster-head {
   display: flex;
@@ -184,37 +264,15 @@
   text-transform: uppercase;
   color: var(--fg-subtle);
 }
-/* Status reads from the dot: solid and breathing while it works, a ring
-   while it waits, grey once it is over, red only when it failed. */
 .roster-dot {
   flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--fg-faint);
-}
-.roster-status-running > .roster-card .roster-dot {
-  background: var(--fg);
-  animation: var(--animate-pulse-dot);
-}
-.roster-status-running > .roster-card .roster-status {
-  color: var(--fg);
-}
-.roster-status-queued > .roster-card .roster-dot,
-.roster-status-blocked > .roster-card .roster-dot,
-.roster-status-not-started > .roster-card .roster-dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--fg-muted);
-}
-.roster-status-blocked > .roster-card .roster-status {
-  color: var(--fg);
-  font-weight: 600;
-}
-.roster-status-failed > .roster-card .roster-dot {
-  background: var(--danger-solid);
-}
-.roster-status-failed > .roster-card .roster-status {
-  color: var(--danger);
+  transition:
+    background-color 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out);
 }
 .roster-meta {
   display: flex;
@@ -314,7 +372,7 @@
     color 0.15s var(--ease-out);
 }
 .roster-btn:hover {
-  background: var(--surface-hover);
+  background: rgb(0 0 0 / 0.06);
   color: var(--fg);
 }
 .roster-btn:active {
@@ -573,7 +631,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .roster-status-running > .roster-card .roster-dot,
+  .roster-tone-running > .roster-card .roster-dot,
   .live-diff-live::before,
   .cockpit-gallery-body > * {
     animation: none;

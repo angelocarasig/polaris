@@ -254,7 +254,15 @@ func newAgentWatchCmd(app *App) *cobra.Command {
 				return err
 			}
 			read := func() ([]agent.Status, error) { return agent.Read(runtimeDir, orderID, only...) }
-			result, err := agent.Watch(cmd.Context(), read, agent.SystemClock{}, first, longest, since)
+			// Wake on each state write, so an agent's change ends the wait at
+			// once. Without the watcher, the watch still rechecks on its own.
+			wake, stopWake, err := agent.WatchSnapshot(runtimeDir)
+			if err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: state watch unavailable (%v); checking every %v\n", err, agent.WakeRecheck)
+				wake, stopWake = make(chan struct{}), func() {}
+			}
+			defer stopWake()
+			result, err := agent.Watch(cmd.Context(), read, agent.SystemClock{}, wake, first, longest, since)
 			if err != nil {
 				return err
 			}

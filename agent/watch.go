@@ -169,7 +169,11 @@ const MaxWait = 9 * time.Minute
 // reported at once, the wait is twice the one that watch made, and an
 // agent it reported is reported again only after new activity, or once
 // longest has passed since the report.
-func Watch(ctx context.Context, read func() ([]Status, error), clock Clock, first, longest time.Duration, since *Token) (Result, error) {
+//
+// wake, when not nil, signals that the agents may have changed; the wait
+// then ends as soon as one has, so the backoff only spaces out the check-ins
+// for stalls.
+func Watch(ctx context.Context, read func() ([]Status, error), clock Clock, wake <-chan struct{}, first, longest time.Duration, since *Token) (Result, error) {
 	if first <= 0 || longest < first {
 		return Result{}, errors.New("watch intervals need 0 < min <= max")
 	}
@@ -199,12 +203,14 @@ func Watch(ctx context.Context, read func() ([]Status, error), clock Clock, firs
 		return finish(Result{NoLiveAgents: true}, current, interval, reported, clock, start), nil
 	}
 
-	if err := clock.Sleep(ctx, interval); err != nil {
-		return Result{}, err
-	}
-	current, err = read()
+	current, err = waitForChange(ctx, read, clock, wake, was, start.Add(interval))
 	if err != nil {
 		return Result{}, err
+	}
+	if changed := changes(was, current); len(changed) > 0 {
+		// An agent moved before the wait was up: the driver hears at once,
+		// and the next wait keeps this one's length.
+		return finish(Result{Changed: changed}, current, interval, reported, clock, start), nil
 	}
 	now := clock.Now()
 	result := Result{Changed: changes(was, current)}
@@ -227,6 +233,59 @@ func Watch(ctx context.Context, read func() ([]Status, error), clock Clock, firs
 	}
 	result.NothingChanged = len(result.Changed) == 0 && len(result.Stalled) == 0 && len(result.BlockedWaiting) == 0
 	return finish(result, current, interval, reported, clock, start), nil
+}
+
+// WakeRecheck is how often a watch with a wake channel reads the agents
+// anyway, in case a wake was missed.
+const WakeRecheck = 15 * time.Second
+
+// waitForChange waits until deadline and returns the agents as they stand
+// then. With wake, which signals that the agents may have changed, it reads
+// them on each signal, and every WakeRecheck, and returns as soon as one
+// moved from was. Without wake it waits out the deadline in one sleep.
+func waitForChange(ctx context.Context, read func() ([]Status, error), clock Clock, wake <-chan struct{}, was map[string]string, deadline time.Time) ([]Status, error) {
+	if wake == nil {
+		if err := clock.Sleep(ctx, deadline.Sub(clock.Now())); err != nil {
+			return nil, err
+		}
+		return read()
+	}
+	for {
+		remaining := deadline.Sub(clock.Now())
+		if remaining <= 0 {
+			return read()
+		}
+		if err := sleepUntilWoken(ctx, clock, wake, min(remaining, WakeRecheck)); err != nil {
+			return nil, err
+		}
+		current, err := read()
+		if err != nil {
+			return nil, err
+		}
+		if len(changes(was, current)) > 0 || !clock.Now().Before(deadline) {
+			return current, nil
+		}
+	}
+}
+
+// sleepUntilWoken sleeps d, or until wake signals or ctx ends. Only ctx
+// ending is an error.
+func sleepUntilWoken(ctx context.Context, clock Clock, wake <-chan struct{}, d time.Duration) error {
+	woken, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		select {
+		case <-wake:
+			cancel()
+		case <-stop:
+		}
+	}()
+	if err := clock.Sleep(woken, d); err != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return nil
 }
 
 // finish fills in how long the watch waited and the token for the next.

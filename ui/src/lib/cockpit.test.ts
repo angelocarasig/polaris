@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driverStatus } from "./cockpit";
+import { agoLabel, driverStatus, rosterTone } from "./cockpit";
 import { stageDurationSeconds } from "./workpad";
 import { buildOrder, buildStage } from "~/test-utils";
 
@@ -24,6 +24,37 @@ describe("driverStatus", () => {
       stages: [buildStage({ status: "completed", session_id: "d" })],
     });
     expect(driverStatus(order)).toBe("done");
+  });
+});
+
+describe("rosterTone", () => {
+  it("tints agent statuses as themselves", () => {
+    for (const status of ["running", "done", "failed", "stopped", "blocked", "queued"]) {
+      expect(rosterTone(status)).toBe(status);
+    }
+  });
+
+  it("tints the driver's stage statuses by what they mean", () => {
+    expect(rosterTone("dispatching")).toBe("running");
+    expect(rosterTone("completed")).toBe("done");
+    expect(rosterTone("review")).toBe("blocked");
+    expect(rosterTone("cancelled")).toBe("stopped");
+    expect(rosterTone("skipped")).toBe("stopped");
+    expect(rosterTone("pending")).toBe("queued");
+    expect(rosterTone("not started")).toBe("queued");
+  });
+});
+
+describe("agoLabel", () => {
+  const at = "2026-12-01T09:00:00Z";
+  const t = Date.parse(at);
+
+  it("turns over from just now to minutes, hours and days", () => {
+    expect(agoLabel(at, t + 59_000)).toBe("just now");
+    expect(agoLabel(at, t + 60_000)).toBe("1m ago");
+    expect(agoLabel(at, t + 61 * 60_000)).toBe("1h ago");
+    expect(agoLabel(at, t + 25 * 3_600_000)).toBe("1d ago");
+    expect(agoLabel(undefined, t)).toBe("");
   });
 });
 

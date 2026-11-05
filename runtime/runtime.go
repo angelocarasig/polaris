@@ -68,6 +68,31 @@ type Runtime interface {
 	Recover(ctx context.Context) ([]RecoveredSession, error)
 }
 
+// Reattacher is a Runtime that can follow again a session an earlier loop
+// started, when the session outlived that loop.
+type Reattacher interface {
+	Reattach(ctx context.Context, sessionID string) (SessionHandle, error)
+}
+
+// Detach stops following a session and leaves it running, for a later loop
+// to reattach to. It reports false, doing nothing, for a session that
+// cannot run on without the loop.
+func Detach(handle SessionHandle) bool {
+	d, ok := handle.(detacher)
+	return ok && d.Detach()
+}
+
+// Detachable reports whether Detach leaves the session running.
+func Detachable(handle SessionHandle) bool {
+	d, ok := handle.(detacher)
+	return ok && d.Detachable()
+}
+
+type detacher interface {
+	Detach() bool
+	Detachable() bool
+}
+
 type dispatcherSessionHandle struct {
 	session    dispatcher.Session
 	runtimeDir string
@@ -84,6 +109,14 @@ func (s dispatcherSessionHandle) VerdictPath() string {
 }
 func (s dispatcherSessionHandle) Controller() AgentController {
 	return s.session.Controller()
+}
+func (s dispatcherSessionHandle) Detach() bool {
+	d, ok := s.session.(interface{ Detach() bool })
+	return ok && d.Detach()
+}
+func (s dispatcherSessionHandle) Detachable() bool {
+	_, ok := s.session.(interface{ Detach() bool })
+	return ok
 }
 
 // IsProcessStartFailure reports whether err is a typed process launch failure.

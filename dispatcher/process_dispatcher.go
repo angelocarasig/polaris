@@ -84,20 +84,20 @@ func (d *ProcessDispatcher) Dispatch(ctx context.Context, req DispatchRequest) (
 		return nil, fmt.Errorf("generate session ID: %w", err)
 	}
 
-	sessionDir, promptPath, stampedPath, canonicalPath, stderrPath := sessionPaths(d.runtimeDir, sessionID)
+	sessionDir, promptPath, stampedPath, canonicalPath, _ := sessionPaths(d.runtimeDir, sessionID)
 	eventWriter, skillBundle, systemPrompt, composedPrompt, err := d.prepareSessionDir(sessionID, sessionDir, promptPath, req)
 	if err != nil {
 		return nil, err
 	}
 
-	controller, process, err := d.startSessionProcess(ctx, req, systemPrompt, composedPrompt, sessionID, sessionDir, stderrPath)
+	controller, host, err := d.startSessionProcess(ctx, req, systemPrompt, composedPrompt, sessionID, sessionDir)
 	if err != nil {
 		return nil, err
 	}
 
 	session := newProcessSession(processSessionConfig{
 		id:            sessionID,
-		process:       process,
+		host:          host,
 		eventWriter:   eventWriter,
 		canonicalPath: canonicalPath,
 		stampedPath:   stampedPath,
@@ -106,6 +106,49 @@ func (d *ProcessDispatcher) Dispatch(ctx context.Context, req DispatchRequest) (
 		controller:    controller,
 		sink:          d.sink,
 	})
+	session.start(ctx)
+	return session, nil
+}
+
+// Reattach follows a session an earlier Polaris started, from where that
+// Polaris stopped reading its output. Its host must still run, or have
+// recorded the agent's exit: a session that finished while Polaris was
+// down then completes once its output is read.
+func (d *ProcessDispatcher) Reattach(ctx context.Context, sessionID string) (Session, error) {
+	if d.runtimeDir == "" {
+		return nil, fmt.Errorf("runtime directory not set")
+	}
+	sessionDir, promptPath, stampedPath, canonicalPath, _ := sessionPaths(d.runtimeDir, sessionID)
+	meta, err := readProcessMetadata(sessionDir)
+	if err != nil {
+		return nil, err
+	}
+	if !meta.Host {
+		return nil, fmt.Errorf("session %s has no session host", sessionID)
+	}
+	if _, exited := readHostExit(sessionDir); !exited && !meta.Identity.Live() {
+		return nil, fmt.Errorf("session host of %s not running", sessionID)
+	}
+	eventWriter, err := event.NewEventWriter(d.runtimeDir, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("create event writer: %w", err)
+	}
+	prompt, _ := os.ReadFile(promptPath)
+	var controller *claudeController
+	if _, err := os.Stat(filepath.Join(sessionDir, hostStdinEOFFile)); err != nil {
+		controller = newClaudeController(hostStdinWriter{path: filepath.Join(sessionDir, hostStdinFile)})
+	}
+	session := newProcessSession(processSessionConfig{
+		id:            sessionID,
+		host:          &hostProcess{identity: meta.Identity},
+		eventWriter:   eventWriter,
+		canonicalPath: canonicalPath,
+		stampedPath:   stampedPath,
+		prompt:        string(prompt),
+		controller:    controller,
+		sink:          d.sink,
+	})
+	session.restore()
 	session.start(ctx)
 	return session, nil
 }
@@ -159,66 +202,93 @@ func (d *ProcessDispatcher) prepareSessionDir(
 	return eventWriter, skillBundle, systemPrompt, composedPrompt, nil
 }
 
-// startSessionProcess builds the command, starts the child process, configures
-// the controller for stdin steering, drains stderr, and writes metadata.
+// startSessionProcess builds the agent's command, queues its prompt as its
+// input, starts its session host and writes metadata. The host runs the
+// agent detached from Polaris; the controller steers it through the input
+// file the host forwards.
 func (d *ProcessDispatcher) startSessionProcess(
 	ctx context.Context, req DispatchRequest,
-	systemPrompt, composedPrompt, sessionID, sessionDir, stderrPath string,
-) (*claudeController, *ProcessHandle, error) {
+	systemPrompt, composedPrompt, sessionID, sessionDir string,
+) (*claudeController, *hostProcess, error) {
 	cmd, err := d.buildCmd(req, systemPrompt)
 	if err != nil {
 		return nil, nil, fmt.Errorf("build command: %w", err)
 	}
-	cmd.Dir = req.WorktreePath
-	cmd.Env = append(buildDispatchEnv(req), "POLARIS_SESSION_ID="+sessionID)
+	// The host starts the agent; an agent binary that cannot be found
+	// fails here, as a start failure, rather than in the host.
+	if cmd.Err != nil {
+		return nil, nil, ProcessStartError{Cause: cmd.Err}
+	}
 
-	process, err := StartProcess(cmd)
+	controller, err := d.configureStdin(ctx, sessionDir, req.Provider, composedPrompt)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	hostBin, err := d.hostBinary()
+	if err != nil {
+		return nil, nil, err
+	}
+	hostArgs := append([]string{SessionHostCommand, "--dir", sessionDir, "--", cmd.Path}, cmd.Args[1:]...)
+	hostCmd := exec.Command(hostBin, hostArgs...)
+	hostCmd.Dir = req.WorktreePath
+	hostCmd.Env = append(buildDispatchEnv(req), "POLARIS_SESSION_ID="+sessionID)
+	host, err := startHost(hostCmd, filepath.Join(sessionDir, hostLogFile))
 	if err != nil {
 		return nil, nil, fmt.Errorf("start process: %w", err)
 	}
 
-	controller, err := d.configureStdin(ctx, process, req.Provider, composedPrompt)
-	if err != nil {
-		_ = process.ForceKill()
-		return nil, nil, err
-	}
-
-	go drainToFile(process.Stderr(), stderrPath)
-
-	if err := WriteProcessMetadata(sessionDir, sessionID, process.Identity(), nowUTC()); err != nil {
-		_ = process.ForceKill()
+	if err := WriteProcessMetadata(sessionDir, sessionID, host.identity, nowUTC()); err != nil {
+		_ = host.ForceKill()
 		return nil, nil, fmt.Errorf("write process metadata: %w", err)
 	}
 	if err := writeDispatchMetadata(d.runtimeDir, sessionID, req, nowUTC()); err != nil {
-		_ = process.ForceKill()
+		_ = host.ForceKill()
 		return nil, nil, fmt.Errorf("write spawn metadata: %w", err)
 	}
-	return controller, process, nil
+	return controller, host, nil
 }
 
-// configureStdin sets up stdin handling for the started process. For Claude,
-// creates a controller that owns stdin for live steering and sends the prompt
-// as the first stream-json user message. For other providers (codex), writes
-// the prompt to stdin and closes it.
+// hostBinary is the polaris binary that runs session hosts: this loop's own
+// binary, or the running executable when none was configured.
+func (d *ProcessDispatcher) hostBinary() (string, error) {
+	if d.polarisBin != "" {
+		return d.polarisBin, nil
+	}
+	bin, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("session host binary not found: %w", err)
+	}
+	return bin, nil
+}
+
+// configureStdin queues the session's first input in its stdin.ndjson,
+// before the host starts. For Claude, it creates a controller that appends
+// stream-json messages there for live steering and sends the prompt as the
+// first. For other providers (codex), it writes the prompt and marks the
+// input finished, so the host closes the agent's stdin after it.
 func (d *ProcessDispatcher) configureStdin(
-	ctx context.Context, process *ProcessHandle, provider, composedPrompt string,
+	ctx context.Context, sessionDir, provider, composedPrompt string,
 ) (*claudeController, error) {
+	stdinPath := filepath.Join(sessionDir, hostStdinFile)
 	if stringx.Normalize(provider) == "codex" {
-		go func() {
-			_, _ = io.WriteString(process.Stdin(), composedPrompt)
-			_ = process.Stdin().Close()
-		}()
+		if err := os.WriteFile(stdinPath, []byte(composedPrompt), 0o644); err != nil {
+			return nil, fmt.Errorf("write session input: %w", err)
+		}
+		if err := os.WriteFile(filepath.Join(sessionDir, hostStdinEOFFile), nil, 0o644); err != nil {
+			return nil, fmt.Errorf("write session input end: %w", err)
+		}
 		return nil, nil
 	}
-	controller := newClaudeController(process.Stdin())
+	controller := newClaudeController(hostStdinWriter{path: stdinPath})
 	if err := controller.SendMessage(ctx, composedPrompt); err != nil {
 		return nil, fmt.Errorf("send initial prompt: %w", err)
 	}
 	return controller, nil
 }
 
-// buildCmd constructs an exec.Cmd for the provider. The stamp processor runs
-// in-process via processSession.processStream, so no shell pipeline is needed.
+// buildCmd constructs an exec.Cmd for the provider. The session host runs
+// the stamp processor on its output, so no shell pipeline is needed.
 func (d *ProcessDispatcher) buildCmd(req DispatchRequest, systemPrompt string) (*exec.Cmd, error) {
 	runtimeCmd := strings.TrimSpace(d.runtimeDefault)
 	if runtimeCmd != "" {

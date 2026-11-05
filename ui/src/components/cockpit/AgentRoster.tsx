@@ -1,8 +1,18 @@
 import { useState } from "react";
 import { useSendControl } from "~/client";
 import type { HandoverFile, Order, Session } from "~/client";
-import { DRIVER, agentFile, agoLabel, driverStatus, isLiveAgent, rosterTree } from "~/lib/cockpit";
+import { useNow } from "~/lib/clock";
+import {
+  DRIVER,
+  agentFile,
+  agoLabel,
+  driverStatus,
+  isLiveAgent,
+  rosterTone,
+  rosterTree,
+} from "~/lib/cockpit";
 import type { RosterNode } from "~/lib/cockpit";
+import { TickingText } from "../TickingText";
 
 interface RosterProps {
   order: Order;
@@ -11,7 +21,25 @@ interface RosterProps {
   selected: string;
   onSelect: (agentId: string) => void;
   onOpenFile: (file: HandoverFile) => void;
-  now: number;
+}
+
+// rowClass names a roster row's status tint, and marks the one whose feed
+// the page shows.
+function rowClass(status: string, selected: boolean, driver = false): string {
+  return [
+    "roster-row",
+    driver ? "roster-row-driver" : "",
+    `roster-tone-${rosterTone(status)}`,
+    selected ? "roster-row-selected" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+// Ago is how long ago an agent last acted, kept current by the shared
+// clock; only it re-renders as time passes.
+function Ago({ iso }: { iso: string | undefined }) {
+  return <TickingText className="roster-ago" text={agoLabel(iso, useNow())} />;
 }
 
 function Criteria({ criteria }: { criteria: string[] }) {
@@ -45,7 +73,7 @@ function Criteria({ criteria }: { criteria: string[] }) {
 
 function AgentRow({ node, props }: { node: RosterNode; props: RosterProps }) {
   const { agent, children } = node;
-  const { order, sessions, selected, onSelect, onOpenFile, now } = props;
+  const { order, sessions, selected, onSelect, onOpenFile } = props;
   const { mutate: send, isPending } = useSendControl();
   const action = agent.session_id
     ? sessions.find((session) => session.id === agent.session_id)?.current_action
@@ -55,10 +83,7 @@ function AgentRow({ node, props }: { node: RosterNode; props: RosterProps }) {
   const model = agent.effort ? `${agent.model} · ${agent.effort}` : agent.model;
 
   return (
-    <li
-      aria-label={agent.id}
-      className={`roster-row roster-status-${agent.status} ${selected === agent.id ? "roster-row-selected" : ""}`}
-    >
+    <li aria-label={agent.id} className={rowClass(agent.status, selected === agent.id)}>
       <div className="roster-card">
         <div className="roster-head">
           <span className="roster-dot" aria-hidden="true" />
@@ -68,7 +93,7 @@ function AgentRow({ node, props }: { node: RosterNode; props: RosterProps }) {
         </div>
         <div className="roster-meta">
           <span>{model}</span>
-          <span className="roster-ago">{agoLabel(agent.last_activity, now)}</span>
+          <Ago iso={agent.last_activity} />
         </div>
         {action ? <p className="roster-action">{action}</p> : null}
         {agent.goal ? <p className="roster-goal">{agent.goal}</p> : null}
@@ -144,10 +169,7 @@ function DriverRow({
 }: Pick<RosterProps, "order" | "selected" | "onSelect">) {
   const status = driverStatus(order);
   return (
-    <li
-      aria-label={DRIVER}
-      className={`roster-row roster-row-driver roster-status-${status.replaceAll(" ", "-")} ${selected === DRIVER ? "roster-row-selected" : ""}`}
-    >
+    <li aria-label={DRIVER} className={rowClass(status, selected === DRIVER, true)}>
       <div className="roster-card">
         <div className="roster-head">
           <span className="roster-dot" aria-hidden="true" />

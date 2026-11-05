@@ -161,6 +161,40 @@ func TestReadSessionResultMarksCompleted(t *testing.T) {
 	}
 }
 
+// TestReadSessionTurnAfterResultIsRunning keeps a steered session alive: an
+// interrupt ends the turn with a result, and the steer starts the next one.
+// Claiming it completed would have the monitor terminate the live session.
+func TestReadSessionTurnAfterResultIsRunning(t *testing.T) {
+	runtimeDir := t.TempDir()
+	sessionPath := filepath.Join(runtimeDir, "sessions", "driver-a")
+	if err := os.MkdirAll(sessionPath, 0o755); err != nil {
+		t.Fatalf("mkdir session path: %v", err)
+	}
+	canonical := strings.Join([]string{
+		`{"provider":"claude","type":"init","message":"started","timestamp":"2026-12-01T11:35:00Z"}`,
+		`{"provider":"claude","type":"result","message":"turn interrupted","timestamp":"2026-12-01T11:43:42Z","cost_usd":0.25}`,
+		`{"provider":"claude","type":"init","message":"session started","timestamp":"2026-12-01T11:43:42.5Z"}`,
+		"",
+	}, "\n")
+	if err := os.WriteFile(filepath.Join(sessionPath, "canonical.ndjson"), []byte(canonical), 0o644); err != nil {
+		t.Fatalf("write canonical events: %v", err)
+	}
+
+	claims, err := NewCanonicalClaimsReader(runtimeDir).ReadSession("driver-a")
+	if err != nil {
+		t.Fatalf("read session claims: %v", err)
+	}
+	if claims.Completed {
+		t.Fatal("completed = true for a session that started another turn")
+	}
+	if shouldRepairTerminalAliveSession(Observation{Alive: true}, claims) {
+		t.Fatal("monitor would terminate the live steered session")
+	}
+	if claims.TotalCostUSD != 0.25 {
+		t.Fatalf("cost = %v, want the interrupted turn's cost kept", claims.TotalCostUSD)
+	}
+}
+
 func TestReadSessionErrorDoesNotMarkFailed(t *testing.T) {
 	runtimeDir := t.TempDir()
 	sessionID := "cook-a"

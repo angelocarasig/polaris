@@ -18,11 +18,18 @@ var t0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 type fakeClock struct {
 	now    time.Time
 	sleeps []time.Duration
+	// wakeAfter, when set, ends a wakeable sleep early.
+	wakeAfter time.Duration
 }
 
 func (c *fakeClock) Now() time.Time { return c.now }
 
-func (c *fakeClock) Sleep(_ context.Context, d time.Duration) error {
+// Sleep advances the clock by d, or by wakeAfter when it is shorter and
+// ctx can be woken, as a wake signal arriving partway through.
+func (c *fakeClock) Sleep(ctx context.Context, d time.Duration) error {
+	if c.wakeAfter > 0 && c.wakeAfter < d && ctx.Done() != nil {
+		d = c.wakeAfter
+	}
 	c.sleeps = append(c.sleeps, d)
 	c.now = c.now.Add(d)
 	return nil
@@ -40,7 +47,7 @@ func watchCalls(t *testing.T, n int, read func() ([]Status, error), clock *fakeC
 	var got Result
 	for i := 0; i < n; i++ {
 		var err error
-		got, err = Watch(context.Background(), read, clock, first, longest, since)
+		got, err = Watch(context.Background(), read, clock, nil, first, longest, since)
 		if err != nil {
 			t.Fatalf("Watch %d: %v", i+1, err)
 		}
@@ -57,7 +64,7 @@ func watchCalls(t *testing.T, n int, read func() ([]Status, error), clock *fakeC
 func TestWatchWaitsOnceThenReturns(t *testing.T) {
 	clock := &fakeClock{now: t0}
 	read := func() ([]Status, error) { return []Status{running("a", clock.Now())}, nil }
-	got, err := Watch(context.Background(), read, clock, 30*time.Second, 9*time.Minute, nil)
+	got, err := Watch(context.Background(), read, clock, nil, 30*time.Second, 9*time.Minute, nil)
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
@@ -91,7 +98,7 @@ func TestWatchBacksOffAcrossCalls(t *testing.T) {
 	done = true
 	since, _ := DecodeToken(last.Token)
 	clock.sleeps = nil
-	got, err := Watch(context.Background(), read, clock, 30*time.Second, 9*time.Minute, since)
+	got, err := Watch(context.Background(), read, clock, nil, 30*time.Second, 9*time.Minute, since)
 	if err != nil || len(clock.sleeps) != 0 || got.NothingChanged || !reflect.DeepEqual(got.Changed, []Change{{ID: "a", From: "running", To: "done"}}) {
 		t.Fatalf("result = %+v, %v after sleeps %v; want a's change at once", got, err, clock.sleeps)
 	}
@@ -110,7 +117,7 @@ func TestWatchReportsAChangeAfterItsWait(t *testing.T) {
 		}
 		return []Status{a, {ID: "b", Status: "done"}}, nil
 	}
-	got, err := Watch(context.Background(), read, clock, 30*time.Second, 9*time.Minute, nil)
+	got, err := Watch(context.Background(), read, clock, nil, 30*time.Second, 9*time.Minute, nil)
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
@@ -166,7 +173,7 @@ func TestWatchSinceReportsAChangeMadeBetweenCalls(t *testing.T) {
 	read := func() ([]Status, error) {
 		return []Status{{ID: "a", Status: "done", LastActivity: t0}, running("b", t0)}, nil
 	}
-	got, err := Watch(context.Background(), read, clock, 30*time.Second, 9*time.Minute, since)
+	got, err := Watch(context.Background(), read, clock, nil, 30*time.Second, 9*time.Minute, since)
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
@@ -188,7 +195,7 @@ func TestWatchSinceKeepsBackingOff(t *testing.T) {
 		clock := &fakeClock{now: t0}
 		since := &Token{Statuses: map[string]string{"a": "running"}, IntervalMillis: tc.lastMillis}
 		read := func() ([]Status, error) { return []Status{running("a", clock.Now())}, nil }
-		got, err := Watch(context.Background(), read, clock, 30*time.Second, 9*time.Minute, since)
+		got, err := Watch(context.Background(), read, clock, nil, 30*time.Second, 9*time.Minute, since)
 		if err != nil {
 			t.Fatalf("Watch: %v", err)
 		}
@@ -205,7 +212,7 @@ func TestWatchSinceDoesNotReReportAStall(t *testing.T) {
 	idleSince := t0.Add(-time.Hour)
 	stalled := func() ([]Status, error) { return []Status{running("a", idleSince)}, nil }
 	clock := &fakeClock{now: t0}
-	first, err := Watch(context.Background(), stalled, clock, 30*time.Second, 9*time.Minute, nil)
+	first, err := Watch(context.Background(), stalled, clock, nil, 30*time.Second, 9*time.Minute, nil)
 	if err != nil || len(first.Stalled) != 1 {
 		t.Fatalf("first watch = %+v, %v; want a's stall", first, err)
 	}
@@ -238,11 +245,76 @@ func TestDecodeTokenRefusesGarbage(t *testing.T) {
 	}
 }
 
+// TestWatchWakesOnAChange returns as soon as an agent moves, not when the
+// backed-off wait is up: a gatherer that reports ten seconds into the
+// driver's eight-minute wait is heard after ten seconds.
+func TestWatchWakesOnAChange(t *testing.T) {
+	clock := &fakeClock{now: t0, wakeAfter: 10 * time.Second}
+	reads := 0
+	read := func() ([]Status, error) {
+		reads++
+		a := running("gatherer-2", clock.Now())
+		if reads > 1 {
+			a.Status = "done"
+		}
+		return []Status{a}, nil
+	}
+	since := &Token{Statuses: map[string]string{"gatherer-2": "running"}, IntervalMillis: (4 * time.Minute).Milliseconds()}
+	got, err := Watch(context.Background(), read, clock, make(chan struct{}), 30*time.Second, 9*time.Minute, since)
+	if err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	if !reflect.DeepEqual(got.Changed, []Change{{ID: "gatherer-2", From: "running", To: "done"}}) || got.WaitedSeconds != 10 {
+		t.Fatalf("result = %+v, want gatherer-2's change after 10s", got)
+	}
+	token, err := DecodeToken(got.Token)
+	if err != nil || token.IntervalMillis != (8*time.Minute).Milliseconds() {
+		t.Fatalf("token = %+v (%v), want the 8m wait kept for the next call", token, err)
+	}
+}
+
+// TestWatchWakeWithoutChangeKeepsWaiting waits out the wait when a wake
+// shows no agent moved, then checks for stalls as before.
+func TestWatchWakeWithoutChangeKeepsWaiting(t *testing.T) {
+	clock := &fakeClock{now: t0, wakeAfter: 10 * time.Second}
+	read := func() ([]Status, error) { return []Status{running("a", clock.Now())}, nil }
+	since := &Token{Statuses: map[string]string{"a": "running"}, IntervalMillis: (15 * time.Second).Milliseconds()}
+	got, err := Watch(context.Background(), read, clock, make(chan struct{}), 30*time.Second, 9*time.Minute, since)
+	if err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	if want := []time.Duration{10 * time.Second, 10 * time.Second, 10 * time.Second}; !reflect.DeepEqual(clock.sleeps, want) || !got.NothingChanged || got.WaitedSeconds != 30 {
+		t.Fatalf("result = %+v after sleeps %v, want nothing changed after %v", got, clock.sleeps, want)
+	}
+}
+
+// TestWatchRechecksWithoutWakes reads the agents every WakeRecheck when no
+// wake comes, in case one was missed.
+func TestWatchRechecksWithoutWakes(t *testing.T) {
+	clock := &fakeClock{now: t0}
+	reads := 0
+	read := func() ([]Status, error) {
+		reads++
+		a := running("a", clock.Now())
+		if reads > 2 {
+			a.Status = "done"
+		}
+		return []Status{a}, nil
+	}
+	got, err := Watch(context.Background(), read, clock, make(chan struct{}), 2*time.Minute, 9*time.Minute, nil)
+	if err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	if want := []time.Duration{WakeRecheck, WakeRecheck}; !reflect.DeepEqual(clock.sleeps, want) || len(got.Changed) != 1 {
+		t.Fatalf("result = %+v after sleeps %v, want a's change after %v", got, clock.sleeps, want)
+	}
+}
+
 func TestWatchWithNoLiveAgentsReturnsAtOnce(t *testing.T) {
 	clock := &fakeClock{now: t0}
 	got, err := Watch(context.Background(), func() ([]Status, error) {
 		return []Status{{ID: "a", Status: "done"}}, nil
-	}, clock, 30*time.Second, 9*time.Minute, nil)
+	}, clock, nil, 30*time.Second, 9*time.Minute, nil)
 	if err != nil || !got.NoLiveAgents || len(clock.sleeps) != 0 {
 		t.Fatalf("result %+v, err %v, sleeps %v; want an immediate no-live-agents result", got, err, clock.sleeps)
 	}
@@ -251,7 +323,7 @@ func TestWatchWithNoLiveAgentsReturnsAtOnce(t *testing.T) {
 func TestWatchRejectsBadIntervals(t *testing.T) {
 	// Over 9 minutes, one call would outlive the shell that runs it.
 	for _, iv := range [][2]time.Duration{{0, time.Minute}, {time.Minute, 30 * time.Second}, {time.Minute, 10 * time.Minute}} {
-		if _, err := Watch(context.Background(), func() ([]Status, error) { return nil, nil }, &fakeClock{}, iv[0], iv[1], nil); err == nil {
+		if _, err := Watch(context.Background(), func() ([]Status, error) { return nil, nil }, &fakeClock{}, nil, iv[0], iv[1], nil); err == nil {
 			t.Errorf("Watch(min %v, max %v) accepted", iv[0], iv[1])
 		}
 	}

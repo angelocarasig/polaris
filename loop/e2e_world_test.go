@@ -15,6 +15,7 @@ import (
 	"github.com/angelocarasig/polaris/config"
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/state"
+	"github.com/angelocarasig/polaris/internal/taskreg"
 	"github.com/angelocarasig/polaris/mise"
 	"github.com/angelocarasig/polaris/proof"
 	loopruntime "github.com/angelocarasig/polaris/runtime"
@@ -34,6 +35,10 @@ type e2eWorld struct {
 	gh      *fakeGitHub
 	sims    *fakeSims
 	scratch string
+
+	cfg      config.Config
+	registry taskreg.Registry
+	tracker  *local.Tracker
 }
 
 const e2eTodos = `# Todos
@@ -49,8 +54,18 @@ const e2eTodos = `# Todos
 
 // newE2EWorld makes a git project with an origin, the shared skills
 // library, the local tracker holding three tickets and an iOS proof setup
-// with two simulators, and starts a loop on it.
+// with two simulators, and starts a loop on it whose sessions the test
+// plays.
 func newE2EWorld(t *testing.T) *e2eWorld {
+	t.Helper()
+	w := newE2EProject(t)
+	w.rt = &e2eRuntime{}
+	w.loop = w.newLoop(w.rt)
+	return w
+}
+
+// newE2EProject makes newE2EWorld's project, with no loop on it yet.
+func newE2EProject(t *testing.T) *e2eWorld {
 	t.Helper()
 	bin := buildPolaris(t)
 	base, err := filepath.EvalSymlinks(t.TempDir())
@@ -96,32 +111,36 @@ simulators = 2
 		t.Fatal(err)
 	}
 
-	cfg, _, err := config.Load(w.layout.Config)
+	w.cfg, _, err = config.Load(w.layout.Config)
 	if err != nil {
 		t.Fatalf("load config: %v", err)
 	}
-	registry, err := discoverRegistry(w.project, cfg)
+	w.registry, err = discoverRegistry(w.project, w.cfg)
 	if err != nil {
 		t.Fatalf("discover skills: %v", err)
 	}
-	tr := local.New(w.layout)
-	w.rt = &e2eRuntime{}
+	w.tracker = local.New(w.layout)
 	w.gh = newFakeGitHub()
 	w.sims = &fakeSims{devices: []simulator.Device{{Name: "Golden", UDID: "GOLDEN"}}}
-	w.loop = New(w.project, "polaris", cfg, Dependencies{
+	return w
+}
+
+// newLoop makes a loop on the project that runs its sessions on rt.
+func (w *e2eWorld) newLoop(rt loopruntime.Runtime) *Loop {
+	l := New(w.project, "polaris", w.cfg, Dependencies{
 		GitHub:     w.gh,
-		Runtimes:   map[string]loopruntime.Runtime{"process": w.rt},
+		Runtimes:   map[string]loopruntime.Runtime{"process": rt},
 		Worktree:   &worktree.App{Root: w.project, CmdPrefix: "polaris worktree", Quiet: true},
-		Tracker:    tr,
-		Mise:       mise.NewBuilder(w.project, cfg, tr),
+		Tracker:    w.tracker,
+		Mise:       mise.NewBuilder(w.project, w.cfg, w.tracker),
 		Monitor:    fakeMonitor{},
-		Registry:   registry,
+		Registry:   w.registry,
 		Now:        time.Now,
 		OrdersFile: filepath.Join(w.layout.State, "orders.json"),
 		Simulators: w.sims,
 	})
-	t.Cleanup(w.loop.Shutdown)
-	return w
+	w.t.Cleanup(l.Shutdown)
+	return l
 }
 
 // cycle runs one loop cycle and the effects it starts.

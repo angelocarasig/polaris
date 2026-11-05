@@ -276,8 +276,11 @@ type Loop struct {
 	registryStale     atomic.Bool
 	registryFailCount int
 
-	watcherWG          sync.WaitGroup
-	shutdownOnce       sync.Once
+	watcherWG    sync.WaitGroup
+	shutdownOnce sync.Once
+	// detaching closes when Shutdown detaches the sessions, so nothing
+	// waits any longer for them to end.
+	detaching          chan struct{}
 	watcherCount       atomic.Int64
 	dispatchGeneration atomic.Uint64
 

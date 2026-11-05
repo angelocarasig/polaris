@@ -64,6 +64,17 @@ func (r *DispatcherRuntime) Dispatch(ctx context.Context, req DispatchRequest) (
 	return handle, nil
 }
 
+// track counts a session the runtime did not dispatch itself, such as a
+// reattached one, until it completes.
+func (r *DispatcherRuntime) track(session dispatcher.Session) SessionHandle {
+	r.mu.Lock()
+	r.active++
+	r.mu.Unlock()
+	handle := dispatcherSessionHandle{session: session, runtimeDir: r.runtimeDir}
+	go r.watchDone(handle)
+	return handle
+}
+
 // watchDone decrements active count when the session completes.
 func (r *DispatcherRuntime) watchDone(handle SessionHandle) {
 	<-handle.Done()

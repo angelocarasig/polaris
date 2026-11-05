@@ -18,9 +18,6 @@ export interface WorkpadStageRow {
   stage: Stage;
   name: string;
   kind: StageKind;
-  // Whole seconds the last attempt took, or has taken so far; null when
-  // there is nothing to time.
-  durationSeconds: number | null;
   proof: ProofChip[];
   // Runs before the stage's last attempt, its own and those of the stages
   // it re-ran, oldest first.
@@ -129,7 +126,7 @@ function proofByStage(stages: Stage[], proof: ProofView[]): Map<number, ProofChi
 // current stage, with a round separator before each rework drive stage (one
 // with a review round), as the tracker workpad comment does. A stage a later stage re-ran has no row of
 // its own; its attempts are in the re-run's earlier attempts.
-export function workpadRows(order: Order, now: number): WorkpadRow[] {
+export function workpadRows(order: Order): WorkpadRow[] {
   const proof = proofByStage(order.stages, order.delivery?.proof ?? []);
   const rows: WorkpadRow[] = [];
   for (const { key, stage, index } of keyedStages(order.stages)) {
@@ -146,7 +143,6 @@ export function workpadRows(order: Order, now: number): WorkpadRow[] {
       stage,
       name: stageName(stage),
       kind,
-      durationSeconds: stageDurationSeconds(stage, now),
       proof: proof.get(index) ?? [],
       earlierAttempts: stage.earlier_attempts ?? [],
     });

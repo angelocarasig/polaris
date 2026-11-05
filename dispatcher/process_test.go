@@ -185,7 +185,7 @@ func TestWriteProcessMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read process.json: %v", err)
 	}
-	want := `{"pid":12345,"pgid":12345,"start":"1772193600.000123","session_id":"session-1","started_at":"2026-02-27T12:00:00Z"}`
+	want := `{"pid":12345,"pgid":12345,"start":"1772193600.000123","session_id":"session-1","started_at":"2026-02-27T12:00:00Z","host":true}`
 	if string(data) != want {
 		t.Fatalf("process.json =\n  %s\nwant\n  %s", data, want)
 	}

@@ -1,11 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { formatDuration, useSendControl } from "~/client";
-import type { Order, ProofKind, StageAttempt, StageKind, StageStatus } from "~/client";
+import type { Order, ProofKind, Stage, StageAttempt, StageKind, StageStatus } from "~/client";
+import { isLiveStageStatus } from "~/client/enums";
+import { useNow } from "~/lib/clock";
 import { isReviewOrder } from "~/lib/reviews";
-import { attemptDurationSeconds, earlierAttemptsSummary, workpadRows } from "~/lib/workpad";
+import {
+  attemptDurationSeconds,
+  earlierAttemptsSummary,
+  stageDurationSeconds,
+  workpadRows,
+} from "~/lib/workpad";
 import type { ProofChip, WorkpadStageRow } from "~/lib/workpad";
 import { UNCONFIRMED_AFTER_MS } from "./ReviewHeader";
+import { TickingText } from "./TickingText";
 
 const STATUS: Record<StageStatus, { label: string; tone: string }> = {
   pending: { label: "Pending", tone: "pending" },
@@ -233,6 +241,25 @@ function EarlierAttempts({ attempts }: { attempts: StageAttempt[] }) {
   );
 }
 
+// StageDuration is how long a finished stage's last attempt took.
+function StageDuration({ stage }: { stage: Stage }) {
+  const seconds = stageDurationSeconds(stage, Number.NaN);
+  return (
+    <span className="workpad-duration">{seconds === null ? "" : formatDuration(seconds)}</span>
+  );
+}
+
+// LiveStageDuration times a live stage up to now, a second at a time. It
+// alone reads the clock, so the tick re-renders only this.
+function LiveStageDuration({ stage }: { stage: Stage }) {
+  const seconds = stageDurationSeconds(stage, useNow());
+  return seconds === null ? (
+    <span className="workpad-duration" />
+  ) : (
+    <TickingText className="workpad-duration" text={formatDuration(seconds)} />
+  );
+}
+
 function StageRow({ order, row }: { order: Order; row: WorkpadStageRow }) {
   const { stage } = row;
   const status = STATUS[stage.status];
@@ -245,9 +272,11 @@ function StageRow({ order, row }: { order: Order; row: WorkpadStageRow }) {
         </span>
         {row.kind !== "work" && <span className="workpad-kind">{KIND_LABEL[row.kind]}</span>}
         <span className="workpad-status">{stage.waiting_for_writer ? "Held" : status.label}</span>
-        <span className="workpad-duration">
-          {row.durationSeconds === null ? "" : formatDuration(row.durationSeconds)}
-        </span>
+        {isLiveStageStatus(stage.status) ? (
+          <LiveStageDuration stage={stage} />
+        ) : (
+          <StageDuration stage={stage} />
+        )}
       </div>
       {stage.waiting_for_writer && (
         <p className="workpad-note">Waiting for writer {stage.waiting_for_writer}</p>
@@ -264,13 +293,13 @@ function StageRow({ order, row }: { order: Order; row: WorkpadStageRow }) {
 
 // Workpad is an order's progress checklist: each stage with its kind,
 // status, time and proof, and a round marker before each rework drive stage. It
-// matches the workpad comment Polaris keeps on the tracker issue. `now`
-// times the running stage; pass the snapshot's time so it moves with it.
-export function Workpad({ order, now }: { order: Order; now: number }) {
+// matches the workpad comment Polaris keeps on the tracker issue. A running
+// stage's time moves every second.
+export function Workpad({ order }: { order: Order }) {
   if (order.stages.length === 0) {
     return null;
   }
-  const rows = workpadRows(order, now);
+  const rows = workpadRows(order);
   const { delivery } = order;
   const issue = delivery?.issue;
   const pr = delivery?.pr;

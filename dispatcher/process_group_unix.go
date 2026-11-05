@@ -22,3 +22,14 @@ func signalOwnChild(p *os.Process, force bool) error {
 func configureChildProcess(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
+
+// configureDetachedProcess starts a session host in a session of its own:
+// it leads its process group, has no controlling terminal, and so outlives
+// the Polaris that started it and the terminal Polaris ran in.
+func configureDetachedProcess(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+}
+
+// hostSignals are the signals a session host catches, so it outlives its
+// agent: the agent, in the host's process group, gets them too.
+var hostSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}

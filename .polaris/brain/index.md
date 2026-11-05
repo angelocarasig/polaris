@@ -60,6 +60,7 @@
 - [[codebase/scheduler-steer-alias-prefers-live-session]]
 - [[codebase/session-failure-classification-crash-only]]
 - [[codebase/session-outcome-interface-migration]]
+- [[codebase/sessions-outlive-polaris-under-a-session-host]]
 - [[codebase/sidebar-stage-list-labels-and-visibility]]
 - [[codebase/simulator-namespace-is-shared-across-projects]]
 - [[codebase/skill-path-normalization-boundary]]

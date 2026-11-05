@@ -518,14 +518,17 @@ func (l *Loop) wakeWhenDone(session loopruntime.SessionHandle) {
 		return
 	}
 	go func() {
-		<-session.Done()
-		enqueueRuntimeCycle(wake)
+		select {
+		case <-session.Done():
+			enqueueRuntimeCycle(wake)
+		case <-l.detaching:
+		}
 	}()
 }
 
 // failAgentsLeftByARestart fails every agent canonical state shows running
-// or blocked when the loop starts: its session belonged to the loop that
-// stopped, which no longer watches it. A session still alive is stopped,
+// or blocked when the loop starts whose session was not reattached: it has
+// no session host left to follow. A session still alive is stopped,
 // verified by its recorded identity, and killed if it outlives
 // agentStopGrace. The driver requests the agent again.
 func (l *Loop) failAgentsLeftByARestart() error {

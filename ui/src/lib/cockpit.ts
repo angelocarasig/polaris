@@ -27,6 +27,34 @@ export function driverStatus(order: Order): string {
   return order.stages.findLast((stage) => stage.session_id)?.status ?? "not started";
 }
 
+// RosterTone is how a roster row is tinted: one per way an agent or the
+// driver can stand.
+export type RosterTone = "running" | "done" | "failed" | "stopped" | "blocked" | "queued";
+
+const ROSTER_TONE: Record<string, RosterTone> = {
+  // Agent and driver statuses.
+  queued: "queued",
+  running: "running",
+  blocked: "blocked",
+  done: "done",
+  failed: "failed",
+  stopped: "stopped",
+  // Stage statuses the driver takes while its stage is live or after.
+  pending: "queued",
+  dispatching: "running",
+  review: "blocked",
+  completed: "done",
+  skipped: "stopped",
+  cancelled: "stopped",
+  "not started": "queued",
+};
+
+// rosterTone is the tint of a row with an agent's or the driver's status;
+// a status it does not know reads as queued.
+export function rosterTone(status: string): RosterTone {
+  return ROSTER_TONE[status] ?? "queued";
+}
+
 // LIVE_AGENT are the agent statuses the loop can still stop.
 const LIVE_AGENT = new Set(["queued", "running", "blocked"]);
 

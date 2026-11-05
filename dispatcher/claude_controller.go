@@ -32,7 +32,7 @@ const (
 type claudeController struct {
 	mu    sync.Mutex
 	state turnState
-	w     io.Writer // stdin pipe of the child process
+	w     io.Writer // the agent's input, forwarded by its session host
 
 	// turnDone is signalled when a turn completes (result event received).
 	// Recreated each time a turn starts.
@@ -170,6 +170,19 @@ func (c *claudeController) NotifyEvent(eventType string) {
 			c.drainPending()
 		}
 	}
+}
+
+// restoreTurn sets the turn state of a reattached session: active when a
+// message it was sent has not had its result yet.
+func (c *claudeController) restoreTurn(active bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if active {
+		c.state = turnActive
+		c.turnDone = make(chan struct{})
+		return
+	}
+	c.state = turnIdle
 }
 
 // drainPending sends the queued messages as one user turn and tells their

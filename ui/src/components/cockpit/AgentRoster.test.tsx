@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentRoster } from "./AgentRoster";
-import { buildAgent, buildHandover, buildOrder, buildSession } from "~/test-utils";
+import { buildAgent, buildHandover, buildOrder, buildSession, buildStage } from "~/test-utils";
 
 const mockMutate = vi.fn();
 
@@ -59,7 +59,6 @@ function renderRoster() {
       selected="driver"
       onSelect={onSelect}
       onOpenFile={onOpenFile}
-      now={NOW}
     />,
   );
   return { onSelect, onOpenFile };
@@ -70,7 +69,67 @@ function row(id: string): HTMLElement {
 }
 
 describe("AgentRoster", () => {
-  beforeEach(() => mockMutate.mockReset());
+  beforeEach(() => {
+    mockMutate.mockReset();
+    vi.useFakeTimers({ now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("tints each row by its status, and the driver by its stage", () => {
+    const tones = buildOrder({
+      id: "ALE-15",
+      stages: [buildStage({ status: "review", session_id: "d" })],
+      agents: [
+        buildAgent({ id: "a-running", status: "running" }),
+        buildAgent({ id: "a-done", status: "done" }),
+        buildAgent({ id: "a-failed", status: "failed" }),
+        buildAgent({ id: "a-stopped", status: "stopped" }),
+        buildAgent({ id: "a-blocked", status: "blocked" }),
+        buildAgent({ id: "a-queued", status: "queued" }),
+      ],
+    });
+    render(
+      <AgentRoster
+        order={tones}
+        sessions={[]}
+        selected="a-failed"
+        onSelect={vi.fn()}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    for (const tone of ["running", "done", "failed", "stopped", "blocked", "queued"]) {
+      expect(row(`a-${tone}`)).toHaveClass(`roster-tone-${tone}`);
+    }
+    // A parked drive stage holds the driver: it reads as blocked.
+    expect(row("driver")).toHaveClass("roster-row-driver", "roster-tone-blocked");
+    expect(row("a-failed")).toHaveClass("roster-row-selected");
+    expect(row("driver")).not.toHaveClass("roster-row-selected");
+  });
+
+  it("tints a driver that has not started as queued", () => {
+    render(
+      <AgentRoster
+        order={buildOrder({ stages: [buildStage({ status: "pending" })] })}
+        sessions={[]}
+        selected="driver"
+        onSelect={vi.fn()}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    expect(row("driver")).toHaveClass("roster-tone-queued", "roster-row-selected");
+  });
+
+  it("moves an agent's last activity on as time passes", () => {
+    renderRoster();
+    const tutor = within(row("tutor-1"));
+    expect(tutor.getByText("2m ago")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(tutor.getByText("3m ago")).toBeInTheDocument();
+  });
 
   it("lists each agent with role, status, model, activity and current action", () => {
     renderRoster();
@@ -95,7 +154,6 @@ describe("AgentRoster", () => {
         selected="driver"
         onSelect={vi.fn()}
         onOpenFile={vi.fn()}
-        now={NOW}
       />,
     );
     const tutor = row("tutor-2");

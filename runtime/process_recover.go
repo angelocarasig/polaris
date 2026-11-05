@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,6 +22,22 @@ type processRuntime struct {
 // concurrency.max_concurrency tickets bound local sessions.
 func NewProcessRuntime(d dispatcher.Dispatcher, runtimeDir string) Runtime {
 	return &processRuntime{DispatcherRuntime: NewDispatcherRuntime("process", d, runtimeDir)}
+}
+
+// Reattach follows again a session an earlier loop started, through its
+// session host.
+func (p *processRuntime) Reattach(ctx context.Context, sessionID string) (SessionHandle, error) {
+	r, ok := p.dispatcher.(interface {
+		Reattach(ctx context.Context, sessionID string) (dispatcher.Session, error)
+	})
+	if !ok {
+		return nil, fmt.Errorf("runtime %s cannot reattach sessions", p.name)
+	}
+	session, err := r.Reattach(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return p.track(session), nil
 }
 
 func (p *processRuntime) Recover(_ context.Context) ([]RecoveredSession, error) {

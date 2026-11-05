@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,17 +14,25 @@ import (
 	"github.com/angelocarasig/polaris/parse"
 )
 
-func TestProcessSessionClosesEventsAfterDone(t *testing.T) {
-	cmd := exec.Command("echo", "done")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
+// fakeHost is a session host that runs until it is killed.
+type fakeHost struct {
+	running atomic.Bool
+}
 
+func (h *fakeHost) alive() bool      { return h.running.Load() }
+func (h *fakeHost) Terminate() error { return nil }
+func (h *fakeHost) ForceKill() error {
+	h.running.Store(false)
+	return nil
+}
+
+// TestProcessSessionClosesEventsAfterDone: a session whose host is gone
+// without recording an exit ends, and its events close.
+func TestProcessSessionClosesEventsAfterDone(t *testing.T) {
 	dir := t.TempDir()
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		canonicalPath: filepath.Join(dir, "canonical.ndjson"),
 		stampedPath:   filepath.Join(dir, "raw.ndjson"),
 	})
@@ -59,16 +67,9 @@ func TestProcessSessionWritesEventLog(t *testing.T) {
 		t.Fatalf("new event writer: %v", err)
 	}
 
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		eventWriter:   writer,
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
@@ -107,16 +108,9 @@ func TestProcessSessionWritesHeartbeat(t *testing.T) {
 	sessionDir := t.TempDir()
 	canonicalPath := filepath.Join(sessionDir, "canonical.ndjson")
 
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		canonicalPath: canonicalPath,
 		stampedPath:   filepath.Join(sessionDir, "raw.ndjson"),
 	})
@@ -148,15 +142,11 @@ func TestProcessSessionWritesHeartbeat(t *testing.T) {
 }
 
 func TestProcessSessionKillMarksKilled(t *testing.T) {
-	cmd := exec.Command("sleep", "60")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-
+	host := &fakeHost{}
+	host.running.Store(true)
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          host,
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
 	})
@@ -177,16 +167,9 @@ func TestProcessSessionKillMarksKilled(t *testing.T) {
 }
 
 func TestProcessSessionResolveAndMarkDoneCompletedFromResult(t *testing.T) {
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
 	})
@@ -211,16 +194,9 @@ func TestProcessSessionResolveAndMarkDoneCompletedFromResult(t *testing.T) {
 }
 
 func TestProcessSessionResolveAndMarkDoneCancellationWithoutCompletion(t *testing.T) {
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
 	})
@@ -238,16 +214,9 @@ func TestProcessSessionResolveAndMarkDoneCancellationWithoutCompletion(t *testin
 }
 
 func TestProcessSessionResolveAndMarkDoneCompletionWinsOverCancellation(t *testing.T) {
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
 	})
@@ -266,16 +235,9 @@ func TestProcessSessionResolveAndMarkDoneCompletionWinsOverCancellation(t *testi
 }
 
 func TestProcessSessionResolveAndMarkDoneActionWithoutCompletionFails(t *testing.T) {
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
 	})
@@ -297,16 +259,9 @@ func TestProcessSessionResolveAndMarkDoneActionWithoutCompletionFails(t *testing
 }
 
 func TestProcessSessionResolveAndMarkDoneSignalExitKilled(t *testing.T) {
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
 	})
@@ -323,16 +278,9 @@ func TestProcessSessionResolveAndMarkDoneSignalExitKilled(t *testing.T) {
 }
 
 func TestProcessSessionCostAccumulation(t *testing.T) {
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
 	})
@@ -362,16 +310,9 @@ func TestProcessSessionEmitsPromptOnInit(t *testing.T) {
 
 	prompt := "Build the authentication module"
 
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		eventWriter:   writer,
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
@@ -426,16 +367,9 @@ func TestProcessSessionDoesNotEmitSpawnedOnSubsequentInits(t *testing.T) {
 		t.Fatalf("new event writer: %v", err)
 	}
 
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		eventWriter:   writer,
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
@@ -474,16 +408,9 @@ func TestProcessSessionDoesNotEmitSpawnedOnSubsequentInits(t *testing.T) {
 }
 
 func TestProcessSessionDroppedEventSummary(t *testing.T) {
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		canonicalPath: filepath.Join(t.TempDir(), "canonical.ndjson"),
 		stampedPath:   filepath.Join(t.TempDir(), "raw.ndjson"),
 	})
@@ -512,16 +439,9 @@ func TestHeartbeatThrottling(t *testing.T) {
 	sessionDir := t.TempDir()
 	canonicalPath := filepath.Join(sessionDir, "canonical.ndjson")
 
-	cmd := exec.Command("echo", "noop")
-	process, err := StartProcess(cmd)
-	if err != nil {
-		t.Fatalf("StartProcess: %v", err)
-	}
-	<-process.Done()
-
 	session := newProcessSession(processSessionConfig{
 		id:            "session-a",
-		process:       process,
+		host:          &fakeHost{},
 		canonicalPath: canonicalPath,
 		stampedPath:   filepath.Join(sessionDir, "raw.ndjson"),
 	})

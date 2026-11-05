@@ -24,7 +24,15 @@ func (l *Loop) startSessionWatcher(ctx context.Context, cook *cookHandle, isBoot
 		defer l.watcherWG.Done()
 		defer l.watcherCount.Add(-1)
 
-		<-handle.session.Done()
+		select {
+		case <-handle.session.Done():
+		case <-l.detaching:
+			if loopruntime.Detachable(handle.session) {
+				// The session runs on, detached; the next loop completes it.
+				return
+			}
+			<-handle.session.Done()
+		}
 		result := StageResult{
 			OrderID:      handle.orderID,
 			StageIndex:   handle.stageIndex,

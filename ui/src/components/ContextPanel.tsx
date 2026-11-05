@@ -182,7 +182,7 @@ function AgentContext({ session, snapshot }: { session: Session; snapshot: Snaps
       {order && order.stages.length > 0 && (
         <>
           <div className="ctx-section-label">Workpad</div>
-          <Workpad order={order} now={Date.parse(snapshot.updated_at)} />
+          <Workpad order={order} />
         </>
       )}
     </>

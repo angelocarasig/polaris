@@ -2050,6 +2050,35 @@ a.workpad-link:hover {
   font-variant-numeric: tabular-nums;
   color: var(--fg-subtle);
 }
+/* Ticking values (running times, "2m ago"): fixed-width digits, and a
+   character that changed rolls down into place. */
+.tick {
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+.tick-glyph {
+  display: inline-block;
+}
+.tick-glyph-enter {
+  animation: tick-in 0.28s var(--ease-out) both;
+}
+@keyframes tick-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.4em);
+    filter: blur(1.5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tick-glyph-enter {
+    animation: none;
+  }
+}
 .workpad-note {
   margin: 0 0 0 18px;
   line-height: 1.5;

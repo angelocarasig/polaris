@@ -96,12 +96,10 @@ function OrderBody({
   order,
   sessions,
   simulators,
-  now,
 }: {
   order: BoardOrder;
   sessions: Session[];
   simulators: SimulatorsView;
-  now: number;
 }) {
   const [selected, setSelected] = useState(DRIVER);
   const [view, setView] = useState<HandoverView>({ tab: "plan" });
@@ -157,13 +155,12 @@ function OrderBody({
           selected={selected}
           onSelect={setSelected}
           onOpenFile={openFile}
-          now={now}
         />
         {sharesSimulators ? <SimulatorQueue orderId={order.id} simulators={simulators} /> : null}
         {order.stages.length > 0 && (
           <>
             <div className="ctx-section-label">Workpad</div>
-            <Workpad order={order} now={now} />
+            <Workpad order={order} />
           </>
         )}
       </aside>
@@ -214,7 +211,6 @@ export function IssuePage() {
             order={card.order}
             sessions={snapshot.sessions}
             simulators={snapshot.simulators}
-            now={now}
           />
         </>
       )}

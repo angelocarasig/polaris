@@ -78,6 +78,11 @@ func (r *CanonicalClaimsReader) ReadSession(sessionID string) (SessionClaims, er
 		}
 
 		switch event.Type {
+		case parse.EventInit:
+			// A steered or resumed session starts another turn after a
+			// result, such as the one an interrupt produces: it is running
+			// again, not finished.
+			claims.Completed = false
 		case parse.EventAction:
 			if message := strings.TrimSpace(event.Message); message != "" {
 				claims.LastAction = message

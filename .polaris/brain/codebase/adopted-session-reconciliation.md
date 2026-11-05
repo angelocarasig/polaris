@@ -1,5 +1,7 @@
 # Adopted Session Reconciliation
 
+- Sessions under a live session host are reattached as real cooks and agent handles before any of this runs; adoption covers only what reattach could not. See [[codebase/sessions-outlive-polaris-under-a-session-host]].
+
 - Startup adoption must carry full lifecycle semantics, not just concurrency accounting — merge, backlog `done`, and order removal still apply.
 - Stale adopted entries with no matching order should be dropped, not processed through review.
 - Oops sessions need the same adoption behavior; otherwise restarts spawn duplicate oops cooks.

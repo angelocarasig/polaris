@@ -53,7 +53,7 @@ async function renderWorkpad(order: Order) {
   const index = createRoute({
     getParentRoute: () => root,
     path: "/",
-    component: () => <Workpad order={order} now={NOW} />,
+    component: () => <Workpad order={order} />,
   });
   const reviews = createRoute({
     getParentRoute: () => root,
@@ -86,9 +86,41 @@ function rowFor(name: string): HTMLElement {
 describe("Workpad", () => {
   beforeEach(() => {
     mockMutate.mockReset();
+    // Only the clock: the router's loading keeps its real timers.
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("times a running stage live, a second at a time, and a done one not", () => {
+    vi.useFakeTimers({ now: NOW });
+    render(
+      <Workpad
+        order={buildOrder({
+          stages: [
+            buildStage({
+              task_key: "execute",
+              status: "completed",
+              started_at: at(0),
+              completed_at: at(12),
+            }),
+            buildStage({ task_key: "verify-ios", status: "running", started_at: at(29) }),
+          ],
+        })}
+      />,
+    );
+    const verify = within(rowFor("verify-ios"));
+    expect(verify.getByText("1m")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(verify.getByText("1m 1s")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(verify.getByText("1m 5s")).toBeInTheDocument();
+    expect(within(rowFor("execute")).getByText("12m")).toBeInTheDocument();
   });
 
   it("lists an active order's stages with status, kind and time", async () => {
@@ -132,7 +164,7 @@ describe("Workpad", () => {
     const verify = within(rowFor("verify-ios"));
     expect(verify.getByText("Proof")).toBeInTheDocument();
     expect(verify.getByText("Running")).toBeInTheDocument();
-    // A running stage is timed up to the snapshot's time.
+    // A running stage is timed up to now.
     expect(verify.getByText("10m")).toBeInTheDocument();
 
     expect(within(rowFor("docs")).getByText("Pending")).toBeInTheDocument();

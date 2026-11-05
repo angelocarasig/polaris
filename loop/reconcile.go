@@ -35,6 +35,7 @@ func (l *Loop) reconcile(ctx context.Context) error {
 		)
 	}
 
+	l.reattachSessions(ctx)
 	if err := l.recoverAdoptedSessions(ctx); err != nil {
 		return err
 	}
@@ -90,6 +91,10 @@ func (l *Loop) recoverAdoptedSessions(ctx context.Context) error {
 	for _, o := range orders.Orders {
 		orderMap[o.ID] = o
 	}
+	reattached := map[string]bool{}
+	for _, id := range l.liveSessionIDs() {
+		reattached[id] = true
+	}
 
 	for _, rt := range l.deps.Runtimes {
 		recovered, err := rt.Recover(ctx)
@@ -103,6 +108,12 @@ func (l *Loop) recoverAdoptedSessions(ctx context.Context) error {
 			continue
 		}
 		for _, rs := range recovered {
+			if reattached[rs.SessionHandle.ID()] {
+				continue
+			}
+			if _, active := l.cooks.activeCooksByOrder[rs.OrderID]; active {
+				continue
+			}
 			if rs.OrderID != "" {
 				l.trackAdoptedInSummary(l.adoptSession(orderMap, rs.OrderID, rs.SessionHandle.ID()))
 			}

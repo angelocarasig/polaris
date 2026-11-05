@@ -101,6 +101,7 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 		logger:      deps.Logger,
 		events:      eventsWriter,
 		state:       StateRunning, // Direct assignment; setState() is not used here to avoid logging the initial state.
+		detaching:   make(chan struct{}),
 		cooks: cookTracker{
 			activeCooksByOrder: map[string]*cookHandle{},
 			adoptedTargets:     map[string]string{},
@@ -188,10 +189,15 @@ func (l *Loop) rebuildRegistry() {
 	l.auditOrders()
 }
 
-// Shutdown kills all active agent sessions. Called during process exit.
+// Shutdown leaves the stages' and agents' sessions running, detached, for
+// the next loop to reattach to, and stops the sessions that cannot run on
+// without it. Called during process exit.
 func (l *Loop) Shutdown() {
 	l.shutdownOnce.Do(func() {
-		activeSessions := l.activeSessionsSnapshot()
+		if l.detaching != nil {
+			close(l.detaching)
+		}
+		activeSessions := l.detachSessions()
 		adoptedSessions := l.adoptedSessionIDsSnapshot()
 
 		l.terminateActiveSessions(activeSessions)
@@ -216,17 +222,6 @@ func (l *Loop) Shutdown() {
 			"active_sessions_pending", countPendingDone(activeSessions),
 		)
 	})
-}
-
-func (l *Loop) activeSessionsSnapshot() []loopruntime.SessionHandle {
-	sessions := make([]loopruntime.SessionHandle, 0, len(l.cooks.activeCooksByOrder))
-	for _, cook := range l.cooks.activeCooksByOrder {
-		if cook == nil || cook.session == nil {
-			continue
-		}
-		sessions = append(sessions, cook.session)
-	}
-	return append(sessions, l.agentSessions()...)
 }
 
 func (l *Loop) adoptedSessionIDsSnapshot() []string {
@@ -324,21 +319,7 @@ func (l *Loop) Run(ctx context.Context) error {
 	if err := os.MkdirAll(l.runtimeDir, 0o755); err != nil {
 		return fmt.Errorf("create runtime directory: %w", err)
 	}
-	if err := l.loadOrBootstrapCanonical(); err != nil {
-		return err
-	}
-	if err := l.reconcile(ctx); err != nil {
-		return err
-	}
-	if err := l.hydrateProcessedCommands(); err != nil {
-		return err
-	}
-	if err := l.replanLostRebases(); err != nil {
-		return err
-	}
-	// Catch up on tracker and GitHub changes made while Polaris was stopped
-	// before the first cycle dispatches anything.
-	if err := l.syncExternalNow(ctx); err != nil {
+	if err := l.startup(ctx); err != nil {
 		return err
 	}
 	if err := l.Cycle(ctx); err != nil {
@@ -370,6 +351,10 @@ func (l *Loop) Run(ctx context.Context) error {
 	cycleTrigger := make(chan struct{}, 1)
 	l.setEffectWake(cycleTrigger)
 	l.agents.wake = cycleTrigger
+	// Agent sessions reattached at startup started before the wake was set.
+	for _, handle := range l.agents.handles {
+		l.wakeWhenDone(handle.session)
+	}
 	l.external.start(ctx, cycleTrigger)
 	watchErr := make(chan error, 1)
 	go l.forwardRuntimeWatcher(ctx, watcher.Events, watcher.Errors, cycleTrigger, watchErr)
@@ -391,6 +376,25 @@ func (l *Loop) Run(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+// startup brings the loop in step with what happened while no loop ran:
+// canonical state, the sessions that outlived the last loop, and tracker
+// and GitHub changes, before the first cycle dispatches anything.
+func (l *Loop) startup(ctx context.Context) error {
+	if err := l.loadOrBootstrapCanonical(); err != nil {
+		return err
+	}
+	if err := l.reconcile(ctx); err != nil {
+		return err
+	}
+	if err := l.hydrateProcessedCommands(); err != nil {
+		return err
+	}
+	if err := l.replanLostRebases(); err != nil {
+		return err
+	}
+	return l.syncExternalNow(ctx)
 }
 
 func (l *Loop) runOnce(ctx context.Context) error {
