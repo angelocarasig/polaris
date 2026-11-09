@@ -229,7 +229,10 @@ func appendAcks(path string, acks []ControlAck) error {
 }
 
 func (l *Loop) applyControlCommand(cmd ControlCommand) ControlAck {
-	ack := ControlAck{ID: cmd.ID, Action: cmd.Action, Status: "ok", At: l.deps.Now()}
+	ack := ControlAck{
+		ID: cmd.ID, Action: cmd.Action, OrderID: cmd.OrderID, AgentID: cmd.AgentID, Target: cmd.Target, Caller: cmd.Caller,
+		Status: "ok", At: l.deps.Now(),
+	}
 	result, handled, err := l.dispatchResultControl(context.Background(), cmd)
 	if !handled {
 		err = l.dispatchControlCommand(cmd)

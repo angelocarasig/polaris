@@ -41,7 +41,7 @@ signing_args() {
 # load_config reads `polaris proof config --json` and sets ORDER, HOLDER,
 # STATE_DIR, BASELINE_DIR, HAS_IOS, the IOS_* settings, SIGNING_ARGS,
 # WORKTREE, WORK (this order's outputs), RAW (recorded tool outputs),
-# SIM_WORK (the pilot skill's sim.sh folder for this holder: its lease and
+# SIM_WORK (the pilot skill's sim.sh folder for this holder: its
 # udid) and DERIVED (xcodebuild's folder for this holder, which sim.sh down
 # removes). HOLDER is POLARIS_AGENT_ID, else POLARIS_TASK_KEY, as in the
 # pilot skill's lib.sh: keep them in step.

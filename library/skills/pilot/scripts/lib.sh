@@ -28,7 +28,7 @@ need() {
 # check_order validates POLARIS_ORDER_ID and sets ORDER, and sets HOLDER to
 # the session that holds the simulator lease, as `polaris sim acquire`
 # picks it: POLARIS_AGENT_ID, else POLARIS_TASK_KEY. Each holder of an
-# order (a pilot and a tester, say) keeps its own lease, udid and build
+# order (a pilot and a tester, say) keeps its own lease, udid file and build
 # output. The whitelist keeps every path a single plain name.
 check_order() {
 	ORDER=${POLARIS_ORDER_ID:-}

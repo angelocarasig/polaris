@@ -177,22 +177,24 @@ The loop starts the agent's session on its next cycle, with `POLARIS_ORDER_ID`, 
 An agent is done only once it has run `polaris agent report`. When its session ends cleanly without a report, Polaris resumes the Claude conversation (`claude --resume`) with "Goal not met yet" and the criteria. After 3 such resumes the agent fails. A session that crashes fails the agent at once.
 
 ```
-polaris agent spawn --role <role> --skill <skill> --model <model> --goal <goal> [flags]
+polaris agent spawn --role <role> --skill <skill> --goal <goal> [flags]
 ```
+
+Without `--model`, the agent runs on its role's model: `[agents.roles.<role>] model` in the [configuration](/reference/configuration#agents-roles), else the built-in one (gatherer, scribe, chronicler, tester and pilot on `claude-sonnet-5-5`; student on `claude-haiku-5-5`; driver, teacher, reviewer, auditor and profiler on `claude-opus-5-5`). A role with neither needs `--model`. `--effort` defaults to the role's configured `effort`.
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--role` | string | — | Agent role, such as `student` or `tester` (required) |
 | `--skill` | string | — | Skill the agent runs (required) |
-| `--model` | string | — | Model it runs on (required) |
+| `--model` | string | the role's | Model it runs on |
 | `--goal` | string | — | The condition the agent works toward (required) |
 | `--criterion` | string, repeatable | — | A success criterion |
-| `--input` | string, repeatable | — | A path the agent reads first, such as an earlier agent's report |
+| `--input` | string, repeatable | — | A path the agent reads first, such as an earlier agent's report. One value may list several existing paths separated by commas, newlines or spaces; a value that names an existing path, spaces included, stays whole |
 | `--constraint` | string, repeatable | — | Something the agent must not do |
 | `--scope` | string, repeatable | — | A file or area the agent works in |
 | `--report-format` | string | a summary with each criterion met or not | What the report holds |
 | `--brief` | string | — | A file whose text ends the brief, as notes |
-| `--effort` | string | — | Reasoning effort: `low`, `medium` or `high` |
+| `--effort` | string | the role's | Reasoning effort: `low`, `medium` or `high` |
 | `--branch` | string | `order` | `order` works on the order branch in the order's worktree; `sub` works on `<order-branch>--<id>` in a worktree of its own |
 | `--id` | string | `<role>-<n>` | Agent ID: lowercase letters, digits and dashes |
 | `--allow-markdown` | bool | `false` | Let the agent create new markdown files |
@@ -203,7 +205,7 @@ Print the order's agents as a JSON list, or one agent with `polaris agent status
 
 ### `polaris agent steer`
 
-Send a message into a running agent's session. Steering a finished (`done`) agent reopens it instead: it is queued again, counting against the order's 6 agents, and its next session resumes its conversation on the same branch with the message as its prompt. Its report no longer counts, so it must report again. A teacher sends its student corrections this way. Only the agent's spawner (an agent that runs `polaris agent spawn` is recorded as its new agent's `spawned_by`) or the driver may reopen it. A discarded agent cannot be reopened. A failed or stopped agent is spawned again instead. The caller is read from `POLARIS_AGENT_ID`, which any session can set, so this check guards cooperating agents against mistakes; it is not security.
+Send a message into a running agent's session. Steering a finished (`done`) agent reopens it instead: it is queued again, counting against the order's 6 agents, and its next session resumes its conversation on the same branch with the message as its prompt. Its report no longer counts, so it must report again. A teacher sends its student corrections this way. Only the agent's spawner (an agent that runs `polaris agent spawn` is recorded as its new agent's `spawned_by`) or the driver may reopen it. A discarded agent cannot be reopened. A failed or stopped agent that ran but never reported is reopened the same way, resuming its last Claude session (once that session has ended); one that reported, or never started, is spawned again instead. A sub-branch agent whose work is already merged into the order branch (its worktree removed with it) gets its message prefixed with "Your earlier work is merged into the order branch at <short head>; start from there." The caller is read from `POLARIS_AGENT_ID`, which any session can set, so this check guards cooperating agents against mistakes; it is not security.
 
 ```
 polaris agent steer <id> <message>
@@ -244,7 +246,7 @@ polaris agent merge <id>
 
 ### `polaris agent discard`
 
-Give up a failed or stopped agent's sub-branch work: remove its worktree, delete its branch, and log it in the order's `log.md`. Order ready then stops counting its commits as unmerged. A done agent's unmerged work is discarded only with `--reject`, the driver rejecting finished work. It refuses a live agent (stop it first), work already merged into the order branch, an agent on the order branch, one whose stopped session is still leaving its worktree, and a worktree with uncommitted changes unless `--force`.
+Give up a failed or stopped agent's sub-branch work: remove its worktree, delete its branch, and log it in the order's `log.md`. Order ready then stops counting its commits as unmerged. A done agent's unmerged work is discarded only with `--reject`, the driver rejecting finished work. An agent on the order branch has no worktree or branch of its own: it is only marked discarded and logged, and its commits stay on the order branch (a done one still needs `--reject`). It refuses a live agent (stop it first), work already merged into the order branch, one whose stopped session is still leaving its worktree, and a worktree with uncommitted changes unless `--force`.
 
 ```
 polaris agent discard <id> [--force] [--reject]
@@ -270,6 +272,54 @@ The driver's last step. It tells the loop the order is done: the drive stage com
 polaris order ready [--order <id>]
 ```
 
+### `polaris order timeline`
+
+Print Polaris's own account of an order, as markdown (or JSON with `--json`, whose field names are stable). It reads only the runtime directory, so it works inside an agent session and without `polaris start`: canonical state, each session's `meta.json`, `canonical.ndjson` and `events.ndjson`, `control-ack.ndjson`, `loop-events.ndjson`, the order's `log.md` and `loop.ndjson` (the loop's warnings naming the order and the sessions it reattached after a restart). It reports:
+
+- each agent's role, model and effort, sessions (resumed, reopened, retried), start and end, active and idle time, cost, whether its report is on disk, and how it ended; and the cost by role, the driver included
+- each stage's sessions, including those of a run a requeue dropped from state
+- failures (sessions that failed or were cancelled, commands the loop refused), steers and reopens, restarts and reattaches
+- gaps of 5 minutes or more with no recorded activity, with what each open session was doing before the gap
+- simulator leases and how long each waited, enforcement denials the hooks recorded, verification runs (`verify.sh` and test commands), failed effects, loop warnings and loop events
+
+A session's time is active until it starts waiting (`polaris agent watch`, `polaris job wait`, `polaris sim acquire`, `sleep`, or the end of a turn), and idle until its next event. A running session's cost is reported when its turn ends.
+
+```
+polaris order timeline [--order <id>] [--json]
+```
+
+---
+
+## `polaris job`
+
+A Bash call in an agent session ends after 10 minutes. `polaris job` runs a longer command (a build, a full test run, a capture) detached from the call that starts it, in a session of its own, so later calls can wait on it. Jobs live in the caller's scratch directory, `$POLARIS_SCRATCH/jobs/<name>/` (an agent without `POLARIS_SCRATCH` uses `.polaris/state/orders/<order>/agents/<agent>/scratch/`): `job.json`, `output.log` (stdout and stderr), and `exit.json` (`{"exit_code", "ended_at", "timed_out", "stopped"}`) once it ends.
+
+### `polaris job run`
+
+Start the command in the caller's directory with its whole environment, and print `{"name", "status": "running", "log"}`. It refuses a name that is still running; a finished job of the same name is replaced. The command runs as given, without a shell: use `sh -c '...'` for pipes and redirection. `--timeout` kills the job's process group once it has run that long and records exit code 124.
+
+```
+polaris job run --name <name> [--timeout <duration>] -- <command> [args...]
+```
+
+### `polaris job wait`
+
+Wait until the job ends, at most `--timeout` (default 9m, so it fits one Bash call), and print `{"name", "status", "exit_code", "log", "tail"}` with the last 40 lines of output. It exits 0 when the job is done with exit code 0, 1 when it failed (a non-zero exit, a timeout or a stop), and 3 when it is still running: call it again. It never stops the job.
+
+```
+polaris job wait <name> [--timeout 9m]
+```
+
+### `polaris job status`, `polaris job stop`, `polaris job list`
+
+`status` prints a job as JSON. `stop` asks the job's process group to stop, kills it after 10 seconds, and prints the job once it has ended. `list` prints the caller's jobs.
+
+```
+polaris job status <name>
+polaris job stop <name>
+polaris job list
+```
+
 ---
 
 ## `polaris sim`
@@ -284,7 +334,7 @@ Leases live in canonical state, so they survive a restart. A lease ends when it 
 
 Lease a simulator, or queue for one. Without `--wait` it prints the loop's answer: `{"lease_id", "status", "name", "udid", "behind"}`, where `status` is `waiting`, `cloning`, `held` or `failed` and `behind` names the holder ahead in the queue. Acquiring again while the lease lasts answers with the same lease.
 
-With `--wait` it waits until the clone is ready and prints `{"lease_id", "udid", "name"}`. It fails if the clone fails (with the reason, such as too little disk) or the lease is reclaimed. When `--timeout` runs out it releases the lease and fails.
+With `--wait` it waits until the clone is ready and prints `{"status": "held", "lease_id", "udid", "name"}`. It fails if the clone fails (with the reason, such as too little disk) or the lease is reclaimed. When `--timeout` runs out it prints `{"status": "queued", "lease_id", "lease_status", "behind"}` and exits 3. The lease stays queued, so running `acquire --wait` again resumes the same request in the same place; the default 9 minutes fits in one 10-minute Bash call.
 
 ```
 polaris sim acquire [--wait] [flags]
@@ -296,14 +346,22 @@ polaris sim acquire [--wait] [flags]
 | `--stage` | string | `$POLARIS_TASK_KEY` | Stage that holds it, when not run by an agent |
 | `--order` | string | `$POLARIS_ORDER_ID` | Order ID |
 | `--wait` | bool | `false` | Wait until the simulator is cloned |
-| `--timeout` | duration | `30m` | How long `--wait` waits |
+| `--timeout` | duration | `9m` | How long `--wait` waits; the lease stays queued after it |
 
 ### `polaris sim release`
 
-Release a lease. Polaris deletes its clone.
+Release a lease. Polaris deletes its clone. Without a lease it releases every lease the caller holds, queued or held, and prints `{"released": [lease IDs]}`; holding none releases nothing. The caller is `--agent`, `--stage` and `--order`, by default the session's `POLARIS_AGENT_ID`, `POLARIS_TASK_KEY` and `POLARIS_ORDER_ID`.
 
 ```
-polaris sim release <lease>
+polaris sim release [lease] [flags]
+```
+
+### `polaris sim mine`
+
+Print the simulator the caller holds, as `<udid> <name>`, or with `--json` as `{"status": "held", "lease_id", "udid", "name"}`. It fails (exit 1) when the caller holds none, naming a queued lease and the holder it waits behind. Takes the same `--agent`, `--stage` and `--order` as `release`.
+
+```
+polaris sim mine [--json] [flags]
 ```
 
 ---
@@ -341,7 +399,7 @@ The checks Polaris enforces in agent sessions. See [`[enforce]`](/reference/conf
 
 Handle one Claude Code hook event, `pre-tool-use`, `post-tool-use` or `stop`, read as JSON from stdin. Polaris passes these hooks to every local Claude session it starts, through `--settings`, so you don't run this yourself.
 
-- `pre-tool-use` refuses a Write that creates a markdown file, unless `allow_markdown` is set, the session has `POLARIS_ALLOW_MD=1`, or the file is under `.polaris/state/`.
+- `pre-tool-use` refuses a Write that creates a markdown file, unless `allow_markdown` is set, the session has `POLARIS_ALLOW_MD=1`, or the file is under `.polaris/state/`. It refuses source files (`source_extensions`) to every role but `student` and `tester`: the driver (`POLARIS_ROLE=driver`) and every other agent role get no Write, Edit, MultiEdit or NotebookEdit on them, and no Bash command that obviously writes one: redirection or `tee` into it, `cp`, `mv`, `install` or `ln` onto or into it, `sed -i`, `perl -i`, or a Python, Node or Ruby script that opens one for writing. Stages without a role, such as resolve and land, still write source. Every session is refused `git worktree add`, `move`, `remove` and `prune`: Polaris owns worktrees. In an order, a Bash command that names a simulator the caller does not lease is refused: the device of `xcrun simctl` (including `booted`), `xcodebuild -destination` `id=` or `name=`, `axe --udid`, or another holder's udid or clone name anywhere in the command. Each reason says what to do instead. Each refusal is appended to the order's `.polaris/state/orders/<order>/enforce.ndjson` as `{at, order_id, agent_id, role, task_key, stage_index, session_id, tool, rule, target, reason}`, with `rule` one of `source-write`, `git-worktree`, `simulator` and `new-markdown`. Commands are read as text, so a script or a variable the hook cannot see passes.
 - `post-tool-use` runs `format`, then `lint`, on the file an Edit or Write touched when it matches `format_glob` or `lint_glob`, in the session's working directory. When either fails, its output goes back to the agent as a blocking message. When they run past 110 seconds together, the edit stands unchecked and the agent is told, without a block.
 - `stop` keeps an agent (`POLARIS_AGENT_ID`) that is live and has not run `polaris agent report` from ending its turn: it blocks the stop with "Goal not met yet", the agent's goal and criteria. It also keeps a driver, the session of an order's running `drive` stage, from ending its turn until `polaris order ready` has been recorded for that session, with "Order not ready yet". It lets every other session stop, and a session already continuing because of a stop hook (`stop_hook_active`), so Claude Code's own cap on continuations holds. An agent whose session still ends without a report is resumed by the loop, at most 3 times.
 

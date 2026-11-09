@@ -52,6 +52,8 @@ glob = "*.swift"
 		Lint:          "swiftlint lint --strict {files}",
 		AllowMarkdown: true,
 		Ratchet:       []RatchetPattern{{Name: "force unwrap", Pattern: `!\.`, Glob: "*.swift"}},
+		// Unset in the file, so the defaults.
+		SourceExtensions: DefaultSourceExtensions(),
 	}
 	if !reflect.DeepEqual(cfg.Enforce, want) {
 		t.Fatalf("Enforce = %#v, want %#v", cfg.Enforce, want)
@@ -106,6 +108,34 @@ func TestEnforceEmptyRatchetKept(t *testing.T) {
 	cfg := mustParseEnforce(t, "[enforce]\nratchet = []\n")
 	if cfg.Enforce.Ratchet == nil || len(cfg.Enforce.Ratchet) != 0 {
 		t.Fatalf("Ratchet = %#v, want an empty list", cfg.Enforce.Ratchet)
+	}
+}
+
+// TestEnforceSourceExtensions defaults the source extensions, normalizes
+// configured ones to a lower-case leading dot, and keeps an empty list.
+func TestEnforceSourceExtensions(t *testing.T) {
+	for name, cfg := range map[string]Config{
+		"DefaultConfig":            DefaultConfig(),
+		"parsed without [enforce]": mustParseEnforce(t, "mode = \"auto\"\n"),
+	} {
+		if got := cfg.Enforce.SourceExtensions; !reflect.DeepEqual(got, DefaultSourceExtensions()) {
+			t.Errorf("%s: SourceExtensions = %v, want the defaults", name, got)
+		}
+	}
+	// Scripts are not source: the driver writes verify.sh and skills ship
+	// shell scripts.
+	for _, ext := range DefaultSourceExtensions() {
+		if ext == ".sh" || ext == ".md" {
+			t.Errorf("default source extensions include %s", ext)
+		}
+	}
+	cfg := mustParseEnforce(t, "[enforce]\nsource_extensions = [\" .Swift \", \"go\", \"\"]\n")
+	if got := cfg.Enforce.SourceExtensions; !reflect.DeepEqual(got, []string{".swift", ".go"}) {
+		t.Errorf("SourceExtensions = %v, want [.swift .go]", got)
+	}
+	cfg = mustParseEnforce(t, "[enforce]\nsource_extensions = []\n")
+	if got := cfg.Enforce.SourceExtensions; got == nil || len(got) != 0 {
+		t.Errorf("SourceExtensions = %#v, want an empty list", got)
 	}
 }
 

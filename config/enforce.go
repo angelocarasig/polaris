@@ -41,6 +41,19 @@ func normalizeEnforce(enforce *EnforceConfig, diagnostics *[]ConfigDiagnostic) {
 		kept = append(kept, p)
 	}
 	enforce.Ratchet = kept
+
+	exts := make([]string, 0, len(enforce.SourceExtensions))
+	for _, ext := range enforce.SourceExtensions {
+		ext = strings.ToLower(strings.TrimSpace(ext))
+		if ext == "" || ext == "." {
+			continue
+		}
+		if !strings.HasPrefix(ext, ".") {
+			ext = "." + ext
+		}
+		exts = append(exts, ext)
+	}
+	enforce.SourceExtensions = exts
 }
 
 // normalizeCommandGlob trims a command's glob. A malformed glob turns the

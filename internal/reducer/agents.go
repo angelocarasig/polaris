@@ -153,8 +153,9 @@ func reduceAgentRequested(current state.State, event ingest.StateEvent) (state.S
 // Reason, such as a teacher's corrections to its student. Its report no
 // longer counts, so it must report again; its branch, base and earlier
 // runs are kept, and the loop resumes its conversation with the message.
-// A live agent is steered instead, and a failed or stopped one spawned
-// again. It counts against the order's cap, and a writer on the order
+// A failed or stopped agent that ran without reporting is reopened the
+// same way, resuming its last session; one that never ran, or reported,
+// is spawned again instead. A live agent is steered instead. It counts against the order's cap, and a writer on the order
 // branch obeys the one-writer rule as a new one would.
 func reduceAgentReopened(current state.State, event ingest.StateEvent) (state.State, []Effect, error) {
 	var payload AgentEventPayload
@@ -172,10 +173,11 @@ func reduceAgentReopened(current state.State, event ingest.StateEvent) (state.St
 	}
 	agent := order.Agents[i]
 	message := strings.TrimSpace(payload.Reason)
+	ended := agent.Status == state.AgentFailed || agent.Status == state.AgentStopped
 	switch {
-	case agent.Status == state.AgentFailed || agent.Status == state.AgentStopped:
+	case ended && (agent.ReportPath != "" || len(agent.Attempts) == 0):
 		return current, nil, fmt.Errorf("agent %s is %s; spawn it again instead of reopening it", id, agent.Status)
-	case agent.Status != state.AgentDone:
+	case !ended && agent.Status != state.AgentDone:
 		return current, nil, fmt.Errorf("agent %s is %s, not finished; steer it instead", id, agent.Status)
 	case agent.Discarded:
 		return current, nil, fmt.Errorf("agent %s's work was discarded, with its branch and worktree, so it cannot be reopened; spawn a new agent", id)

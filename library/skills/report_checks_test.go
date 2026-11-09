@@ -18,7 +18,8 @@ func TestReportChecks(t *testing.T) {
 	chart := "## State chart\n```mermaid\nstateDiagram-v2\n  [*] --> Reading\n  Reading --> Zoomed: you pinch out\n```\n\n"
 	panel := "## Panel\n| Reviewer | Pick | Why | Tweak |\n|---|---|---|---|\n| UX designer | A | clear | none |\n" +
 		"| Average user | A | easy | nothing |\n| Power user | B | fast | shortcut |\n\n**Verdict:** two pick A.\n\n"
-	codeReview := "## Maintainability\n- **non-blocking** reader/zoom.go:4 Scale and scale differ by case only: rename one.\n\n" +
+	codeReview := "## Coverage\n| File | Read by |\n|---|---|\n| `reader/zoom.go` | me |\n| App/ZoomModel.swift | subagent 1 |\n\n" +
+		"## Maintainability\n- **non-blocking** reader/zoom.go:4 Scale and scale differ by case only: rename one.\n\n" +
 		"## SOLID\nNone.\n\n## Platform APIs\n- **blocking** Reader/ZoomModel.swift:3 ObservableObject: use @Observable.\n\n" +
 		"## Copied anti-patterns\nNone.\n\n## API design\nNone.\n"
 	design := func(chart, panel string) string {
@@ -54,17 +55,46 @@ func TestReportChecks(t *testing.T) {
 		{"code review without SOLID", "review-code", strings.Replace(codeReview, "## SOLID\nNone.\n\n", "", 1), `no "## SOLID" section`},
 		{"code review out of order", "review-code", strings.Replace(strings.Replace(codeReview, "## SOLID\nNone.\n\n", "", 1),
 			"## Maintainability\n", "## SOLID\nNone.\n\n## Maintainability\n", 1), "out of order"},
+		{"code review without coverage", "review-code", codeReview[strings.Index(codeReview, "## Maintainability"):], `no "## Coverage" section`},
+		{"code review missing a file", "review-code", strings.Replace(codeReview, "| App/ZoomModel.swift | subagent 1 |\n", "", 1),
+			`does not list App/ZoomModel.swift`},
+		{"code review file with no reader", "review-code", strings.Replace(codeReview, "| subagent 1 |", "| |", 1),
+			`App/ZoomModel.swift has no reader`},
 	}
+	// The code review's coverage is checked against the change: a base
+	// commit, then a head that adds reader/zoom.go and App/ZoomModel.swift.
+	repo := auditRepo(t)
+	writeFile(t, filepath.Join(repo, "README.md"), "app\n")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "base")
+	base := runGit(t, repo, "rev-parse", "HEAD")
+	for _, dir := range []string{"reader", "App"} {
+		if err := os.MkdirAll(filepath.Join(repo, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(repo, "reader", "zoom.go"), "package reader\n")
+	writeFile(t, filepath.Join(repo, "App", "ZoomModel.swift"), "import Observation\n")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-q", "-m", "feat: zoom")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			report := filepath.Join(t.TempDir(), "report.md")
 			if err := os.WriteFile(report, []byte(tt.report), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.Command("sh", filepath.Join(tt.script, "scripts", "check-report.sh"), report)
+			script, err := filepath.Abs(filepath.Join(tt.script, "scripts", "check-report.sh"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("sh", script, report)
+			if tt.script == "review-code" {
+				cmd = exec.Command("sh", script, report, base)
+				cmd.Dir = repo
+			}
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
-			err := cmd.Run()
+			err = cmd.Run()
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("check-report.sh: %v\n%s", err, stderr.String())

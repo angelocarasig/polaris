@@ -39,6 +39,7 @@ func (l *Loop) reattachSessions(ctx context.Context) {
 			ref := state.AgentRef{OrderID: order.OrderID, AgentID: agent.ID}
 			l.agents.handles[ref] = &agentHandle{session: session, worktree: agent.Worktree, writer: state.WritesCode(agent.Role)}
 			l.logger.Info("agent session reattached", "order", order.OrderID, "agent", agent.ID, "session", session.ID())
+			l.recordReattached(order.OrderID, agent.ID, session.ID())
 		}
 	}
 }
@@ -98,6 +99,7 @@ func (l *Loop) reattachCook(ctx context.Context, reattacher loopruntime.Reattach
 		}
 		l.startSessionWatcher(ctx, cook, false)
 		l.logger.Info("stage session reattached", "order", order.OrderID, "stage", i, "session", session.ID(), "attempt", attempt)
+		l.recordReattached(order.OrderID, "stage "+strconv.Itoa(i), session.ID())
 		return
 	}
 }

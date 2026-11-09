@@ -107,12 +107,12 @@ func newAgentSpawnCmd(app *App) *cobra.Command {
 					return err
 				}
 			}
+			callerWD, err := app.callerDir()
+			if err != nil {
+				return err
+			}
 			var notes string
 			if strings.TrimSpace(notesFile) != "" {
-				callerWD, err := app.callerDir()
-				if err != nil {
-					return err
-				}
 				data, err := os.ReadFile(resolveAgainst(callerWD, strings.TrimSpace(notesFile)))
 				if err != nil {
 					return fmt.Errorf("read brief notes: %w", err)
@@ -123,7 +123,7 @@ func newAgentSpawnCmd(app *App) *cobra.Command {
 				Action: "agent-spawn", OrderID: orderID, AgentID: strings.TrimSpace(id), Role: strings.TrimSpace(role),
 				Skill: strings.TrimSpace(skill), Model: strings.TrimSpace(model), Effort: strings.TrimSpace(effort),
 				Branch: strings.TrimSpace(branch), Goal: strings.TrimSpace(goal), AllowMarkdown: allowMarkdown,
-				Criteria: criteria, Inputs: inputs, Constraints: constraints, Scope: scope,
+				Criteria: criteria, Inputs: splitInputs(inputs, callerWD), Constraints: constraints, Scope: scope,
 				ReportFormat: strings.TrimSpace(reportFormat), Notes: notes,
 			})
 		},
@@ -131,8 +131,8 @@ func newAgentSpawnCmd(app *App) *cobra.Command {
 	orderFlag(cmd, &order)
 	cmd.Flags().StringVar(&role, "role", "", "Agent role, such as student or tester")
 	cmd.Flags().StringVar(&skill, "skill", "", "Skill the agent runs")
-	cmd.Flags().StringVar(&model, "model", "", "Model the agent runs on")
-	cmd.Flags().StringVar(&effort, "effort", "", "Reasoning effort: low, medium or high")
+	cmd.Flags().StringVar(&model, "model", "", "Model the agent runs on (default: the role's, from [agents.roles.<role>] or built in)")
+	cmd.Flags().StringVar(&effort, "effort", "", "Reasoning effort: low, medium or high (default: the role's, from [agents.roles.<role>])")
 	cmd.Flags().StringVar(&branch, "branch", "order", "order to work on the order branch, sub for a sub-branch in a worktree of its own")
 	cmd.Flags().StringVar(&id, "id", "", "Agent ID (default: <role>-<n>)")
 	cmd.Flags().StringVar(&goal, "goal", "", "The condition the agent works toward")
@@ -143,10 +143,72 @@ func newAgentSpawnCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&reportFormat, "report-format", "", "What the report holds (default: a summary with each criterion met or not)")
 	cmd.Flags().StringVar(&notesFile, "brief", "", "A file whose text the brief ends with, as notes")
 	cmd.Flags().BoolVar(&allowMarkdown, "allow-markdown", false, "Let the agent create new markdown files")
-	for _, name := range []string{"role", "skill", "model", "goal"} {
+	for _, name := range []string{"role", "skill", "goal"} {
 		_ = cmd.MarkFlagRequired(name)
 	}
 	return cmd
+}
+
+// splitInputs returns the --input values with any value that holds several
+// paths split into them. A value that names an existing path stays whole,
+// so a path with a space in it survives. Otherwise it is split on commas
+// and newlines, and each part that is not a path itself on whitespace,
+// taking the longest run of words that names an existing path each time.
+// A part that cannot be read as existing paths throughout is kept as it is.
+func splitInputs(values []string, callerWD string) []string {
+	exists := func(p string) bool {
+		_, err := os.Stat(resolveAgainst(callerWD, p))
+		return err == nil
+	}
+	var out []string
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if exists(value) {
+			out = append(out, value)
+			continue
+		}
+		for _, part := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' }) {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			if exists(part) {
+				out = append(out, part)
+				continue
+			}
+			if paths, ok := splitOnSpaces(part, exists); ok {
+				out = append(out, paths...)
+				continue
+			}
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// splitOnSpaces reads part as existing paths separated by whitespace,
+// taking the longest run of words that exists each time. ok is false when
+// some words name no existing path.
+func splitOnSpaces(part string, exists func(string) bool) (paths []string, ok bool) {
+	words := strings.Fields(part)
+	for i := 0; i < len(words); {
+		taken := 0
+		for j := len(words); j > i; j-- {
+			if candidate := strings.Join(words[i:j], " "); exists(candidate) {
+				paths = append(paths, candidate)
+				taken = j - i
+				break
+			}
+		}
+		if taken == 0 {
+			return nil, false
+		}
+		i += taken
+	}
+	return paths, true
 }
 
 func newAgentStatusCmd(app *App) *cobra.Command {

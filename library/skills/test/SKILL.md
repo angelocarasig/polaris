@@ -9,6 +9,8 @@ Cover the change with tests that would catch it breaking, then run the order's t
 
 Scripts live in `$POLARIS_SKILL_DIR/scripts/` (`S` below).
 
+**Long commands and waiting.** No foreground command runs over 8 minutes. A test suite, a build or a fuzz run that may take longer runs as a job: `polaris job run --name <name> -- <command>`, then `polaris job wait <name>` as one Bash call with `timeout: 600000`, again while it exits 3 (still running). It prints the end of the output and exits 0 when the job succeeded. **Never `sleep` to wait** for a job, a lease or a log. Your own logs and temp files go in `$POLARIS_SCRATCH`, never in `/tmp`.
+
 ## 1. Read
 
 Your brief, and the change: `B=$(polaris proof config --json | jq -r '.order_base')`, then `git diff "$B"...HEAD`. List the behaviours it adds or changes, and the existing tests that cover the code around them.
@@ -56,14 +58,16 @@ RUNNER=$("$S/detect.sh")
 
 `detect.sh` prints the first match: `xcresult` (`[proof.ios]` configured and an Xcode project present), `gotest` (`go.mod`), `junit` (`package.json` depends on vitest or jest-junit), or `none`. The runners write `tests.json` (the meta) and `tests.md` (the table) to `<state_dir>/test-proof/$POLARIS_ORDER_ID/`, with their raw tool output in `raw/` there. Failing tests are results, not script errors: a runner exits non-zero only when it could not produce results.
 
-- **gotest:** `"$S/gotest.sh"` runs `go test -json -coverprofile ./...`. Pass different packages or flags after `--` only if the project documents them. Give the command a long timeout.
+- **gotest:** `"$S/gotest.sh"` runs `go test -json -coverprofile ./...`. Pass different packages or flags after `--` only if the project documents them. Run it as a job when the suite is long.
 - **junit:** `"$S/junit.sh"` runs vitest (`--reporter=junit`) or jest (`jest-junit`) through the project's package manager. If the project runs its tests some other way, run them with a JUnit reporter and pass `--report <junit.xml>`.
-- **xcresult:** tests run on a simulator you lease through the pilot skill's `sim.sh`, with derived data of your own. Run this as **one** shell command, so the trap always releases it:
+- **xcresult:** tests run on a simulator you lease through the pilot skill's `sim.sh`, with derived data of your own. Lease it first, as one Bash call with `timeout: 600000`; exit 3 means still queued, so run the same call again until it prints a UDID. Then run the suite as a job, and release the simulator when it ends:
 
   ```sh
-  V=$(dirname "$POLARIS_SKILL_DIR")/pilot/scripts
-  trap '"$V/sim.sh" down' EXIT
-  "$V/sim.sh" up && "$S/xcresult.sh"
+  P=$(dirname "$POLARIS_SKILL_DIR")/pilot/scripts
+  "$P/sim.sh" up
+  polaris job run --name tests -- "$S/xcresult.sh"
+  polaris job wait tests
+  "$P/sim.sh" down
   ```
 
   `xcresult.sh` runs `xcodebuild test -enableCodeCoverage YES -parallel-testing-enabled NO` (parallel testing would clone simulators past Polaris's cap). Never test on the golden simulator.
@@ -79,9 +83,13 @@ Read `tests.md`. Failures come first, with their location and the first line of 
 
 **Register only the test results.** Other tool output your brief asks for, such as lint or comment-check listings and their counts, goes in your report, never in a proof note: proof notes go into the PR description, which GitHub caps.
 
+**The order's verification command.** Run `V="$(dirname "$POLARIS_BRIEF")/../../verify.sh"` too, exactly as it is, as a job (`polaris job run --name verify -- "$V"`). It leases its own simulator when it needs one; `polaris sim release` gives it back. The driver compares its total line with the order's last accepted total, so a test lost on the way shows.
+
 ## 6. Report
 
 Write your report to `R="$(dirname "$POLARIS_BRIEF")/report.md"`, never inside your worktree:
+
+- `verify.sh`'s total line, and why it differs from the runner's totals when it does (another scheme, test plan or package set)
 
 - each test you added: the behaviour it pins, and the command and output showing it fail at the base (or why it passes there)
 - any behaviour left without a test, and the check you ran instead

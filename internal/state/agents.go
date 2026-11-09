@@ -86,10 +86,11 @@ type AgentNode struct {
 	// SpawnedBy is the agent that spawned this one, such as a student's
 	// teacher; empty for the driver. Only it or the driver may reopen it.
 	SpawnedBy string `json:"spawned_by"`
-	// Discarded marks an agent whose unmerged sub-branch work the driver
-	// gave up on: a failed or stopped agent, or a finished one discarded
-	// with --reject. Its worktree and branch were removed, order ready does
-	// not count its commits, and it cannot be reopened.
+	// Discarded marks an agent the driver gave up on: a failed or stopped
+	// agent, or a finished one discarded with --reject. On a sub-branch its
+	// worktree and branch were removed and order ready does not count its
+	// commits; on the order branch nothing was removed. It cannot be
+	// reopened.
 	Discarded bool `json:"discarded"`
 	// ReopenPrompt is the message a finished agent was reopened with, such
 	// as a teacher's corrections; its next session resumes its conversation

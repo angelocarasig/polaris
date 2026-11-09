@@ -145,15 +145,16 @@ A driver acts on its order's role agents only through these. They read ` + "`POL
 
 | Command | Description |
 |---------|-------------|
-| ` + "`polaris agent spawn --role <r> --skill <s> --model <m> --goal <g>`" + ` | Queue an agent; Polaris writes its brief from ` + "`--goal`" + `, ` + "`--criterion`" + `, ` + "`--input`" + `, ` + "`--constraint`" + `, ` + "`--scope`" + ` (each repeatable), ` + "`--report-format`" + ` and ` + "`--brief <notes file>`" + `. Also ` + "`--effort`" + `, ` + "`--id`" + ` (default ` + "`<role>-<n>`" + `), ` + "`--branch sub`" + ` for a sub-branch worktree, ` + "`--allow-markdown`" + `. At most 6 live agents per order, and one writer (student, tester, scribe, chronicler, pilot) on the order branch; spawn more writers with ` + "`--branch sub`" + ` |
+| ` + "`polaris agent spawn --role <r> --skill <s> --goal <g>`" + ` | Queue an agent; Polaris writes its brief from ` + "`--goal`" + `, ` + "`--criterion`" + `, ` + "`--input`" + `, ` + "`--constraint`" + `, ` + "`--scope`" + ` (each repeatable; one ` + "`--input`" + ` may also list existing paths separated by commas, newlines or spaces), ` + "`--report-format`" + ` and ` + "`--brief <notes file>`" + `. ` + "`--model`" + ` and ` + "`--effort`" + ` default to the role's (` + "`[agents.roles.<role>]`" + `, else gatherer, scribe, chronicler, tester and pilot on Sonnet, student on Haiku, the rest on Opus). Also ` + "`--id`" + ` (default ` + "`<role>-<n>`" + `), ` + "`--branch sub`" + ` for a sub-branch worktree, ` + "`--allow-markdown`" + `. At most 6 live agents per order, and one writer (student, tester, scribe, chronicler, pilot) on the order branch; spawn more writers with ` + "`--branch sub`" + ` |
 | ` + "`polaris agent status [id]`" + ` | The agents with status, last activity, current action and report path |
-| ` + "`polaris agent steer <id> <message>`" + ` | Send a message into a running agent's session; a finished agent is reopened with it, resuming its conversation on its branch, and must report again |
+| ` + "`polaris agent steer <id> <message>`" + ` | Send a message into a running agent's session; a finished agent, or a failed or stopped one that never reported, is reopened with it, resuming its last conversation on its branch, and must report again. A sub-branch agent whose work is already merged is told where it now is |
 | ` + "`polaris agent stop <id> [--reason <text>]`" + ` | Stop an agent and its session |
 | ` + "`polaris agent watch [--min 30s --max 9m] [--since <token>] [--agent <id>]`" + ` | Wait once (at most 9 minutes) for an agent to change status or stall, or print ` + "`nothing_changed`" + `; call it again in a loop. Each watch carries on from the last (the loop saves its ` + "`token`" + `, one per watcher: the driver's, or the calling agent's; ` + "`--since`" + ` overrides it), so it keeps backing off and reports nothing twice. ` + "`--agent`" + ` watches only the agents named |
 | ` + "`polaris agent merge <id>`" + ` | Merge an agent's sub-branch into the order branch; a conflict lists the files |
-| ` + "`polaris agent discard <id> [--force] [--reject]`" + ` | Remove a failed or stopped agent's sub-branch and worktree, unmerged, and log it; ` + "`--reject`" + ` does so for a done agent's unmerged work. Order ready stops counting its commits |
+| ` + "`polaris agent discard <id> [--force] [--reject]`" + ` | Remove a failed or stopped agent's sub-branch and worktree, unmerged, and log it; ` + "`--reject`" + ` does so for a done agent's unmerged work. Order ready stops counting its commits. An agent on the order branch is only marked discarded: nothing is removed |
 | ` + "`polaris agent report --summary <file> [--blocked]`" + ` | Register the calling agent's report (` + "`POLARIS_AGENT_ID`" + `) |
 | ` + "`polaris order ready`" + ` | The driver's last step: its drive stage completes when its session ends, and the order goes to review. A driver session that ends without it fails the stage |
+| ` + "`polaris order timeline [--order <id>] [--json]`" + ` | Polaris's own account of the order, read from the runtime directory (no running loop needed): each agent's sessions, resumes, reopens, active and idle time, cost and how it ended; cost by role; stage runs; failures; steers; restarts and reattaches; gaps over 5 minutes with no activity and what was in flight; simulator lease waits; enforcement denials; verification runs; failed effects; loop warnings and events |
 
 A failed or stopped agent can be spawned again under the same ID; it keeps its earlier sessions. When the order ends, its live agents stop.
 
@@ -167,16 +168,29 @@ Every order shares ` + "`[proof.ios] simulators`" + ` (default 2) clones of the 
 
 | Command | Description |
 |---------|-------------|
-| ` + "`polaris sim acquire --wait`" + ` | Lease a simulator for the calling agent (` + "`POLARIS_AGENT_ID`" + `, or the stage's ` + "`POLARIS_TASK_KEY`" + `) and print ` + "`{lease_id, udid, name}`" + ` once Polaris has cloned it. Queues behind other orders when all are taken; ` + "`--timeout`" + ` (default 30m) releases the lease when it runs out |
+| ` + "`polaris sim acquire --wait`" + ` | Lease a simulator for the calling agent (` + "`POLARIS_AGENT_ID`" + `, or the stage's ` + "`POLARIS_TASK_KEY`" + `) and print ` + "`{status: \"held\", lease_id, udid, name}`" + ` once Polaris has cloned it. Queues behind other orders when all are taken. When ` + "`--timeout`" + ` (default 9m) runs out it prints ` + "`{status: \"queued\", lease_id}`" + ` and exits 3, keeping its place: run it again to keep waiting |
 | ` + "`polaris sim acquire`" + ` | Lease or queue without waiting; prints the lease's status and the holder it waits behind |
-| ` + "`polaris sim release <lease>`" + ` | Release the lease; Polaris deletes the clone |
+| ` + "`polaris sim mine [--json]`" + ` | Print the caller's held simulator (` + "`udid name`" + `); exits 1 when it holds none |
+| ` + "`polaris sim release [lease]`" + ` | Release every lease the caller holds (or the one named); Polaris deletes the clone |
 | ` + "`polaris issue create --title <t> --description-file <f> --label polaris --backlog --wait`" + ` | File a tracker issue through the loop; ` + "`--backlog`" + ` puts it where Polaris does not schedule it (Linear's backlog state, the local ` + "`## Parked`" + ` section), and ` + "`--wait`" + ` prints its key and URL |
 
 A lease ends with its holder: when the agent or stage ends, Polaris releases it and deletes the clone. Run ` + "`xcodebuild test`" + ` with ` + "`-parallel-testing-enabled NO`" + `, so it uses the leased simulator rather than cloning its own.
 
+### Jobs
+
+A Bash call ends after 10 minutes. Run anything longer (a build, a full test run, a capture) as a job, which outlives the call that starts it, and wait on it in later calls.
+
+| Command | Description |
+|---------|-------------|
+| ` + "`polaris job run --name <n> [--timeout <d>] -- <command> [args...]`" + ` | Start the command detached, in the caller's directory with its whole environment; output goes to ` + "`$POLARIS_SCRATCH/jobs/<n>/output.log`" + `. Prints ` + "`{name, status: running, log}`" + `. Refuses a name still running. Use ` + "`sh -c '...'`" + ` for pipes. ` + "`--timeout`" + ` kills it after that long (exit 124) |
+| ` + "`polaris job wait <n> [--timeout 9m]`" + ` | Wait for it to end; prints ` + "`{name, status, exit_code, log, tail}`" + ` (the last 40 lines). Exit 0 done, 1 failed, 3 still running: call it again. Never kills the job |
+| ` + "`polaris job status <n>`" + `, ` + "`polaris job stop <n>`" + `, ` + "`polaris job list`" + ` | Read a job, stop it and everything it started, list the caller's jobs |
+
 ### Enforcement
 
 Polaris installs Claude Code hooks in every local Claude session it starts. After each Edit or Write they run ` + "`[enforce]`" + ` ` + "`format`" + `, then ` + "`lint`" + `, on the file, and a lint failure comes back to the agent as a blocking message. A Write that creates a markdown file is refused unless ` + "`allow_markdown`" + ` is set, the session has ` + "`POLARIS_ALLOW_MD=1`" + `, or the file is under ` + "`.polaris/state/`" + `.
+
+Only student and tester agents, and stages without a role (resolve, land), write source files (` + "`[enforce] source_extensions`" + `). The driver and every other role are refused Write, Edit, MultiEdit and NotebookEdit on them, and Bash commands that obviously write them (redirection, ` + "`tee`" + `, ` + "`cp`" + `/` + "`mv`" + `/` + "`install`" + ` onto or into them, ` + "`sed -i`" + `, ` + "`perl -i`" + `, scripts that open them for writing). Every session is refused ` + "`git worktree add|move|remove|prune`" + `, and any command naming a simulator it does not lease (` + "`xcodebuild -destination id=|name=`" + `, ` + "`xcrun simctl <verb> <device>`" + `, ` + "`axe --udid`" + `, another holder's udid anywhere). Each refusal is recorded in the order's ` + "`enforce.ndjson`" + `. Every session has a private scratch directory in ` + "`$POLARIS_SCRATCH`" + ` for logs, results and temporary files.
 
 | Command | Description |
 |---------|-------------|

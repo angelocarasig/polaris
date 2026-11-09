@@ -79,8 +79,13 @@ type SimLease struct {
 	Project string `json:"project"`
 	// Name is the clone's simulator name, SimCloneName of the project and
 	// holder.
-	Name   string         `json:"name"`
-	Status SimLeaseStatus `json:"status"`
+	Name string `json:"name"`
+	// Exclusive leases the machine for measuring: it is granted only when
+	// no other lease holds a slot, and while it waits or holds, no other
+	// lease is granted, so a profiler's timings see no other simulator
+	// work, from any order.
+	Exclusive bool           `json:"exclusive"`
+	Status    SimLeaseStatus `json:"status"`
 	// UDID is the clone's, once held.
 	UDID string `json:"udid"`
 	// Error is why the clone failed.

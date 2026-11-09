@@ -535,6 +535,37 @@ func TestAgentWatchByAnAgentWatchesOnlyItsAgents(t *testing.T) {
 	}
 }
 
+// TestAgentSpawnSplitsAListOfInputs splits one --input value holding
+// several existing paths, as the ALE-1 driver passed `--input "$A $B"`,
+// on commas, newlines and whitespace, and keeps a path with a space in it
+// whole; a value that is not all existing paths is kept as it is. It also
+// sends no model when --model is left out, for the role's default.
+func TestAgentSpawnSplitsAListOfInputs(t *testing.T) {
+	s := newAgentCLISession(t)
+	for _, name := range []string{"gather.md", "plan.md", "design review.md", "notes/wu1.md"} {
+		writeTestFile(t, filepath.Join(s.caller, name), "x\n")
+	}
+	abs := filepath.Join(s.caller, "plan.md")
+	f := startFakeLoop(t, s.runtimeDir, okAck(`{"order_id":"42","agent_id":"teacher-2","status":"queued"}`))
+
+	out, err := runAgentCmd(t, "spawn", "--role", "teacher", "--skill", "tutor", "--goal", "teach WU2",
+		"--input", "gather.md "+abs,
+		"--input", "design review.md,notes/wu1.md\ngather.md",
+		"--input", "design review.md plan.md",
+		"--input", "the gatherer's report")
+	if err != nil {
+		t.Fatalf("spawn: %v\n%s", err, out)
+	}
+	cmd := f.only(t)
+	want := []string{"gather.md", abs, "design review.md", "notes/wu1.md", "gather.md", "design review.md", "plan.md", "the gatherer's report"}
+	if !reflectEqualJSON(cmd.Inputs, want) {
+		t.Fatalf("inputs = %q\nwant %q", cmd.Inputs, want)
+	}
+	if cmd.Model != "" {
+		t.Fatalf("model = %q, want none so the loop picks the role's", cmd.Model)
+	}
+}
+
 func reflectEqualJSON(a, b any) bool {
 	ja, _ := json.Marshal(a)
 	jb, _ := json.Marshal(b)

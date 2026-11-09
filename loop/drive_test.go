@@ -106,10 +106,17 @@ func TestDriverRunsOnOpusAtHighEffort(t *testing.T) {
 		if !strings.Contains(call.Prompt, "Phase 2 depends on the gesture API.") {
 			t.Fatalf("driver prompt = %q, want the scheduler's extra_prompt in it", call.Prompt)
 		}
-		for _, name := range []string{"BASH_DEFAULT_TIMEOUT_MS", "BASH_MAX_TIMEOUT_MS"} {
-			if call.EnvVars[name] != "600000" {
-				t.Fatalf("driver env %s = %q, want 600000 so a watch call fits in one Bash call", name, call.EnvVars[name])
-			}
+		// The enforcement hooks treat the driver as a role that writes no
+		// source.
+		if call.EnvVars["POLARIS_ROLE"] != "driver" {
+			t.Fatalf("driver env POLARIS_ROLE = %q, want driver", call.EnvVars["POLARIS_ROLE"])
+		}
+		scratch := call.EnvVars["POLARIS_SCRATCH"]
+		if scratch != stageScratchDir(env.loop.runtimeDir, "42", 0) {
+			t.Fatalf("driver env POLARIS_SCRATCH = %q, want the stage's scratch directory", scratch)
+		}
+		if info, err := os.Stat(scratch); err != nil || !info.IsDir() {
+			t.Fatalf("driver scratch %s does not exist before the session: %v", scratch, err)
 		}
 	}
 	if !dispatched {

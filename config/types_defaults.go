@@ -45,6 +45,21 @@ type EnforceConfig struct {
 	Ratchet []RatchetPattern `toml:"ratchet"`
 	// AllowMarkdown lets agents create new markdown files.
 	AllowMarkdown bool `toml:"allow_markdown"`
+	// SourceExtensions are the file extensions, such as ".swift", that only
+	// source-writing roles (student, tester) may write. Unset means
+	// DefaultSourceExtensions.
+	SourceExtensions []string `toml:"source_extensions"`
+}
+
+// DefaultSourceExtensions are the source files only students and testers
+// write when [enforce] sets no source_extensions.
+func DefaultSourceExtensions() []string {
+	return []string{
+		".swift", ".m", ".mm", ".h", ".hpp", ".c", ".cc", ".cpp",
+		".go", ".rs", ".kt", ".kts", ".java", ".scala", ".cs", ".dart",
+		".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte",
+		".py", ".rb", ".php", ".ipynb",
+	}
 }
 
 // RatchetPattern is one quick fix the ratchet keeps from growing: a regular
@@ -201,6 +216,9 @@ type ProviderConfig struct {
 type AgentsConfig struct {
 	Claude ProviderConfig `toml:"claude"`
 	Codex  ProviderConfig `toml:"codex"`
+	// Roles are [agents.roles.<role>]: the model and effort an order's
+	// role agent runs on when its spawn names none. See RoleDefaults.
+	Roles map[string]AgentRoleConfig `toml:"roles"`
 }
 
 // RuntimeConfig controls the default runtime for spawned cook sessions.
@@ -329,7 +347,7 @@ func DefaultConfig() Config {
 		},
 		Tracker: TrackerConfig{Linear: defaultLinearConfig()},
 		Polling: defaultPollingConfig(),
-		Enforce: EnforceConfig{Ratchet: DefaultRatchetPatterns()},
+		Enforce: EnforceConfig{Ratchet: DefaultRatchetPatterns(), SourceExtensions: DefaultSourceExtensions()},
 	}
 }
 

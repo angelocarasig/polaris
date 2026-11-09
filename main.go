@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,9 +14,21 @@ import (
 
 func main() {
 	if err := NewRootCmd().ExecuteContext(context.Background()); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		os.Exit(reportExit(os.Stderr, err))
 	}
+}
+
+// reportExit prints err, unless it has no message, and returns the exit
+// code an exitCodeError in it carries, else 1.
+func reportExit(w io.Writer, err error) int {
+	if msg := err.Error(); msg != "" {
+		fmt.Fprintln(w, msg)
+	}
+	var coded exitCodeError
+	if errors.As(err, &coded) {
+		return coded.ExitCode()
+	}
+	return 1
 }
 
 // reportConfigDiagnostics prints each diagnostic and aborts `start` when any

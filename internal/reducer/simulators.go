@@ -24,6 +24,9 @@ type SimRequestedPayload struct {
 	OrderID string `json:"order_id"`
 	AgentID string `json:"agent_id"`
 	TaskKey string `json:"task_key"`
+	// Exclusive asks for the machine to itself, for measuring: see
+	// state.SimLease.Exclusive.
+	Exclusive bool `json:"exclusive"`
 }
 
 // SimLeasePayload is the payload of the other simulator events. sim_cloned
@@ -68,6 +71,7 @@ func reduceSimRequested(current state.State, event ingest.StateEvent) (state.Sta
 		OrderID:     strings.TrimSpace(p.OrderID),
 		AgentID:     strings.TrimSpace(p.AgentID),
 		TaskKey:     strings.TrimSpace(p.TaskKey),
+		Exclusive:   p.Exclusive,
 		Status:      state.SimWaiting,
 		RequestedAt: event.Timestamp,
 	}
@@ -190,23 +194,53 @@ func simLeaseIndex(s state.State, leaseID string) int {
 	return -1
 }
 
-// grantSimSlots gives free slots to waiting leases, oldest first.
+// grantSimSlots gives free slots to waiting leases. Each slot goes to the
+// waiting lease whose order holds the fewest slots, oldest first among
+// equals, so one order's long verification can't hold every simulator
+// while another order's pipeline waits at its first step. An exclusive
+// lease waits for every slot to free and holds the pool alone: while one
+// waits or holds, nothing else is granted.
 func grantSimSlots(s *state.State, event ingest.StateEvent) {
 	used := 0
+	held := map[string]int{}
 	for _, lease := range s.Simulators.Leases {
 		if lease.Status.HasSlot() {
+			if lease.Exclusive {
+				return
+			}
 			used++
+			held[lease.OrderID]++
 		}
 	}
 	for i := range s.Simulators.Leases {
-		if used >= s.Simulators.Capacity {
-			return
+		lease := &s.Simulators.Leases[i]
+		if lease.Status != state.SimWaiting || !lease.Exclusive {
+			continue
 		}
-		if lease := &s.Simulators.Leases[i]; lease.Status == state.SimWaiting {
+		if used == 0 && s.Simulators.Capacity > 0 {
 			lease.Status = state.SimCloning
 			lease.GrantedAt = event.Timestamp
-			used++
 		}
+		return
+	}
+	for used < s.Simulators.Capacity {
+		next := -1
+		for i, lease := range s.Simulators.Leases {
+			if lease.Status != state.SimWaiting {
+				continue
+			}
+			if next < 0 || held[lease.OrderID] < held[s.Simulators.Leases[next].OrderID] {
+				next = i
+			}
+		}
+		if next < 0 {
+			return
+		}
+		lease := &s.Simulators.Leases[next]
+		lease.Status = state.SimCloning
+		lease.GrantedAt = event.Timestamp
+		held[lease.OrderID]++
+		used++
 	}
 }
 

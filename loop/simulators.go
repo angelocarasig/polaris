@@ -102,6 +102,7 @@ func (l *Loop) runSimulators(ctx context.Context) error {
 		}
 		l.sims.clones[lease.LeaseID] = simulator.Device{Name: lease.Name, UDID: udid}
 		l.logger.Info("simulator cloned", "lease", lease.LeaseID, "name", lease.Name, "udid", udid)
+		l.recordSimCloned(lease.OrderID, lease.Holder(), lease.LeaseID, lease.Name, udid)
 		if err := l.emitOrderEvent(ingest.EventSimCloned, reducer.SimLeasePayload{LeaseID: lease.LeaseID, UDID: udid}); err != nil {
 			return err
 		}
@@ -212,6 +213,10 @@ type simLeaseResult struct {
 	Behind string `json:"behind"`
 }
 
+// simExclusiveValue is the sim-acquire control's Value that asks for an
+// exclusive lease.
+const simExclusiveValue = "exclusive"
+
 // controlSimAcquire requests a simulator for an agent, or for the order's
 // running stage (TaskKey), and answers with the holder's lease.
 func (l *Loop) controlSimAcquire(cmd ControlCommand) (any, error) {
@@ -231,6 +236,8 @@ func (l *Loop) controlSimAcquire(cmd ControlCommand) (any, error) {
 		OrderID: strings.TrimSpace(cmd.OrderID),
 		AgentID: strings.TrimSpace(cmd.AgentID),
 		TaskKey: strings.TrimSpace(cmd.TaskKey),
+		// A measuring holder asks for the machine to itself.
+		Exclusive: strings.TrimSpace(cmd.Value) == simExclusiveValue,
 	}
 	if err := l.emitOrderEvent(ingest.EventSimRequested, p); err != nil {
 		return nil, err

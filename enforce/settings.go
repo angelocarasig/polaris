@@ -1,6 +1,8 @@
 // Package enforce holds the checks Polaris runs inside every agent session
 // and over the repository: Claude Code hooks that format and lint each
-// edit and refuse new markdown files, and the quick-fix ratchet. Rules here
+// edit, refuse new markdown files, source writes by roles that do not write
+// code, worktrees Polaris does not own and simulators the caller does not
+// lease, and the quick-fix ratchet. Rules here
 // are code, so an agent cannot talk its way past them.
 package enforce
 
@@ -33,6 +35,11 @@ const HookTimeout = 120 * time.Second
 // HookTimeout, so the hook is still alive to say the check timed out.
 const checkTimeout = HookTimeout - 10*time.Second
 
+// PreToolUseMatcher is the tools the pre-tool-use hook checks: file writes
+// for source files and new markdown, and Bash for source writes, worktrees
+// and simulators.
+const PreToolUseMatcher = "Write|Edit|MultiEdit|NotebookEdit|Bash"
+
 type settingsHook struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`
@@ -59,7 +66,7 @@ func enforcementHooks(polarisBin string) map[string]settingsMatcher {
 		}
 	}
 	return map[string]settingsMatcher{
-		"PreToolUse":  hook("Write", EventPreToolUse, HookTimeout),
+		"PreToolUse":  hook(PreToolUseMatcher, EventPreToolUse, HookTimeout),
 		"PostToolUse": hook("Edit|MultiEdit|Write", EventPostToolUse, HookTimeout),
 		// Stop has no matcher; the hook lets every session but an agent's
 		// and a driver's go.

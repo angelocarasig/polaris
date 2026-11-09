@@ -55,3 +55,25 @@ func TestBuildDispatchEnvRunsSubagentsInForeground(t *testing.T) {
 		t.Fatalf("background tasks env = %v, want exactly =1", got)
 	}
 }
+
+// TestBuildDispatchEnvLetsBashRunTenMinutes gives every session, not only
+// the driver, 10-minute Bash calls: a student's `sim acquire --wait` or a
+// tester's `job wait` blocks up to 9 minutes and would be cut off at
+// Claude's 2-minute default. An inherited value can't shorten it.
+func TestBuildDispatchEnvLetsBashRunTenMinutes(t *testing.T) {
+	t.Setenv("BASH_DEFAULT_TIMEOUT_MS", "120000")
+
+	env := buildDispatchEnv(DispatchRequest{Provider: "claude", EnvVars: map[string]string{"POLARIS_ROLE": "student"}})
+
+	for _, name := range []string{"BASH_DEFAULT_TIMEOUT_MS", "BASH_MAX_TIMEOUT_MS"} {
+		var got []string
+		for _, entry := range env {
+			if strings.HasPrefix(entry, name+"=") {
+				got = append(got, entry)
+			}
+		}
+		if !slices.Equal(got, []string{name + "=600000"}) {
+			t.Fatalf("%s = %v, want exactly =600000", name, got)
+		}
+	}
+}

@@ -5,6 +5,7 @@ package skills_test
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"os"
 	"os/exec"
@@ -152,6 +153,8 @@ func TestGatherAndReviewDesignContracts(t *testing.T) {
 			"Cite a real `file:line` for every claim", "Never invent a caller or an API",
 			"Never point at legacy code", "`Inference:`", "`Unverified:`",
 			"`polaris proof config --json`", "`feature_map`", "`polaris proof map path <screen>`",
+			"`polaris sim acquire --wait`", "Never create, boot or clone a simulator yourself",
+			"`polaris job run --name <n> -- <cmd>`", "never `nohup` or `sleep`", "`$POLARIS_SCRATCH`, never `/tmp`",
 		},
 		"review-design/SKILL.md": {
 			"**you never edit product code or commit.**",
@@ -197,6 +200,8 @@ func TestTutorAndLearnContracts(t *testing.T) {
 	want := map[string][]string{
 		"tutor/SKILL.md": {
 			"**You never edit product code yourself.**",
+			"**A criterion that is a performance number**", "`polaris sim acquire --wait --exclusive`",
+			"Never judge a number measured on an ordinary lease", "`polaris job run --name measure -- <command>`",
 			`I="$(dirname "$POLARIS_BRIEF")/instructions.md"`, `"$(dirname "$POLARIS_BRIEF")/../../plan.md"`,
 			"`gather.md`", "`design-review.md`",
 			"polaris agent spawn --id \"$S\" --role student --skill learn --model claude-haiku-5-5 --effort low --branch sub",
@@ -210,6 +215,16 @@ func TestTutorAndLearnContracts(t *testing.T) {
 			`polaris agent merge $S`, "the exact command and its output",
 			`R="$(dirname "$POLARIS_BRIEF")/report.md"`, "**no_live_agents:**",
 			"**Reopened by the driver:**",
+			"**You never write or draft source code, anywhere.**", "no `drafts/`, `files/` or scratch copies, no apply scripts",
+			"no method bodies, no file contents", "refuses `git worktree`", "no UDID, lease or simulator name in the instructions",
+			"the behaviour it has afterwards", "by path and line",
+			`"$POLARIS_SKILL_DIR/scripts/check-instructions.sh" "$I"`,
+			"**Start your student within 10 minutes of starting.**", "Never change the instructions under a running student.",
+			"with no other flags: Polaris saves your place",
+			"**Review the student's code, every hunk**",
+			`V="$(dirname "$POLARIS_BRIEF")/../../verify.sh"`, `polaris job run --name verify-<round> -- "$V"`, "`polaris sim release`",
+			"**Only real defects:**", "**Never spend a round on cosmetics:**",
+			"Polaris tells the student so", "`$POLARIS_SCRATCH`",
 		},
 		"learn/SKILL.md": {
 			"**Do exactly what your instructions say, in their order, and nothing more.**",
@@ -222,6 +237,12 @@ func TestTutorAndLearnContracts(t *testing.T) {
 			`R="$(dirname "$POLARIS_BRIEF")/report.md"`, "never inside your worktree, and never commit it",
 			"**Before you report, commit every change:** `git status --porcelain` must print nothing",
 			"Polaris refuses a report while your worktree has uncommitted changes",
+			"Never copy a file in from anywhere else", "never in `/tmp`",
+			"never on a UDID from your instructions or anyone else's", "`polaris sim acquire --wait` as one Bash call",
+			"Exit 3 means still queued: run the same command again", "`polaris sim mine --json`", "`polaris sim release`",
+			"polaris job run --name <name> -- <command>", "polaris job wait <name>", "Never `sleep`",
+			`V="$(dirname "$POLARIS_BRIEF")/../../verify.sh"`, `polaris job run --name verify -- "$V"`, "`verify.sh`'s total line",
+			"your earlier work is merged into the order branch",
 		},
 	}
 	for path, needles := range want {
@@ -233,6 +254,15 @@ func TestTutorAndLearnContracts(t *testing.T) {
 		for _, needle := range needles {
 			if !strings.Contains(string(data), needle) {
 				t.Errorf("%s no longer contains %q", path, needle)
+			}
+		}
+	}
+	// The teacher's watch takes no backoff or token flags: min = max
+	// pinned one teacher's waits to 9 minutes.
+	if data, err := os.ReadFile("tutor/SKILL.md"); err == nil {
+		for _, gone := range []string{"--min", "--max", "--since"} {
+			if strings.Contains(string(data), gone) {
+				t.Errorf("tutor/SKILL.md mentions %q", gone)
 			}
 		}
 	}
@@ -260,7 +290,11 @@ func TestAuditAndReviewCodeContracts(t *testing.T) {
 			"Observation (`@Observable`) over Combine or `ObservableObject`", "SwiftUI over UIKit", "async/await over completion handlers", "React 19",
 			"a lint rule to stop new copies", "the API is the problem",
 			"`- **blocking** path:line:", "`- **non-blocking** …`",
-			`"$POLARIS_SKILL_DIR/scripts/check-report.sh" "$R"`, `polaris agent report --summary "$R"`,
+			`"$POLARIS_SKILL_DIR/scripts/check-report.sh" "$R" "$BASE"`, `polaris agent report --summary "$R"`,
+			"**A file you did not read is a file you did not review.**", "`git diff --numstat \"$BASE\"...HEAD`",
+			"Never sample, and never take a unit's report for its code",
+			"**A large diff is split across subagents.**", "Over about 1500 changed lines", "all in one message so they run side by side",
+			"`## Coverage`", "`| File | Read by |`", "each changed file the coverage table leaves out",
 		},
 		"NOTICE.md": {"`audit`: `no-comments`", "`audit`: `comment-audit` and `ux-writing`"},
 	}
@@ -507,8 +541,12 @@ func (f fakePolaris) setGitHub(t *testing.T, remote, base string) {
 		"  exit 0\n" +
 		"fi\n" +
 		"echo \"$*\" >>'" + f.calls + "'\n" +
+		"if [ \"$1 $2\" = \"sim acquire\" ] && [ -n \"${FAKE_SIM_QUEUED:-}\" ]; then\n" +
+		"  echo '{\"status\":\"queued\",\"lease_id\":\"sim-5\"}'\n" +
+		"  exit 3\n" +
+		"fi\n" +
 		"if [ \"$1 $2\" = \"sim acquire\" ]; then\n" +
-		"  echo '{\"lease_id\":\"sim-5\",\"udid\":\"LEASED-UDID\",\"name\":\"polaris-ord-1-verify-ios\"}'\n" +
+		"  echo '{\"status\":\"held\",\"lease_id\":\"sim-5\",\"udid\":\"LEASED-UDID\",\"name\":\"polaris-ord-1-verify-ios\"}'\n" +
 		"fi\n"
 	if err := os.WriteFile(f.bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -777,9 +815,10 @@ func TestIOSSigningArgs(t *testing.T) {
 // TestPilotLeasesASimulatorPerHolder runs sim.sh up and down against fake
 // polaris, xcrun and axe, as two agents of one order. up leases a
 // simulator from Polaris, which clones it, and boots it; it never clones
-// or deletes one itself. Each holder keeps its lease, udid and build
-// output apart, so one's down leaves the other's alone. With no holder,
-// sim.sh refuses.
+// or deletes one itself, and never stores the lease id. Each holder keeps
+// its udid and build output apart, so one's down leaves the other's alone.
+// down releases with no lease id. With no holder, sim.sh refuses; still
+// queued, up exits 3 to be run again.
 func TestPilotLeasesASimulatorPerHolder(t *testing.T) {
 	for _, tool := range []string{"bash", "jq"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -825,10 +864,13 @@ func TestPilotLeasesASimulatorPerHolder(t *testing.T) {
 	}
 	work := func(holder string) string { return filepath.Join(f.state, "pilot", "ord-1", holder) }
 	for _, holder := range []string{"pilot-1", "tester-1"} {
-		for name, want := range map[string]string{"lease": "sim-5", "udid": "LEASED-UDID"} {
-			if data, err := os.ReadFile(filepath.Join(work(holder), name)); err != nil || strings.TrimSpace(string(data)) != want {
-				t.Fatalf("%s's %s file = %q, %v; want %q", holder, name, data, err, want)
-			}
+		if data, err := os.ReadFile(filepath.Join(work(holder), "udid")); err != nil || strings.TrimSpace(string(data)) != "LEASED-UDID" {
+			t.Fatalf("%s's udid file = %q, %v; want LEASED-UDID", holder, data, err)
+		}
+		// Polaris keeps the lease id; a file holding it is how two agents
+		// released each other's lease.
+		if _, err := os.Stat(filepath.Join(work(holder), "lease")); !os.IsNotExist(err) {
+			t.Fatalf("sim.sh up stored %s's lease id in a file", holder)
 		}
 	}
 	xcrunCalls, _ := os.ReadFile(xcrunLog)
@@ -846,15 +888,27 @@ func TestPilotLeasesASimulatorPerHolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "sim acquire --wait\nsim acquire --wait\nsim release sim-5\n"; string(calls) != want {
+	if want := "sim acquire --wait --timeout 7m\nsim acquire --wait --timeout 7m\nsim release\n"; string(calls) != want {
 		t.Fatalf("polaris calls = %q, want %q", calls, want)
 	}
-	for _, gone := range []string{filepath.Join(work("pilot-1"), "lease"), filepath.Join(work("pilot-1"), "udid"), filepath.Join(f.state, "derived", "ord-1", "pilot-1")} {
+
+	// A profiler measuring leases the machine alone.
+	exclusive := exec.Command("bash", path, "up")
+	exclusive.Dir = t.TempDir()
+	exclusive.Env = append(os.Environ(), "POLARIS_BIN="+f.bin, "POLARIS_ORDER_ID=ord-1", "POLARIS_AGENT_ID=profiler-2",
+		"POLARIS_TASK_KEY=", "PILOT_READY_TIMEOUT=5", "SIM_EXCLUSIVE=1")
+	if out, err := exclusive.CombinedOutput(); err != nil {
+		t.Fatalf("SIM_EXCLUSIVE=1 sim.sh up: %v\n%s", err, out)
+	}
+	if calls, _ := os.ReadFile(f.calls); !strings.HasSuffix(string(calls), "sim acquire --wait --timeout 7m --exclusive\n") {
+		t.Fatalf("polaris calls = %q, want an exclusive acquire last", calls)
+	}
+	for _, gone := range []string{filepath.Join(work("pilot-1"), "udid"), filepath.Join(f.state, "derived", "ord-1", "pilot-1")} {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {
 			t.Fatalf("%s left after sim.sh down", gone)
 		}
 	}
-	for _, kept := range []string{filepath.Join(work("tester-1"), "lease"), filepath.Join(f.state, "derived", "ord-1", "tester-1")} {
+	for _, kept := range []string{filepath.Join(work("tester-1"), "udid"), filepath.Join(f.state, "derived", "ord-1", "tester-1")} {
 		if _, err := os.Stat(kept); err != nil {
 			t.Fatalf("pilot-1's down removed tester-1's %s: %v", kept, err)
 		}
@@ -864,6 +918,18 @@ func TestPilotLeasesASimulatorPerHolder(t *testing.T) {
 
 	if _, stderr, err := sim("", "up"); err == nil || !strings.Contains(stderr, "POLARIS_AGENT_ID") {
 		t.Fatalf("sim.sh up with no holder: %v, %q; want a refusal naming POLARIS_AGENT_ID", err, stderr)
+	}
+
+	// Still queued when the acquire wait ends: exit 3, ask to run up again,
+	// and boot nothing.
+	t.Setenv("FAKE_SIM_QUEUED", "1")
+	out, stderr, err := sim("profiler-1", "up")
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 3 || out != "" || !strings.Contains(stderr, "run sim.sh up again") {
+		t.Fatalf("sim.sh up while queued = %q, %v, %q; want exit 3 asking to run it again", out, err, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(work("profiler-1"), "udid")); !os.IsNotExist(err) {
+		t.Fatal("sim.sh up wrote a udid while still queued")
 	}
 }
 

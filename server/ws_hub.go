@@ -193,6 +193,33 @@ func (h *wsHub) broadcastSnapshot(data []byte) {
 
 // watchAndBroadcast watches the runtime directory for changes and broadcasts
 // snapshot updates to WebSocket clients. Debounces rapid filesystem events.
+//
+// unwatchedDirs are runtime subdirectories the snapshot never reads: an
+// agent's or stage's scratch, worktrees, and build output a build or test
+// run writes there.
+var unwatchedDirs = map[string]bool{
+	"scratch": true, "worktrees": true, "derived": true, "jobs": true,
+	"dd": true, "DerivedData": true, "Build": true, "SourcePackages": true, ".build": true, "node_modules": true,
+}
+
+func unwatchedDir(name string) bool {
+	return unwatchedDirs[name] || strings.HasSuffix(name, ".xcresult") || strings.HasSuffix(name, ".xcarchive")
+}
+
+// underUnwatchedDir reports whether path, inside runtimeDir, lies in or is
+// an unwatched directory.
+func underUnwatchedDir(runtimeDir, path string) bool {
+	rel, err := filepath.Rel(runtimeDir, path)
+	if err != nil {
+		return false
+	}
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		if unwatchedDir(part) {
+			return true
+		}
+	}
+	return false
+}
 func (h *wsHub) watchAndBroadcast(ctx context.Context, runtimeDir string, now func() time.Time, provider LoopStateProvider, warnings []string) {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -200,10 +227,16 @@ func (h *wsHub) watchAndBroadcast(ctx context.Context, runtimeDir string, now fu
 	}
 	defer watcher.Close()
 
-	// Recursively watch the runtime directory and all subdirectories.
+	// Recursively watch the runtime directory and its subdirectories, but
+	// not agents' scratch or build output: the snapshot reads none of it,
+	// and kqueue holds a descriptor per watched file, so a few derived-data
+	// trees run the process out of descriptors.
 	filepath.WalkDir(runtimeDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
 			return nil
+		}
+		if path != runtimeDir && unwatchedDir(d.Name()) {
+			return filepath.SkipDir
 		}
 		_ = watcher.Add(path)
 		return nil
@@ -230,7 +263,7 @@ func (h *wsHub) watchAndBroadcast(ctx context.Context, runtimeDir string, now fu
 				return
 			}
 			// Watch newly created directories.
-			if ev.Has(fsnotify.Create) {
+			if ev.Has(fsnotify.Create) && !underUnwatchedDir(runtimeDir, ev.Name) {
 				if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
 					_ = watcher.Add(ev.Name)
 				}

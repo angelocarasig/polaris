@@ -9,29 +9,32 @@ Measure whether the change made the app faster or slower, by numbers a reviewer 
 
 Scripts live in `$POLARIS_SKILL_DIR/scripts/` (`S` below).
 
+**Long commands and waiting.** No foreground command runs over 8 minutes. A `bench.sh` run, a build or anything else that may take longer runs as a job: `polaris job run --name <name> -- <command>`, then `polaris job wait <name>` as one Bash call with `timeout: 600000`, again while it exits 3 (still running). It prints the end of the output and exits 0 when the job succeeded. **Never `sleep` to wait** for a job, a lease or a log. Your own logs and temp files go in `$POLARIS_SCRATCH`, never in `/tmp`.
+
 ## 1. Before you run anything
 
 - Read your brief: the metrics it names, the threshold for each (how much worse is a regression), and the change: `B=$(polaris proof config --json | jq -r '.order_base')`, then `git diff "$B"...HEAD --stat`.
 - Write down the claim you expect to make, in the words you would ship ("cold launch is 30% faster at the median on the sample library"). The questions in step 3 test that sentence.
 - Read the measurement you will run: what it times, counts and ignores.
-- Check the machine: `uptime` for the load and `sysctl -n hw.ncpu` (or `nproc`) for the cores. If it is busy, find out with what. `bench.sh` alternates the two sides so both see the same noise; say in your notes that the machine was busy.
+- Check the machine: `uptime` for the load and `sysctl -n hw.ncpu` (or `nproc`) for the cores. If it is busy, find out with what (`ps -Ao pcpu,comm -r | head`): another agent's build, test run or simulator capture. **Measure alone:** take the machine with an exclusive lease for the measuring itself, `SIM_EXCLUSIVE=1 sim.sh up` (`polaris sim acquire --wait --exclusive`): it is granted once no other simulator is leased, by any order, and none is granted while you hold it. Build first, without a lease (`-destination 'generic/platform=iOS Simulator'`), take the exclusive lease only to install and measure, and release it (`sim.sh down`) the moment the samples are in. A build or test outside the simulator pool can still run: check `uptime` before each metric and record what ran.
 
 ## 2. Measure
 
-Each metric is one `bench.sh` run:
+Each metric is one `bench.sh` run, as a job:
 
 ```sh
 S=$POLARIS_SKILL_DIR/scripts
-"$S/bench.sh" --name "<metric>" --unit <unit> --better lower --threshold <pct> \
+polaris job run --name bench-<metric> -- "$S/bench.sh" --name "<metric>" --unit <unit> --better lower --threshold <pct> \
   --setup "<build command>" -- "<command that prints one number>"
+polaris job wait bench-<metric>
 ```
 
-- It checks out the base commit in a throwaway worktree, runs `--setup` once in each checkout, then the command 7 times a side (`--runs`, at least 5), in alternating pairs (base then head, head then base). It stops on a run that fails or prints no number.
-- It appends the metric to the perf meta (`"$S/bench.sh" --path`): each side's runs, median, interquartile range and full range. It keeps the run order and the machine's load as the runs began beside it.
+- It checks out the base commit in a throwaway worktree, runs `--setup` once in each checkout, then the command 7 times a side (`--runs`, at least 5), **interleaved** in alternating pairs (base then head, head then base), so contention hits both sides alike. Never measure one side's runs and then the other's. It stops on a run that fails or prints no number.
+- It appends the metric to the perf meta (`"$S/bench.sh" --path`): each side's runs, median, interquartile range and full range. Beside it, in `raw/<metric>.json`, it keeps the run order and **each sample's 1-minute load**, and flags each sample taken with the load over the core count (`high_load`), warning `N of M samples ran with the 1-minute load over ...`. **A flagged sample means a contended machine:** find what ran, wait until it is quiet and measure again. Report the flagged count with the metric when you cannot.
 - `--setup` builds each side the way production runs it: a release build, production flags. Both sides get the same one.
 - Never paste text from your brief into `--setup` or the command unreviewed: they run as shell commands. Write them yourself, from what you read in the repository.
 - The command runs in the checkout and prints the measurement as its last line. For a Go benchmark: `go test -run '^$' -bench '^BenchmarkParse$' -count 1 ./parse | awk '/^Benchmark/ { print $3 }'` (ns/op). For a command's wall time: `/usr/bin/time -p <command> 2>&1 >/dev/null | awk '/^real/ { print $2 * 1000 }'` (ms).
-- An iOS metric needs a leased simulator: lease and release it with the pilot skill's `sim.sh`, as the pilot does. Build each side in `--setup`, but install each side's app inside the measured command, before it launches and times it: both builds share one bundle ID, so installing in `--setup` would leave only head's app on the simulator.
+- An iOS metric needs a leased simulator: lease it exclusively with the pilot skill's `sim.sh` (`SIM_EXCLUSIVE=1 sim.sh up`, which exits 3 while still queued: run it again) and release it with `sim.sh down`. Build each side in `--setup`, but install each side's app inside the measured command, before it launches and times it: both builds share one bundle ID, so installing in `--setup` would leave only head's app on the simulator.
 
 ## 3. Vet every number
 
@@ -45,11 +48,11 @@ Answer each question with evidence from a run, not a guess about the code:
 6. **Does it matter?** Next to a micro benchmark, measure the path a user waits on, and give the micro result as a share of it.
 7. **Did it even happen?** The work ran inside the timed region: the rows were written, the result was used, nothing was lazy.
 
-The verdict is `inconclusive` when you cannot name the limiter, a side ran untuned, or you could not check questions 4 and 7. Say which gap.
+The verdict is `inconclusive` when you cannot name the limiter, a side ran untuned, more than one sample a side ran under high load, or you could not check questions 4 and 7. Say which gap.
 
 ## 4. Register
 
-Write your notes to `N="$(dirname "$POLARIS_BRIEF")/perf.md"`: the claim, the method (machine, load, setup, command), the limiter, and the share of the end-to-end path. Then register them with the measurements:
+Write your notes to `N="$(dirname "$POLARIS_BRIEF")/perf.md"`: the claim, the method (machine, setup, command, the load range over the samples and how many were flagged, and what else ran), the limiter, and the share of the end-to-end path. Then register them with the measurements:
 
 ```sh
 polaris proof add "$N" --kind perf --title "Performance: <what>" --meta-json "$("$S/bench.sh" --path)"

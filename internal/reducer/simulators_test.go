@@ -97,6 +97,67 @@ func TestSimLeasesHonourTheCapInRequestOrder(t *testing.T) {
 	}
 }
 
+// TestFreedSimGoesToTheOrderHoldingFewest keeps one order from holding the
+// pool: with ALE-12 holding both clones and another ALE-12 request queued
+// ahead, the slot ALE-12 frees goes to the other order's waiting request.
+func TestFreedSimGoesToTheOrderHoldingFewest(t *testing.T) {
+	base := leaseOrder(t)
+	drive := stageNode(0, "drive", "", state.StageRunning)
+	drive.Attempts = []state.AttemptNode{{AttemptID: "ALE-13-0-attempt-0", SessionID: "s-driver-13", Status: state.AttemptRunning}}
+	base.Orders["ALE-13"] = state.OrderNode{
+		OrderID: "ALE-13", Status: state.OrderActive, Stages: []state.StageNode{drive},
+		Delivery: &state.OrderDeliveryNode{Branch: "ale-13-thermals", BaseSHA: "base"},
+	}
+	current := reduceValid(t, base,
+		agentEvent(10, ingest.EventAgentRequested, requestAgent("q1", map[string]any{"order_id": "ALE-13", "role": "gatherer", "branch": "sub"})),
+		agentEvent(11, ingest.EventAgentStarted, map[string]any{"order_id": "ALE-13", "agent_id": "q1", "session_id": "s-q1"}),
+		simRequest(12, "p1"), simRequest(13, "p2"), simRequest(14, "p3"),
+		agentEvent(15, ingest.EventSimRequested, map[string]any{"order_id": "ALE-13", "agent_id": "q1"}))
+	if got, want := leaseStatuses(current), []string{"p1:cloning", "p2:cloning", "p3:waiting", "q1:waiting"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases = %v, want %v", got, want)
+	}
+
+	current = reduceValid(t, current, simLease(16, ingest.EventSimReleased, "sim-12", nil))
+	if got, want := leaseStatuses(current), []string{"p2:cloning", "p3:waiting", "q1:cloning"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases after ALE-12 released one = %v, want ALE-13's q1 granted ahead of ALE-12's older p3: %v", got, want)
+	}
+	if got := current.Simulators.Leases[2].OrderID; got != "ALE-13" {
+		t.Fatalf("granted lease order = %q, want ALE-13", got)
+	}
+}
+
+// TestExclusiveSimHoldsThePoolAlone gives a measuring profiler the machine
+// to itself: its exclusive request waits for every slot to free, nothing is
+// granted while it waits (so the pool drains), it is granted alone with a
+// slot to spare, and the queue resumes when it releases.
+func TestExclusiveSimHoldsThePoolAlone(t *testing.T) {
+	exclusive := func(id ingest.EventID, agentID string) ingest.StateEvent {
+		return agentEvent(id, ingest.EventSimRequested, map[string]any{"order_id": agentOrderID, "agent_id": agentID, "exclusive": true})
+	}
+	current := reduceValid(t, leaseOrder(t), simRequest(10, "p1"), exclusive(11, "p2"), simRequest(12, "p3"))
+	if got, want := leaseStatuses(current), []string{"p1:cloning", "p2:waiting", "p3:waiting"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases = %v, want p3 held back behind the waiting exclusive p2 though a slot is free: %v", got, want)
+	}
+
+	current = reduceValid(t, current, simLease(13, ingest.EventSimReleased, "sim-10", nil))
+	if got, want := leaseStatuses(current), []string{"p2:cloning", "p3:waiting"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases after p1 released = %v, want the exclusive p2 alone: %v", got, want)
+	}
+	if !current.Simulators.Leases[0].Exclusive {
+		t.Fatal("p2's lease lost its exclusive mark")
+	}
+
+	current = reduceValid(t, current, simRequest(14, "p4"))
+	if got, want := leaseStatuses(current), []string{"p2:cloning", "p3:waiting", "p4:waiting"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases while p2 measures = %v, want nothing else granted: %v", got, want)
+	}
+
+	current = reduceValid(t, current, simLease(15, ingest.EventSimReleased, "sim-11", nil))
+	if got, want := leaseStatuses(current), []string{"p3:cloning", "p4:cloning"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leases after the exclusive release = %v, want the queue resumed: %v", got, want)
+	}
+}
+
 // TestSimRequestIsIdempotentPerHolder answers a repeat request with the
 // holder's lease; only a failed lease is replaced by a new request.
 func TestSimRequestIsIdempotentPerHolder(t *testing.T) {

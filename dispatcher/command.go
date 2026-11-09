@@ -97,11 +97,23 @@ func resolveTemplateVars(tmpl string, vars map[string]string) string {
 // the foreground.
 const disableBackgroundTasksEnv = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"
 
+// sessionBashTimeouts let one Bash call of any session run 10 minutes, past
+// Claude Code's 2-minute default, so the calls that block by design (`agent
+// watch`, `sim acquire --wait`, `job wait`, each at most 9 minutes) finish
+// inside it.
+var sessionBashTimeouts = map[string]string{
+	"BASH_DEFAULT_TIMEOUT_MS": "600000",
+	"BASH_MAX_TIMEOUT_MS":     "600000",
+}
+
 func buildDispatchEnv(req DispatchRequest) []string {
 	env := make([]string, 0, len(os.Environ())+len(req.EnvVars)+4)
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
 		if strings.EqualFold(key, "CLAUDECODE") || strings.EqualFold(key, disableBackgroundTasksEnv) {
+			continue
+		}
+		if _, ok := sessionBashTimeouts[key]; ok {
 			continue
 		}
 		env = append(env, entry)
@@ -111,6 +123,9 @@ func buildDispatchEnv(req DispatchRequest) []string {
 	// default, so an agent that waits for them would end its turn and lose
 	// their work; this makes them run in the foreground.
 	env = append(env, disableBackgroundTasksEnv+"=1")
+	for name, value := range sessionBashTimeouts {
+		env = append(env, name+"="+value)
+	}
 
 	env = append(env, "POLARIS_WORKTREE="+req.WorktreePath)
 	env = append(env, "POLARIS_PROVIDER="+req.Provider)

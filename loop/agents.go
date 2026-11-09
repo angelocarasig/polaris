@@ -462,6 +462,7 @@ func (l *Loop) agentDispatchRequest(order state.OrderNode, agent state.AgentNode
 		"POLARIS_ROLE":        agent.Role,
 		"POLARIS_BRIEF":       agent.BriefPath,
 		"POLARIS_TASK_KEY":    agent.Skill,
+		scratchEnv:            agentScratchDir(l.runtimeDir, order.OrderID, agent.ID),
 	}
 	if agent.AllowMarkdown {
 		env["POLARIS_ALLOW_MD"] = "1"
@@ -631,6 +632,19 @@ func (l *Loop) controlAgentSpawn(cmd ControlCommand) (any, error) {
 	if _, ok := l.registry.SkillPath(strings.TrimSpace(cmd.Skill)); !ok {
 		return nil, fmt.Errorf("skill %q is not installed; spawn the agent with a skill `polaris skills list` shows", strings.TrimSpace(cmd.Skill))
 	}
+	// A spawn without --model or --effort gets its role's.
+	model, effort := l.config.Agents.RoleDefaults(cmd.Role)
+	if m := strings.TrimSpace(cmd.Model); m != "" {
+		model = m
+	}
+	if e := strings.TrimSpace(cmd.Effort); e != "" {
+		effort = e
+	}
+	if model == "" {
+		return nil, fmt.Errorf("agent-spawn has no model: role %q has no default; pass --model or set [agents.roles.%s] model in .polaris/config.toml",
+			strings.TrimSpace(cmd.Role), strings.TrimSpace(cmd.Role))
+	}
+	cmd.Model, cmd.Effort = model, effort
 	ref := state.AgentRef{OrderID: order.OrderID, AgentID: id}
 	// A request for an agent that is live or done changes nothing, its
 	// brief included.
@@ -682,9 +696,11 @@ func nextAgentID(order state.OrderNode, role string) string {
 	}
 }
 
-// controlAgentSteer sends the prompt into the agent's running session. A
-// finished agent is reopened with it instead: it is queued again, and its
-// next session resumes its conversation with the prompt, on its branch.
+// controlAgentSteer sends the prompt into the agent's running session. An
+// agent that has ended (finished, or failed or stopped before reporting)
+// is reopened with it instead: it is queued again, and its next session
+// resumes its conversation with the prompt, on its branch. A sub-branch
+// agent whose work is already merged is told so first.
 func (l *Loop) controlAgentSteer(cmd ControlCommand) error {
 	prompt := strings.TrimSpace(cmd.Prompt)
 	if prompt == "" {
@@ -692,9 +708,12 @@ func (l *Loop) controlAgentSteer(cmd ControlCommand) error {
 	}
 	if order, err := l.liveOrderForAgents(cmd.OrderID); err == nil {
 		ref := state.AgentRef{OrderID: order.OrderID, AgentID: strings.TrimSpace(cmd.AgentID)}
-		if agent, ok := l.canonicalAgent(ref); ok && agent.Status == state.AgentDone {
+		if agent, ok := l.canonicalAgent(ref); ok && !agent.Status.IsLive() {
+			if l.sessionStillStopping(agent.SessionID) {
+				return fmt.Errorf("agent %s's last session is still stopping; steer it again once it has ended", agent.ID)
+			}
 			if err := l.emitOrderEvent(ingest.EventAgentReopened, reducer.AgentEventPayload{
-				OrderID: ref.OrderID, AgentID: ref.AgentID, Reason: prompt, Caller: strings.TrimSpace(cmd.Caller),
+				OrderID: ref.OrderID, AgentID: ref.AgentID, Reason: l.withMergedWorkNote(order, agent, prompt), Caller: strings.TrimSpace(cmd.Caller),
 			}); err != nil {
 				return err
 			}
@@ -705,6 +724,7 @@ func (l *Loop) controlAgentSteer(cmd ControlCommand) error {
 	if err != nil {
 		return err
 	}
+	prompt = l.withMergedWorkNote(l.canonical.Orders[ref.OrderID], agent, prompt)
 	handle, running := l.agents.handles[ref]
 	if !running || handle.session.ID() != agent.SessionID {
 		return fmt.Errorf("agent %s %w", ref.AgentID, errNoAgentSession)

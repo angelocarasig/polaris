@@ -113,6 +113,23 @@ path = "~/.codex"
 args = ["--full-auto"]
 ```
 
+#### `[agents.roles]`
+
+The model and reasoning effort an order's role agent runs on when `polaris agent spawn` gives no `--model` or `--effort`. One table per role.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `model` | string | the role's built-in model | Model for agents of the role |
+| `effort` | string | `""` (the provider's) | `low`, `medium`, `high`, `xhigh` or `max`; anything else is dropped with a warning |
+
+Built-in models: `gatherer`, `scribe`, `chronicler`, `tester` and `pilot` run on `claude-sonnet-5-5`; `student` on `claude-haiku-5-5`; `driver`, `teacher`, `reviewer`, `auditor` and `profiler` on `claude-opus-5-5`. A role with neither a table nor a built-in model needs `--model`.
+
+```toml
+[agents.roles.gatherer]
+model = "claude-opus-5-5"
+effort = "high"
+```
+
 ---
 
 ### `[tracker.linear]`
@@ -237,6 +254,7 @@ Checks Polaris runs inside every local Claude session it starts, as Claude Code 
 | `lint` | string | `""` | Shell command run after `format`. When it fails, its output goes back to the agent as a blocking message. Empty skips it |
 | `lint_glob` | string | `""` | Run `lint` only on files this glob matches, such as `"*.swift"` for SwiftLint. Empty means every file |
 | `allow_markdown` | bool | `false` | Let agents create new markdown files. Without it, a Write that creates one is refused, unless the session has `POLARIS_ALLOW_MD=1` or the file is under `.polaris/state/` |
+| `source_extensions` | array of strings | `.swift .m .mm .h .hpp .c .cc .cpp .go .rs .kt .kts .java .scala .cs .dart .ts .tsx .js .jsx .mjs .cjs .vue .svelte .py .rb .php .ipynb` | Files only student and tester agents, and stages without a role such as resolve and land, may write. The driver and every other role are refused writing them, with the file tools or obvious Bash writes. `source_extensions = []` refuses nothing |
 | `ratchet` | array of tables | the Swift seeds | Patterns `polaris enforce ratchet` counts. `ratchet = []` counts nothing |
 
 Globs, here and in the ratchet, follow one rule. A glob without a slash matches the file name in any directory: `"*.swift"`. A glob with a slash matches the path from the repository root (for hooks, from the session's working directory), one segment at a time: `*`, `?` and `[...]` stay inside a segment, and a `**` segment matches any number of directories, including none. So `"App/**/*.swift"` matches `App/Reader.swift` and `App/Screens/Reader/View.swift`, and `"App/*.swift"` matches only the first. A malformed `format_glob` or `lint_glob` turns its command off with a config warning, rather than running it on every file.

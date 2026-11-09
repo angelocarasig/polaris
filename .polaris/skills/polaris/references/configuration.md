@@ -104,6 +104,7 @@ Checks Polaris runs in every local Claude session it starts, as Claude Code hook
 | `lint` | string | `""` | Run after `format`; a failure blocks the agent with the output; empty skips |
 | `lint_glob` | string | `""` | Run `lint` only on matching files, e.g. `"*.swift"`; empty means all |
 | `allow_markdown` | bool | `false` | Let agents create new markdown files. Otherwise refused unless `POLARIS_ALLOW_MD=1` or under `.polaris/state/` |
+| `source_extensions` | array of strings | common source extensions | Files only student and tester agents (and role-less stages) may write, e.g. `[".swift", ".go"]`; the driver and other roles are refused |
 | `ratchet` | array of tables | Swift seeds | `{name, pattern, glob}` entries `polaris enforce ratchet` counts; `ratchet = []` counts nothing |
 
 `pattern` is a Go regular expression, matched per line. A glob without a slash matches file names (`"*.swift"`); one with a slash matches paths from the repository root segment by segment, with `**` for any number of directories (`"App/**/*.swift"`). A malformed `format_glob` or `lint_glob` turns its command off with a warning. The seeds are `asyncAfter`, `Task.sleep` and `discarded try?` in `*.swift`. `polaris enforce ratchet` fails when a count is higher than at the order's base commit.

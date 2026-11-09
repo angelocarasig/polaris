@@ -129,5 +129,11 @@ func canonicalLogObservation(runtimeDir, sessionID string) (Observation, error) 
 		obs.LogMTime = stat.ModTime().UTC()
 		obs.LogSize = stat.Size()
 	}
+	// A long tool call adds nothing to the canonical log, but Claude writes a
+	// tool_progress heartbeat to the raw log every 30 seconds while it runs,
+	// so an agent inside one counts as active, not stalled.
+	if raw, err := os.Stat(filepath.Join(runtimeDir, "sessions", sessionID, "raw.ndjson")); err == nil && raw.ModTime().After(obs.LogMTime) {
+		obs.LogMTime = raw.ModTime().UTC()
+	}
 	return obs, nil
 }

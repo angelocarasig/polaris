@@ -302,7 +302,7 @@ func TestSessionSettingsInstallTheHooks(t *testing.T) {
 	raw := SessionSettings("/opt/polaris dev/polaris")
 	settings := decodeSettings(t, raw)
 	want := map[string][2]string{
-		"PreToolUse":  {"Write", "'/opt/polaris dev/polaris' enforce hook pre-tool-use"},
+		"PreToolUse":  {"Write|Edit|MultiEdit|NotebookEdit|Bash", "'/opt/polaris dev/polaris' enforce hook pre-tool-use"},
 		"PostToolUse": {"Edit|MultiEdit|Write", "'/opt/polaris dev/polaris' enforce hook post-tool-use"},
 		"Stop":        {"", "'/opt/polaris dev/polaris' enforce hook stop"},
 	}
@@ -368,7 +368,7 @@ func TestMergeSettingsKeepsTheUsersAndAddsTheHooks(t *testing.T) {
 	}
 	pre := s.Hooks["PreToolUse"]
 	if len(pre) != 2 || pre[0].Matcher != "Bash" || pre[0].Hooks[0].Command != "my-guard" ||
-		pre[1].Matcher != "Write" || pre[1].Hooks[0].Command != "'/bin/polaris' enforce hook pre-tool-use" {
+		pre[1].Matcher != PreToolUseMatcher || pre[1].Hooks[0].Command != "'/bin/polaris' enforce hook pre-tool-use" {
 		t.Fatalf("PreToolUse = %+v, want the user's hook then the markdown hook", pre)
 	}
 	if post := s.Hooks["PostToolUse"]; len(post) != 1 || post[0].Hooks[0].Command != "'/bin/polaris' enforce hook post-tool-use" {

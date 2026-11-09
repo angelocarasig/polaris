@@ -102,9 +102,9 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 	}
 	if l.isDriveStage(stage) {
 		req.Provider, req.Model, req.ReasoningLevel = "claude", driveModel, driveEffort
-		for name, value := range driveBashTimeouts {
-			req.EnvVars[name] = value
-		}
+		// The driver directs agents and writes no source; the enforcement
+		// hooks read its role from here.
+		req.EnvVars["POLARIS_ROLE"] = driverRole
 	}
 	attemptID := dispatchAttemptID(cand.OrderID, cand.StageIndex, opts.attempt)
 	l.emitEvent(ingest.EventDispatchRequested, map[string]any{
@@ -186,6 +186,9 @@ func (l *Loop) dispatchSession(ctx context.Context, req loopruntime.DispatchRequ
 	}
 
 	req.Runtime = runtimeName
+	if err := ensureScratch(req.EnvVars); err != nil {
+		return nil, RuntimeFallbackOutcome{}, err
+	}
 	session, err := runtime.Dispatch(ctx, req)
 	if err == nil {
 		return session, RuntimeFallbackOutcome{}, nil
@@ -274,6 +277,7 @@ func (l *Loop) cookSessionEnv(cand dispatchCandidate, stage Stage) map[string]st
 		"POLARIS_ORDER_ID":    cand.OrderID,
 		"POLARIS_STAGE_INDEX": strconv.Itoa(cand.StageIndex),
 		"POLARIS_TASK_KEY":    stage.TaskKey,
+		scratchEnv:            stageScratchDir(l.runtimeDir, cand.OrderID, cand.StageIndex),
 	}
 	if skillType, ok := l.registry.ByKey(strings.TrimSpace(stage.Skill)); ok && skillType.SkillPath != "" {
 		env["POLARIS_SKILL_DIR"] = skillType.SkillPath

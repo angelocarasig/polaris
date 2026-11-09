@@ -120,8 +120,15 @@ type ControlCommand struct {
 }
 
 type ControlAck struct {
-	ID      string             `json:"id"`
-	Action  string             `json:"action"`
+	ID     string `json:"id"`
+	Action string `json:"action"`
+	// OrderID, AgentID, Target and Caller repeat the command's, so the ack
+	// file is a record of who acted on what: `polaris order timeline`
+	// reads steers, discards and leases from it.
+	OrderID string             `json:"order_id,omitempty"`
+	AgentID string             `json:"agent_id,omitempty"`
+	Target  string             `json:"target,omitempty"`
+	Caller  string             `json:"caller,omitempty"`
 	Status  string             `json:"status"`
 	Message string             `json:"message,omitempty"`
 	Failure *ControlAckFailure `json:"failure,omitempty"`
@@ -266,6 +273,9 @@ type Loop struct {
 	deps        Dependencies
 	logger      *slog.Logger
 	events      *event.LoopEventWriter
+	// orderRecords keeps each order's loop.ndjson: the warnings naming it,
+	// and its sessions reattached after a restart.
+	orderRecords *orderRecorder
 
 	// Components — field-grouping sub-structs.
 	cooks         cookTracker

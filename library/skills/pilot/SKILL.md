@@ -11,6 +11,10 @@ Fly the app like a user and bring back proof a reviewer can trust without reread
 
 Scripts live in `$POLARIS_SKILL_DIR/scripts/` (`S` below). They read `polaris proof config --json` and keep their outputs in `<state_dir>/pilot/<order>/<you>/` (the work dir), apart from any other agent of the order.
 
+**Capture only what the change touches.** Prove the screens the change touches (`## Screens` in gather.md, routed with `polaris proof map path <screen>`), never the whole app: a full screen-map capture of every screen is not proof of this change and holds a simulator other agents queue for. For before and after, the before is the project's committed baseline of those screens when it has one (the feature map's stored shots); capture `main` yourself only for the touched screens it lacks. Hold the simulator only while you drive it: release it (`"$S/sim.sh" down`) before any long build or wait, and lease again after.
+
+**Long commands and waiting.** No foreground command runs over 8 minutes. A build, a capture (the project's own screen-map or screenshot scripts too) or anything else that may take longer runs as a job: `polaris job run --name <name> -- <command>`, then `polaris job wait <name>` as one Bash call with `timeout: 600000`, again while it exits 3 (still running). It prints the end of the output and exits 0 when the job succeeded. **Never `sleep` to wait** for a job, a lease or a log. Your own logs and temp files go in `$POLARIS_SCRATCH`, never in `/tmp`.
+
 ## 1. Read
 
 - Your brief, and `gather.md` and `design-review.md` beside it when the driver had them written: the screens the change touches, and what should now happen there.
@@ -30,16 +34,18 @@ Scripts live in `$POLARIS_SKILL_DIR/scripts/` (`S` below). They read `polaris pr
 
 ```sh
 S=$POLARIS_SKILL_DIR/scripts
-"$S/sim.sh" up && "$S/build.sh"
+"$S/sim.sh" up
+polaris job run --name build -- "$S/build.sh"
+polaris job wait build
 ```
 
-- `sim.sh up` leases a simulator with `polaris sim acquire --wait`, which may wait behind other orders, boots it, waits until AXe can connect, and prints its UDID (`U` below). Never clone, boot, change or delete simulators yourself.
-- `build.sh` builds the scheme for the simulator, signed as `[proof.ios] signing` says, installs and launches the app, and waits for AXe again. On failure it prints the end of `build.log`.
+- `sim.sh up` leases a simulator with `polaris sim acquire --wait`, which may wait behind other orders, boots it, waits until AXe can connect, and prints its UDID (`U` below). **Exit 3 means still queued: run `sim.sh up` again**, as one Bash call with `timeout: 600000`; the queue keeps your place. Never clone, boot, change or delete simulators yourself, and never use a simulator you did not lease.
+- `build.sh`, as a job, builds the scheme for the simulator, signed as `[proof.ios] signing` says, installs and launches the app, and waits for AXe again. On failure it prints the end of `build.log`.
 - When something surprises you, check the simulator is still worth driving before you go on: `axe doctor --udid "$U"`, and `"$S/sim.sh" ready`.
 - This one lease and build serve steps 4 to 6. Lease and build again only if `"$S/sim.sh" ready` fails or you changed what is built.
-- When step 6 is done, run `"$S/sim.sh" down`, even if you failed. Polaris also releases the lease when your session ends.
+- When step 6 is done, run `"$S/sim.sh" down`, even if you failed: it runs `polaris sim release`. Polaris also releases the lease when your session ends.
 
-**Failures:** *"could not lease a simulator"*: `polaris sim acquire` printed why; report it with `--blocked`. *"simulator not AXe-ready"*: the machine is overloaded; report it, do not retry in a loop. *xcodebuild failed*: a real build break; report it, do not paper over it.
+**Failures:** *"could not lease a simulator"*: `polaris sim acquire` printed why; report it with `--blocked`. *"still queued"* is not a failure: run up again. *"simulator not AXe-ready"*: the machine is overloaded; report it, do not retry in a loop. *xcodebuild failed*: a real build break; report it, do not paper over it.
 
 ## 4. iOS: explore with AXe agent mode
 

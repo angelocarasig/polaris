@@ -90,18 +90,20 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 	}
 
 	eventsWriter := event.NewLoopEventWriter(filepath.Join(runtimeDir, "loop-events.ndjson"))
+	orderRecords := &orderRecorder{runtimeDir: runtimeDir}
 
 	loop := &Loop{
-		projectDir:  projectDir,
-		runtimeDir:  runtimeDir,
-		config:      cfg,
-		registry:    registry,
-		registryErr: registryErr,
-		deps:        deps,
-		logger:      deps.Logger,
-		events:      eventsWriter,
-		state:       StateRunning, // Direct assignment; setState() is not used here to avoid logging the initial state.
-		detaching:   make(chan struct{}),
+		projectDir:   projectDir,
+		runtimeDir:   runtimeDir,
+		config:       cfg,
+		registry:     registry,
+		registryErr:  registryErr,
+		deps:         deps,
+		logger:       slog.New(newOrderRecordHandler(deps.Logger.Handler(), orderRecords)),
+		events:       eventsWriter,
+		orderRecords: orderRecords,
+		state:        StateRunning, // Direct assignment; setState() is not used here to avoid logging the initial state.
+		detaching:    make(chan struct{}),
 		cooks: cookTracker{
 			activeCooksByOrder: map[string]*cookHandle{},
 			adoptedTargets:     map[string]string{},

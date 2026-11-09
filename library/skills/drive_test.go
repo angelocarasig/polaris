@@ -30,7 +30,17 @@ func TestDriveContract(t *testing.T) {
 		"`polaris agent watch`", "Polaris keeps your place between calls",
 		"as one Bash call with `timeout: 600000`", "**nothing_changed:** call `polaris agent watch` again",
 		"**A steer outranks `plan.md`.**",
-		"| 1 | gatherer | `gather` | claude-opus-5-5 | medium |",
+		"| 1 | gatherer | `gather` | claude-sonnet-5-5 | medium |",
+		"| 5 | pilot ‖ tester ‖ profiler | `pilot`, `test`, `profile` | claude-sonnet-5-5, claude-sonnet-5-5, claude-opus-5-5 |",
+		"The models are Polaris's role defaults: omit `--model` to get them",
+		"`verify.sh`: yours", "**After step 1, write `verify.sh`**", "Every teacher, student and tester runs exactly it",
+		"`until polaris sim acquire --wait >/dev/null; do [ $? -eq 3 ] || exit 1; done`", "$(polaris sim mine --json | jq -r .udid)",
+		"`verify: <passed> passed, <failed> failed`", "never from a grep of the log",
+		"check its `verify.sh` total against the last accepted total", "An unexplained drop is an unmet criterion",
+		"**A teacher with no student 10 minutes after it started**",
+		"one `--input` flag per path, `--input \"$A\" --input \"$B\"`, never one quoted list",
+		"**The profiler runs alone:**", "start them in the order you need their proof",
+		"`corrections.md` and the scribe's report as `--input`s, always",
 		"| 2 | reviewer | `review-design` |",
 		"| 3 | teacher ⇄ student | `tutor`, `learn` | claude-opus-5-5, claude-haiku-5-5 | medium, low |",
 		"| 4 | auditor ‖ reviewer | `audit`, `review-code` |",
@@ -59,7 +69,10 @@ func TestDriveContract(t *testing.T) {
 	}
 	// Reopening keeps an agent's context and sub-branch, which is why it
 	// exists: the skill must not forbid it.
-	for _, gone := range []string{"Don't steer a finished agent", "spawn a student on the order branch to run `git merge"} {
+	// The profiler timed beside a pilot's capture, and a skipped
+	// chronicler left a run unreflected.
+	for _, gone := range []string{"Don't steer a finished agent", "spawn a student on the order branch to run `git merge",
+		"All three run at once", "With no corrections, skip it"} {
 		if strings.Contains(text, gone) {
 			t.Errorf("drive/SKILL.md still says %q", gone)
 		}

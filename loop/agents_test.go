@@ -102,6 +102,32 @@ func (e orderWorktreeEnv) agentCall(t *testing.T, id string) (loopruntime.Dispat
 	return loopruntime.DispatchRequest{}, nil
 }
 
+// TestAgentsGetTheirOwnScratch gives every agent a scratch directory of
+// its own, made before its session starts, so two agents never share a
+// temporary path.
+func TestAgentsGetTheirOwnScratch(t *testing.T) {
+	env := newAgentEnv(t)
+	env.spawn(t, "student-1", "sub")
+	env.spawn(t, "student-2", "sub")
+	env.cycle(t)
+
+	seen := map[string]bool{}
+	for _, id := range []string{"student-1", "student-2"} {
+		call, _ := env.agentCall(t, id)
+		scratch := call.EnvVars["POLARIS_SCRATCH"]
+		if want := filepath.Join(agentwatch.AgentDir(env.loop.runtimeDir, "42", id), "scratch"); scratch != want {
+			t.Fatalf("%s POLARIS_SCRATCH = %q, want %q", id, scratch, want)
+		}
+		if info, err := os.Stat(scratch); err != nil || !info.IsDir() {
+			t.Fatalf("%s scratch %s does not exist: %v", id, scratch, err)
+		}
+		if seen[scratch] {
+			t.Fatalf("%s shares scratch %s", id, scratch)
+		}
+		seen[scratch] = true
+	}
+}
+
 func TestSpawnRunsAnAgentOnASubBranch(t *testing.T) {
 	env := newAgentEnv(t)
 	orderBranch := env.loop.canonical.Orders["42"].Delivery.Branch

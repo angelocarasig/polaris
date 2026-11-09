@@ -29,8 +29,11 @@ type Hook struct {
 	// Timeout bounds format and lint together; zero means checkTimeout.
 	Timeout time.Duration
 	// RuntimeDir is the project's state directory, where the stop hook
-	// reads the agent.
+	// reads the agent, the pre-tool-use hook reads simulator leases, and
+	// denials are recorded.
 	RuntimeDir string
+	// Now stamps recorded denials; nil means time.Now.
+	Now func() time.Time
 }
 
 // toolCall is the part of a Claude Code hook's stdin JSON the handlers read.
@@ -38,13 +41,18 @@ type toolCall struct {
 	CWD       string `json:"cwd"`
 	ToolName  string `json:"tool_name"`
 	ToolInput struct {
-		FilePath string `json:"file_path"`
+		FilePath     string `json:"file_path"`
+		NotebookPath string `json:"notebook_path"`
+		Command      string `json:"command"`
 	} `json:"tool_input"`
 }
 
 // path resolves the tool's file against the session's working directory.
 func (in toolCall) path() string {
 	p := strings.TrimSpace(in.ToolInput.FilePath)
+	if p == "" {
+		p = strings.TrimSpace(in.ToolInput.NotebookPath)
+	}
 	if p == "" || filepath.IsAbs(p) {
 		return p
 	}
@@ -88,11 +96,12 @@ func (h Hook) Run(ctx context.Context, event string, r io.Reader, w io.Writer) e
 
 	var decision any
 	if event == EventPreToolUse {
-		if reason := h.denyWrite(in); reason != "" {
+		if d := h.denyPreToolUse(in); d != nil {
+			h.record(in, d)
 			var out preToolUseOutput
 			out.HookSpecificOutput.HookEventName = "PreToolUse"
 			out.HookSpecificOutput.PermissionDecision = "deny"
-			out.HookSpecificOutput.PermissionDecisionReason = reason
+			out.HookSpecificOutput.PermissionDecisionReason = d.reason
 			decision = out
 		}
 	} else {
@@ -110,6 +119,27 @@ func (h Hook) Run(ctx context.Context, event string, r io.Reader, w io.Writer) e
 		return nil
 	}
 	return json.NewEncoder(w).Encode(decision)
+}
+
+// record keeps a denial in the order's enforce.ndjson, for the order's
+// timeline and chronicler. A session outside an order records nothing, and
+// a failed record never lets the tool call through.
+func (h Hook) record(in toolCall, d *denial) {
+	who := h.caller()
+	if who.orderID == "" || h.RuntimeDir == "" {
+		return
+	}
+	now := time.Now
+	if h.Now != nil {
+		now = h.Now
+	}
+	err := recordDenial(h.RuntimeDir, Denial{
+		At: now().UTC(), OrderID: who.orderID, AgentID: who.agentID, Role: who.role, TaskKey: who.taskKey,
+		StageIndex: who.stageIndex, SessionID: who.sessionID, Tool: in.ToolName, Rule: d.rule, Target: d.target, Reason: d.reason,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: record denial for order %s: %v\n", who.orderID, err)
+	}
 }
 
 // denyWrite says why a Write must not run, or "" when it may. A Write that

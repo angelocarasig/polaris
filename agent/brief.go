@@ -26,6 +26,13 @@ func LogPath(runtimeDir, orderID string) string {
 	return filepath.Join(OrderDir(runtimeDir, orderID), "log.md")
 }
 
+// LoopRecordPath is the loop's own record of the order, one JSON line per
+// entry: the warnings it logged naming the order, and the sessions it
+// reattached after a restart. `polaris order timeline` reads it.
+func LoopRecordPath(runtimeDir, orderID string) string {
+	return filepath.Join(OrderDir(runtimeDir, orderID), "loop.ndjson")
+}
+
 // AgentDir is the directory of an agent's brief and report.
 func AgentDir(runtimeDir, orderID, agentID string) string {
 	return filepath.Join(OrderDir(runtimeDir, orderID), "agents", agentID)

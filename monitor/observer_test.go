@@ -8,6 +8,40 @@ import (
 	"time"
 )
 
+// TestLogObservationCountsToolHeartbeats keeps an agent inside a long tool
+// call active: its canonical log is quiet, but the raw log gets Claude's
+// tool_progress heartbeat every 30 seconds.
+func TestLogObservationCountsToolHeartbeats(t *testing.T) {
+	runtimeDir := t.TempDir()
+	dir := filepath.Join(runtimeDir, "sessions", "profiler-1")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	canonical := filepath.Join(dir, "canonical.ndjson")
+	raw := filepath.Join(dir, "raw.ndjson")
+	for _, path := range []string{canonical, raw} {
+		if err := os.WriteFile(path, []byte("{}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	quiet := time.Now().Add(-9 * time.Minute).Truncate(time.Second)
+	heartbeat := time.Now().Add(-20 * time.Second).Truncate(time.Second)
+	if err := os.Chtimes(canonical, quiet, quiet); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(raw, heartbeat, heartbeat); err != nil {
+		t.Fatal(err)
+	}
+
+	obs, err := canonicalLogObservation(runtimeDir, "profiler-1")
+	if err != nil {
+		t.Fatalf("observe: %v", err)
+	}
+	if !obs.LogMTime.Equal(heartbeat.UTC()) {
+		t.Fatalf("log mtime = %v, want the raw log's heartbeat %v", obs.LogMTime, heartbeat.UTC())
+	}
+}
+
 func TestHeartbeatObserverAliveWhenFresh(t *testing.T) {
 	runtimeDir := t.TempDir()
 	sessionID := "cook-a"

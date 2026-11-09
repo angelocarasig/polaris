@@ -11,7 +11,8 @@
 #
 # Appends the metric (each side's runs, median, interquartile range and [min, max] range) to <work dir>/perf.json,
 # the meta for `polaris proof add --kind perf`, replacing a metric of the same name, and writes the raw runs, their
-# order and the machine's load as the runs began to <work dir>/raw/<metric>.json. The work dir is <state_dir>/profile/<order>/<holder>.
+# order, the machine's load as the runs began and each sample's 1-minute load to <work dir>/raw/<metric>.json,
+# flagging each sample taken with the load over the core count (BENCH_HIGH_LOAD overrides) and warning on stderr. The work dir is <state_dir>/profile/<order>/<holder>.
 # --runs defaults to 7 and must be at least 5; --base defaults to the order's recorded base commit.
 # --path prints perf.json's path. The throwaway checkout is removed however the script ends.
 # Written for the macOS system bash (3.2).
@@ -121,9 +122,21 @@ if [ -n "$setup" ]; then
 	done
 fi
 
+# load1 prints the 1-minute load average, or -1 when uptime does not say.
+load1() {
+	local l
+	l=$(uptime | sed -n 's/.*load averages*: *\([0-9.]*\).*/\1/p')
+	echo "${l:--1}"
+}
+cores=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+# A sample taken while the 1-minute load is over this ran on a contended
+# machine: other builds, tests or simulators took the cores it timed.
+high_load=${BENCH_HIGH_LOAD:-$cores}
+[[ $high_load =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "BENCH_HIGH_LOAD \"$high_load\" is not a number"
+
 # The machine's load as the runs start, before they add their own.
 load=$(uptime)
-base_values="" head_values="" order_json=""
+base_values="" head_values="" order_json="" samples_json="" flagged=0
 for i in $(seq 1 "$runs"); do
 	# ABBA: odd pairs run base first, even pairs head first, so neither
 	# side always runs on a machine the other just warmed.
@@ -131,6 +144,7 @@ for i in $(seq 1 "$runs"); do
 	[ $((i % 2)) -eq 0 ] && sides="head base"
 	for side in $sides; do
 		status=0
+		sample_load=$(load1)
 		out=$(cd "$(dir_of "$side")" && sh -c "$command" 2>&1) || status=$?
 		[ "$status" -eq 0 ] || die "run $i at $side failed (exit $status): $(printf '%s\n' "$out" | tail -n 5)"
 		value=$(printf '%s\n' "$out" | awk 'NF { last = $0 } END { gsub(/^[ \t]+|[ \t]+$/, "", last); print last }')
@@ -138,9 +152,18 @@ for i in $(seq 1 "$runs"); do
 			die "run $i at $side printed \"$value\" last, not a number in $unit"
 		if [ "$side" = base ]; then base_values="$base_values $value"; else head_values="$head_values $value"; fi
 		order_json="$order_json\"$side\","
+		high=false
+		if awk -v l="$sample_load" -v h="$high_load" 'BEGIN { exit !(l > h) }'; then
+			high=true
+			flagged=$((flagged + 1))
+		fi
+		samples_json="$samples_json{\"run\":$i,\"side\":\"$side\",\"value\":$value,\"load\":$sample_load,\"high_load\":$high},"
 	done
 done
 cleanup
+if [ "$flagged" -gt 0 ]; then
+	echo "bench: $flagged of $((runs * 2)) samples ran with the 1-minute load over $high_load ($cores cores): the machine was contended; find what else ran and measure again when it is quiet" >&2
+fi
 
 mkdir -p "$work/raw"
 slug=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | sed 's/--*/-/g; s/^-//; s/-$//')
@@ -148,7 +171,9 @@ slug=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | s
 to_json() { printf '[%s]' "$(printf '%s' "$1" | tr ' ' '\n' | awk 'NF' | paste -sd, -)"; }
 jq -nc --argjson base "$(to_json "$base_values")" --argjson head "$(to_json "$head_values")" \
 	--argjson order "[${order_json%,}]" --arg load "$load" --arg command "$command" --arg setup "$setup" \
-	'{command: $command, setup: $setup, base: $base, head: $head, order: $order, load: $load}' >"$work/raw/$slug.json"
+	--argjson samples "[${samples_json%,}]" --argjson cores "$cores" --argjson high "$high_load" --argjson flagged "$flagged" \
+	'{command: $command, setup: $setup, base: $base, head: $head, order: $order, load: $load,
+	  cores: $cores, high_load_over: $high, high_load_samples: $flagged, samples: $samples}' >"$work/raw/$slug.json"
 
 metric=$(jq -nc --arg name "$name" --arg unit "$unit" --arg better "$better" --argjson threshold "$threshold" \
 	--argjson runs "$runs" --argjson base "$(to_json "$base_values")" --argjson head "$(to_json "$head_values")" '

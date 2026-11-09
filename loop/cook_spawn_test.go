@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"github.com/angelocarasig/polaris/config"
@@ -184,6 +185,7 @@ func TestSpawnCookSetsSessionEnv(t *testing.T) {
 		"POLARIS_STAGE_INDEX": "0",
 		"POLARIS_TASK_KEY":    "execute",
 		"POLARIS_SKILL_DIR":   "/skills/execute",
+		"POLARIS_SCRATCH":     filepath.Join(env.projectDir, ".polaris", "state", "orders", "env-1", "stages", "0", "scratch"),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("EnvVars = %v, want %v", got, want)
@@ -245,7 +247,8 @@ func TestCookSessionEnvOmitsUnregisteredSkillDir(t *testing.T) {
 	if _, ok := got["POLARIS_SKILL_DIR"]; ok {
 		t.Fatalf("POLARIS_SKILL_DIR set for unregistered skill: %v", got)
 	}
-	if got["POLARIS_STAGE_INDEX"] != "2" || got["POLARIS_TASK_KEY"] != "custom" || got["POLARIS_ORDER_ID"] != "o" {
+	if got["POLARIS_STAGE_INDEX"] != "2" || got["POLARIS_TASK_KEY"] != "custom" || got["POLARIS_ORDER_ID"] != "o" ||
+		got["POLARIS_SCRATCH"] != stageScratchDir(l.runtimeDir, "o", 2) {
 		t.Fatalf("EnvVars = %v", got)
 	}
 }

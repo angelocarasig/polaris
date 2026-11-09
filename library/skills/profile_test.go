@@ -120,6 +120,75 @@ func TestBenchMeasuresBaseAndHeadAlike(t *testing.T) {
 	}
 }
 
+// TestBenchFlagsSamplesUnderLoad records the 1-minute load with every
+// sample, base and head interleaved, and flags each sample taken with the
+// load over the core count, warning that the machine was contended: the
+// profiler that timed beside a pilot's capture and other builds reported
+// noise as numbers.
+func TestBenchFlagsSamplesUnderLoad(t *testing.T) {
+	f := newFakePolaris(t, false)
+	repo, base := benchRepo(t)
+	bin := t.TempDir()
+	loadFile := filepath.Join(bin, "load")
+	writeFile(t, filepath.Join(bin, "uptime"), "#!/bin/sh\necho \"10:00  up 1 day, 2 users, load averages: $(cat '"+loadFile+"') 1.00 1.00\"\n")
+	if err := os.Chmod(filepath.Join(bin, "uptime"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("BENCH_HIGH_LOAD", "8")
+	work := filepath.Join(f.state, "profile", "ord-1", "profiler-1")
+	type sample struct {
+		Run      int
+		Side     string
+		Load     float64
+		HighLoad bool `json:"high_load"`
+	}
+	for _, tt := range []struct {
+		load    string
+		flagged bool
+	}{{"19.40", true}, {"2.10", false}} {
+		writeFile(t, loadFile, tt.load)
+		_, stderr, err := runBench(t, f, repo, "--name", "value", "--unit", "ms", "--better", "lower", "--threshold", "5",
+			"--runs", "5", "--base", base, "--", "cat value.txt")
+		if err != nil {
+			t.Fatalf("bench.sh at load %s: %v\n%s", tt.load, err, stderr)
+		}
+		data, err := os.ReadFile(filepath.Join(work, "raw", "value.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var raw struct {
+			Samples         []sample
+			HighLoadSamples int `json:"high_load_samples"`
+		}
+		if err := json.Unmarshal(data, &raw); err != nil {
+			t.Fatalf("raw %s: %v", data, err)
+		}
+		if len(raw.Samples) != 10 {
+			t.Fatalf("raw samples = %s, want 10, one per run of each side", data)
+		}
+		var sides []string
+		for _, s := range raw.Samples {
+			sides = append(sides, s.Side)
+			if s.Load != 19.4 && s.Load != 2.1 || s.HighLoad != tt.flagged {
+				t.Fatalf("at load %s sample %+v; want the load recorded and high_load %v", tt.load, s, tt.flagged)
+			}
+		}
+		if got := strings.Join(sides, " "); got != "base head head base base head head base base head" {
+			t.Fatalf("samples ran %q, want base and head interleaved", got)
+		}
+		warned := strings.Contains(stderr, "10 of 10 samples ran with the 1-minute load over 8")
+		if want := 0; tt.flagged {
+			want = 10
+			if raw.HighLoadSamples != want || !warned {
+				t.Fatalf("at load %s: %d flagged, stderr %q; want all 10 flagged and a warning", tt.load, raw.HighLoadSamples, stderr)
+			}
+		} else if raw.HighLoadSamples != want || warned {
+			t.Fatalf("at load %s: %d flagged, stderr %q; want none", tt.load, raw.HighLoadSamples, stderr)
+		}
+	}
+}
+
 // TestBenchRefusals stops on a run that errors or prints no number, and
 // on too few runs, naming which.
 func TestBenchRefusals(t *testing.T) {
@@ -158,6 +227,8 @@ func TestTestAndProfileContracts(t *testing.T) {
 			"**Property-based:**", "**Fuzz:**", "**Mutation:**", "only when your brief asks",
 			`R="$(dirname "$POLARIS_BRIEF")/report.md"`, `polaris agent report --summary "$R"`,
 			"**Register only the test results.**",
+			`polaris job run --name tests -- "$S/xcresult.sh"`, "polaris job wait tests", `"$P/sim.sh" down`,
+			"exit 3 means still queued", `V="$(dirname "$POLARIS_BRIEF")/../../verify.sh"`, "`verify.sh`'s total line",
 		},
 		"profile/SKILL.md": {
 			"**You never edit product code.**", `"$S/bench.sh"`, "--threshold", "at least 5", "alternating",
@@ -167,6 +238,12 @@ func TestTestAndProfileContracts(t *testing.T) {
 			"`inconclusive`", "--kind perf", `R="$(dirname "$POLARIS_BRIEF")/report.md"`, `polaris agent report --summary "$R"`,
 			"install each side's app inside the measured command", "Never paste text from your brief into `--setup` or the command",
 			"interquartile range",
+			"**interleaved** in alternating pairs", "Never measure one side's runs and then the other's",
+			"**each sample's 1-minute load**", "(`high_load`)", "**A flagged sample means a contended machine:**",
+			"**Measure alone:**", "more than one sample a side ran under high load",
+			"`SIM_EXCLUSIVE=1 sim.sh up`", "`polaris sim acquire --wait --exclusive`", "Build first, without a lease",
+			"release it (`sim.sh down`) the moment the samples are in",
+			`polaris job run --name bench-<metric> -- "$S/bench.sh"`, "polaris job wait bench-<metric>",
 		},
 		"NOTICE.md": {
 			"`test`: `tdd` and `principle-test-behavior-not-implementation`", "`profile`: `benchmark-checklist`",
@@ -181,6 +258,27 @@ func TestTestAndProfileContracts(t *testing.T) {
 		for _, needle := range needles {
 			if !strings.Contains(string(data), needle) {
 				t.Errorf("%s no longer contains %q", path, needle)
+			}
+		}
+	}
+	// The verifiers wait on jobs and leases, never on a foreground command
+	// past Claude's 10-minute Bash limit or a sleep: the pilot's capture
+	// was cut off at 10 minutes, and the tester slept while queued.
+	for _, path := range []string{"pilot/SKILL.md", "test/SKILL.md", "profile/SKILL.md"} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, needle := range []string{"**Long commands and waiting.** No foreground command runs over 8 minutes",
+			"`polaris job run --name <name> -- <command>`", "`polaris job wait <name>` as one Bash call with `timeout: 600000`",
+			"again while it exits 3 (still running)", "**Never `sleep` to wait**", "`$POLARIS_SCRATCH`, never in `/tmp`"} {
+			if !strings.Contains(string(data), needle) {
+				t.Errorf("%s no longer contains %q", path, needle)
+			}
+		}
+		for _, gone := range []string{"trap '\"$V/sim.sh\" down' EXIT", `"$S/sim.sh" up && "$S/build.sh"`, "Give the command a long timeout"} {
+			if strings.Contains(string(data), gone) {
+				t.Errorf("%s still says %q", path, gone)
 			}
 		}
 	}

@@ -90,13 +90,13 @@ func Commands() []Command {
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
 				{Name: "role", Type: "string", Desc: "Agent role, such as student or tester"},
 				{Name: "skill", Type: "string", Desc: "Skill the agent runs"},
-				{Name: "model", Type: "string", Desc: "Model the agent runs on"},
-				{Name: "effort", Type: "string", Desc: "Reasoning effort: low, medium or high"},
+				{Name: "model", Type: "string", Desc: "Model the agent runs on (default: the role's, from [agents.roles.<role>] or built in)"},
+				{Name: "effort", Type: "string", Desc: "Reasoning effort: low, medium or high (default: the role's, from [agents.roles.<role>])"},
 				{Name: "branch", Type: "string", Default: "order", Desc: "order to work on the order branch, sub for a sub-branch in a worktree of its own"},
 				{Name: "id", Type: "string", Desc: "Agent ID (default: <role>-<n>)"},
 				{Name: "goal", Type: "string", Desc: "The condition the agent works toward"},
 				{Name: "criterion", Type: "[]string", Desc: "A success criterion; repeat for each"},
-				{Name: "input", Type: "[]string", Desc: "A path the agent reads first, such as an earlier report; repeat for each"},
+				{Name: "input", Type: "[]string", Desc: "A path the agent reads first, such as an earlier report; repeat for each, or list existing paths in one value"},
 				{Name: "constraint", Type: "[]string", Desc: "Something the agent must not do; repeat for each"},
 				{Name: "scope", Type: "[]string", Desc: "A file or area the agent works in; repeat for each"},
 				{Name: "report-format", Type: "string", Desc: "What the report holds (default: a summary with each criterion met or not)"},
@@ -106,7 +106,7 @@ func Commands() []Command {
 			{Name: "status", Short: "Print the order's agents, or one agent, as JSON", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
 			}},
-			{Name: "steer", Short: "Send a message into a running agent's session", Flags: []Flag{
+			{Name: "steer", Short: "Send a message into a running agent's session, or reopen an ended one with it", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
 			}},
 			{Name: "stop", Short: "Stop an agent and its session", Flags: []Flag{
@@ -123,7 +123,7 @@ func Commands() []Command {
 			{Name: "merge", Short: "Merge an agent's sub-branch into the order branch", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
 			}},
-			{Name: "discard", Short: "Remove a failed or stopped agent's sub-branch and worktree, unmerged", Flags: []Flag{
+			{Name: "discard", Short: "Give up a failed or stopped agent: remove its sub-branch and worktree, unmerged, or only mark it on the order branch", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
 				{Name: "force", Type: "bool", Desc: "Drop the worktree's uncommitted changes too"},
 				{Name: "reject", Type: "bool", Desc: "Reject a done agent's unmerged work and discard it"},
@@ -139,6 +139,22 @@ func Commands() []Command {
 			{Name: "ready", Short: "Finish the order: its drive stage completes and its PR goes to review", Flags: []Flag{
 				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
 			}},
+			{Name: "timeline", Short: "Print Polaris's own account of an order: agents, sessions, time, cost, failures and idle gaps", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+				{Name: "json", Type: "bool", Desc: "Print JSON instead of markdown"},
+			}},
+		}},
+		{Name: "job", Short: "Run a long command detached, outliving the calling shell, and wait on it", Subcommands: []Command{
+			{Name: "run", Short: "Start a command as a named job; its output goes to $POLARIS_SCRATCH/jobs/<name>/output.log", Flags: []Flag{
+				{Name: "name", Type: "string", Desc: "Job name (required)"},
+				{Name: "timeout", Type: "duration", Desc: "Kill the job when it runs longer (default: no limit)"},
+			}},
+			{Name: "wait", Short: "Wait for a job to end; exit 0 done, 1 failed, 3 still running (the job keeps running)", Flags: []Flag{
+				{Name: "timeout", Type: "duration", Default: "9m0s", Desc: "How long to wait"},
+			}},
+			{Name: "status", Short: "Print a job's status as JSON"},
+			{Name: "stop", Short: "Stop a job and everything it started"},
+			{Name: "list", Short: "List the caller's jobs"},
 		}},
 		{Name: "issue", Short: "File tracker issues", Subcommands: []Command{
 			{Name: "create", Short: "File a tracker issue through the loop, such as a cleanup in the backlog", Flags: []Flag{
@@ -158,9 +174,19 @@ func Commands() []Command {
 				{Name: "agent", Type: "string", Desc: "Agent that holds the simulator (default: $POLARIS_AGENT_ID)"},
 				{Name: "stage", Type: "string", Desc: "Stage that holds the simulator, outside an agent (default: $POLARIS_TASK_KEY)"},
 				{Name: "wait", Type: "bool", Desc: "Wait until the simulator is cloned, then print its udid"},
-				{Name: "timeout", Type: "string", Default: "30m", Desc: "How long --wait waits; the lease is released when it runs out"},
+				{Name: "timeout", Type: "string", Default: "9m", Desc: "How long --wait waits; the lease stays queued after it (exit 3)"},
 			}},
-			{Name: "release", Short: "Release a lease and delete its simulator"},
+			{Name: "release", Short: "Release a lease, or with none every lease the caller holds, and delete its simulator", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+				{Name: "agent", Type: "string", Desc: "Agent that holds the simulator (default: $POLARIS_AGENT_ID)"},
+				{Name: "stage", Type: "string", Desc: "Stage that holds the simulator, outside an agent (default: $POLARIS_TASK_KEY)"},
+			}},
+			{Name: "mine", Short: "Print the simulator the caller holds, or fail when it holds none", Flags: []Flag{
+				{Name: "order", Type: "string", Desc: "Order ID (default: $POLARIS_ORDER_ID)"},
+				{Name: "agent", Type: "string", Desc: "Agent that holds the simulator (default: $POLARIS_AGENT_ID)"},
+				{Name: "stage", Type: "string", Desc: "Stage that holds the simulator, outside an agent (default: $POLARIS_TASK_KEY)"},
+				{Name: "json", Type: "bool", Desc: "Print {status, lease_id, udid, name}"},
+			}},
 		}},
 		{Name: "enforce", Short: "Run the checks Polaris enforces in agent sessions", Subcommands: []Command{
 			{Name: "hook", Short: "Handle a Claude Code hook event (pre-tool-use or post-tool-use) from stdin"},

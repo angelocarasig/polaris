@@ -31,6 +31,10 @@ Listing callers is the easy part. Look where grep stops: data that crosses a bou
 
 Name the newest code that does the same kind of thing well, by path. Never point at legacy code: anything deprecated, anything a lint rule or ban excludes, anything with a workaround (a timer, sleep, retry, catch-and-ignore, or a comment justifying itself). Agents copy what they are shown, and each copy makes the next more likely. If the only examples are legacy, say so and say what is wrong with them.
 
+## Running the tests
+
+To run the suite, or anything else that needs a simulator, lease one: run `polaris sim acquire --wait` as one Bash call, run it again while it exits 3 (still queued), then `polaris sim mine` gives the udid; `polaris sim release` when done. Never create, boot or clone a simulator yourself. A build or test that can run past 8 minutes goes through `polaris job run --name <n> -- <cmd>` and `polaris job wait <n>` (again while it exits 3), never `nohup` or `sleep`. Keep logs and results in `$POLARIS_SCRATCH`, never `/tmp`.
+
 ## History
 
 Answer from the record, not the code: `git log --follow` and `git blame` on the lines, then the PRs that introduced and changed them (`gh pr view`, `gh pr list --search <sha>`; `GH_REPO` names the repository). Quote what the authors wrote. Mark your own reading `Inference:`. Say what the record does not answer.

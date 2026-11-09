@@ -106,6 +106,8 @@ func newRootCmd(app *App) *cobra.Command {
 		newIssueCmd(app),
 		newOrderCmd(app),
 		newSessionHostCmd(app),
+		newJobCmd(app),
+		newJobRunnerCmd(app),
 	)
 
 	return root

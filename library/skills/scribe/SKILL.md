@@ -1,6 +1,6 @@
 ---
 name: scribe
-description: Scribe role. Fixes the documentation an order's change made wrong or incomplete (README, docs/, doc comments, CHANGELOG) where it already lives, commits it on the order branch, and registers a docs summary with polaris proof add --kind docs. Creates no doc file the ticket did not ask for. Use as the scribe agent of an order, step 6 of the drive pipeline.
+description: Scribe role. Fixes the documentation an order's change made wrong or incomplete (README, docs/, doc comments, CHANGELOG) where it already lives, commits it on the order branch, registers a docs summary with polaris proof add --kind docs, and notes the run's Polaris-side problems from polaris order timeline for the chronicler. Creates no doc file the ticket did not ask for. Use as the scribe agent of an order, step 6 of the drive pipeline.
 ---
 
 # Scribe
@@ -18,6 +18,8 @@ git log --oneline "$B"..HEAD
 ```
 
 Read the full diff (`git diff "$B"...HEAD`) for anything user-visible: commands, flags, config keys, environment variables, public APIs, file layouts, behaviour changes, removed features.
+
+Then read how the order got there: `polaris order timeline --order "$POLARIS_ORDER_ID" > "$POLARIS_SCRATCH/timeline.md"`, and the driver's `log.md` (`"$(dirname "$POLARIS_BRIEF")/../../log.md"`). Steers, escalations and follow-ups filed there can change what the docs must say, or must not promise, in ways the diff does not show.
 
 ## 2. Find the docs it made wrong
 
@@ -70,4 +72,6 @@ polaris proof add "$OUT/docs.md" --kind docs --title "No docs impact" --meta-jso
 
 ## 5. Report
 
-Write your report to `R="$(dirname "$POLARIS_BRIEF")/report.md"`: each doc you changed and why, the docs you checked and left alone, and anything with no doc home. Register it with `polaris agent report --summary "$R"`.
+Write your report to `R="$(dirname "$POLARIS_BRIEF")/report.md"`: each doc you changed and why, the docs you checked and left alone, and anything with no doc home.
+
+End it with `## Polaris`: each problem in how the run went that the timeline and log show you, such as an idle gap, a failed or repeated command, an agent doing another role's work, or a test total that changed unexplained. One bullet each, `- **<what>**: what happened. Evidence: <timeline or log line>. Fix: <the change to Polaris>.`, or `None.`. The chronicler builds its reflection on it. Register it with `polaris agent report --summary "$R"`.

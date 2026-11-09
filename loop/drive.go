@@ -21,15 +21,9 @@ const (
 	// effort, whatever the order's stage says.
 	driveModel  = "claude-opus-5-5"
 	driveEffort = "high"
+	// driverRole is the drive session's POLARIS_ROLE.
+	driverRole = "driver"
 )
-
-// driveBashTimeouts let one Bash call of the driver run 10 minutes, past
-// Claude Code's 2-minute default, so a `polaris agent watch` call, which
-// waits at most 9, finishes inside it.
-var driveBashTimeouts = map[string]string{
-	"BASH_DEFAULT_TIMEOUT_MS": "600000",
-	"BASH_MAX_TIMEOUT_MS":     "600000",
-}
 
 // isDriveStage reports whether stage runs the driver.
 func (l *Loop) isDriveStage(stage Stage) bool {
