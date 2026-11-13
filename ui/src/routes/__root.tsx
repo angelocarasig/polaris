@@ -53,9 +53,9 @@ function RootComponent() {
   return (
     <ActiveChannelProvider channel={activeChannel} onChannelChange={setActiveChannel}>
       <WSConnectionBridge />
-      <Suspense fallback={<div className="surface-chrome h-screen bg-surface" />}>
+      <Suspense fallback={<div className="surface-chrome h-full bg-surface" />}>
         <NewIssueProvider>
-          <div className="app-layout h-screen">
+          <div className="app-layout">
             <Sidebar />
             <Outlet />
           </div>

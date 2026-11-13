@@ -1,8 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { LiveGallery } from "./LiveGallery";
-import { buildDelivery, buildOrder, buildProofItem } from "~/test-utils";
-import type { ProofView } from "~/client";
+import { LiveGallery, LiveResults } from "./LiveGallery";
+import { buildProofItem } from "~/test-utils";
 
 vi.mock("~/client", async () => {
   const actual = await vi.importActual("~/client");
@@ -12,33 +11,49 @@ vi.mock("~/client", async () => {
   };
 });
 
-function orderWith(proof: ProofView[]) {
-  return buildOrder({ id: "ALE-12", delivery: buildDelivery({ proof }) });
-}
-
-const shot = buildProofItem({ id: "s1", kind: "screenshot", title: "Filter open" });
-
 describe("LiveGallery", () => {
-  it("waits for proof with a plain note", () => {
-    render(<LiveGallery order={orderWith([])} />);
+  it("waits for the demo and screenshots with a plain note", () => {
+    render(<LiveGallery videos={[]} screenshots={[]} />);
+    expect(
+      screen.getByText("The demo and screenshots appear here as agents register them."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the demo and each screenshot with its commit and stale flag", () => {
+    render(
+      <LiveGallery
+        videos={[buildProofItem({ id: "v1", kind: "video", title: "Demo: filter" })]}
+        screenshots={[
+          buildProofItem({ id: "s1", kind: "screenshot", title: "Filter open", stage: "pilot" }),
+          buildProofItem({ id: "s2", kind: "screenshot", title: "Filtered", stale: true }),
+        ]}
+      />,
+    );
+    const gallery = within(screen.getByRole("region", { name: "Live proof" }));
+    expect(gallery.getByRole("img", { name: "Filter open" })).toBeInTheDocument();
+    expect(gallery.getByRole("img", { name: "Filtered" })).toBeInTheDocument();
+    expect(gallery.getByText("pilot")).toBeInTheDocument();
+    expect(gallery.getAllByText("Stale")).toHaveLength(1);
+    expect(
+      screen.getByRole("region", { name: "Live proof" }).querySelector("video"),
+    ).toHaveAttribute("src", "/api/proof/order-1/v1.mp4");
+  });
+});
+
+describe("LiveResults", () => {
+  it("waits for results with a plain note", () => {
+    render(<LiveResults results={[]} />);
     expect(
       screen.getByText(
-        "Screenshots, the demo, test and performance results appear here as agents register them.",
+        "Test runs, performance results and notes appear here as agents register them.",
       ),
     ).toBeInTheDocument();
   });
 
-  it("adds proof as agents register it, and drops what a later run replaced", () => {
-    const { rerender } = render(<LiveGallery order={orderWith([shot])} />);
-    const gallery = () => screen.getByRole("region", { name: "Live proof" });
-    expect(within(gallery()).getByRole("img", { name: "Filter open" })).toBeInTheDocument();
-
-    rerender(
-      <LiveGallery
-        order={orderWith([
-          { ...shot, superseded: true },
-          buildProofItem({ id: "s2", kind: "screenshot", title: "Filtered" }),
-          buildProofItem({ id: "v1", kind: "video", title: "Demo: filter" }),
+  it("shows test runs, performance, docs and quality notes", () => {
+    render(
+      <LiveResults
+        results={[
           buildProofItem({
             id: "t1",
             kind: "tests",
@@ -65,15 +80,15 @@ describe("LiveGallery", () => {
             },
           }),
           buildProofItem({ id: "d1", kind: "docs", title: "Docs: 2 files" }),
-        ])}
+          buildProofItem({ id: "q1", kind: "quality", title: "Profile: scroll jank" }),
+        ]}
       />,
     );
-    expect(within(gallery()).queryByRole("img", { name: "Filter open" })).not.toBeInTheDocument();
-    expect(within(gallery()).getByRole("img", { name: "Filtered" })).toBeInTheDocument();
-    expect(gallery().querySelector("video")).toHaveAttribute("src", "/api/proof/order-1/v1.mp4");
-    expect(within(gallery()).getByText("Tests: 41 passed")).toBeInTheDocument();
-    expect(within(gallery()).getByText("cold launch")).toBeInTheDocument();
-    // Docs belong to the review, not the live gallery.
-    expect(within(gallery()).queryByText("Docs: 2 files")).not.toBeInTheDocument();
+    const results = within(screen.getByRole("region", { name: "Test results" }));
+    expect(results.getByText("Tests: 41 passed")).toBeInTheDocument();
+    expect(results.getByText("cold launch")).toBeInTheDocument();
+    expect(results.getByText("Docs: 2 files")).toBeInTheDocument();
+    expect(results.getByText("Profile: scroll jank")).toBeInTheDocument();
+    expect(results.queryByRole("img")).not.toBeInTheDocument();
   });
 });

@@ -42,6 +42,7 @@ Chart the intended behaviour as the user experiences it, so the driver and the u
 
 - each state is what the user sees or cares about ("Loading pages", "Zoomed in"), never a variable name
 - each arrow is what the user does or sees happen ("you pinch out", "the download fails"); a condition goes in brackets at the end, in the user's words: `you tap retry [while offline]`
+- keep `;`, `"`, `<` and `>` out of state names and labels: mermaid reads them as syntax, so use a comma or words instead
 - include the error and empty states, and the way out of each
 - about 20 arrows at most: give one state to values that behave the same
 

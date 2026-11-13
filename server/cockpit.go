@@ -15,25 +15,19 @@ import (
 	"github.com/angelocarasig/polaris/loop"
 )
 
-// handleHandover serves an order's plan.md or log.md, the driver's
-// handover files, as markdown.
+// handleHandover serves an order's plan.md, the driver's handover file, as
+// markdown.
 func (s *Server) handleHandover(w http.ResponseWriter, r *http.Request) {
 	order := r.PathValue("order")
 	if !s.knownOrder(order) {
 		http.Error(w, "order not found", http.StatusNotFound)
 		return
 	}
-	var path string
-	switch r.PathValue("file") {
-	case "plan":
-		path = agent.PlanPath(s.runtimeDir, order)
-	case "log":
-		path = agent.LogPath(s.runtimeDir, order)
-	default:
-		http.Error(w, "handover file not found: an order has a plan and a log", http.StatusNotFound)
+	if r.PathValue("file") != "plan" {
+		http.Error(w, "handover file not found: an order's driver has a plan", http.StatusNotFound)
 		return
 	}
-	s.serveMarkdown(w, path)
+	s.serveMarkdown(w, agent.PlanPath(s.runtimeDir, order))
 }
 
 // handleAgentHandover serves one of an order's agents' brief.md or

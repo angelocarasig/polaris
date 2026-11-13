@@ -155,8 +155,8 @@ type DriverView struct {
 	Status string `json:"status"`
 }
 
-// HandoverFile is one handover document of an order. Kind is plan, log,
-// brief or report; AgentID names the agent of a brief or report. Path is
+// HandoverFile is one handover document of an order. Kind is plan, brief
+// or report; AgentID names the agent of a brief or report. Path is
 // relative to the state directory, with forward slashes.
 type HandoverFile struct {
 	Kind      string    `json:"kind"`

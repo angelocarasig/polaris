@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -167,11 +169,15 @@ func newProofListCmd(app *App) *cobra.Command {
 // that cannot parse TOML.
 type proofConfig struct {
 	// IOS is the [proof.ios] config section; null when it is not configured.
-	IOS         *config.IOSProofConfig `json:"ios"`
-	FlowsDir    string                 `json:"flows_dir"`
-	StateDir    string                 `json:"state_dir"`
-	ProofDir    *string                `json:"proof_dir"`
-	BaselineDir string                 `json:"baseline_dir"`
+	IOS      *config.IOSProofConfig `json:"ios"`
+	FlowsDir string                 `json:"flows_dir"`
+	// FlowsTracked says git tracks the flows folder, so flows are committed
+	// on the branch; false when the project's .gitignore keeps it out, and
+	// flows live only in FlowsDir.
+	FlowsTracked bool    `json:"flows_tracked"`
+	StateDir     string  `json:"state_dir"`
+	ProofDir     *string `json:"proof_dir"`
+	BaselineDir  string  `json:"baseline_dir"`
 	// Remote is [github].remote, the git remote order branches push to.
 	Remote string `json:"remote"`
 	// Base is [github].base, the branch PRs target.
@@ -186,6 +192,18 @@ type proofConfig struct {
 	// feature_map, else the one tracked *screens.json; null when there is
 	// none, or several and none configured.
 	FeatureMap *string `json:"feature_map"`
+}
+
+// gitTracks reports whether git in dir would track path: dir is a git
+// checkout and no .gitignore rule keeps path out.
+func gitTracks(ctx context.Context, dir, path string) bool {
+	if exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--is-inside-work-tree").Run() != nil {
+		return false
+	}
+	// check-ignore exits 0 when path is ignored, 1 when it is not.
+	err := exec.CommandContext(ctx, "git", "-C", dir, "check-ignore", "-q", "--", path).Run()
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == 1
 }
 
 // proofEnforce is the part of [enforce] skill scripts run: each command
@@ -210,12 +228,13 @@ func newProofConfigCmd(app *App) *cobra.Command {
 			}
 			layout := paths.New(projectDir)
 			cfg := proofConfig{
-				IOS:         app.Config.Proof.IOS,
-				FlowsDir:    layout.ProofFlows,
-				StateDir:    layout.State,
-				BaselineDir: layout.ProofBaseline,
-				Remote:      app.Config.GitHub.Remote,
-				Base:        app.Config.GitHub.Base,
+				IOS:          app.Config.Proof.IOS,
+				FlowsDir:     layout.ProofFlows,
+				FlowsTracked: gitTracks(cmd.Context(), projectDir, filepath.Join(layout.ProofFlows, "flow.txt")),
+				StateDir:     layout.State,
+				BaselineDir:  layout.ProofBaseline,
+				Remote:       app.Config.GitHub.Remote,
+				Base:         app.Config.GitHub.Base,
 				Enforce: proofEnforce{
 					Format: app.Config.Enforce.Format, FormatGlob: app.Config.Enforce.FormatGlob,
 					Lint: app.Config.Enforce.Lint, LintGlob: app.Config.Enforce.LintGlob,
@@ -251,6 +270,7 @@ func newProofConfigCmd(app *App) *cobra.Command {
 			}
 			w := cmd.OutOrStdout()
 			fmt.Fprintf(w, "flows_dir:    %s\n", cfg.FlowsDir)
+			fmt.Fprintf(w, "flows_tracked: %t\n", cfg.FlowsTracked)
 			fmt.Fprintf(w, "state_dir:    %s\n", cfg.StateDir)
 			fmt.Fprintf(w, "proof_dir:    %s\n", proofDir)
 			fmt.Fprintf(w, "baseline_dir: %s\n", cfg.BaselineDir)

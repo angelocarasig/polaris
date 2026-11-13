@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -378,11 +379,15 @@ func (h *wsHub) loadInitialSnapshot(runtimeDir string, now func() time.Time, pro
 	return fmt.Appendf(nil, `{"type":"snapshot","data":%s}`, data), nil
 }
 
-// upgrader allows localhost origins for dev.
+// upgrader allows the page the server itself served, from whatever address
+// it was opened at, and localhost origins for dev.
 var wsUpgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool {
 		origin := r.Header.Get("Origin")
 		if origin == "" {
+			return true
+		}
+		if u, err := url.Parse(origin); err == nil && strings.EqualFold(u.Host, r.Host) {
 			return true
 		}
 		return isLocalhostOrigin(origin)

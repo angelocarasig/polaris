@@ -156,8 +156,8 @@ export async function fetchProofText(url: string): Promise<string> {
   return res.text();
 }
 
-// handoverURL is where the server serves a handover file: the driver's plan
-// and log, or one agent's brief or report.
+// handoverURL is where the server serves a handover file: the driver's
+// plan, or one agent's brief or report.
 export function handoverURL(
   orderId: string,
   file: Pick<HandoverFile, "kind" | "agent_id">,

@@ -822,9 +822,10 @@ func TestLoadSnapshotExposesDriverAndAgents(t *testing.T) {
 }
 
 // TestLoadSnapshotListsTheHandoverFiles lists each order's handover
-// documents: the driver's plan and log, then each of the order's agents'
-// brief and report, in request order. Other files in the order's folder,
-// and folders of agents the order does not have, are left out.
+// documents: the driver's plan, then each of the order's agents' brief and
+// report, in request order. Other files in the order's folder (the driver's
+// log among them), and folders of agents the order does not have, are left
+// out.
 func TestLoadSnapshotListsTheHandoverFiles(t *testing.T) {
 	runtimeDir := t.TempDir()
 	orderDir := filepath.Join(runtimeDir, "orders", "ALE-12")
@@ -864,7 +865,6 @@ func TestLoadSnapshotListsTheHandoverFiles(t *testing.T) {
 	}
 	want := []string{
 		"plan::orders/ALE-12/plan.md",
-		"log::orders/ALE-12/log.md",
 		"brief:tutor-1:orders/ALE-12/agents/tutor-1/brief.md",
 		"brief:student-1:orders/ALE-12/agents/student-1/brief.md",
 		"report:student-1:orders/ALE-12/agents/student-1/report.md",
@@ -878,7 +878,7 @@ func TestLoadSnapshotListsTheHandoverFiles(t *testing.T) {
 }
 
 // TestHandoverListingIsCapped lists at most maxHandoverFiles documents,
-// keeping the plan, the log and the newest agents' files.
+// keeping the plan and the newest agents' files.
 func TestHandoverListingIsCapped(t *testing.T) {
 	runtimeDir := t.TempDir()
 	orderDir := filepath.Join(runtimeDir, "orders", "ALE-12")
@@ -892,7 +892,6 @@ func TestHandoverListingIsCapped(t *testing.T) {
 		}
 	}
 	write("plan.md")
-	write("log.md")
 	var agents []state.AgentNode
 	for i := range maxHandoverFiles {
 		id := fmt.Sprintf("student-%d", i+1)
@@ -904,15 +903,17 @@ func TestHandoverListingIsCapped(t *testing.T) {
 	if len(files) != maxHandoverFiles {
 		t.Fatalf("%d handover files, want the cap of %d", len(files), maxHandoverFiles)
 	}
-	if files[0].Kind != "plan" || files[1].Kind != "log" {
-		t.Fatalf("first files = %+v, %+v; want the plan and the log", files[0], files[1])
+	if files[0].Kind != "plan" {
+		t.Fatalf("first file = %+v, want the plan", files[0])
 	}
 	newest := agents[len(agents)-1].ID
 	if last := files[len(files)-1]; last.AgentID != newest || last.Kind != "report" {
 		t.Fatalf("last file = %+v, want the newest agent %s's report", last, newest)
 	}
-	if third := files[2]; third.Kind != "brief" {
-		t.Fatalf("first agent file = %+v, want a brief", third)
+	// 49 agent files fit: the cap cuts the oldest kept agent's brief before
+	// its report.
+	if second := files[1]; second.AgentID != "student-26" || second.Kind != "report" {
+		t.Fatalf("first agent file = %+v, want student-26's report", second)
 	}
 }
 

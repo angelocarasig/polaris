@@ -258,6 +258,7 @@ func TestPilotContract(t *testing.T) {
 			`polaris job run --name build -- "$S/build.sh"`, "polaris job wait build",
 			"**Exit 3 means still queued: run `sim.sh up` again**", "never use a simulator you did not lease",
 			"the project's own screen-map or screenshot scripts too",
+			`jq -r 'if .flows_tracked then ".polaris/proof/flows" else .flows_dir end'`, "never search the disk for one",
 		},
 		"pilot/references/axe.md":        {"--agent", "snapshotID", "60 seconds", "`--view full`", "batch --file"},
 		"pilot/references/playwright.md": {"playwright-cli open", "video-start", "getByRole", "snapshot", "--filename"},

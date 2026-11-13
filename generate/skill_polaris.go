@@ -131,7 +131,7 @@ Run inside an agent session: these read ` + "`POLARIS_ORDER_ID`" + ` and write t
 | ` + "`polaris proof add <file> ... --stage <task_key>`" + ` | Override the stage (default: ` + "`POLARIS_TASK_KEY`" + `) |
 | ` + "`polaris proof list`" + ` | Print the current order's proof manifest |
 | ` + "`polaris proof list --order <id>`" + ` | Print another order's manifest |
-| ` + "`polaris proof config --json`" + ` | Print ` + "`ios`" + `, ` + "`flows_dir`" + `, ` + "`state_dir`" + `, ` + "`proof_dir`" + `, ` + "`baseline_dir`" + `, ` + "`remote`" + `, ` + "`base`" + `, ` + "`enforce`" + `, ` + "`order_base`" + ` and ` + "`feature_map`" + ` for skill scripts |
+| ` + "`polaris proof config --json`" + ` | Print ` + "`ios`" + `, ` + "`flows_dir`" + `, ` + "`flows_tracked`" + `, ` + "`state_dir`" + `, ` + "`proof_dir`" + `, ` + "`baseline_dir`" + `, ` + "`remote`" + `, ` + "`base`" + `, ` + "`enforce`" + `, ` + "`order_base`" + ` and ` + "`feature_map`" + ` for skill scripts |
 | ` + "`polaris proof map path <screen>`" + ` | Print the steps from the feature map's start (or ` + "`--from <screen>`" + `) to a screen: gesture, trigger and the screen reached |
 | ` + "`polaris proof map check`" + ` | Fail naming each broken screen or edge in the feature map |
 

@@ -8,6 +8,7 @@ import {
   createRouter,
   useParams,
 } from "@tanstack/react-router";
+import { useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentFeed } from "./AgentFeed";
 import { IssuePage } from "./IssuePage";
@@ -16,6 +17,7 @@ import {
   buildALE9Order,
   buildDelivery,
   buildOrder,
+  buildProofItem,
   buildSession,
   buildSnapshot,
   buildStage,
@@ -24,12 +26,29 @@ import type { Snapshot } from "~/client";
 
 let mockSnapshot: Snapshot = buildSnapshot();
 const mockMutate = vi.fn();
+// pushSnapshot stands in for the websocket: the page re-renders with a new
+// snapshot, as when the server sends one.
+const snapshotListeners = new Set<() => void>();
+function pushSnapshot(next: Snapshot) {
+  mockSnapshot = next;
+  act(() => {
+    for (const notify of snapshotListeners) {
+      notify();
+    }
+  });
+}
+function subscribeSnapshot(notify: () => void) {
+  snapshotListeners.add(notify);
+  return () => snapshotListeners.delete(notify);
+}
 
 vi.mock("~/client", async () => {
   const actual = await vi.importActual("~/client");
   return {
     ...(actual as Record<string, unknown>),
-    useSuspenseSnapshot: () => ({ data: mockSnapshot }),
+    useSuspenseSnapshot: () => ({
+      data: useSyncExternalStore(subscribeSnapshot, () => mockSnapshot),
+    }),
     useSendControl: () => ({ mutate: mockMutate, isPending: false }),
     useSessionEvents: () => ({ data: [] }),
   };
@@ -205,6 +224,30 @@ describe("IssuePage", () => {
     expect(
       workpad.getAllByText(/./, { selector: ".workpad-name" }).map((el) => el.textContent),
     ).toEqual(["execute", "verify-ios", "test-proof", "docs", "quality", "reflect"]);
+  });
+
+  it("keeps the tab picked when a new snapshot arrives", async () => {
+    const withProof = (count: number): Snapshot => {
+      const snap = issueSnapshot();
+      const [order, ...rest] = snap.orders;
+      const proof = Array.from({ length: count }, (_, i) =>
+        buildProofItem({ id: `s${i}`, kind: "screenshot", title: `Shot ${i}` }),
+      );
+      return {
+        ...snap,
+        orders: [{ ...order, delivery: buildDelivery({ ...order.delivery, proof }) }, ...rest],
+      };
+    };
+    mockSnapshot = withProof(1);
+    await renderIssue("ENG-7");
+
+    const tabs = within(screen.getByRole("tablist", { name: "Order details" }));
+    fireEvent.click(tabs.getByRole("tab", { name: "Proof 1" }));
+    expect(tabs.getByRole("tab", { name: "Proof 1" })).toHaveAttribute("aria-selected", "true");
+
+    pushSnapshot(withProof(2));
+    expect(tabs.getByRole("tab", { name: "Proof 2" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("img", { name: "Shot 1" })).toBeInTheDocument();
   });
 
   it("goes from the issue to a stage's feed and back", async () => {

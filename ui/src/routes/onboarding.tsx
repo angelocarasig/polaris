@@ -4,8 +4,10 @@ import { pageHead } from "~/lib/page-title";
 
 function OnboardingPage() {
   return (
-    <div className="surface-chrome min-h-screen bg-surface text-fg flex items-center justify-center p-8">
-      <div className="max-w-2xl w-full space-y-12 animate-fade-in">
+    // The document never scrolls (app.css), so the page scrolls itself; m-auto
+    // centres the content without clipping its top when it is taller.
+    <div className="surface-chrome h-full overflow-y-auto overscroll-contain bg-surface text-fg flex p-8">
+      <div className="max-w-2xl w-full m-auto space-y-12 animate-fade-in">
         {/* Header */}
         <header>
           <div className="flex items-center gap-3 mb-6">

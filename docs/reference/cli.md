@@ -123,7 +123,7 @@ polaris proof list [flags]
 
 ### `polaris proof config`
 
-Print proof directories and settings for skill scripts: `ios` (the `[proof.ios]` section, or null), `flows_dir`, `state_dir`, `proof_dir` (null outside a session), `baseline_dir`, the `[github]` `remote` and `base`, `enforce`: the `[enforce]` `format` and `lint` commands with their `format_glob` and `lint_glob`, which the auditor runs over a change, `order_base`, the session order's recorded base commit (null outside a session or before the order has one), and `feature_map`, the feature map's path relative to the checkout: `[proof] feature_map`, else the one tracked `*screens.json` (null when there is none, or several and none configured, with a warning on stderr).
+Print proof directories and settings for skill scripts: `ios` (the `[proof.ios]` section, or null), `flows_dir`, `flows_tracked` (whether git tracks the flows folder, so flows are committed on the branch; false when the project's `.gitignore` keeps it out and flows live only in `flows_dir`), `state_dir`, `proof_dir` (null outside a session), `baseline_dir`, the `[github]` `remote` and `base`, `enforce`: the `[enforce]` `format` and `lint` commands with their `format_glob` and `lint_glob`, which the auditor runs over a change, `order_base`, the session order's recorded base commit (null outside a session or before the order has one), and `feature_map`, the feature map's path relative to the checkout: `[proof] feature_map`, else the one tracked `*screens.json` (null when there is none, or several and none configured, with a warning on stderr).
 
 ```
 polaris proof config [flags]

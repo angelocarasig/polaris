@@ -7,11 +7,18 @@
    LAYOUT — two-column outer (sidebar + content)
    Inner feed+context split handled by AppLayout component
    ============================================================ */
+/* The app is exactly the viewport and the document never scrolls: each
+   column scrolls itself. Positioned and clipping, so an absolutely placed
+   descendant whose own containing block is missing (an sr-only span in a
+   scrolled list) is clipped here instead of growing the document. */
 .app-layout {
+  position: relative;
   display: grid;
   grid-template-columns: 260px 1fr;
+  grid-template-rows: minmax(0, 1fr);
   width: 100%;
-  height: 100vh;
+  height: 100%;
+  overflow: hidden;
   background: var(--surface-chrome);
 }
 
@@ -2051,8 +2058,12 @@ a.workpad-link:hover {
   color: var(--fg-subtle);
 }
 /* Ticking values (running times, "2m ago"): fixed-width digits, and a
-   character that changed rolls down into place. */
+   character that changed rolls down into place. Positioned, so its sr-only
+   copy of the text is placed within it: without one that copy was placed
+   against the page, below the bottom of a scrolled list, and grew the
+   document. */
 .tick {
+  position: relative;
   font-variant-numeric: tabular-nums;
   white-space: pre;
 }
@@ -4394,6 +4405,7 @@ a.board-card-key:hover {
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
 /* The latest agent's feed: a black terminal panel set into the canvas. */
@@ -4449,11 +4461,16 @@ a.board-card-key:hover {
     0 0 0 1px rgb(0 0 0 / 0.9),
     0 24px 48px -20px rgb(0 0 0 / 0.35);
 }
+/* Each column is its own scroll box, bounded by the body's one row; at its
+   ends a wheel stops there rather than chaining to the other boxes.
+   Positioned, so what is absolutely placed inside scrolls and clips with it. */
 .issue-side {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0 24px 24px 12px;
 }
 .issue-side .ctx-section-label {

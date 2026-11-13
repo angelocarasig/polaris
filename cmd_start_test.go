@@ -200,6 +200,7 @@ func TestNormalizeLoopbackHost(t *testing.T) {
 	}{
 		{name: "ipv4 loopback", in: "127.0.0.1:3000", want: "localhost:3000"},
 		{name: "ipv6 loopback", in: "[::1]:3000", want: "localhost:3000"},
+		{name: "every interface opens locally", in: "0.0.0.0:3000", want: "localhost:3000"},
 		{name: "hostname stays", in: "example.com:3000", want: "example.com:3000"},
 		{name: "empty stays empty", in: "", want: ""},
 		{name: "invalid addr unchanged", in: "bad-address", want: "bad-address"},

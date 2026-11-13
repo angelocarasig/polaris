@@ -98,9 +98,9 @@ export function agentFile(
   return order.handover.find((file) => file.agent_id === agentId && file.kind === kind);
 }
 
-// driverFile finds the driver's plan or log.
-export function driverFile(order: Order, kind: "plan" | "log"): HandoverFile | undefined {
-  return order.handover.find((file) => !file.agent_id && file.kind === kind);
+// driverPlan finds the driver's plan.
+export function driverPlan(order: Order): HandoverFile | undefined {
+  return order.handover.find((file) => !file.agent_id && file.kind === "plan");
 }
 
 // designReport is the report of the order's latest design review, which
@@ -130,23 +130,22 @@ export function stateChartSource(markdown: string): string | undefined {
   return undefined;
 }
 
-// GALLERY_KINDS are the proof the issue page shows while the order runs:
-// what an agent saw and measured. Docs and quality notes belong to the
-// review.
-const GALLERY_KINDS = new Set<ProofView["kind"]>(["video", "screenshot", "tests", "perf"]);
-
-export interface GalleryItems {
+export interface LiveProof {
+  // The Proof tab: what an agent recorded on screen.
   videos: ProofView[];
   screenshots: ProofView[];
+  // The Tests tab: every other kind, what an agent ran, measured or wrote
+  // down (tests, perf, docs and quality notes).
   results: ProofView[];
 }
 
-// galleryItems sorts the order's current proof into the live gallery's
-// rows; proof a later run replaced is left out.
-export function galleryItems(order: Order): GalleryItems {
-  const out: GalleryItems = { videos: [], screenshots: [], results: [] };
+// liveProof sorts the order's current proof between the Proof and Tests
+// tabs by the kind `polaris proof add` registered it as, which it checks
+// against a fixed list; proof a later run replaced is left out.
+export function liveProof(order: Order): LiveProof {
+  const out: LiveProof = { videos: [], screenshots: [], results: [] };
   for (const item of order.delivery?.proof ?? []) {
-    if (item.superseded || !GALLERY_KINDS.has(item.kind)) {
+    if (item.superseded) {
       continue;
     }
     if (item.kind === "video") {

@@ -189,7 +189,7 @@ func runWebServer(
 	if port == 0 {
 		port = 3000
 	}
-	addr, err := server.FindPort(port)
+	addr, err := server.FindPort(cfg.Server.Host, port)
 	if err != nil {
 		return err
 	}
@@ -241,7 +241,7 @@ func normalizeLoopbackHost(addr string) string {
 		return addr
 	}
 	ip := net.ParseIP(host)
-	if ip != nil && ip.IsLoopback() {
+	if ip != nil && (ip.IsLoopback() || ip.IsUnspecified()) {
 		host = "localhost"
 	}
 	return net.JoinHostPort(host, port)

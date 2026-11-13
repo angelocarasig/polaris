@@ -2,24 +2,32 @@ import { useId, useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { handoverURL, useHandoverText } from "~/client";
 import type { HandoverFile, Order } from "~/client";
-import { designReport, driverFile, stateChartSource } from "~/lib/cockpit";
+import { designReport, driverPlan, liveProof, stateChartSource } from "~/lib/cockpit";
 import { MarkdownBody } from "../MarkdownBody";
+import { LiveGallery, LiveResults } from "./LiveGallery";
 import { StateChart } from "./StateChart";
 
-export type HandoverTab = "plan" | "log" | "agents" | "chart" | "diff";
+export type HandoverTab = "plan" | "briefs" | "reports" | "state" | "tests" | "proof" | "diff";
 
-// HandoverView is what the panel shows: a tab, and on the agents tab the
-// path of the brief or report picked.
+// HandoverView is what the panel shows: a tab, and on the briefs or
+// reports tab the path of the file picked.
 export interface HandoverView {
   tab: HandoverTab;
   file?: string;
 }
 
+// fileView is the view that shows an agent's brief or report.
+export function fileView(file: HandoverFile): HandoverView {
+  return { tab: file.kind === "brief" ? "briefs" : "reports", file: file.path };
+}
+
 const TABS: { tab: HandoverTab; label: string }[] = [
   { tab: "plan", label: "Plan" },
-  { tab: "log", label: "Log" },
-  { tab: "agents", label: "Briefs & reports" },
-  { tab: "chart", label: "State chart" },
+  { tab: "briefs", label: "Briefs" },
+  { tab: "reports", label: "Reports" },
+  { tab: "state", label: "State" },
+  { tab: "tests", label: "Tests" },
+  { tab: "proof", label: "Proof" },
   { tab: "diff", label: "Diff" },
 ];
 
@@ -64,40 +72,44 @@ function Markdown({ order, file }: { order: Order; file: HandoverFile }) {
   );
 }
 
-function DriverFile({ order, kind }: { order: Order; kind: "plan" | "log" }) {
-  const file = driverFile(order, kind);
+function Plan({ order }: { order: Order }) {
+  const file = driverPlan(order);
   if (!file) {
-    return <Note>The driver has not written {kind}.md yet.</Note>;
+    return <Note>The driver has not written plan.md yet.</Note>;
   }
   return <Markdown order={order} file={file} />;
 }
 
+// AgentFiles shows one agent's brief or report, picked from every agent's
+// of that kind; the first until one is picked.
 function AgentFiles({
   order,
+  kind,
   picked,
   onPick,
 }: {
   order: Order;
+  kind: "brief" | "report";
   picked: string | undefined;
   onPick: (path: string) => void;
 }) {
-  const files = order.handover.filter((file) => file.agent_id);
+  const files = order.handover.filter((file) => file.agent_id && file.kind === kind);
   if (files.length === 0) {
-    return <Note>No agent has a brief yet.</Note>;
+    return <Note>No agent has a {kind} yet.</Note>;
   }
   const file = files.find((f) => f.path === picked) ?? files[0];
   return (
     <>
       <label className="cockpit-select handover-picker">
-        <span className="cockpit-select-label">File</span>
+        <span className="cockpit-select-label">Agent</span>
         <select
-          aria-label="Handover file"
+          aria-label={kind === "brief" ? "Brief" : "Report"}
           value={file.path}
           onChange={(event) => onPick(event.target.value)}
         >
           {files.map((f) => (
             <option key={f.path} value={f.path}>
-              {f.agent_id} · {f.kind}
+              {f.agent_id}
             </option>
           ))}
         </select>
@@ -126,9 +138,11 @@ function Chart({ order }: { order: Order }) {
   );
 }
 
-// HandoverPanel shows what the order's agents hand each other: the driver's
-// plan and log, each agent's brief and report, the design review's state
-// chart, and the branch's diff.
+// HandoverPanel is everything under the driver's feed, one tab at a time:
+// the driver's plan, the agents' briefs and reports, the design review's
+// state chart, the test and performance results, the screenshots and demo,
+// and the branch's diff. The page owns the view, so a snapshot that
+// re-renders the panel keeps the tab picked.
 export function HandoverPanel({
   order,
   view,
@@ -142,6 +156,10 @@ export function HandoverPanel({
 }) {
   const prefix = useId();
   const tabs = useRef<Partial<Record<HandoverTab, HTMLButtonElement | null>>>({});
+  const proof = liveProof(order);
+  const counts: Partial<Record<HandoverTab, number>> = {
+    proof: proof.videos.length + proof.screenshots.length,
+  };
 
   // moveTab selects and focuses the tab an arrow, Home or End key points
   // at, wrapping around the ends.
@@ -164,7 +182,7 @@ export function HandoverPanel({
   }
   return (
     <section className="cockpit-card handover" aria-label="Handover">
-      <div className="handover-tabs surface-chrome" role="tablist" aria-label="Handover files">
+      <div className="handover-tabs surface-chrome" role="tablist" aria-label="Order details">
         {TABS.map(({ tab, label }) => (
           <button
             key={tab}
@@ -184,6 +202,12 @@ export function HandoverPanel({
             onKeyDown={(event) => moveTab(event, tab)}
           >
             {label}
+            {counts[tab] === undefined ? null : (
+              <>
+                {" "}
+                <span className="handover-tab-count">{counts[tab]}</span>
+              </>
+            )}
           </button>
         ))}
       </div>
@@ -193,17 +217,21 @@ export function HandoverPanel({
         id={`${prefix}-panel`}
         aria-labelledby={`${prefix}-${view.tab}`}
       >
-        {view.tab === "plan" || view.tab === "log" ? (
-          <DriverFile key={view.tab} order={order} kind={view.tab} />
-        ) : null}
-        {view.tab === "agents" ? (
+        {view.tab === "plan" ? <Plan order={order} /> : null}
+        {view.tab === "briefs" || view.tab === "reports" ? (
           <AgentFiles
+            key={view.tab}
             order={order}
+            kind={view.tab === "briefs" ? "brief" : "report"}
             picked={view.file}
-            onPick={(file) => onView({ tab: "agents", file })}
+            onPick={(file) => onView({ tab: view.tab, file })}
           />
         ) : null}
-        {view.tab === "chart" ? <Chart order={order} /> : null}
+        {view.tab === "state" ? <Chart order={order} /> : null}
+        {view.tab === "tests" ? <LiveResults results={proof.results} /> : null}
+        {view.tab === "proof" ? (
+          <LiveGallery videos={proof.videos} screenshots={proof.screenshots} />
+        ) : null}
         {view.tab === "diff" ? diff : null}
       </div>
     </section>

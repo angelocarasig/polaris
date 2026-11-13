@@ -205,6 +205,8 @@ func ruleText(rule string) string {
 		return "uses of a simulator not leased to it"
 	case enforce.RuleNewMarkdown:
 		return "new markdown files"
+	case enforce.RuleSleepPoll:
+		return "loops that sleep between checks instead of polaris job wait or sim acquire --wait"
 	case "tmp":
 		return "writes under the shared /tmp"
 	case "agent-dir-source":

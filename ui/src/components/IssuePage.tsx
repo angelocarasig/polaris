@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useSuspenseSnapshot } from "~/client";
@@ -10,10 +10,9 @@ import { findIssue } from "~/lib/issues";
 import { isReviewOrder } from "~/lib/reviews";
 import { AgentRoster } from "./cockpit/AgentRoster";
 import { CockpitFeed } from "./cockpit/CockpitFeed";
-import { HandoverPanel } from "./cockpit/HandoverPanel";
+import { HandoverPanel, fileView } from "./cockpit/HandoverPanel";
 import type { HandoverView } from "./cockpit/HandoverPanel";
 import { LiveDiff } from "./cockpit/LiveDiff";
-import { LiveGallery } from "./cockpit/LiveGallery";
 import { SimulatorQueue } from "./cockpit/SimulatorQueue";
 import { ReviewHeader } from "./ReviewHeader";
 import { Workpad } from "./Workpad";
@@ -90,8 +89,9 @@ function feedSession(order: BoardOrder, selected: string): string | undefined {
 }
 
 // OrderBody is the live issue page: the feed of the driver or a chosen
-// agent with the live proof under it and the handover files, beside the
-// roster, the simulators and the workpad.
+// agent with one tab bar under it (plan, briefs, reports, state chart,
+// tests, proof and diff), beside the roster, the simulators and the
+// workpad. The tab picked lives here, above the snapshot's re-renders.
 function OrderBody({
   order,
   sessions,
@@ -108,7 +108,7 @@ function OrderBody({
   const sharesSimulators = simulators.capacity > 0 || simulators.leases.length > 0;
 
   function openFile(file: HandoverFile) {
-    setView({ tab: "agents", file: file.path });
+    setView(fileView(file));
     handoverRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
@@ -128,7 +128,6 @@ function OrderBody({
             ) : null
           }
         />
-        <LiveGallery order={order} />
         <div ref={handoverRef} className="cockpit-handover">
           <HandoverPanel
             order={order}
@@ -202,17 +201,17 @@ export function IssuePage() {
           </p>
         </>
       ) : (
-        <>
-          {/* Keyed so a sent review action's waiting state stays with its order. */}
-          <ReviewHeader key={card.order.id} order={card.order} />
-          {/* Keyed so the feed's target and the open file reset per issue. */}
+        // Keyed so a sent review action's waiting state stays with its
+        // order, and the feed's target and the tab picked reset per issue.
+        // One key on the pair: two siblings sharing a key may be remounted.
+        <Fragment key={card.order.id}>
+          <ReviewHeader order={card.order} />
           <OrderBody
-            key={card.order.id}
             order={card.order}
             sessions={snapshot.sessions}
             simulators={snapshot.simulators}
           />
-        </>
+        </Fragment>
       )}
     </main>
   );

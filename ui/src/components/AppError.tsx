@@ -13,7 +13,7 @@ export function AppError({ error, reset }: ErrorComponentProps) {
   }
 
   return (
-    <div className="flex flex-col h-screen">
+    <div className="flex flex-col h-full min-h-0">
       <div className="surface-chrome flex items-center justify-between px-10 h-14 border-b border-line shrink-0">
         <h1 className="font-display font-extrabold text-[15px] tracking-[-0.02em] text-fg">
           POLARIS

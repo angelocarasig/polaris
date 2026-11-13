@@ -1,42 +1,73 @@
-import type { Order } from "~/client";
-import { galleryItems } from "~/lib/cockpit";
-import { DemoVideo, PerfTable, ScreenshotGallery, TestsTable } from "../ProofMedia";
+import type { ProofView } from "~/client";
+import {
+  DemoVideo,
+  DocsChanges,
+  PerfTable,
+  QualityNotes,
+  ScreenshotGallery,
+  TestsTable,
+} from "../ProofMedia";
 
-// LiveGallery shows the proof agents register while the order runs: the
-// demo, screenshots, then test and performance results, each appearing as
-// the snapshot carries it.
-export function LiveGallery({ order }: { order: Order }) {
-  const { videos, screenshots, results } = galleryItems(order);
-  const count = videos.length + screenshots.length + results.length;
+// LiveGallery is the Proof tab: the demo and the screenshots agents
+// register while the order runs, each appearing as the snapshot carries it.
+export function LiveGallery({
+  videos,
+  screenshots,
+}: {
+  videos: ProofView[];
+  screenshots: ProofView[];
+}) {
+  if (videos.length === 0 && screenshots.length === 0) {
+    return (
+      <p className="cockpit-gallery-empty">
+        The demo and screenshots appear here as agents register them.
+      </p>
+    );
+  }
   return (
-    <section className="cockpit-gallery" aria-label="Live proof">
-      <div className="issue-section-head">
-        <span>Live proof</span>
-        {count > 0 ? <span className="cockpit-card-count">{count} items</span> : null}
+    <section className="cockpit-gallery-body" aria-label="Live proof">
+      <div className="cockpit-gallery-media">
+        {videos.map((item) => (
+          <DemoVideo key={item.id} item={item} />
+        ))}
+        {screenshots.length > 0 ? <ScreenshotGallery items={screenshots} /> : null}
       </div>
-      {count === 0 ? (
-        <p className="cockpit-gallery-empty">
-          Screenshots, the demo, test and performance results appear here as agents register them.
-        </p>
-      ) : (
-        <div className="cockpit-gallery-body">
-          {videos.length > 0 || screenshots.length > 0 ? (
-            <div className="cockpit-gallery-media">
-              {videos.map((item) => (
-                <DemoVideo key={item.id} item={item} />
-              ))}
-              {screenshots.length > 0 ? <ScreenshotGallery items={screenshots} /> : null}
-            </div>
-          ) : null}
-          {results.map((item) =>
-            item.kind === "perf" ? (
-              <PerfTable key={item.id} item={item} />
-            ) : (
-              <TestsTable key={item.id} item={item} />
-            ),
-          )}
-        </div>
-      )}
+    </section>
+  );
+}
+
+function Result({ item }: { item: ProofView }) {
+  switch (item.kind) {
+    case "perf": {
+      return <PerfTable item={item} />;
+    }
+    case "docs": {
+      return <DocsChanges item={item} />;
+    }
+    case "quality": {
+      return <QualityNotes item={item} />;
+    }
+    default: {
+      return <TestsTable item={item} />;
+    }
+  }
+}
+
+// LiveResults is the Tests tab: the proof that is not a recording, such as
+// test runs, performance measurements and docs and quality notes.
+export function LiveResults({ results }: { results: ProofView[] }) {
+  if (results.length === 0) {
+    return (
+      <p className="cockpit-gallery-empty">
+        Test runs, performance results and notes appear here as agents register them.
+      </p>
+    );
+  }
+  return (
+    <section className="cockpit-gallery-body" aria-label="Test results">
+      {results.map((item) => (
+        <Result key={item.id} item={item} />
+      ))}
     </section>
   );
 }

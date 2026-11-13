@@ -14,9 +14,10 @@ import (
 // long-running order cannot grow every snapshot without bound.
 const maxHandoverFiles = 50
 
-// handoverFiles lists an order's handover documents that exist: plan.md,
-// log.md, then the brief.md and report.md of each of the order's agents, in
-// request order. Only those paths are stat'ed. Past maxHandoverFiles, the
+// handoverFiles lists an order's handover documents that exist: the
+// driver's plan.md, then the brief.md and report.md of each of the order's
+// agents, in request order. The driver's log.md is not one: the issue page
+// shows the driver's feed, where each decision is made. Only those paths are stat'ed. Past maxHandoverFiles, the
 // oldest agents' files are left out. Never nil.
 func handoverFiles(runtimeDir, orderID string, agents []state.AgentNode) []HandoverFile {
 	stat := func(kind, agentID, path string) (HandoverFile, bool) {
@@ -40,7 +41,6 @@ func handoverFiles(runtimeDir, orderID string, agents []state.AgentNode) []Hando
 		}
 	}
 	add(&driverFiles, "plan", "", agent.PlanPath(runtimeDir, orderID))
-	add(&driverFiles, "log", "", agent.LogPath(runtimeDir, orderID))
 	// Newest agent first, report before brief, so the cap drops the oldest;
 	// then reversed into request order.
 	for i := len(agents) - 1; i >= 0; i-- {

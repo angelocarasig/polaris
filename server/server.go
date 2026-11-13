@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -121,12 +122,16 @@ func New(opts Options) (*Server, error) {
 	return s, nil
 }
 
-// FindPort tries to listen on startPort, incrementing up to 10 times if busy.
-// Returns the addr string "127.0.0.1:PORT" that succeeded, or an error.
-func FindPort(startPort int) (string, error) {
+// FindPort tries to listen on host at startPort, incrementing up to 10 times
+// if busy. An empty host is 127.0.0.1. Returns the "host:PORT" that
+// succeeded, or an error.
+func FindPort(host string, startPort int) (string, error) {
+	if host = strings.TrimSpace(host); host == "" {
+		host = "127.0.0.1"
+	}
 	const maxAttempts = 10
 	for i := 0; i < maxAttempts; i++ {
-		addr := fmt.Sprintf("127.0.0.1:%d", startPort+i)
+		addr := net.JoinHostPort(host, strconv.Itoa(startPort+i))
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			continue

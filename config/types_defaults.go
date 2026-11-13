@@ -250,8 +250,11 @@ type CursorConfig struct {
 
 // ServerConfig controls the web UI server.
 type ServerConfig struct {
-	Port    int   `toml:"port"`
-	Enabled *bool `toml:"enabled"` // nil = auto (enabled in interactive terminals)
+	// Host is the address the UI listens on: empty serves this machine
+	// only (127.0.0.1); 0.0.0.0 serves the local network too.
+	Host    string `toml:"host"`
+	Port    int    `toml:"port"`
+	Enabled *bool  `toml:"enabled"` // nil = auto (enabled in interactive terminals)
 }
 
 type DiagnosticSeverity string

@@ -165,7 +165,7 @@ func TestGatherAndReviewDesignContracts(t *testing.T) {
 			"**you ran real code that would fail if you were wrong**",
 			"sketch two different shapes", "**When the right fix needs an API change, say so.**",
 			"Never recommend a quick fix", "`stateDiagram-v2`", "never a variable name",
-			"`Not UI-facing: <why>`", "**Required for every UI-facing change**", "`Not UI-facing: copy only`",
+			"keep `;`, `\"`, `<` and `>` out of state names and labels", "`Not UI-facing: <why>`", "**Required for every UI-facing change**", "`Not UI-facing: copy only`",
 			"In one message, start three subagents with the Agent tool",
 			"| Reviewer | Pick | Why | Tweak |", "`Driver decides:`",
 			"`pilot` for anything a user sees", "`test` always", "`profile` only where speed or memory is at stake",

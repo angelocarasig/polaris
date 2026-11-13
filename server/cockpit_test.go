@@ -15,9 +15,9 @@ import (
 	"github.com/angelocarasig/polaris/loop"
 )
 
-// TestHandoverFilesAreServed serves an order's plan, log, and each of its
-// agents' brief and report as markdown for the issue page, and nothing
-// else: not another agent's folder, not any other file name.
+// TestHandoverFilesAreServed serves an order's plan and each of its agents'
+// brief and report as markdown for the issue page, and nothing else: not
+// the driver's log, not another agent's folder, not any other file name.
 func TestHandoverFilesAreServed(t *testing.T) {
 	layout := paths.New(t.TempDir())
 	files := map[string]string{
@@ -44,7 +44,6 @@ func TestHandoverFilesAreServed(t *testing.T) {
 	}
 	for url, want := range map[string]string{
 		"/api/orders/ALE-12/handover/plan":         "# Plan\n",
-		"/api/orders/ALE-12/handover/log":          "- 09:00 started\n",
 		"/api/orders/ALE-12/agents/tutor-1/brief":  "# Brief\n",
 		"/api/orders/ALE-12/agents/tutor-1/report": "# Report\n",
 	} {
@@ -59,6 +58,7 @@ func TestHandoverFilesAreServed(t *testing.T) {
 	for _, url := range []string{
 		"/api/orders/ALE-12/agents/stranger/brief",
 		"/api/orders/ALE-12/handover/report",
+		"/api/orders/ALE-12/handover/log",
 		"/api/orders/ALE-12/agents/tutor-1/plan",
 		"/api/orders/missing/handover/plan",
 		"/api/orders/ALE-12/agents/..%2F..%2Fx/brief",
@@ -67,11 +67,11 @@ func TestHandoverFilesAreServed(t *testing.T) {
 			t.Fatalf("%s = %d %q, want 404", url, resp.StatusCode, body)
 		}
 	}
-	if err := os.Remove(agent.LogPath(layout.State, "ALE-12")); err != nil {
+	if err := os.Remove(agent.PlanPath(layout.State, "ALE-12")); err != nil {
 		t.Fatal(err)
 	}
-	if resp, _ := serveProof(t, s, "/api/orders/ALE-12/handover/log", nil); resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("a log not written yet = %d, want 404", resp.StatusCode)
+	if resp, _ := serveProof(t, s, "/api/orders/ALE-12/handover/plan", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("a plan not written yet = %d, want 404", resp.StatusCode)
 	}
 }
 

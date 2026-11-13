@@ -7,7 +7,7 @@ description: Pilot role. Proves an order's change in the running app the way a u
 
 Fly the app like a user and bring back proof a reviewer can trust without rereading the code: a demo, screenshots, and a report of what you found.
 
-**You never edit product code.** You commit only flows (`.polaris/proof/flows/`) and the feature map. When the app no longer does what the map says, decide which it is: the change moved the UI (update the map) or the change broke something (a finding). Never edit the map to hide a regression.
+**You never edit product code.** You change only flows (in `$F`, below) and the feature map. When the app no longer does what the map says, decide which it is: the change moved the UI (update the map) or the change broke something (a finding). Never edit the map to hide a regression.
 
 Scripts live in `$POLARIS_SKILL_DIR/scripts/` (`S` below). They read `polaris proof config --json` and keep their outputs in `<state_dir>/pilot/<order>/<you>/` (the work dir), apart from any other agent of the order.
 
@@ -64,10 +64,10 @@ On each screen the change touches, while it is showing, run `"$S/a11y.sh" <scree
 
 ## 6. iOS: record and register
 
-Flows are AXe batch files in `.polaris/proof/flows/`, one per feature, with `# screenshot: <name>` markers. They run without agent mode, so they keep the `sleep` they need. Follow your route from step 2, and read [references/axe.md](references/axe.md) before writing or fixing one.
+Flows are AXe batch files, one per feature, with `# screenshot: <name>` markers. Polaris says where they live: `F=$(polaris proof config --json | jq -r 'if .flows_tracked then ".polaris/proof/flows" else .flows_dir end')`. When git tracks the flows folder (`flows_tracked`), `$F` is your checkout's `.polaris/proof/flows/` and you commit every flow you write or change, such as `test: add the filter flow`. When the project's `.gitignore` keeps it out, `$F` is the project's shared flows folder, which every pilot of every order reads: write flows there and never commit them. `ls "$F"` lists the flows; never search the disk for one, since a flow not in `$F` does not exist yet. They run without agent mode, so they keep the `sleep` they need. Follow your route from step 2, and read [references/axe.md](references/axe.md) before writing or fixing one.
 
-- **A flow's name matches the feature:** use it. Update it if the change moved or renamed what it taps, and commit the update.
-- **No flow matches:** write `.polaris/proof/flows/<feature>.txt` from what you learned exploring: one step per line, without `--udid`; tap by `--id` over `--label`, with `--wait-timeout 5`; a `# screenshot: <name>` line after each state a reviewer should see, at least 2, names from `A-Z a-z 0-9 . _ -`; under about 30 s. Commit it, such as `test: add the filter flow`.
+- **A flow's name matches the feature:** use it. Update it in `$F` if the change moved or renamed what it taps.
+- **No flow matches:** write `"$F/<feature>.txt"` from what you learned exploring: one step per line, without `--udid`; tap by `--id` over `--label`, with `--wait-timeout 5`; a `# screenshot: <name>` line after each state a reviewer should see, at least 2, names from `A-Z a-z 0-9 . _ -`; under about 30 s.
 
 Record on the simulator and build from step 3:
 

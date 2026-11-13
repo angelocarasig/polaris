@@ -19,6 +19,7 @@ const (
 	RuleSourceWrite = "source-write"
 	RuleGitWorktree = "git-worktree"
 	RuleSimulator   = "simulator"
+	RuleSleepPoll   = "sleep-poll"
 )
 
 // sourceWriterRoles are the agent roles that write source files. Every
@@ -200,12 +201,63 @@ func (h Hook) checkBash(who caller, command string, leases func() ([]state.SimLe
 				"To read another revision use `git show <rev>:<path>` or `git diff <rev>`; keep scratch files in $POLARIS_SCRATCH."}
 		}
 	}
+	if loop := sleepPollingLoop(parsed); loop != "" {
+		return &denial{RuleSleepPoll, loop + " … sleep", "the " + loop + " loop that sleeps between checks refused: it holds this call open " +
+			"and is cut off at 10 minutes, losing what it waited for. Let Polaris wait instead: run a long command with " +
+			"`polaris job run --name <name> -- <command>` and wait for it with `polaris job wait <name>`, again while it exits 3 (still running); " +
+			"for a simulator run `polaris sim acquire --wait` (add --exclusive to measure performance), again while it exits 3 (still queued)."}
+	}
 	if who.orderID != "" && mentionsSimulator(command, parsed) {
 		if all, ok := leases(); ok {
 			return denySimulator(who, command, parsed, all)
 		}
 	}
 	return nil
+}
+
+// loopBodyWords are shell keywords that can come before a command inside a
+// loop or condition.
+var loopBodyWords = map[string]bool{"do": true, "then": true, "else": true, "elif": true, "if": true, "!": true}
+
+// sleepPollingLoop is the keyword of an until or while loop the command
+// runs sleep inside, in its condition or its body, or "".
+func sleepPollingLoop(parsed parsedShell) string {
+	var open []string
+	for _, cmd := range parsed.commands {
+		args := cmd.argv()
+	words:
+		for len(args) > 0 {
+			head := args[0]
+			switch {
+			case head == "until" || head == "while":
+				open = append(open, head)
+				args = args[1:]
+				continue
+			case head == "for" || head == "select":
+				// Its word list follows, not a command.
+				open = append(open, head)
+				args = nil
+				continue
+			case head == "done":
+				if len(open) > 0 {
+					open = open[:len(open)-1]
+				}
+				args = args[1:]
+				continue
+			case loopBodyWords[head]:
+				args = args[1:]
+				continue
+			case filepath.Base(head) == "sleep":
+				for i := len(open) - 1; i >= 0; i-- {
+					if open[i] == "until" || open[i] == "while" {
+						return open[i]
+					}
+				}
+			}
+			break words
+		}
+	}
+	return ""
 }
 
 // worksInScratch reports whether the command changes into the caller's

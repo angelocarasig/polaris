@@ -1,19 +1,21 @@
 /* ============================================================
-   LIVE ISSUE PAGE — the feed with live proof and handovers under it, and
+   LIVE ISSUE PAGE — the feed with the handover tabs under it, and
    beside it the roster, the simulators and the workpad. Black chrome for
    what is live (the feed, the handover tab strip), white cards for what
    agents leave behind.
    ============================================================ */
 
 /* The page's left column scrolls as one: the feed at a fixed height, then
-   the gallery, then the handover panel. */
+   the tabbed handover panel. */
 .cockpit-main {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 28px;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0 12px 40px 36px;
 }
 .cockpit-main > .issue-feed {
@@ -447,10 +449,7 @@
   white-space: nowrap;
 }
 
-/* ── Live proof gallery ───────────────────────────────────── */
-.cockpit-gallery .issue-section-head {
-  padding-bottom: 12px;
-}
+/* ── Proof and Tests tabs ──────────────────────────────────── */
 .cockpit-gallery-empty {
   margin: 0;
   padding: 28px 24px;
@@ -526,6 +525,11 @@
   color: var(--surface-chrome);
   font-weight: 600;
 }
+.handover-tab-count {
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
 .handover-tab:focus-visible {
   outline: 2px solid var(--on-chrome);
   outline-offset: 1px;
@@ -569,14 +573,128 @@
   font-size: 13px;
   color: var(--fg-subtle);
 }
-.state-chart-canvas {
+/* The chart's frame: a viewport that clips the chart as it zooms and pans,
+   with the zoom controls floating over its top right corner. */
+.state-chart-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--elev-1);
+}
+.state-chart-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
   display: flex;
-  justify-content: center;
-  overflow-x: auto;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: var(--elev-1);
+}
+.state-chart-toolbar button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.15s var(--ease-out),
+    color 0.15s var(--ease-out),
+    scale 0.15s var(--ease-out);
+}
+.state-chart-toolbar .state-chart-fit {
+  width: auto;
+  padding: 0 8px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+}
+.state-chart-toolbar button:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+.state-chart-toolbar button:active {
+  scale: 0.94;
+}
+.state-chart-zoom {
+  min-width: 44px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--fg-muted);
+}
+.state-chart-viewport {
+  position: relative;
+  overflow: hidden;
+  /* The viewport takes drags and pinches itself. */
+  touch-action: none;
+  cursor: grab;
+}
+.state-chart-viewport.is-dragging {
+  cursor: grabbing;
+}
+.state-chart-viewport:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.state-chart-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 .state-chart-canvas svg {
-  max-width: 100%;
-  height: auto;
+  display: block;
+  max-width: none;
+}
+.state-chart-away {
+  margin: 0;
+  padding: 24px 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--fg-subtle);
+}
+/* Full screen: fixed over the window, so it adds nothing to the
+   document's height. */
+.state-chart-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+.state-chart-overlay-title {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  z-index: 1;
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+  pointer-events: none;
+}
+.state-chart-overlay .state-chart-frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.state-chart-overlay .state-chart-viewport {
+  flex: 1;
+  min-height: 0;
 }
 .state-chart-error p {
   margin: 0 0 10px;
@@ -591,6 +709,8 @@
   background: var(--surface-sunken);
   font-family: var(--font-mono);
   font-size: 12px;
+  /* The mono font draws --> as one arrow glyph; show the source as typed. */
+  font-variant-ligatures: none;
   white-space: pre-wrap;
 }
 .live-diff-range {

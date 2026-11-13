@@ -1,7 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { agoLabel, driverStatus, rosterTone } from "./cockpit";
+import { agoLabel, driverStatus, liveProof, rosterTone } from "./cockpit";
 import { stageDurationSeconds } from "./workpad";
-import { buildOrder, buildStage } from "~/test-utils";
+import { buildDelivery, buildOrder, buildProofItem, buildStage } from "~/test-utils";
+import type { ProofView } from "~/client";
+
+const item = (id: string, kind: ProofView["kind"], superseded = false) =>
+  buildProofItem({ id, kind, superseded });
+const ids = (items: { id: string }[]) => items.map((i) => i.id);
+
+describe("liveProof", () => {
+  it("puts recordings under Proof and everything else under Tests", () => {
+    const order = buildOrder({
+      delivery: buildDelivery({
+        proof: [
+          item("old-shot", "screenshot", true),
+          item("shot", "screenshot"),
+          item("demo", "video"),
+          item("verify", "tests"),
+          item("bench", "perf"),
+          item("old-bench", "perf", true),
+          item("docs", "docs"),
+          item("note", "quality"),
+        ],
+      }),
+    });
+    const proof = liveProof(order);
+    expect(ids(proof.videos)).toEqual(["demo"]);
+    expect(ids(proof.screenshots)).toEqual(["shot"]);
+    expect(ids(proof.results)).toEqual(["verify", "bench", "docs", "note"]);
+  });
+
+  it("is empty for an order with no delivery yet", () => {
+    expect(liveProof(buildOrder({ delivery: undefined }))).toEqual({
+      videos: [],
+      screenshots: [],
+      results: [],
+    });
+  });
+});
 
 describe("driverStatus", () => {
   it("is not started before any stage ran", () => {

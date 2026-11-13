@@ -692,7 +692,7 @@ func TestGetIndex(t *testing.T) {
 }
 
 func TestFindPort(t *testing.T) {
-	addr, err := FindPort(0)
+	addr, err := FindPort("", 0)
 	if err != nil {
 		t.Fatalf("FindPort(0): %v", err)
 	}
@@ -701,6 +701,38 @@ func TestFindPort(t *testing.T) {
 	}
 	if !strings.HasPrefix(addr, "127.0.0.1:") {
 		t.Fatalf("addr = %q, want 127.0.0.1:*", addr)
+	}
+}
+
+func TestFindPortListensOnTheNetwork(t *testing.T) {
+	addr, err := FindPort("0.0.0.0", 0)
+	if err != nil {
+		t.Fatalf("FindPort(0.0.0.0, 0): %v", err)
+	}
+	if !strings.HasPrefix(addr, "0.0.0.0:") {
+		t.Fatalf("addr = %q, want 0.0.0.0:*", addr)
+	}
+}
+
+func TestWebsocketAcceptsTheServersOwnOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		origin, host string
+		want         bool
+	}{
+		{"", "192.168.1.5:3000", true},
+		{"http://localhost:5173", "localhost:3000", true},
+		{"http://192.168.1.5:3000", "192.168.1.5:3000", true},
+		{"http://evil.example:3000", "192.168.1.5:3000", false},
+		{"http://192.168.1.9:3000", "192.168.1.5:3000", false},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/api/ws", nil)
+		r.Host = tc.host
+		if tc.origin != "" {
+			r.Header.Set("Origin", tc.origin)
+		}
+		if got := wsUpgrader.CheckOrigin(r); got != tc.want {
+			t.Errorf("CheckOrigin(origin %q, host %q) = %v, want %v", tc.origin, tc.host, got, tc.want)
+		}
 	}
 }
 
@@ -713,7 +745,7 @@ func TestFindPortSkipsBusy(t *testing.T) {
 	defer ln.Close()
 
 	port := ln.Addr().(*net.TCPAddr).Port
-	addr, err := FindPort(port)
+	addr, err := FindPort("", port)
 	if err != nil {
 		t.Fatalf("FindPort(%d): %v", port, err)
 	}

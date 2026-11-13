@@ -278,6 +278,45 @@ func TestScratchHoldsHelperScripts(t *testing.T) {
 
 // TestGitWorktreeChangesAreRefused refuses making, moving or removing a
 // worktree to every session, and lets git worktree list through.
+func TestSleepPollingLoopsAreRefused(t *testing.T) {
+	tests := []struct {
+		command string
+		deny    bool
+	}{
+		// teacher-1 on ALE-4, waiting for the load before measuring.
+		{`until [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 8 ]; do sleep 20; done; cd /w && for i in 1 2 3; do bash m.sh; done`, true},
+		{"while ! test -f out.log; do sleep 5; done", true},
+		{"while true\ndo\n  polaris job status build\n  sleep 30\ndone", true},
+		{"while sleep 10; do echo tick; done", true},
+		{"for i in 1 2; do while pgrep xcodebuild; do sleep 2; done; done", true},
+		{`sh -c "until curl -s localhost:8080; do sleep 1; done"`, true},
+		{"sleep 5", false},
+		{"for i in 1 2 3; do run.sh; sleep 1; done", false},
+		{"while read -r line; do echo \"$line\"; done < list.txt", false},
+		{"until polaris sim acquire --wait; do echo queued; done", false},
+		{"polaris job wait build", false},
+		{`echo "while true; do sleep 1; done"`, false},
+	}
+	sessions := map[string]func(string) string{
+		"teacher": agentEnv("teacher-1", "teacher"),
+		"student": agentEnv("student-1", "student"),
+		"driver":  envOf("POLARIS_ORDER_ID=42", "POLARIS_ROLE=driver", "POLARIS_TASK_KEY=drive"),
+	}
+	for _, tt := range tests {
+		for name, env := range sessions {
+			t.Run(name+"/"+tt.command, func(t *testing.T) {
+				reason := preDeny(t, Hook{Getenv: env}, bashInput(t, tt.command))
+				if tt.deny != (reason != "") {
+					t.Fatalf("reason = %q, want deny %v", reason, tt.deny)
+				}
+				if tt.deny && !(strings.Contains(reason, "polaris job wait") && strings.Contains(reason, "polaris sim acquire --wait")) {
+					t.Fatalf("reason = %q, want it to name polaris job wait and polaris sim acquire --wait", reason)
+				}
+			})
+		}
+	}
+}
+
 func TestGitWorktreeChangesAreRefused(t *testing.T) {
 	tests := []struct {
 		command string

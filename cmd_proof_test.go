@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -308,6 +309,25 @@ func TestProofListPrintsManifest(t *testing.T) {
 	}
 }
 
+func TestGitTracksFollowsGitignore(t *testing.T) {
+	dir := t.TempDir()
+	flow := filepath.Join(dir, ".polaris", "proof", "flows", "flow.txt")
+	if gitTracks(context.Background(), dir, flow) {
+		t.Fatal("tracked outside a git checkout")
+	}
+	gitT(t, dir, "init", "-q")
+	if !gitTracks(context.Background(), dir, flow) {
+		t.Fatal("not tracked with no .gitignore")
+	}
+	// Aletheia's rule: every dot folder stays out of git.
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("/.*/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if gitTracks(context.Background(), dir, flow) {
+		t.Fatal("tracked although .gitignore keeps .polaris/ out")
+	}
+}
+
 func TestProofConfigJSON(t *testing.T) {
 	s := newProofSession(t)
 	out, err := runProofCmd(t, "", "config", "--json")
@@ -320,13 +340,15 @@ func TestProofConfigJSON(t *testing.T) {
 	}
 	state := filepath.Join(s.project, ".polaris", "state")
 	want := map[string]any{
-		"ios":          nil,
-		"flows_dir":    filepath.Join(s.project, ".polaris", "proof", "flows"),
-		"state_dir":    state,
-		"proof_dir":    s.proofDir(),
-		"baseline_dir": filepath.Join(state, "proof-baseline"),
-		"remote":       "origin",
-		"base":         "main",
+		"ios":       nil,
+		"flows_dir": filepath.Join(s.project, ".polaris", "proof", "flows"),
+		// The project here is not a git checkout.
+		"flows_tracked": false,
+		"state_dir":     state,
+		"proof_dir":     s.proofDir(),
+		"baseline_dir":  filepath.Join(state, "proof-baseline"),
+		"remote":        "origin",
+		"base":          "main",
 		// No canonical state here, so the order has no recorded base.
 		"order_base": nil,
 		// Nothing configured and no *screens.json tracked.
