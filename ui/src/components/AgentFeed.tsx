@@ -4,6 +4,7 @@ import type { ControlCommand, Session } from "~/client";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { cardKey } from "~/lib/board";
+import { DRIVER_ENDED } from "~/lib/cockpit";
 import { reviewOrderForSession } from "~/lib/reviews";
 import { ReviewBanner } from "./ReviewBanner";
 import { Tooltip } from "./Tooltip";
@@ -33,7 +34,8 @@ function AgentHeader({
   cost: number;
   // The issue the session works on, linked back to its page.
   issueKey: string | undefined;
-  onStopAll: () => void;
+  // Stops every session; undefined hides the button, as on a read-only feed.
+  onStopAll: (() => void) | undefined;
   isPending: boolean;
 }) {
   const color = statusColor(session.status);
@@ -69,14 +71,16 @@ function AgentHeader({
         >
           {formatCost(cost)}
         </span>
-        <button
-          type="button"
-          className="feed-action-btn stop-btn"
-          onClick={onStopAll}
-          disabled={isPending}
-        >
-          Stop All
-        </button>
+        {onStopAll && (
+          <button
+            type="button"
+            className="feed-action-btn stop-btn"
+            onClick={onStopAll}
+            disabled={isPending}
+          >
+            Stop All
+          </button>
+        )}
       </div>
     </header>
   );
@@ -92,19 +96,24 @@ function steerSession(sessionId: string) {
 // the issue page embeds it (`embedded`) and already has both. The input
 // steers the session as a cook; an order's agent passes `steer` and `stop`
 // to go through the loop's agent commands instead, and `placeholder` to say
-// what sending does, such as reopening a finished agent.
+// what sending does, such as reopening a finished agent. `readOnly` makes
+// the feed only a record, as for a done order: no input and no control
+// that drives the agent, with `readOnly` said in their place. The feed of a
+// done order's stage session is read-only without it.
 export function AgentFeed({
   sessionId,
   embedded = false,
   steer = steerSession(sessionId),
   stop = { action: "stop", name: sessionId },
   placeholder = "Enter instructions or critique...",
+  readOnly,
 }: {
   sessionId: string;
   embedded?: boolean;
   steer?: (prompt: string) => ControlCommand;
   stop?: ControlCommand;
   placeholder?: string;
+  readOnly?: string;
 }) {
   const { data: snapshot } = useSuspenseSnapshot();
   const initialEvents = snapshot.events_by_session[sessionId];
@@ -161,6 +170,8 @@ export function AgentFeed({
   const orderForSession = snapshot.orders.find((o) =>
     o.stages.some((s) => s.session_id === sessionId),
   );
+  // A done order's sessions have ended: their feeds are only a record.
+  const note = readOnly ?? (orderForSession?.done ? DRIVER_ENDED : undefined);
 
   function handleForceComplete() {
     if (orderForSession) {
@@ -189,7 +200,7 @@ export function AgentFeed({
         session={session}
         cost={snapshot.session_costs[sessionId] ?? session.total_cost_usd}
         issueKey={!embedded && orderForSession?.delivery ? cardKey(orderForSession) : undefined}
-        onStopAll={handleStopAll}
+        onStopAll={note === undefined ? handleStopAll : undefined}
         isPending={isControlPending}
       />
 
@@ -202,76 +213,119 @@ export function AgentFeed({
 
       {!embedded && reviewOrder && <ReviewBanner key={reviewOrder.id} order={reviewOrder} />}
 
-      <div className="input-area">
-        <div className="input-label">
-          {isSessionThinking ? (
-            <>
-              <span className="thinking-dots" role="status" aria-label="Agent is thinking">
-                <span className="thinking-dot" />
-                <span className="thinking-dot" />
-                <span className="thinking-dot" />
-              </span>
-              Thinking…
-            </>
-          ) : (
-            "Steer this agent..."
-          )}
-        </div>
-        <div className="input-row">
-          <div className="input-row-field">
-            <textarea
-              ref={textareaRef}
-              value={input}
-              onChange={(e) => {
-                setInput(e.target.value);
-                resizeTextarea();
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder={placeholder}
-              rows={1}
-              aria-label="Agent instructions"
-            />
-            <div className="input-hint">
-              <kbd>Enter</kbd>
-              <span>send</span>
-              <kbd>Shift+Enter</kbd>
-              <span>newline</span>
-            </div>
+      {note === undefined ? (
+        <SteerInput
+          isSessionThinking={isSessionThinking}
+          isControlPending={isControlPending}
+          placeholder={placeholder}
+          input={input}
+          textareaRef={textareaRef}
+          onInput={(value) => {
+            setInput(value);
+            resizeTextarea();
+          }}
+          onKeyDown={handleKeyDown}
+          onStop={handleStop}
+          onForceComplete={orderForSession ? handleForceComplete : undefined}
+          onSubmit={handleSubmit}
+        />
+      ) : (
+        <p className="input-area feed-read-only" role="note">
+          {note}
+        </p>
+      )}
+    </>
+  );
+}
+
+// SteerInput is a feed's input: the message box and the controls that drive
+// the session.
+function SteerInput({
+  isSessionThinking,
+  isControlPending,
+  placeholder,
+  input,
+  textareaRef,
+  onInput,
+  onKeyDown,
+  onStop,
+  onForceComplete,
+  onSubmit,
+}: {
+  isSessionThinking: boolean;
+  isControlPending: boolean;
+  placeholder: string;
+  input: string;
+  textareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  onInput: (value: string) => void;
+  onKeyDown: (e: React.KeyboardEvent) => void;
+  onStop: () => void;
+  // Marks the session's order complete; undefined when it has none.
+  onForceComplete: (() => void) | undefined;
+  onSubmit: () => void;
+}) {
+  return (
+    <div className="input-area">
+      <div className="input-label">
+        {isSessionThinking ? (
+          <>
+            <span className="thinking-dots" role="status" aria-label="Agent is thinking">
+              <span className="thinking-dot" />
+              <span className="thinking-dot" />
+              <span className="thinking-dot" />
+            </span>
+            Thinking…
+          </>
+        ) : (
+          "Steer this agent..."
+        )}
+      </div>
+      <div className="input-row">
+        <div className="input-row-field">
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => onInput(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder={placeholder}
+            rows={1}
+            aria-label="Agent instructions"
+          />
+          <div className="input-hint">
+            <kbd>Enter</kbd>
+            <span>send</span>
+            <kbd>Shift+Enter</kbd>
+            <span>newline</span>
           </div>
-          <div className="input-row-actions">
-            {isSessionThinking && (
+        </div>
+        <div className="input-row-actions">
+          {isSessionThinking && (
+            <button type="button" className="btn-stop" onClick={onStop} disabled={isControlPending}>
+              {isControlPending ? "Stopping…" : "Stop"}
+            </button>
+          )}
+          {onForceComplete && (
+            <Tooltip content="Marks this order as complete and notifies the scheduler">
               <button
                 type="button"
-                className="btn-stop"
-                onClick={handleStop}
+                className="btn-complete"
+                onClick={onForceComplete}
                 disabled={isControlPending}
               >
-                {isControlPending ? "Stopping…" : "Stop"}
+                {isControlPending ? "Completing…" : "Mark Complete"}
               </button>
-            )}
-            {orderForSession && (
-              <Tooltip content="Marks this order as complete and notifies the scheduler">
-                <button
-                  type="button"
-                  className="btn-complete"
-                  onClick={handleForceComplete}
-                  disabled={isControlPending}
-                >
-                  {isControlPending ? "Completing…" : "Mark Complete"}
-                </button>
-              </Tooltip>
-            )}
-            <button
-              type="button"
-              className="btn-submit"
-              onClick={handleSubmit}
-              disabled={isControlPending || !input.trim()}
-            >
-              Send
-            </button>
-          </div>
+            </Tooltip>
+          )}
+          <button
+            type="button"
+            className="btn-submit"
+            onClick={onSubmit}
+            disabled={isControlPending || !input.trim()}
+          >
+            Send
+          </button>
         </div>
       </div>
-    </>
+    </div>
   );
 }

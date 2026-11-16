@@ -20,7 +20,7 @@ vi.mock("~/client", async () => {
 
 const order = buildOrder({
   id: "ALE-12",
-  driver: { session_id: "s-driver", status: "running" },
+  driver: { session_id: "s-driver", status: "running", open: false },
   stages: [
     buildStage({ task_key: "drive", kind: "drive", status: "running", session_id: "s-driver" }),
   ],
@@ -91,6 +91,68 @@ describe("CockpitFeed", () => {
       "placeholder",
       "Send to reopen student-1",
     );
+  });
+
+  it("keeps steering the driver while it waits in review", () => {
+    const inReview = buildOrder({
+      ...order,
+      status: "in_review",
+      driver: { session_id: "s-driver", status: "done", open: true },
+      stages: [
+        buildStage({
+          task_key: "drive",
+          kind: "drive",
+          status: "completed",
+          session_id: "s-driver",
+        }),
+      ],
+    });
+    mockSnapshot = buildSnapshot({
+      orders: [inReview],
+      sessions: [buildSession({ id: "s-driver", display_name: "driver", status: "exited" })],
+    });
+    render(<CockpitFeed order={inReview} selected="driver" onSelect={vi.fn()} />);
+    send("Rename the label to Zoom");
+    expect(mockMutate).toHaveBeenCalledWith({
+      action: "steer",
+      target: "s-driver",
+      prompt: "Rename the label to Zoom",
+    });
+  });
+
+  it("makes a done order's feed read-only", () => {
+    const done = buildOrder({
+      ...order,
+      status: "completed",
+      done: true,
+      driver: { session_id: "s-driver", status: "done", open: false },
+      stages: [
+        buildStage({
+          task_key: "drive",
+          kind: "drive",
+          status: "completed",
+          session_id: "s-driver",
+        }),
+      ],
+    });
+    mockSnapshot = buildSnapshot({
+      orders: [done],
+      sessions: [
+        buildSession({ id: "s-driver", display_name: "driver", status: "exited" }),
+        buildSession({ id: "s-tutor", display_name: "tutor", status: "exited" }),
+      ],
+    });
+    render(<Harness shown={done} />);
+    expect(screen.getByRole("note")).toHaveTextContent("Order done: the driver session has ended.");
+    expect(screen.queryByLabelText("Agent instructions")).not.toBeInTheDocument();
+    for (const name of ["Send", "Stop All", "Stop", "Mark Complete"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    // An agent's feed is read-only too.
+    fireEvent.change(screen.getByLabelText("Steer target"), { target: { value: "tutor-1" } });
+    expect(screen.getByRole("note")).toHaveTextContent("Order done: the driver session has ended.");
+    expect(screen.queryByLabelText("Agent instructions")).not.toBeInTheDocument();
+    expect(mockMutate).not.toHaveBeenCalled();
   });
 
   it("says so when the chosen agent has no session yet", () => {

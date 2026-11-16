@@ -86,10 +86,12 @@ func (l *Loop) applyStageResult(ctx context.Context, result StageResult) error {
 	}
 	l.trackCookCompleted(cook, result)
 	delete(l.cooks.activeCooksByOrder, cook.orderID)
-	if err := l.handleCompletion(ctx, cook, result.Status, string(result.Status)); err != nil {
-		return l.failCompletion(ctx, cook, err)
+	err := l.handleCompletion(ctx, cook, result.Status, string(result.Status))
+	if err != nil {
+		err = l.failCompletion(ctx, cook, err)
 	}
-	return nil
+	l.keepOrEndDriver(cook)
+	return err
 }
 
 // holdForOrderBranchWriter holds the result of a stage that finished in the

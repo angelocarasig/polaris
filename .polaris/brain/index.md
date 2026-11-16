@@ -41,6 +41,7 @@
 - [[codebase/delivery-e2e-ios]]
 - [[codebase/delivery-e2e-local]]
 - [[codebase/driver-pipeline-gate]]
+- [[codebase/drivers-stay-open-in-review]]
 - [[codebase/failed-target-auto-repair-for-requeued-orders]]
 - [[codebase/fixture-directories]]
 - [[codebase/ios-simulator-capacity]]

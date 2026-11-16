@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { ControlCommand, Order } from "~/client";
 import { currentStage } from "~/lib/board";
-import { DRIVER, driverSessionId } from "~/lib/cockpit";
+import { DRIVER, DRIVER_ENDED, driverSessionId } from "~/lib/cockpit";
 import { stageName } from "~/lib/stages";
 import { AgentFeed } from "../AgentFeed";
 
@@ -30,7 +30,8 @@ function target(order: Order, selected: string): Target {
 }
 
 // CockpitFeed is the issue page's feed: the driver's by default, or any of
-// the order's agents', with the input steering whichever is shown.
+// the order's agents', with the input steering whichever is shown. A done
+// order's feed is read-only: its driver session has ended.
 export function CockpitFeed({
   order,
   selected,
@@ -56,7 +57,7 @@ export function CockpitFeed({
         <span>{title}</span>
         <span className="cockpit-feed-tools">
           <label className="cockpit-select">
-            <span className="cockpit-select-label">Steer</span>
+            <span className="cockpit-select-label">{order.done ? "Feed" : "Steer"}</span>
             <select
               aria-label="Steer target"
               value={selected}
@@ -82,6 +83,7 @@ export function CockpitFeed({
             steer={steer}
             stop={stop}
             placeholder={placeholder}
+            readOnly={order.done ? DRIVER_ENDED : undefined}
           />
         </div>
       ) : (

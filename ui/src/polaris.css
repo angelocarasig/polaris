@@ -1556,6 +1556,14 @@ foreignObject.node.node-clickable .tree-node-card:active {
   z-index: 30;
 }
 
+/* A done order's feed: a note where the input was. */
+.feed-read-only {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+
 .input-label {
   display: flex;
   align-items: center;

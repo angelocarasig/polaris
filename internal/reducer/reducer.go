@@ -67,6 +67,10 @@ var reduceHandlers = map[ingest.EventType]reduceHandler{
 	ingest.EventAgentReopened:          reduceAgentReopened,
 	ingest.EventAgentDiscarded:         reduceAgentEvent,
 	ingest.EventDriverReady:            reduceDriverReady,
+	ingest.EventDriverParked:           reduceDriverParked,
+	ingest.EventDriverEnded:            reduceDriverEnded,
+	ingest.EventReviewSteered:          reduceReviewSteered,
+	ingest.EventIssueDoneExternal:      reduceIssueDoneExternal,
 	ingest.EventSimCapacitySet:         reduceSimCapacitySet,
 	ingest.EventSimRequested:           reduceSimRequested,
 	ingest.EventSimCloned:              reduceSimLeaseEvent,
@@ -235,6 +239,11 @@ func reduceDispatchCompleted(current state.State, event ingest.StateEvent) (stat
 	}
 
 	order.Stages[payload.StageIndex] = stage
+	// The driver kept open in review took this stage: it is running a new
+	// round, not ready until it says so again.
+	if driver := order.Driver; driver != nil && payload.SessionID != "" && driver.SessionID == payload.SessionID {
+		order.Driver = &state.DriverNode{SessionID: driver.SessionID, Status: state.AgentRunning}
+	}
 	next.Orders[payload.OrderID] = order
 	next.LastEventID = strconv.FormatUint(uint64(event.ID), 10)
 	return next, nil, nil

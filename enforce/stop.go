@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/angelocarasig/polaris/agent"
@@ -66,24 +65,26 @@ func (h Hook) runStop(r io.Reader, w io.Writer) error {
 	return nil
 }
 
-// driverNotReady reports whether this session is the running drive stage
+// driverNotReady reports whether this session runs a running drive stage
 // of order and has not recorded `polaris order ready`. An earlier round's
-// driver being done says nothing about this session.
+// driver being done says nothing about this session. The stage is found by
+// session rather than POLARIS_STAGE_INDEX: a driver kept open in review
+// runs the order's later drive stages in the session it started with.
 func (h Hook) driverNotReady(order state.OrderNode) bool {
-	index, err := strconv.Atoi(strings.TrimSpace(h.Getenv("POLARIS_STAGE_INDEX")))
 	sessionID := strings.TrimSpace(h.Getenv("POLARIS_SESSION_ID"))
-	if err != nil || sessionID == "" || index < 0 || index >= len(order.Stages) {
+	if sessionID == "" {
 		return false
 	}
-	stage := order.Stages[index]
-	if stage.Kind != state.StageKindDrive || stage.Status != state.StageRunning {
-		return false
+	running := false
+	for _, stage := range order.Stages {
+		if stage.Kind != state.StageKindDrive || stage.Status != state.StageRunning {
+			continue
+		}
+		for _, attempt := range stage.Attempts {
+			running = running || attempt.SessionID == sessionID
+		}
 	}
-	ran := false
-	for _, attempt := range stage.Attempts {
-		ran = ran || attempt.SessionID == sessionID
-	}
-	if !ran {
+	if !running {
 		return false
 	}
 	return order.Driver == nil || order.Driver.Status != state.AgentDone || order.Driver.SessionID != sessionID

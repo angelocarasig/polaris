@@ -203,4 +203,52 @@ describe("AgentRoster", () => {
       within(row("gather-1")).queryByRole("button", { name: "Stop gather-1" }),
     ).not.toBeInTheDocument();
   });
+
+  it("says the driver waits in review while its session is kept open", () => {
+    const inReview = buildOrder({
+      ...order,
+      status: "in_review",
+      driver: { session_id: "s-driver", status: "done", open: true },
+      stages: [buildStage({ status: "completed", session_id: "s-driver" })],
+    });
+    render(
+      <AgentRoster
+        order={inReview}
+        sessions={sessions}
+        selected="driver"
+        onSelect={vi.fn()}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    expect(within(row("driver")).getByText("waiting in review")).toBeInTheDocument();
+    expect(row("driver")).toHaveClass("roster-tone-blocked");
+  });
+
+  it("offers no control that drives a done order's agents", () => {
+    const done = buildOrder({
+      ...order,
+      status: "cancelled",
+      done: true,
+      driver: { session_id: "s-driver", status: "done", open: false },
+    });
+    render(
+      <AgentRoster
+        order={done}
+        sessions={sessions}
+        selected="driver"
+        onSelect={vi.fn()}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    expect(
+      within(row("driver")).getByText("Order done: the driver session has ended."),
+    ).toBeInTheDocument();
+    expect(
+      within(row("student-1")).queryByRole("button", { name: "Stop student-1" }),
+    ).not.toBeInTheDocument();
+    // Reading stays: the feed, brief and report.
+    expect(
+      within(row("student-1")).getByRole("button", { name: "Feed of student-1" }),
+    ).toBeInTheDocument();
+  });
 });

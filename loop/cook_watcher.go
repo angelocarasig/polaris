@@ -20,11 +20,16 @@ func (l *Loop) startSessionWatcher(ctx context.Context, cook *cookHandle, isBoot
 
 	l.watcherWG.Add(1)
 	l.watcherCount.Add(1)
-	go func(sessionID string, handle *cookHandle, watcherCtx context.Context) {
+	cook.released = make(chan struct{})
+	go func(sessionID string, handle *cookHandle, released <-chan struct{}, watcherCtx context.Context) {
 		defer l.watcherWG.Done()
 		defer l.watcherCount.Add(-1)
 
 		select {
+		case <-released:
+			// Its stage is done and the session kept open for review; the
+			// loop watches it from here.
+			return
 		case <-handle.session.Done():
 		case <-l.detaching:
 			if loopruntime.Detachable(handle.session) {
@@ -47,7 +52,7 @@ func (l *Loop) startSessionWatcher(ctx context.Context, cook *cookHandle, isBoot
 			CompletedAt:  l.deps.Now(),
 		}
 		l.enqueueCompletion(watcherCtx, result)
-	}(cook.session.ID(), cook, ctx)
+	}(cook.session.ID(), cook, cook.released, ctx)
 }
 
 func stageResultFromOutcome(outcome loopruntime.SessionOutcome) StageResultStatus {

@@ -54,6 +54,10 @@ type AgentRef struct {
 type DriverNode struct {
 	SessionID string      `json:"session_id"`
 	Status    AgentStatus `json:"status"`
+	// Open says the session is kept running, idle, after order ready: a
+	// steer reaches it while the order is in review. It closes when the
+	// order is done or the session ends.
+	Open bool `json:"open"`
 }
 
 // AgentNode is one role agent an order runs, such as a teacher, student or

@@ -177,13 +177,15 @@ func (l *Loop) cancelSupersededCook(orderID string, cook *cookHandle) error {
 	return nil
 }
 
-// stopOrderCook kills the order's live cook, if it has one. The order is
-// already terminal, so the cook's result is recorded as cancelled and its
-// stage stays as the reducer left it.
+// stopOrderCook kills the order's live cook, if it has one, and ends its
+// driver kept open for review. The order is already terminal, so the cook's
+// result is recorded as cancelled and its stage stays as the reducer left
+// it.
 func (l *Loop) stopOrderCook(orderID, reason string) {
 	if cook, ok := l.cooks.activeCooksByOrder[orderID]; ok {
 		l.cancelCook(orderID, cook, reason)
 	}
+	l.endReviewDriver(orderID, reason)
 }
 
 // cancelCook force-kills a cook, records it as cancelled, forgets it and

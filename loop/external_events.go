@@ -62,8 +62,8 @@ const (
 // any event that no longer applies, so a repeated observation changes
 // nothing.
 //
-// A merged or closed PR and a cancelled issue end the order and decide
-// alone. Otherwise a draft flag change is reported, and an order in review
+// A merged or closed PR, a cancelled issue, and an issue done while the
+// order is in review with no PR end the order and decide alone. Otherwise a draft flag change is reported, and an order in review
 // may be approved or sent back for rework.
 func externalEvents(order state.OrderNode, obs ExternalObservation, runMode state.RunMode) []externalEvent {
 	delivery := order.Delivery
@@ -93,6 +93,13 @@ func externalEvents(order state.OrderNode, obs ExternalObservation, runMode stat
 	issue := observedIssue(delivery, obs.Issue)
 	if issue != nil && issue.State == tracker.IssueCancelled {
 		return []externalEvent{{Type: ingest.EventIssueCancelledExternal, Payload: reducer.IssueCancelledExternalPayload{
+			OrderID: order.OrderID,
+		}}}
+	}
+	// With no PR to merge, an issue marked done is the only way an order
+	// in review finishes, as a held order's does.
+	if issue != nil && issue.State == tracker.IssueDone && order.Status == state.OrderInReview && delivery.PRNumber <= 0 {
+		return []externalEvent{{Type: ingest.EventIssueDoneExternal, Payload: reducer.IssueDoneExternalPayload{
 			OrderID: order.OrderID,
 		}}}
 	}

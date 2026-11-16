@@ -91,17 +91,14 @@ function useReviewActions(order: ReviewOrder) {
 }
 
 // availability mirrors the loop's checks, so a button is only live when the
-// loop would accept it: approve and rework move the tracker issue, rework
-// also comments on the PR, and close needs an issue or a PR to close.
+// loop would accept it: approve moves the tracker issue, rework comments on
+// the PR and moves the issue (with no PR, as when it is held, the comment
+// goes to the driver as a steer instead), and close needs an issue or a PR
+// to close.
 function availability(order: ReviewOrder) {
   const hasIssue = order.delivery.issue !== undefined;
   const hasPR = order.delivery.pr !== undefined;
-  let rework: string | null = null;
-  if (!hasIssue) {
-    rework = "No tracker issue to send back";
-  } else if (!hasPR) {
-    rework = "No PR to comment on";
-  }
+  const rework = hasPR && !hasIssue ? "No tracker issue to send back" : null;
   let approve: string | null = null;
   if (!hasIssue) {
     approve = "No tracker issue to move to Merging";

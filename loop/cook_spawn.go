@@ -57,6 +57,12 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 	if skillName := strings.TrimSpace(stage.Skill); skillName != "" {
 		l.ensureSkillFresh(skillName)
 	}
+	drive := l.isDriveStage(stage)
+	if drive {
+		if resumed, err := l.resumeReviewDriver(ctx, cand, stage, order, opts); resumed || err != nil {
+			return err
+		}
+	}
 
 	// A loop-control order runs in the main checkout with no worktree, so
 	// what it writes reaches the loop at once. Every other order is a
@@ -100,11 +106,12 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 		RetryCount:           opts.attempt,
 		EnvVars:              l.cookSessionEnv(cand, stage),
 	}
-	if l.isDriveStage(stage) {
+	if drive {
 		req.Provider, req.Model, req.ReasoningLevel = "claude", driveModel, driveEffort
 		// The driver directs agents and writes no source; the enforcement
 		// hooks read its role from here.
 		req.EnvVars["POLARIS_ROLE"] = driverRole
+		req = l.resumedDriverRequest(cand.OrderID, req)
 	}
 	attemptID := dispatchAttemptID(cand.OrderID, cand.StageIndex, opts.attempt)
 	l.emitEvent(ingest.EventDispatchRequested, map[string]any{
@@ -156,6 +163,9 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 	l.trackCookStarted(cook)
 	l.cooks.activeCooksByOrder[cand.OrderID] = cook
 	l.startSessionWatcher(ctx, cook, false)
+	if drive {
+		l.takeDriverSteer(cand.OrderID, session.ID())
+	}
 
 	// Emit V2 canonical state events for dispatch.
 	l.emitEvent(ingest.EventDispatchCompleted, map[string]any{

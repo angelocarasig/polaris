@@ -4,6 +4,7 @@ import type { HandoverFile, Order, Session } from "~/client";
 import { useNow } from "~/lib/clock";
 import {
   DRIVER,
+  DRIVER_ENDED,
   agentFile,
   agoLabel,
   driverStatus,
@@ -138,7 +139,7 @@ function AgentRow({ node, props }: { node: RosterNode; props: RosterProps }) {
               Report
             </button>
           ) : null}
-          {isLiveAgent(agent) ? (
+          {isLiveAgent(agent) && !order.done ? (
             <button
               type="button"
               className="roster-btn roster-btn-stop"
@@ -176,6 +177,7 @@ function DriverRow({
           <span className="roster-id">driver</span>
           <span className="roster-status">{status}</span>
         </div>
+        {order.done ? <p className="roster-action">{DRIVER_ENDED}</p> : null}
         <div className="roster-actions">
           <button
             type="button"

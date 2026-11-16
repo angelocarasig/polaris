@@ -17,7 +17,9 @@ import (
 //
 // cmd.Value, when set, is the review round the reviewer was looking at, so a
 // click on a page that predates a new round can't decide that round.
-// cmd.Prompt is the rework comment.
+// cmd.Prompt is the rework comment. A rework of an order with no PR, such
+// as a held one, steers its driver with the comment instead (steerInReview),
+// and a close ends the driver kept open for review.
 func (l *Loop) controlReviewAction(cmd ControlCommand, action state.ReviewAction) error {
 	orderID := strings.TrimSpace(cmd.OrderID)
 	if orderID == "" {
@@ -65,11 +67,13 @@ func (l *Loop) controlReviewAction(cmd ControlCommand, action state.ReviewAction
 		if comment == "" {
 			return fmt.Errorf("review rework: comment empty")
 		}
+		// With no PR to comment on, as when it is held, the comment goes
+		// to the driver as a steer.
+		if delivery.PRNumber <= 0 {
+			return l.steerInReview(order, comment)
+		}
 		if !hasTracker {
 			return fmt.Errorf("order %q has no tracker issue to send back", orderID)
-		}
-		if delivery.PRNumber <= 0 {
-			return fmt.Errorf("order %q has no PR to comment on", orderID)
 		}
 	case state.ReviewActionClose:
 		if !hasTracker && delivery.PRNumber <= 0 {
@@ -83,6 +87,9 @@ func (l *Loop) controlReviewAction(cmd ControlCommand, action state.ReviewAction
 		Comment: comment,
 	}); err != nil {
 		return err
+	}
+	if action == state.ReviewActionClose {
+		l.endReviewDriver(orderID, "order closed in review")
 	}
 	return l.writeProjectionState()
 }

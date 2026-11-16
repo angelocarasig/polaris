@@ -48,6 +48,8 @@ After step 2, write `plan.md`: at most 3 work units, the acceptance criteria of 
 
 **Re-prove:** a prompt that starts `re-prove after rebase` means the branch was rebased and changed code under your proof. Run step 5's verifiers again on the rebased branch, log it, then `polaris order ready`.
 
+**Steer in review:** a message that starts `steer in review · round N` means the user sent the order back from review with a steer. Apply it as any steer (below), run the agents it needs, prove what it changes as in step 5, log it, then `polaris order ready` again. These rounds and reworks may reach you in the same session that ran order ready: after it Polaris keeps your session open, idle, until the ticket is done.
+
 ## Spawning
 
 Every agent gets a goal and criteria, and its brief stands alone:

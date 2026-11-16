@@ -132,6 +132,10 @@ type Order struct {
 	Rationale string   `json:"rationale,omitempty"`
 	Stages    []Stage  `json:"stages"`
 	Status    string   `json:"status"`
+	// Done says the order is completed or cancelled: its tracker issue is
+	// done or cancelled, or it was closed. Its driver session has ended, and
+	// nothing steers it or its agents.
+	Done bool `json:"done"`
 	// CompletedAt is when a finished (completed, failed or cancelled) order
 	// ended: the latest CompletedAt of its stages. Zero while the order is
 	// open, or when no stage recorded an end.
@@ -153,6 +157,9 @@ type DriverView struct {
 	SessionID string `json:"session_id"`
 	// Status is queued, running, blocked, done, failed or stopped.
 	Status string `json:"status"`
+	// Open says the driver's session is kept running, idle, while the order
+	// is in review: a steer reaches it and starts a new review round.
+	Open bool `json:"open"`
 }
 
 // HandoverFile is one handover document of an order. Kind is plan, brief

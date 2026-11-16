@@ -206,9 +206,24 @@ describe("ReviewHeader", () => {
 
     expect(screen.getByText("No tracker issue")).toBeInTheDocument();
     expect(screen.getByText("Not opened")).toBeInTheDocument();
-    for (const name of ["Approve", "Request changes", "Close"]) {
+    for (const name of ["Approve", "Close"]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
+    // With no PR, the comment goes to the driver.
+    expect(screen.getByRole("button", { name: "Request changes" })).toBeEnabled();
+  });
+
+  it("sends changes on a held order to its driver", () => {
+    render(<ReviewHeader order={reviewOrder({ pr: undefined, hold_pr: true })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
+    fireEvent.change(screen.getByPlaceholderText("What needs to change?"), {
+      target: { value: "Zoom past 400% too" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send for rework" }));
+    expect(mockMutate).toHaveBeenCalledWith(
+      { action: "review-rework", order_id: "o-1", value: "1", prompt: "Zoom past 400% too" },
+      expect.anything(),
+    );
   });
 
   it("offers a retry when publishing failed", () => {

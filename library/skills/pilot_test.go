@@ -249,6 +249,8 @@ func TestPilotContract(t *testing.T) {
 			`"$S/sim.sh" up`, "polaris sim acquire --wait", "Never clone, boot, change or delete simulators yourself",
 			"axe describe-ui --agent --view navigation", "--snapshot-id", "Never `sleep` in agent mode",
 			"`polaris proof map path <screen>`", "`polaris proof map check`",
+			"**Capture only what the change touches.**", "never the whole app", "the project's committed baseline of those screens",
+			"Hold the simulator only while you drive it",
 			"**A UI change updates the feature map.**", "Never weaken a journey to make it pass",
 			"**A map with no start gets one.**", `"start": "<screen id>"`,
 			`"$S/a11y.sh" <screen>`, "playwright-cli", "getByRole", "--kind video", "--kind screenshot",

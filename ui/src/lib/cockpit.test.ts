@@ -48,7 +48,7 @@ describe("driverStatus", () => {
 
   it("follows the running drive stage, not the last driver's word", () => {
     const order = buildOrder({
-      driver: { session_id: "old", status: "done" },
+      driver: { session_id: "old", status: "done", open: false },
       stages: [buildStage({ status: "running", session_id: "new" })],
     });
     expect(driverStatus(order)).toBe("running");
@@ -56,10 +56,20 @@ describe("driverStatus", () => {
 
   it("is what the driver said once no stage runs", () => {
     const order = buildOrder({
-      driver: { session_id: "d", status: "done" },
+      driver: { session_id: "d", status: "done", open: false },
       stages: [buildStage({ status: "completed", session_id: "d" })],
     });
     expect(driverStatus(order)).toBe("done");
+  });
+
+  it("is waiting in review while its session is kept open", () => {
+    const order = buildOrder({
+      status: "in_review",
+      driver: { session_id: "d", status: "done", open: true },
+      stages: [buildStage({ status: "completed", session_id: "d" })],
+    });
+    expect(driverStatus(order)).toBe("waiting in review");
+    expect(rosterTone(driverStatus(order))).toBe("blocked");
   });
 });
 

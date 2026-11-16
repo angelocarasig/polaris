@@ -109,6 +109,8 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 			adoptedTargets:     map[string]string{},
 			adoptedSessions:    []string{},
 			heldCompletions:    map[string]StageResult{},
+			reviewDrivers:      map[string]*cookHandle{},
+			driverSteers:       map[string]*driverSteer{},
 		},
 		cmds: cmdProcessor{
 			processedIDs: map[string]struct{}{},
@@ -598,6 +600,7 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 	if err := l.drainEffects(ctx); err != nil {
 		return false, err
 	}
+	l.endFinishedReviewDrivers()
 	if err := l.failIdleHeldWriters(ctx); err != nil {
 		return false, err
 	}

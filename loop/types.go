@@ -172,6 +172,9 @@ type cookHandle struct {
 	startedAt         time.Time
 	displayName       string // stable kitchen name, preserved across retries
 	dispatchedRuntime string // actual runtime used (may differ from stage.Runtime after fallback)
+	// released, closed, stops the session's watcher without a result: the
+	// session outlives its stage as a driver kept open for review.
+	released chan struct{}
 }
 
 type WorktreeManager interface {

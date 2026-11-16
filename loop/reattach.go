@@ -13,7 +13,8 @@ import (
 // reattachSessions follows again, at startup, the sessions canonical state
 // says an earlier loop was running, where they outlived it: each runs under
 // a session host. A running stage's session becomes its order's active cook
-// again, keeping its stage attempt; a running agent's becomes its handle.
+// again, keeping its stage attempt; a running agent's becomes its handle;
+// a driver kept open for review becomes its order's review driver.
 // A session that finished while the loop was down completes through the
 // normal path once its output is read. Sessions with no host left are left
 // to the rest of reconcile, as before.
@@ -24,9 +25,12 @@ func (l *Loop) reattachSessions(ctx context.Context) {
 	}
 	for _, order := range canonicalOrdersBySequence(l.canonical) {
 		if order.Status.IsTerminal() {
+			// A done order's driver still open is reattached to be ended.
+			l.reattachReviewDriver(ctx, reattacher, order)
 			continue
 		}
 		l.reattachCook(ctx, reattacher, order)
+		l.reattachReviewDriver(ctx, reattacher, order)
 		for _, agent := range order.Agents {
 			if agent.Status != state.AgentRunning && agent.Status != state.AgentBlocked || agent.SessionID == "" {
 				continue
@@ -127,6 +131,9 @@ func (l *Loop) detachSessions() []loopruntime.SessionHandle {
 		if cook != nil && cook.session != nil {
 			running = append(running, cook.session)
 		}
+	}
+	for _, parked := range l.cooks.reviewDrivers {
+		running = append(running, parked.session)
 	}
 	for _, handle := range l.agents.handles {
 		running = append(running, handle.session)

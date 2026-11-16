@@ -106,14 +106,20 @@ func driverHook(t *testing.T, driver *state.DriverNode, stageStatus state.StageL
 // TestStopHookKeepsTheDriverWorkingUntilOrderReady blocks a driver's stop
 // until `polaris order ready` has been recorded for its own session,
 // telling it what is left; an earlier round's driver being done does not
-// count.
+// count. A driver kept open in review runs a later drive stage than its
+// POLARIS_STAGE_INDEX names, and is held to it all the same.
 func TestStopHookKeepsTheDriverWorkingUntilOrderReady(t *testing.T) {
-	for name, driver := range map[string]*state.DriverNode{
-		"no driver recorded":      nil,
-		"an earlier round's done": {SessionID: "s-old", Status: state.AgentDone},
+	for name, tt := range map[string]struct {
+		driver *state.DriverNode
+		env    map[string]string
+	}{
+		"no driver recorded":      {nil, nil},
+		"an earlier round's done": {&state.DriverNode{SessionID: "s-old", Status: state.AgentDone}, nil},
+		"a driver kept open in review on its next round": {&state.DriverNode{SessionID: "s-drive", Status: state.AgentRunning},
+			map[string]string{"POLARIS_STAGE_INDEX": "0"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			out := runHook(t, driverHook(t, driver, state.StageRunning, nil), EventStop, `{"stop_hook_active":false}`)
+			out := runHook(t, driverHook(t, tt.driver, state.StageRunning, tt.env), EventStop, `{"stop_hook_active":false}`)
 			var got stopOutput
 			if err := json.Unmarshal([]byte(out), &got); err != nil || got.Decision != "block" {
 				t.Fatalf("output = %q, want a block", out)
@@ -141,7 +147,6 @@ func TestStopHookLetsTheDriverGo(t *testing.T) {
 	}{
 		{"order ready", ready, state.StageRunning, nil, `{"stop_hook_active":false}`},
 		{"already continuing", nil, state.StageRunning, nil, `{"stop_hook_active":true}`},
-		{"a work stage", nil, state.StageRunning, map[string]string{"POLARIS_STAGE_INDEX": "0"}, `{"stop_hook_active":false}`},
 		{"another session", nil, state.StageRunning, map[string]string{"POLARIS_SESSION_ID": "s-other"}, `{"stop_hook_active":false}`},
 		{"stage not running", nil, state.StageFailed, nil, `{"stop_hook_active":false}`},
 	}

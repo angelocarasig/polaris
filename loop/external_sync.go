@@ -451,6 +451,8 @@ func (l *Loop) applyExternalPoll(result externalPoll) error {
 			switch ev.Type {
 			case ingest.EventPRClosed, ingest.EventIssueCancelledExternal:
 				l.stopOrderCook(obs.OrderID, "order cancelled outside Polaris, stopping cook")
+			case ingest.EventIssueDoneExternal:
+				l.stopOrderCook(obs.OrderID, "issue done outside Polaris, stopping the order's sessions")
 			case ingest.EventPRMerged:
 				// The order's land session may still be running. Its work is
 				// done once the PR merged, and delete_branch is about to

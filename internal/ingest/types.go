@@ -130,6 +130,18 @@ const (
 	// EventDriverReady records `polaris order ready`: the driver session
 	// named finished the order, so its drive stage completes when it ends.
 	EventDriverReady EventType = "driver_ready"
+	// EventDriverParked records that the ready driver's session is kept
+	// open, idle, while its order is in review; EventDriverEnded that it
+	// ended.
+	EventDriverParked EventType = "driver_parked"
+	EventDriverEnded  EventType = "driver_ended"
+	// EventReviewSteered records a steer to the driver of an order in
+	// review: the order goes back to work in a new review round, with no PR
+	// comment or tracker Rework needed.
+	EventReviewSteered EventType = "review_steered"
+	// EventIssueDoneExternal records that the tracker issue of an order in
+	// review with no PR was marked done outside Polaris.
+	EventIssueDoneExternal EventType = "issue_done_external"
 
 	// Simulator events follow the leases on clones of the golden simulator,
 	// shared by every order. EventSimCapacitySet records [proof.ios]
@@ -197,6 +209,10 @@ var allEventTypes = []EventType{
 	EventAgentReopened,
 	EventAgentDiscarded,
 	EventDriverReady,
+	EventDriverParked,
+	EventDriverEnded,
+	EventReviewSteered,
+	EventIssueDoneExternal,
 	EventSimCapacitySet,
 	EventSimRequested,
 	EventSimCloned,

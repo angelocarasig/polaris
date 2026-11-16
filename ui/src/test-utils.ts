@@ -91,6 +91,7 @@ export function buildOrder(overrides?: Partial<Order>): Order {
     agents: [],
     handover: [],
     status: "active",
+    done: false,
     ...overrides,
   };
 }

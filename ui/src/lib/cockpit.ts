@@ -13,13 +13,21 @@ export function driverSessionId(order: Order): string | undefined {
   return order.driver?.session_id || agentSessionId(order);
 }
 
+// WAITING_IN_REVIEW is the status of a driver whose session is kept open,
+// idle, while its order is in review: a steer still reaches it.
+export const WAITING_IN_REVIEW = "waiting in review";
+
 // driverStatus is how the driver stands: its live stage's status while one runs,
-// else what it said when it finished (order.driver is only set then), else
-// how its last stage ended. "not started" before any stage ran.
+// else waiting in review while its session is kept open, else what it said
+// when it finished (order.driver is only set then), else how its last stage
+// ended. "not started" before any stage ran.
 export function driverStatus(order: Order): string {
   const live = order.stages.find((stage) => isLiveStageStatus(stage.status));
   if (live) {
     return live.status;
+  }
+  if (order.driver?.open && !order.done) {
+    return WAITING_IN_REVIEW;
   }
   if (order.driver) {
     return order.driver.status;
@@ -47,7 +55,12 @@ const ROSTER_TONE: Record<string, RosterTone> = {
   skipped: "stopped",
   cancelled: "stopped",
   "not started": "queued",
+  [WAITING_IN_REVIEW]: "blocked",
 };
+
+// DRIVER_ENDED is what the issue page says in place of the controls of a
+// done order's driver and agents.
+export const DRIVER_ENDED = "Order done: the driver session has ended.";
 
 // rosterTone is the tint of a row with an agent's or the driver's status;
 // a status it does not know reads as queued.

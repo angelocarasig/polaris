@@ -23,6 +23,12 @@ func (l *Loop) killCook(name string) error {
 			return cook.session.ForceKill()
 		}
 	}
+	for orderID, parked := range l.cooks.reviewDrivers {
+		if parked.worktreeName == name || parked.session.ID() == name {
+			l.endReviewDriver(orderID, "review driver killed")
+			return nil
+		}
+	}
 	return fmt.Errorf("session not found")
 }
 
@@ -61,6 +67,10 @@ func (l *Loop) steer(target string, prompt string) error {
 	// An order ID steers the order's running stage: its driver.
 	if cook, ok := l.cooks.activeCooksByOrder[target]; ok && cook.session != nil {
 		return l.steerCook(cook, prompt)
+	}
+	// With no stage running, the order's driver: open in review, or ended.
+	if handled, err := l.steerOrderDriver(target, prompt); handled {
+		return err
 	}
 	return errors.New("session not found")
 }

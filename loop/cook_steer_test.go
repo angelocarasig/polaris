@@ -38,6 +38,8 @@ type mockController struct {
 	lastSentMessage string
 	// busy makes Idle report a turn in progress.
 	busy bool
+	// turnOnSend makes a sent message start a turn, as Claude's does.
+	turnOnSend bool
 }
 
 func (c *mockController) Steerable() bool { return c.steerable }
@@ -60,6 +62,9 @@ func (c *mockController) SendMessage(_ context.Context, prompt string) error {
 	defer c.mu.Unlock()
 	c.sendCalls++
 	c.lastSentMessage = prompt
+	if c.turnOnSend && c.sendMessageErr == nil {
+		c.busy = true
+	}
 	return c.sendMessageErr
 }
 

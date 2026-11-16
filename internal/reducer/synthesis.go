@@ -25,6 +25,14 @@ const extraPromptMaxRunes = 1000
 // keep the prompt within extraPromptMaxRunes. order must have Delivery.
 func SynthesizeRework(order state.OrderNode, summary string) []state.StageNode {
 	round := order.Delivery.ReviewRound + 1
+	return synthesizeRound(order, reworkPrompt(round, order.Delivery.PRNumber, order.Delivery.ReviewRequestedAt, summary))
+}
+
+// synthesizeRound returns the order's stages followed by its rework source
+// stage for the next review round, with extraPrompt, then a fresh clone of
+// each proof task.
+func synthesizeRound(order state.OrderNode, extraPrompt string) []state.StageNode {
+	round := order.Delivery.ReviewRound + 1
 	stages := cloneStageNodes(order.Stages)
 	if source, ok := reworkSource(order.Stages); ok {
 		stages = appendStage(stages, state.StageNode{
@@ -34,7 +42,7 @@ func SynthesizeRework(order state.OrderNode, summary string) []state.StageNode {
 			Provider:    source.Provider,
 			Model:       source.Model,
 			Runtime:     source.Runtime,
-			ExtraPrompt: reworkPrompt(round, order.Delivery.PRNumber, order.Delivery.ReviewRequestedAt, summary),
+			ExtraPrompt: extraPrompt,
 			ReviewRound: round,
 		})
 	}

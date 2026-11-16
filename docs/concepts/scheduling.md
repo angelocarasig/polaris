@@ -126,6 +126,8 @@ When an order's last stage finishes, Polaris publishes the PR body, attaches the
 - **Request changes** (`rework`): Polaris adds a stage for the review round that addresses the PR comments on the same branch: a new `drive` stage for a drive order, whose driver turns the comments into requirements, or a new run of the order's first work stage otherwise. The proof stages run again, then the PR returns to review.
 - **Close**: Polaris closes the PR and cancels the order.
 
+A drive order's driver stays open, idle, while the order is in review. Steering it from the issue page sends the order back to work in a new review round, run by that same session with its whole conversation; no PR comment is needed, so this works for a held order too, and Request changes on an order with no PR does the same. The driver runs `polaris order ready` again to return the order to review. A rework or a re-prove runs in the open driver as well. Polaris ends the driver once the order is done; an order already in review whose driver ended resumes the driver's conversation in a new session when steered. A held order with no PR finishes when you mark its issue done.
+
 The `drive`, `land` and `resolve` skills have a `stage_kind` instead of a `schedule:` field, so the scheduler doesn't see them as task types. Polaris adds `land` and `resolve` itself; `drive` is the one stage the shared `schedule` skill writes.
 
 ### When `main` moves
