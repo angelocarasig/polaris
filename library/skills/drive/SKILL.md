@@ -46,7 +46,14 @@ After step 2, write `plan.md`: at most 3 work units, the acceptance criteria of 
 
 **Rework:** a prompt that starts `rework round N` means the reviewer asked for changes. Read every comment and unresolved review thread on the PR (`gh pr view` with `GH_REPO`), turn each into a requirement in `plan.md`, log that, and enter at step 3.
 
-**Re-prove:** a prompt that starts `re-prove after rebase` means the branch was rebased and changed code under your proof. Run step 5's verifiers again on the rebased branch, log it, then `polaris order ready`.
+**Re-prove:** a prompt that starts `re-prove after rebase` means the branch was rebased and changed code under your proof. Re-prove only what the rebase changed under it, never the whole of step 5 again:
+
+- **What came in:** `git diff --name-only <old base> <new base>` (the prompt names both; without them, the bases in your log). **What overlaps:** those files that are also in `git diff --name-only <new base>...HEAD`, plus the screens they reach.
+- **Always:** one tester runs `$V` on the rebased head, and you compare its total with the last accepted one, explaining a change by the tests the base brought in.
+- **Only on overlap:** a profiler measures just the metrics whose code overlaps, against the pre-rebase head, on an exclusive lease; a pilot captures just the overlapping screens. Earlier proof still covers everything else.
+- **No overlap:** the tester's run is the whole re-prove.
+
+Log what overlapped and what you re-ran, then `polaris order ready`.
 
 **Steer in review:** a message that starts `steer in review · round N` means the user sent the order back from review with a steer. Apply it as any steer (below), run the agents it needs, prove what it changes as in step 5, log it, then `polaris order ready` again. These rounds and reworks may reach you in the same session that ran order ready: after it Polaris keeps your session open, idle, until the ticket is done.
 

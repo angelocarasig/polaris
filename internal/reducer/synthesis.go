@@ -140,8 +140,12 @@ func SynthesizeReprove(order state.OrderNode) []state.StageNode {
 // stage in the current review round that re-runs the verifiers, since the
 // proof the driver registered was made before the branch was rebased onto
 // base. order must have Delivery and a drive stage.
-func SynthesizeDriveReprove(order state.OrderNode, base string) []state.StageNode {
-	return appendDriveReprove(cloneStageNodes(order.Stages), order, "the branch was rebased onto "+base)
+func SynthesizeDriveReprove(order state.OrderNode, base, prevBase, prevHead string) []state.StageNode {
+	why := "the branch was rebased onto " + base
+	if prevBase != "" && prevHead != "" {
+		why = fmt.Sprintf("the branch was rebased from base %s (head %s) onto base %s", prevBase, prevHead, base)
+	}
+	return appendDriveReprove(cloneStageNodes(order.Stages), order, why)
 }
 
 // appendDriveReprove appends to stages the drive stage that re-proves
@@ -155,7 +159,7 @@ func appendDriveReprove(stages []state.StageNode, order state.OrderNode, why str
 		Provider:    source.Provider,
 		Model:       source.Model,
 		Runtime:     source.Runtime,
-		ExtraPrompt: "re-prove after rebase · " + why + "; the proof registered before it is out of date: run the verifiers again, then polaris order ready",
+		ExtraPrompt: "re-prove after rebase · " + why + "; the proof registered before it is out of date: re-prove only what the rebase changed under it, as the drive skill's Re-prove says, then polaris order ready",
 		ReviewRound: order.Delivery.ReviewRound,
 	})
 }

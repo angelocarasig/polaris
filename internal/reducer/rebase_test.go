@@ -240,6 +240,7 @@ func TestDriveOrderReprovesAfterARebaseThatStalesItsProof(t *testing.T) {
 	s := newReviewSequence(t)
 	driveOrder(s)
 	s.mainAdvanced("main2")
+	before := s.order().Delivery
 	s.apply(ingest.EventRebaseCompleted, map[string]any{"order_id": deliveryOrderID, "base_sha": "main2", "head_sha": "head-rebased", "proof_stale": true})
 	s.requireStatus(state.OrderActive, 1)
 	s.requireStages("drive:completed", "drive:pending")
@@ -247,6 +248,13 @@ func TestDriveOrderReprovesAfterARebaseThatStalesItsProof(t *testing.T) {
 	if reprove.Kind != state.StageKindDrive || reprove.ReviewRound != 1 || reprove.Model != "m" ||
 		!strings.HasPrefix(reprove.ExtraPrompt, "re-prove after rebase · ") || !strings.Contains(reprove.ExtraPrompt, "main2") {
 		t.Fatalf("re-prove stage = %+v, want a drive stage in round 1 telling the driver to re-run the verifiers", reprove)
+	}
+	// The driver scopes the re-prove to what the rebase brought in, so it
+	// is told the base and head the proof was taken on.
+	for _, want := range []string{"from base " + before.BaseSHA, "(head " + before.HeadSHA + ")", "re-prove only what the rebase changed"} {
+		if !strings.Contains(reprove.ExtraPrompt, want) {
+			t.Fatalf("re-prove prompt = %q, want it to contain %q", reprove.ExtraPrompt, want)
+		}
 	}
 
 	current := newReviewSequence(t)

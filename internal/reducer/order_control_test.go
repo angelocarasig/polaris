@@ -459,7 +459,7 @@ func TestSynthesizersMarkTheirStages(t *testing.T) {
 		{"rework", false, func(o state.OrderNode) []state.StageNode { return SynthesizeRework(o, "fix it") }},
 		{"rework, drive order", true, func(o state.OrderNode) []state.StageNode { return SynthesizeRework(o, "fix it") }},
 		{"reprove", false, SynthesizeReprove},
-		{"drive reprove", true, func(o state.OrderNode) []state.StageNode { return SynthesizeDriveReprove(o, "main") }},
+		{"drive reprove", true, func(o state.OrderNode) []state.StageNode { return SynthesizeDriveReprove(o, "main", "", "") }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			order := scheduledDeliveryOrder(tt.drive, "ALE-7")
@@ -500,7 +500,7 @@ func TestFreshRequeueKeepsOnlyScheduledStages(t *testing.T) {
 	}
 	reprove := func(order state.OrderNode) state.OrderNode {
 		if order.Stages[0].Kind == state.StageKindDrive {
-			order.Stages = SynthesizeDriveReprove(order, "main")
+			order.Stages = SynthesizeDriveReprove(order, "main", "", "")
 		} else {
 			order.Stages = SynthesizeReprove(order)
 		}

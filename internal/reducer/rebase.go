@@ -191,6 +191,7 @@ func reduceRebaseCompleted(current state.State, event ingest.StateEvent) (state.
 	}
 
 	moved := head != order.Delivery.HeadSHA
+	prevBase, prevHead := order.Delivery.BaseSHA, order.Delivery.HeadSHA
 	order.Delivery.BaseSHA = base
 	order.Delivery.HeadSHA = head
 	order.Delivery.SyncPending = false
@@ -205,7 +206,7 @@ func reduceRebaseCompleted(current state.State, event ingest.StateEvent) (state.
 		// proved again and the issue stays Cancelled.
 	case moved && (hasStaleProof(order) || payload.ProofStale && isDriveOrder(order) && !hasPendingDrive(order)):
 		if isDriveOrder(order) {
-			order.Stages = SynthesizeDriveReprove(order, base)
+			order.Stages = SynthesizeDriveReprove(order, base, prevBase, prevHead)
 		} else {
 			order.Stages = SynthesizeReprove(order)
 		}
