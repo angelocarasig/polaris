@@ -233,6 +233,7 @@ func TestTestAndProfileContracts(t *testing.T) {
 		"profile/SKILL.md": {
 			"**You never edit product code.**", `"$S/bench.sh"`, "--threshold", "at least 5", "alternating",
 			"Write down the claim", "`uptime`",
+			"never `git worktree`, which Polaris refuses", `git archive <sha> | tar -x -C "$POLARIS_SCRATCH/src-<sha>"`,
 			"**Why not double?**", "**Was it tuned?**", "**Did it break limits?**", "**Did it error?**",
 			"**Does it reproduce?**", "**Does it matter?**", "**Did it even happen?**",
 			"`inconclusive`", "--kind perf", `R="$(dirname "$POLARIS_BRIEF")/report.md"`, `polaris agent report --summary "$R"`,

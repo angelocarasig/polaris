@@ -351,7 +351,7 @@ func TestGitWorktreeChangesAreRefused(t *testing.T) {
 				if tt.deny != (reason != "") {
 					t.Fatalf("reason = %q, want deny %v", reason, tt.deny)
 				}
-				if tt.deny && !strings.Contains(reason, "Polaris owns worktrees") {
+				if tt.deny && !(strings.Contains(reason, "Polaris owns worktrees") && strings.Contains(reason, "git archive <rev> | tar -x -C")) {
 					t.Fatalf("reason = %q, want it to say why", reason)
 				}
 			})

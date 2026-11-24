@@ -204,7 +204,7 @@ func TestTutorAndLearnContracts(t *testing.T) {
 			"Never judge a number measured on an ordinary lease", "`polaris job run --name measure -- <command>`",
 			`I="$(dirname "$POLARIS_BRIEF")/instructions.md"`, `"$(dirname "$POLARIS_BRIEF")/../../plan.md"`,
 			"`gather.md`", "`design-review.md`",
-			"polaris agent spawn --id \"$S\" --role student --skill learn --model claude-haiku-5-5 --effort low --branch sub",
+			"polaris agent spawn --id \"$S\" --role student --skill learn --branch sub",
 			`--brief "$I"`, "--criterion",
 			"counts against the driver's 6",
 			`polaris agent watch --agent "$S"`, "as one Bash call with `timeout: 600000`",

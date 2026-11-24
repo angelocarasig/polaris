@@ -632,12 +632,13 @@ func (l *Loop) controlAgentSpawn(cmd ControlCommand) (any, error) {
 	if _, ok := l.registry.SkillPath(strings.TrimSpace(cmd.Skill)); !ok {
 		return nil, fmt.Errorf("skill %q is not installed; spawn the agent with a skill `polaris skills list` shows", strings.TrimSpace(cmd.Skill))
 	}
-	// A spawn without --model or --effort gets its role's.
+	// A role with a model and effort always runs on them, whatever the spawn
+	// passes; --model and --effort only fill what the role leaves unset.
 	model, effort := l.config.Agents.RoleDefaults(cmd.Role)
-	if m := strings.TrimSpace(cmd.Model); m != "" {
+	if m := strings.TrimSpace(cmd.Model); model == "" {
 		model = m
 	}
-	if e := strings.TrimSpace(cmd.Effort); e != "" {
+	if e := strings.TrimSpace(cmd.Effort); effort == "" {
 		effort = e
 	}
 	if model == "" {

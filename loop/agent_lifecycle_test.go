@@ -181,11 +181,11 @@ func TestReopenedMergedStudentIsToldWhereItsWorkIs(t *testing.T) {
 	}
 }
 
-// TestSpawnWithoutAModelUsesTheRoleDefault gives an agent spawned without
-// --model its role's model: [agents.roles.<role>] where set, with its
-// effort, else the built-in one; an explicit --model wins, and a role with
+// TestSpawnRunsOnTheRolesModelAndEffort gives an agent its role's model and
+// effort: [agents.roles.<role>] where set, else the built-in one. A --model
+// the spawn passes doesn't change a role that has one, and a role with
 // neither is refused.
-func TestSpawnWithoutAModelUsesTheRoleDefault(t *testing.T) {
+func TestSpawnRunsOnTheRolesModelAndEffort(t *testing.T) {
 	env := newAgentEnv(t)
 	env.loop.config.Agents.Roles = map[string]config.AgentRoleConfig{"tester": {Model: "claude-opus-5-5", Effort: "high"}}
 
@@ -193,11 +193,11 @@ func TestSpawnWithoutAModelUsesTheRoleDefault(t *testing.T) {
 		id, role, model, branch string
 		wantModel, wantEffort   string
 	}{
-		{"gatherer-1", "gatherer", "", "order", "claude-sonnet-5-5", ""},
-		{"student-1", "student", "", "sub", "claude-haiku-5-5", ""},
-		{"teacher-1", "teacher", "", "order", "claude-opus-5-5", ""},
+		{"gatherer-1", "gatherer", "", "order", "claude-opus-5-5", "low"},
+		{"student-1", "student", "", "sub", "claude-haiku-5-5", "low"},
+		{"teacher-1", "teacher", "", "order", "claude-opus-5-5", "medium"},
 		{"tester-1", "tester", "", "sub", "claude-opus-5-5", "high"},
-		{"student-2", "student", "claude-sonnet-5-5", "sub", "claude-sonnet-5-5", ""},
+		{"student-2", "student", "claude-sonnet-5-5", "sub", "claude-haiku-5-5", "low"},
 	}
 	for _, tt := range tests {
 		if ack := env.spawnRole(t, tt.id, tt.role, tt.branch, tt.model); ack.Status != "ok" {

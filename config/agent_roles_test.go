@@ -25,16 +25,18 @@ effort = "extreme"
 		role, model, effort string
 	}{
 		{"gatherer", "claude-opus-5-5", "high"},
-		{"student", "claude-haiku-5-5", ""},
-		{"scribe", "claude-sonnet-5-5", ""},
-		{"chronicler", "claude-sonnet-5-5", ""},
-		{"tester", "claude-sonnet-5-5", ""},
-		{"pilot", "claude-sonnet-5-5", ""},
-		{"driver", "claude-opus-5-5", ""},
-		{"teacher", "claude-opus-5-5", ""},
-		{"reviewer", "claude-opus-5-5", ""},
-		{"auditor", "claude-opus-5-5", ""},
-		{"profiler", "claude-opus-5-5", ""},
+		{"gatherer-free", "", ""},
+		// An unknown effort falls back to the built-in one.
+		{"student", "claude-haiku-5-5", "low"},
+		{"scribe", "claude-haiku-5-5", "low"},
+		{"chronicler", "claude-haiku-5-5", "low"},
+		{"tester", "claude-sonnet-5-5", "low"},
+		{"pilot", "claude-sonnet-5-5", "medium"},
+		{"profiler", "claude-sonnet-5-5", "medium"},
+		{"driver", "claude-opus-5-5", "medium"},
+		{"teacher", "claude-opus-5-5", "medium"},
+		{"reviewer", "claude-opus-5-5", "medium"},
+		{"auditor", "claude-opus-5-5", "medium"},
 		{"mystic", "", ""},
 	}
 	for _, tt := range tests {

@@ -107,7 +107,8 @@ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Orde
 		EnvVars:              l.cookSessionEnv(cand, stage),
 	}
 	if drive {
-		req.Provider, req.Model, req.ReasoningLevel = "claude", driveModel, driveEffort
+		model, effort := l.config.Agents.RoleDefaults(driverRole)
+		req.Provider, req.Model, req.ReasoningLevel = "claude", model, effort
 		// The driver directs agents and writes no source; the enforcement
 		// hooks read its role from here.
 		req.EnvVars["POLARIS_ROLE"] = driverRole

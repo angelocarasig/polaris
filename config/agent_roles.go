@@ -13,46 +13,46 @@ type AgentRoleConfig struct {
 	Effort string `toml:"effort"`
 }
 
-// Agent model defaults, by what a role does: read-only mapping and
-// recording on Sonnet, the student who types the teacher's instructions on
-// Haiku, and judgement (driving, teaching, reviewing, auditing,
-// profiling) on Opus.
 const (
 	roleModelSonnet = "claude-sonnet-5-5"
 	roleModelHaiku  = "claude-haiku-5-5"
 	roleModelOpus   = "claude-opus-5-5"
 )
 
-// builtInRoleModels are the role models used when the config sets none.
-var builtInRoleModels = map[string]string{
-	"gatherer":   roleModelSonnet,
-	"scribe":     roleModelSonnet,
-	"chronicler": roleModelSonnet,
-	"tester":     roleModelSonnet,
-	"pilot":      roleModelSonnet,
-	"student":    roleModelHaiku,
-	"driver":     roleModelOpus,
-	"teacher":    roleModelOpus,
-	"reviewer":   roleModelOpus,
-	"auditor":    roleModelOpus,
-	"profiler":   roleModelOpus,
+// builtInRoles are each role's model and effort when the config sets none.
+var builtInRoles = map[string]AgentRoleConfig{
+	"driver":     {Model: roleModelOpus, Effort: "medium"},
+	"gatherer":   {Model: roleModelOpus, Effort: "low"},
+	"teacher":    {Model: roleModelOpus, Effort: "medium"},
+	"reviewer":   {Model: roleModelOpus, Effort: "medium"},
+	"auditor":    {Model: roleModelOpus, Effort: "medium"},
+	"profiler":   {Model: roleModelSonnet, Effort: "medium"},
+	"pilot":      {Model: roleModelSonnet, Effort: "medium"},
+	"tester":     {Model: roleModelSonnet, Effort: "low"},
+	"student":    {Model: roleModelHaiku, Effort: "low"},
+	"scribe":     {Model: roleModelHaiku, Effort: "low"},
+	"chronicler": {Model: roleModelHaiku, Effort: "low"},
 }
 
 // agentEfforts are the reasoning efforts an agent may run at.
 var agentEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 
-// RoleDefaults returns the model and effort an agent of role runs on when
-// its spawn names none: [agents.roles.<role>] where set, else the built-in
-// model for the role. Either is empty when neither has one: a role Polaris
-// does not know needs --model, and effort is left to the provider.
+// RoleDefaults returns the model and effort an agent of role runs on:
+// [agents.roles.<role>] where set, else the role's built-in. Either is
+// empty when neither has one: a role Polaris does not know needs --model,
+// and effort is left to the provider.
 func (a AgentsConfig) RoleDefaults(role string) (model, effort string) {
 	role = strings.TrimSpace(role)
-	configured := a.Roles[role]
+	configured, builtIn := a.Roles[role], builtInRoles[role]
 	model = strings.TrimSpace(configured.Model)
 	if model == "" {
-		model = builtInRoleModels[role]
+		model = builtIn.Model
 	}
-	return model, strings.TrimSpace(configured.Effort)
+	effort = strings.TrimSpace(configured.Effort)
+	if effort == "" {
+		effort = builtIn.Effort
+	}
+	return model, effort
 }
 
 // normalizeAgentRoles trims [agents.roles] values and drops an effort that

@@ -100,8 +100,8 @@ func TestDriverRunsOnOpusAtHighEffort(t *testing.T) {
 			continue
 		}
 		dispatched = true
-		if call.Model != driveModel || call.ReasoningLevel != driveEffort || call.Provider != "claude" {
-			t.Fatalf("driver dispatch = model %q effort %q provider %q, want %s %s claude", call.Model, call.ReasoningLevel, call.Provider, driveModel, driveEffort)
+		if call.Model != "claude-opus-5-5" || call.ReasoningLevel != "medium" || call.Provider != "claude" {
+			t.Fatalf("driver dispatch = model %q effort %q provider %q, want the driver role's claude-opus-5-5 medium on claude", call.Model, call.ReasoningLevel, call.Provider)
 		}
 		if !strings.Contains(call.Prompt, "Phase 2 depends on the gesture API.") {
 			t.Fatalf("driver prompt = %q, want the scheduler's extra_prompt in it", call.Prompt)

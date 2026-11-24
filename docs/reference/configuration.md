@@ -115,14 +115,24 @@ args = ["--full-auto"]
 
 #### `[agents.roles]`
 
-The model and reasoning effort an order's role agent runs on when `polaris agent spawn` gives no `--model` or `--effort`. One table per role.
+The model and reasoning effort an order's driver and role agents run on. One table per role. A role's model and effort win over `--model` and `--effort` on `polaris agent spawn`, which only fill what the role leaves unset.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `model` | string | the role's built-in model | Model for agents of the role |
-| `effort` | string | `""` (the provider's) | `low`, `medium`, `high`, `xhigh` or `max`; anything else is dropped with a warning |
+| `effort` | string | the role's built-in effort | `low`, `medium`, `high`, `xhigh` or `max`; anything else is dropped with a warning |
 
-Built-in models: `gatherer`, `scribe`, `chronicler`, `tester` and `pilot` run on `claude-sonnet-5-5`; `student` on `claude-haiku-5-5`; `driver`, `teacher`, `reviewer`, `auditor` and `profiler` on `claude-opus-5-5`. A role with neither a table nor a built-in model needs `--model`.
+Built-in roles:
+
+| Role | Model | Effort |
+|------|-------|--------|
+| `driver`, `teacher`, `reviewer`, `auditor` | `claude-opus-5-5` | `medium` |
+| `gatherer` | `claude-opus-5-5` | `low` |
+| `profiler`, `pilot` | `claude-sonnet-5-5` | `medium` |
+| `tester` | `claude-sonnet-5-5` | `low` |
+| `student`, `scribe`, `chronicler` | `claude-haiku-5-5` | `low` |
+
+A role with neither a table nor a built-in model needs `--model`.
 
 ```toml
 [agents.roles.gatherer]

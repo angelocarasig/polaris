@@ -198,7 +198,8 @@ func (h Hook) checkBash(who caller, command string, leases func() ([]state.SimLe
 		if sub := gitWorktreeChange(cmd.argv()); sub != "" {
 			return &denial{RuleGitWorktree, "git worktree " + sub, "git worktree " + sub + " refused: Polaris owns worktrees, " +
 				"and one it does not make is never cleaned up, leased a simulator or shown. Work in your own checkout ($POLARIS_WORKTREE). " +
-				"To read another revision use `git show <rev>:<path>` or `git diff <rev>`; keep scratch files in $POLARIS_SCRATCH."}
+				"To read another revision use `git show <rev>:<path>` or `git diff <rev>`. To build one, export it: " +
+				"`mkdir -p \"$POLARIS_SCRATCH/src-<rev>\" && git archive <rev> | tar -x -C \"$POLARIS_SCRATCH/src-<rev>\"`, then build that folder as a job."}
 		}
 	}
 	if loop := sleepPollingLoop(parsed); loop != "" {

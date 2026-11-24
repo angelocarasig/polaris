@@ -17,11 +17,8 @@ import (
 // and finishes with `polaris order ready`.
 const (
 	driveTaskKey = "drive"
-	// driveModel and driveEffort are the driver's model and reasoning
-	// effort, whatever the order's stage says.
-	driveModel  = "claude-opus-5-5"
-	driveEffort = "high"
-	// driverRole is the drive session's POLARIS_ROLE.
+	// driverRole is the drive session's POLARIS_ROLE, and the role whose
+	// model and effort it runs on, whatever the order's stage says.
 	driverRole = "driver"
 )
 

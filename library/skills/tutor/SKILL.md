@@ -43,7 +43,7 @@ Then `"$POLARIS_SKILL_DIR/scripts/check-instructions.sh" "$I"` must pass: it ref
 
 ```sh
 S=student-<unit>
-polaris agent spawn --id "$S" --role student --skill learn --model claude-haiku-5-5 --effort low --branch sub \
+polaris agent spawn --id "$S" --role student --skill learn --branch sub \
   --goal "<the unit's goal>" --criterion "<each acceptance criterion>" --brief "$I" --scope <files>
 ```
 

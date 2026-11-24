@@ -61,7 +61,7 @@ const (
 // did refuse), accepted totals change without a word, the pilot is cut
 // off by the time limit, sleeps through a 40-minute lease and is called
 // stalled mid-sleep, the tester's queued request expires, a steer ends the
-// driver, a resume runs no turn, and the gatherer runs on Opus.
+// driver, a resume runs no turn, and the pilot runs on Opus.
 func buildRecordFixture(t *testing.T) string {
 	t.Helper()
 	f := fixture{t: t, dir: t.TempDir()}
@@ -87,7 +87,7 @@ func buildRecordFixture(t *testing.T) string {
 			agent("teacher-1", "teacher", "claude-opus-5-5", attempt("teacher-1-s1", m, 20*m, state.AttemptCompleted)),
 			agent("student-1", "student", "claude-haiku-5-5",
 				attempt("student-1-s1", 5*m, 15*m, state.AttemptFailed), attempt("student-1-s2", 15*m, 15*m+s, state.AttemptCompleted)),
-			agent("pilot-1", "pilot", "claude-sonnet-5-5", attempt("pilot-1-s1", 20*m, 80*m, state.AttemptCompleted)),
+			agent("pilot-1", "pilot", "claude-opus-5-5", attempt("pilot-1-s1", 20*m, 80*m, state.AttemptCompleted)),
 			agent("tester-1", "tester", "claude-haiku-5-5", attempt("tester-1-s1", 20*m, 60*m, state.AttemptCompleted)),
 			agent("gatherer-1", "gatherer", "claude-opus-5-5", attempt("gatherer-1-s1", m, 4*m, state.AttemptCompleted)),
 		},
@@ -362,7 +362,7 @@ func TestBuildOutputIsNotADraft(t *testing.T) {
 
 // TestInterruptionsAndStalls: the steer that ended the driver, the resume
 // that ran no turn, the false stall of the sleeping pilot, and the
-// gatherer on Opus.
+// pilot on Opus.
 func TestInterruptionsAndStalls(t *testing.T) {
 	tl, err := Build(buildRecordFixture(t), "ALE-7", config.EnforceConfig{})
 	if err != nil {
@@ -376,10 +376,11 @@ func TestInterruptionsAndStalls(t *testing.T) {
 		t.Fatalf("stalls %+v", tl.Stalls)
 	}
 	findingWith(t, tl, SectionStalls, "called pilot-1 stalled")
-	findingWith(t, tl, SectionModels, "gatherer-1 (gatherer) ran on claude-opus-5-5, above its role's default claude-sonnet-5-5")
+	findingWith(t, tl, SectionModels, "pilot-1 (pilot) ran on claude-opus-5-5, above its role's default claude-sonnet-5-5")
 	for _, f := range tl.Findings {
-		if f.Section == SectionModels && strings.Contains(f.Summary, "teacher-1") {
-			t.Fatalf("teacher flagged as read-only: %+v", f)
+		// Opus is both roles' default.
+		if f.Section == SectionModels && (strings.Contains(f.Summary, "teacher-1") || strings.Contains(f.Summary, "gatherer-1")) {
+			t.Fatalf("flagged a role on its own default model: %+v", f)
 		}
 	}
 	// IDs are unique and the JSON names every list.

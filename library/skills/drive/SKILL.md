@@ -23,15 +23,15 @@ In `$POLARIS_PROJECT_DIR/.polaris/state/orders/$POLARIS_ORDER_ID/`:
 
 | Step | Role | Skill | Model | Effort | Branch | Hands back |
 |---|---|---|---|---|---|---|
-| 1 | gatherer | `gather` | claude-sonnet-5-5 | medium | order | `gather.md`: what exists, what the ticket touches |
+| 1 | gatherer | `gather` | claude-opus-5-5 | low | order | `gather.md`: what exists, what the ticket touches |
 | 2 | reviewer | `review-design` | claude-opus-5-5 | medium | order | `design-review.md`: approach, state chart, panel verdict |
 | 3 | teacher ⇄ student | `tutor`, `learn` | claude-opus-5-5, claude-haiku-5-5 | medium, low | student on `sub` | the teacher's pass, with the student's branch to merge |
 | 4 | auditor ‖ reviewer | `audit`, `review-code` | claude-opus-5-5 | medium | order | findings |
-| 5 | pilot ‖ tester ‖ profiler | `pilot`, `test`, `profile` | claude-sonnet-5-5, claude-sonnet-5-5, claude-opus-5-5 | medium | pilot, tester on `sub`; profiler on order | proof artifacts |
-| 6 | scribe | `scribe` | claude-sonnet-5-5 | medium | order | docs the change made wrong, fixed |
-| 7 | chronicler | `chronicle` | claude-sonnet-5-5 | medium | order | the run's reflection; corrections turned into checks |
+| 5 | pilot ‖ tester ‖ profiler | `pilot`, `test`, `profile` | claude-sonnet-5-5 | medium, low, medium | pilot, tester on `sub`; profiler on order | proof artifacts |
+| 6 | scribe | `scribe` | claude-haiku-5-5 | low | order | docs the change made wrong, fixed |
+| 7 | chronicler | `chronicle` | claude-haiku-5-5 | low | order | the run's reflection; corrections turned into checks |
 
-The models are Polaris's role defaults: omit `--model` to get them. Pass one only to deviate, and log why: read-only mapping and docs need no Opus, and the student is always the cheap model.
+Polaris sets each role's model and effort, as above: never pass `--model` or `--effort`, since the role's own wins.
 
 **After step 1, write `verify.sh`**, the order's one verification command, from the CI test command `gather.md` recorded. Every teacher, student and tester runs exactly it, and reports its total; so do you, when you run it. Make it executable, and have it:
 
@@ -62,7 +62,7 @@ Log what overlapped and what you re-ran, then `polaris order ready`.
 Every agent gets a goal and criteria, and its brief stands alone:
 
 ```sh
-polaris agent spawn --role teacher --skill tutor --model claude-opus-5-5 --effort medium \
+polaris agent spawn --role teacher --skill tutor \
   --goal "<one outcome>" --criterion "<checkable>" --criterion "<checkable>" \
   --input <path of an earlier report> --scope <files or areas> --constraint "<what it must not do>"
 ```
