@@ -209,6 +209,11 @@ type WorktreeManager interface {
 	// order branch with it, never with Cleanup: Cleanup guesses the branch
 	// from the worktree name.
 	DeleteBranch(branch string) error
+	// PatchesLanded reports whether every commit of the local branch is,
+	// by patch, on the integration branch or on one of others, so deleting
+	// it loses nothing. Rebased and cherry-picked commits count; a squash
+	// merge does not.
+	PatchesLanded(branch string, others ...string) (bool, error)
 	// RemoveWorktree removes the named worktree without force, keeping its
 	// branch; it fails when the worktree has local changes.
 	RemoveWorktree(name string) error
@@ -305,6 +310,8 @@ type Loop struct {
 	agents agentRunner
 	// sims holds the simulator clones the loop made for leases.
 	sims simRunner
+	// cleanups tracks the cleanup of done orders' leftovers.
+	cleanups orderCleanups
 
 	schedulePromoted     bool      // set when consumeOrdersNext promotes after a schedule dispatch
 	scheduleNothingUntil time.Time // cooldown: suppress schedule re-spawn until this time

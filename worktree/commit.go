@@ -49,6 +49,55 @@ func (a *App) DeleteBranch(branch string) error {
 	return nil
 }
 
+// PatchesLanded reports whether every commit of the local branch is, by
+// patch, on the integration branch (local or on origin) or on one of the
+// local branches others: against at least one of them `git cherry` does
+// not list it as new. Rebases and cherry-picks change SHAs, so ancestry
+// alone would miss them. A branch to compare with that does not exist is
+// skipped.
+func (a *App) PatchesLanded(branch string, others ...string) (bool, error) {
+	branch = strings.TrimSpace(branch)
+	if branch == "" || strings.HasPrefix(branch, "-") {
+		return false, fmt.Errorf("check branch %q landed: invalid branch name", branch)
+	}
+	if !a.branchExists(branch) {
+		return false, fmt.Errorf("check branch %s landed: branch not found", branch)
+	}
+	base := a.integrationBranch()
+	upstreams := []string{"refs/heads/" + base, "refs/remotes/origin/" + base}
+	for _, other := range others {
+		if other = strings.TrimSpace(other); other != "" && !strings.HasPrefix(other, "-") {
+			upstreams = append(upstreams, "refs/heads/"+other)
+		}
+	}
+	var unlanded map[string]bool
+	checked := 0
+	for _, upstream := range upstreams {
+		if a.git("rev-parse", "--verify", "--quiet", upstream+"^{commit}").Run() != nil {
+			continue
+		}
+		out, err := a.gitOutput("cherry", upstream, "refs/heads/"+branch)
+		if err != nil {
+			return false, fmt.Errorf("compare %s with %s: %w", branch, upstream, err)
+		}
+		missing := map[string]bool{}
+		for _, line := range strings.Split(out, "\n") {
+			if sha, ok := strings.CutPrefix(strings.TrimSpace(line), "+ "); ok && (unlanded == nil || unlanded[sha]) {
+				missing[sha] = true
+			}
+		}
+		unlanded = missing
+		checked++
+		if len(unlanded) == 0 {
+			return true, nil
+		}
+	}
+	if checked == 0 {
+		return false, fmt.Errorf("check branch %s landed: none of %s exists", branch, strings.Join(upstreams, ", "))
+	}
+	return false, nil
+}
+
 // RemoveWorktree removes the named worktree without force and keeps its
 // branch. Git refuses when the worktree has local changes, and so does
 // RemoveWorktree.

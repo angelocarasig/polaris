@@ -188,6 +188,8 @@ func buildFixture(t *testing.T) string {
 	f.write("orders/ALE-9/loop.ndjson", jsonLines(t,
 		agentwatch.LoopRecord{At: at(25 * m), Kind: agentwatch.LoopRecordReattached, Level: "INFO", Message: "driver's session reattached", Attrs: map[string]string{"holder": "driver", "session": driverSession}},
 		agentwatch.LoopRecord{At: at(26 * m), Kind: agentwatch.LoopRecordWarning, Level: "WARN", Message: "agent start failed", Attrs: map[string]string{"agent": "teacher-1", "error": "worktree busy"}},
+		// After the order's run: shown, but not part of its window.
+		agentwatch.LoopRecord{At: at(90 * m), Kind: agentwatch.LoopRecordCleanedUp, Level: "INFO", Message: "cleaned up the done order: removed worktree ale-9"},
 	))
 	f.write(loopEventsFile, jsonLines(t,
 		map[string]any{"seq": 1, "type": "stage.failed", "at": at(-8 * m), "payload": map[string]any{"order_id": "ALE-9", "reason": "driver ended without order ready"}},
@@ -269,8 +271,8 @@ func TestTimelineOfAFixtureOrder(t *testing.T) {
 	if len(tl.Warnings) != 1 || tl.Warnings[0].Attrs["agent"] != "teacher-1" {
 		t.Errorf("warnings = %+v", tl.Warnings)
 	}
-	if len(tl.LoopEvents) != 2 || tl.LoopEvents[0].Type != "stage.failed" {
-		t.Errorf("loop events = %+v, want ALE-9's two", tl.LoopEvents)
+	if len(tl.LoopEvents) != 3 || tl.LoopEvents[0].Type != "stage.failed" || tl.LoopEvents[2].Type != agentwatch.LoopRecordCleanedUp {
+		t.Errorf("loop events = %+v, want ALE-9's two and its cleanup", tl.LoopEvents)
 	}
 	roles := map[string]bool{}
 	for _, r := range tl.CostByRole {

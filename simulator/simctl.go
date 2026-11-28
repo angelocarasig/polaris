@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -32,7 +34,19 @@ type Simctl struct {
 	Df    string
 	// DiskPath is a path on the volume clones are written to.
 	DiskPath string
+	// DevicesDir is CoreSimulator's device set, where each simulator keeps
+	// its data in a folder named by its UDID. Delete removes a clone's
+	// folder when simctl leaves it behind. Empty leaves folders alone.
+	DevicesDir string
 }
+
+// DevicesDir is CoreSimulator's default device set under home.
+func DevicesDir(home string) string {
+	return filepath.Join(home, "Library", "Developer", "CoreSimulator", "Devices")
+}
+
+// udidPattern is a simulator UDID: only a folder so named is ever removed.
+var udidPattern = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`)
 
 // Device is a simulator.
 type Device struct {
@@ -80,16 +94,43 @@ func (s Simctl) Clone(ctx context.Context, golden, name string) (string, error) 
 	return udid, nil
 }
 
-// Delete shuts a simulator down and deletes it. A simulator that does not
-// exist fails with ErrNoDevice.
+// Delete shuts a simulator down and deletes it, then removes its data
+// folder in DevicesDir if simctl left it behind. A simulator that does
+// not exist, with no folder left, fails with ErrNoDevice. Only ever call
+// it with a clone's UDID.
 func (s Simctl) Delete(ctx context.Context, udid string) error {
 	// A simulator that is not booted refuses to shut down; delete it anyway.
 	_, _ = s.simctl(ctx, "shutdown", udid)
 	_, err := s.simctl(ctx, "delete", udid)
-	if err != nil && strings.Contains(err.Error(), "Invalid device") {
+	gone := err != nil && strings.Contains(err.Error(), "Invalid device")
+	if err != nil && !gone {
+		return err
+	}
+	removed, folderErr := s.removeDeviceFolder(udid)
+	switch {
+	case folderErr != nil:
+		return folderErr
+	case gone && !removed:
 		return fmt.Errorf("%w: %w", ErrNoDevice, err)
 	}
-	return err
+	return nil
+}
+
+// removeDeviceFolder removes DevicesDir/<udid>, reporting whether it was
+// there. Without DevicesDir, or for a name that is not a UDID, it does
+// nothing.
+func (s Simctl) removeDeviceFolder(udid string) (bool, error) {
+	if s.DevicesDir == "" || !udidPattern.MatchString(udid) {
+		return false, nil
+	}
+	dir := filepath.Join(s.DevicesDir, udid)
+	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return false, fmt.Errorf("remove leftover data of simulator %s: %w", udid, err)
+	}
+	return true, nil
 }
 
 // List returns every simulator, ordered by name.

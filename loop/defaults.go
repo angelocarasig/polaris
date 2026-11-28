@@ -40,6 +40,8 @@ func (noOpWorktree) RemoveWorktree(string) error                   { return nil 
 
 func (noOpWorktree) IsAncestor(string, string, string) (bool, error) { return false, nil }
 
+func (noOpWorktree) PatchesLanded(string, ...string) (bool, error) { return false, nil }
+
 func (noOpWorktree) SanitizeMessages(string, string, ...string) (worktree.SanitizeResult, error) {
 	return worktree.SanitizeResult{}, nil
 }

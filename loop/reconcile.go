@@ -64,6 +64,8 @@ func (l *Loop) reconcile(ctx context.Context) error {
 	// After the agents: their failure reclaims their leases, so their
 	// clones are swept too.
 	l.sweepSimulators(ctx)
+	// Orders that went done while no loop ran, or before cleanup existed.
+	l.cleanUpDoneOrders(ctx)
 	if err := l.reconcileFailedOrders(); err != nil {
 		return l.classifySystemHard(
 			"reconcile.failed_orders",

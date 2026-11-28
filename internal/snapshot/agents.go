@@ -94,11 +94,7 @@ func driverView(driver *state.DriverNode) *DriverView {
 // cancelled, as its tracker issue's done or cancelled state, or a close,
 // makes it.
 func orderDone(status string) bool {
-	switch state.OrderLifecycleStatus(status) {
-	case state.OrderCompleted, state.OrderCancelled:
-		return true
-	}
-	return false
+	return state.OrderLifecycleStatus(status).IsDone()
 }
 
 // agentViews converts an order's agents; never nil, so an order without

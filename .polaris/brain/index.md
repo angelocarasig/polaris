@@ -40,6 +40,7 @@
 - [[codebase/control-file-appends-take-the-lock]]
 - [[codebase/delivery-e2e-ios]]
 - [[codebase/delivery-e2e-local]]
+- [[codebase/done-order-cleanup]]
 - [[codebase/driver-pipeline-gate]]
 - [[codebase/drivers-stay-open-in-review]]
 - [[codebase/failed-target-auto-repair-for-requeued-orders]]

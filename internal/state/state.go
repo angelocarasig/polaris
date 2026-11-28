@@ -179,6 +179,13 @@ func (s OrderLifecycleStatus) IsTerminal() bool {
 	return false
 }
 
+// IsDone reports whether the order is done: completed or cancelled, as its
+// tracker issue's done or cancelled state, a merged PR or a close makes
+// it. A failed order is terminal but not done.
+func (s OrderLifecycleStatus) IsDone() bool {
+	return s == OrderCompleted || s == OrderCancelled
+}
+
 // IsTerminal reports whether the stage status is terminal
 // (no further transitions expected).
 func (s StageLifecycleStatus) IsTerminal() bool {

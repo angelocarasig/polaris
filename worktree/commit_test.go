@@ -446,3 +446,42 @@ func TestMergeBaseRejectsBadInput(t *testing.T) {
 		t.Fatalf("IsAncestor with an option-like commit = %v, want ErrInvalidBaseSHA", err)
 	}
 }
+
+// TestPatchesLandedComparesPatchesNotSHAs counts a sub-branch landed once
+// each of its commits is on the order branch or main by patch, though
+// cherry-picked under another SHA, and not while one commit is on neither.
+func TestPatchesLandedComparesPatchesNotSHAs(t *testing.T) {
+	t.Parallel()
+	skipWorktreeIntegrationShort(t)
+
+	dir := setupTestRepo(t)
+	app := &App{Root: dir, Quiet: true}
+	commit := func(file, msg string) string {
+		writeFile(t, filepath.Join(dir, file), msg+"\n")
+		runGitIn(t, dir, "add", file)
+		runGitIn(t, dir, "commit", "-q", "-m", msg)
+		return gitOutputIn(t, dir, "rev-parse", "HEAD")
+	}
+	runGitIn(t, dir, "checkout", "-q", "-b", "order")
+	commit("order.txt", "order work")
+	runGitIn(t, dir, "checkout", "-q", "-b", "order--tester")
+	toOrder := commit("tester.txt", "tester work")
+	toMain := commit("fix.txt", "tester fix")
+	runGitIn(t, dir, "checkout", "-q", "order")
+	runGitIn(t, dir, "cherry-pick", toOrder)
+	runGitIn(t, dir, "checkout", "-q", "main")
+
+	if landed, err := app.PatchesLanded("order--tester", "order"); err != nil || landed {
+		t.Fatalf("PatchesLanded with one commit on neither = %v, %v; want false", landed, err)
+	}
+	runGitIn(t, dir, "cherry-pick", toMain)
+	if landed, err := app.PatchesLanded("order--tester", "order"); err != nil || !landed {
+		t.Fatalf("PatchesLanded with every commit on order or main = %v, %v; want true", landed, err)
+	}
+	if landed, err := app.PatchesLanded("order--tester"); err != nil || landed {
+		t.Fatalf("PatchesLanded against main alone = %v, %v; want false: tester work is only on order", landed, err)
+	}
+	if _, err := app.PatchesLanded("missing"); err == nil {
+		t.Fatal("PatchesLanded of a missing branch succeeded")
+	}
+}

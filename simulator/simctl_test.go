@@ -35,7 +35,7 @@ func fakeTools(t *testing.T, availableKB string, devicesJSON string, cloneFails 
 		"case \"$1 $2\" in\n" +
 		"'simctl list') cat '" + devices + "' ;;\n" +
 		"'simctl clone') " + clone + " ;;\n" +
-		"'simctl delete') case \"$3\" in GONE*) echo \"Invalid device: $3\" >&2; exit 148 ;; esac ;;\n" +
+		"'simctl delete') case \"$3\" in GONE*|00000000-*) echo \"Invalid device: $3\" >&2; exit 148 ;; esac ;;\n" +
 		"esac\n"
 	df := "#!/bin/sh\n" +
 		"echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'\n" +
@@ -152,6 +152,45 @@ func TestListAndDelete(t *testing.T) {
 	// to retry.
 	if err := s.Delete(context.Background(), "GONE-UDID"); !errors.Is(err, ErrNoDevice) {
 		t.Fatalf("Delete of a gone device = %v, want ErrNoDevice", err)
+	}
+}
+
+// TestDeleteRemovesTheLeftoverDataFolder removes the clone's folder in the
+// device set when simctl leaves it, also once simctl no longer knows the
+// device, and leaves every other folder alone.
+func TestDeleteRemovesTheLeftoverDataFolder(t *testing.T) {
+	s, _ := fakeTools(t, "41943040", twoDevices, false)
+	s.DevicesDir = t.TempDir()
+	const (
+		deleted = "6E2A660D-BA74-486D-9A24-37118FBA8B7D"
+		unknown = "00000000-BA74-486D-9A24-37118FBA8B7D"
+		other   = "7375390B-F216-490B-BF23-F4991AAA7BBC"
+	)
+	for _, udid := range []string{deleted, unknown, other, "NOT-A-UDID"} {
+		if err := os.MkdirAll(filepath.Join(s.DevicesDir, udid, "data"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, udid := range []string{deleted, unknown} {
+		if err := s.Delete(context.Background(), udid); err != nil {
+			t.Fatalf("Delete %s: %v", udid, err)
+		}
+		if _, err := os.Stat(filepath.Join(s.DevicesDir, udid)); !os.IsNotExist(err) {
+			t.Fatalf("folder of %s left behind: %v", udid, err)
+		}
+	}
+	// Nothing left at all: the device is gone.
+	if err := s.Delete(context.Background(), unknown); !errors.Is(err, ErrNoDevice) {
+		t.Fatalf("second Delete of %s = %v, want ErrNoDevice", unknown, err)
+	}
+	// A name that is not a UDID never names a folder to remove.
+	if err := s.Delete(context.Background(), "NOT-A-UDID"); err != nil {
+		t.Fatalf("Delete NOT-A-UDID: %v", err)
+	}
+	for _, udid := range []string{other, "NOT-A-UDID"} {
+		if _, err := os.Stat(filepath.Join(s.DevicesDir, udid)); err != nil {
+			t.Fatalf("folder of %s removed: %v", udid, err)
+		}
 	}
 }
 

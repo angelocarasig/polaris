@@ -565,6 +565,11 @@ func (b *builder) loopRecords() {
 			return
 		}
 		at := rec.At.UTC()
+		if rec.Kind == agentwatch.LoopRecordCleanedUp {
+			// After the order ended, so not part of its run.
+			b.t.LoopEvents = append(b.t.LoopEvents, LoopEvent{At: at, Type: rec.Kind, Detail: rec.Message})
+			return
+		}
 		b.activity = append(b.activity, at)
 		switch rec.Kind {
 		case agentwatch.LoopRecordReattached:

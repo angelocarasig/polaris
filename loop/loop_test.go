@@ -47,6 +47,8 @@ type fakeWorktree struct {
 	root string
 	// merged holds the commits IsAncestor reports as merged.
 	merged map[string]bool
+	// landed holds the branches PatchesLanded reports as landed.
+	landed map[string]bool
 	// branches holds the local branches that exist; Create adds its branch
 	// and Cleanup without KeepBranch deletes it.
 	branches       map[string]bool
@@ -127,6 +129,11 @@ func (f *fakeWorktree) DeleteBranch(branch string) error {
 	f.deletedBranches = append(f.deletedBranches, branch)
 	delete(f.branches, branch)
 	return nil
+}
+
+// PatchesLanded reports the branches in landed as landed.
+func (f *fakeWorktree) PatchesLanded(branch string, _ ...string) (bool, error) {
+	return f.landed[branch], nil
 }
 
 func (f *fakeWorktree) RemoveWorktree(name string) error {

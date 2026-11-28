@@ -118,7 +118,7 @@ func runStart(ctx context.Context, app *App, opts startOptions) error {
 		if err != nil {
 			return fmt.Errorf("find home directory for simulators: %w", err)
 		}
-		deps.Simulators = simulator.Simctl{DiskPath: home}
+		deps.Simulators = simulator.Simctl{DiskPath: home, DevicesDir: simulator.DevicesDir(home)}
 	}
 	runtimeLoop := newStartRuntimeLoop(cwd, polarisBin, app.Config, deps)
 	startServer := shouldStartServer(app.Config.Server)

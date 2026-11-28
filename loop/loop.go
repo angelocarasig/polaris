@@ -129,6 +129,12 @@ func New(projectDir, polarisBin string, cfg config.Config, deps Dependencies) *L
 			resumeLater: map[state.AgentRef]*agentHandle{},
 		},
 		sims: simRunner{clones: map[string]simulator.Device{}, pendingDeletes: map[string]pendingDelete{}},
+		cleanups: orderCleanups{
+			running: map[string]bool{},
+			settled: map[string]bool{},
+			retryAt: map[string]time.Time{},
+			results: make(chan orderCleanupReport, orderCleanupMaxRunning),
+		},
 		activeSummary: mise.ActiveSummary{
 			ByTaskKey: map[string]int{},
 			ByStatus:  map[string]int{},
@@ -323,6 +329,8 @@ func (l *Loop) Run(ctx context.Context) error {
 	if err := os.MkdirAll(l.runtimeDir, 0o755); err != nil {
 		return fmt.Errorf("create runtime directory: %w", err)
 	}
+	// Removing a done order's build output can take minutes.
+	l.cleanups.async = true
 	if err := l.startup(ctx); err != nil {
 		return err
 	}
@@ -614,6 +622,7 @@ func (l *Loop) runCycleMaintenance(ctx context.Context) (bool, error) {
 	if err := l.runSimulators(ctx); err != nil {
 		return false, err
 	}
+	l.cleanUpDoneOrders(ctx)
 	if err := l.reconcileOrphanedStages(); err != nil {
 		return false, err
 	}
@@ -647,6 +656,7 @@ func (l *Loop) shutdownAndDrain() {
 	}
 
 	l.waitForEffects(shutdownDeadline)
+	l.waitForOrderCleanups(shutdownDeadline)
 	l.external.wait(externalStopTimeout)
 	_ = l.drainCompletions(context.Background())
 }

@@ -26,6 +26,8 @@ type fakeSims struct {
 	deleteErr error
 	clones    int
 	deletes   int
+	// deleted records the UDID of every Delete call.
+	deleted []string
 }
 
 func (f *fakeSims) Clone(_ context.Context, golden, name string) (string, error) {
@@ -44,6 +46,7 @@ func (f *fakeSims) Delete(_ context.Context, udid string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deletes++
+	f.deleted = append(f.deleted, udid)
 	if f.deleteErr != nil {
 		return f.deleteErr
 	}
