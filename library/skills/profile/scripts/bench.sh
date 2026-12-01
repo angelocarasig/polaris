@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# bench.sh --name <metric> --unit <unit> --better lower|higher --threshold <pct> [--runs <n>] [--base <sha>]
-#          [--setup <command>] -- <command>
+# bench.sh --name <metric> --unit <unit> --better lower|higher --threshold <pct> [--label <plain name>]
+#          [--statistic <what each number is>] [--runs <n>] [--base <sha>] [--setup <command>] -- <command>
 # bench.sh --path
 #
 # Measures one metric the same way at the base commit, in a throwaway checkout, and at head, your worktree. It runs
@@ -57,15 +57,17 @@ if [ "${1:-}" = --path ]; then
 	exit 0
 fi
 
-usage="usage: bench.sh --name <metric> --unit <unit> --better lower|higher --threshold <pct> [--runs <n>] [--base <sha>] [--setup <command>] -- <command>"
-name="" unit="" better="" threshold="" runs=7 base="" setup=""
+usage="usage: bench.sh --name <metric> --unit <unit> --better lower|higher --threshold <pct> [--label <plain name>] [--statistic <what each number is>] [--runs <n>] [--base <sha>] [--setup <command>] -- <command>"
+name="" unit="" better="" threshold="" runs=7 base="" setup="" label="" statistic=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--) shift; break ;;
-	--name | --unit | --better | --threshold | --runs | --base | --setup)
+	--name | --unit | --better | --threshold | --runs | --base | --setup | --label | --statistic)
 		[ $# -ge 2 ] || die "$usage"
 		case "$1" in
 		--name) name=$2 ;;
+		--label) label=$2 ;;
+		--statistic) statistic=$2 ;;
 		--unit) unit=$2 ;;
 		--better) better=$2 ;;
 		--threshold) threshold=$2 ;;
@@ -175,13 +177,13 @@ jq -nc --argjson base "$(to_json "$base_values")" --argjson head "$(to_json "$he
 	'{command: $command, setup: $setup, base: $base, head: $head, order: $order, load: $load,
 	  cores: $cores, high_load_over: $high, high_load_samples: $flagged, samples: $samples}' >"$work/raw/$slug.json"
 
-metric=$(jq -nc --arg name "$name" --arg unit "$unit" --arg better "$better" --argjson threshold "$threshold" \
+metric=$(jq -nc --arg name "$name" --arg label "$label" --arg unit "$unit" --arg better "$better" --argjson threshold "$threshold" \
 	--argjson runs "$runs" --argjson base "$(to_json "$base_values")" --argjson head "$(to_json "$head_values")" '
 	# q is the p-quantile by linear interpolation between the closest
 	# ranks, as polaris proof add checks it.
 	def q(p): sort | ((length - 1) * p) as $h | ($h | floor) as $l
 		| if $l + 1 < length then .[$l] + ($h - $l) * (.[$l + 1] - .[$l]) else .[$l] end;
-	{name: $name, unit: $unit, better: $better, runs: $runs, threshold_pct: $threshold,
+	{name: $name, label: $label, unit: $unit, better: $better, runs: $runs, threshold_pct: $threshold,
 	 base_runs: $base, head_runs: $head,
 	 base: ($base | q(0.5)), head: ($head | q(0.5)),
 	 base_iqr: [($base | q(0.25)), ($base | q(0.75))], head_iqr: [($head | q(0.25)), ($head | q(0.75))],
@@ -191,9 +193,11 @@ if [ -s "$perf" ]; then
 	measured=$(jq -r '.base_sha' "$perf")
 	[ "$measured" = "$base" ] ||
 		die "$perf holds metrics measured against $measured, not $base: remove it to start over"
-	jq --argjson m "$metric" '.metrics = ([.metrics[] | select(.name != $m.name)] + [$m])' "$perf" >"$perf.tmp"
+	jq --argjson m "$metric" --arg statistic "$statistic" \
+		'.metrics = ([.metrics[] | select(.name != $m.name)] + [$m]) | if $statistic != "" then .statistic = $statistic else . end' \
+		"$perf" >"$perf.tmp"
 else
-	jq -n --arg base "$base" --argjson m "$metric" '{base_sha: $base, metrics: [$m]}' >"$perf.tmp"
+	jq -n --arg base "$base" --arg statistic "$statistic" --argjson m "$metric" '{base_sha: $base, statistic: $statistic, metrics: [$m]}' >"$perf.tmp"
 fi
 mv "$perf.tmp" "$perf"
 echo "$metric"

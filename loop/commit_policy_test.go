@@ -13,6 +13,39 @@ import (
 	"github.com/angelocarasig/polaris/worktree"
 )
 
+// TestAgentMergeMessageNamesTheChange names an agent's merge after the
+// commits it brings, never the agent: ALE-1's PR listed "chore: merge
+// student-wu3 work" and "merge pilot-1 work".
+func TestAgentMergeMessageNamesTheChange(t *testing.T) {
+	cases := []struct {
+		subjects []string
+		want     string
+	}{
+		{[]string{"refactor: split the reader into a view model and a renderer"}, "refactor: split the reader into a view model and a renderer"},
+		{[]string{"test: map the filter sheet", "test: add the filter flow"}, "test: map the filter sheet, and 1 more"},
+		{[]string{"feat: add the filter", "test: cover the filter", "docs: note it."}, "chore: add the filter, and 2 more"},
+		{[]string{"Work in progress."}, "chore: work in progress"},
+		{[]string{"refactor: " + strings.Repeat("move the page cache behind its own protocol ", 3)}, "refactor: move the page cache behind its own protocol move the page"},
+		{[]string{"feat: " + strings.Repeat("word ", 30), "fix: x"}, "chore: word word word word word word word word word word, and 1 more"},
+		{nil, "chore: merge changes"},
+		{[]string{"   "}, "chore: merge changes"},
+	}
+	for _, tc := range cases {
+		got := agentMergeMessage(tc.subjects)
+		if got != tc.want {
+			t.Errorf("agentMergeMessage(%q) = %q, want %q", tc.subjects, got, tc.want)
+		}
+		if err := commitmsg.Check(got); err != nil {
+			t.Errorf("agentMergeMessage(%q): %v", tc.subjects, err)
+		}
+		for _, agent := range []string{"student", "pilot", "wu3"} {
+			if strings.Contains(got, agent+"-") {
+				t.Errorf("agentMergeMessage(%q) = %q names an agent", tc.subjects, got)
+			}
+		}
+	}
+}
+
 func TestStageCommitMessageFollowsTheFormat(t *testing.T) {
 	cases := []struct{ order, task, want string }{
 		{"42", "execute", "chore: execute stage for 42"},

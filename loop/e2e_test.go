@@ -471,7 +471,7 @@ func TestEndToEndDriverPipeline(t *testing.T) {
 		t.Fatalf("PR = %+v, want a ready PR from %s", published, orderBranch)
 	}
 	body := w.gh.bodies[order.Delivery.PRNumber]
-	for _, want := range []string{"Zoomed to 200%", "Tests: 12 passed", "pinch frame"} {
+	for _, want := range []string{"Zoomed to 200%", `<td>Full suite</td><td><img src="https://img.shields.io/badge/12-2ea043" alt="12 passed">`, "| Pinch frame | 14 ms | 9 ms | -36% | Faster |"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("PR body lacks %q:\n%s", want, body)
 		}

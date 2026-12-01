@@ -99,8 +99,10 @@ func TestPublishPRPayloadCarriesBodyInputs(t *testing.T) {
 		Rationale:   "Errors were swallowed.",
 		Plan:        []string{"Show the error", "Add a test"},
 		TrackerKey:  "ENG-1",
+		TrackerURL:  "https://linear.app/x/issue/ENG-1",
 		ReviewRound: 2,
 		StageStarts: proof.StageStarts{"execute": retry},
+		BaseSHA:     "base",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("publish payload = %+v, want %+v", got, want)

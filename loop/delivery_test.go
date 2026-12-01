@@ -1,10 +1,13 @@
 package loop
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,8 +89,18 @@ func deliveryEffect(t *testing.T, kind reducer.EffectType, payload any) reducer.
 func publishEffect(t *testing.T) reducer.Effect {
 	return deliveryEffect(t, reducer.EffectPublishPR, reducer.PublishPRPayload{
 		OrderID: pubOrder, Branch: pubBranch, Title: "Show login errors",
-		Rationale: "Errors were swallowed.", TrackerKey: pubOrder,
+		Rationale: "Errors were swallowed.", TrackerKey: pubOrder, TrackerURL: "https://linear.app/acme/issue/ENG-7",
 	})
+}
+
+// phonePNG is a PNG the size of a phone screenshot, 440 by 956 pixels.
+func phonePNG(t *testing.T) string {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 440, 956))); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
 }
 
 func openDraftEffect(t *testing.T) reducer.Effect {
@@ -200,7 +213,7 @@ func TestPublishPRTwiceKeepsOnePRWithLatestBody(t *testing.T) {
 		t.Fatal("draft PR not opened")
 	}
 	video := h.addProof(t, proof.KindVideo, "Login demo", ".mp4", "mp4", t0)
-	shot := h.addProof(t, proof.KindScreenshot, "Error state", ".png", "png", t0)
+	shot := h.addProof(t, proof.KindScreenshot, "Error state", ".png", phonePNG(t), t0)
 
 	result := h.effects.publishPR(ctx, publishEffect(t))
 	if got := mustComplete(t, result); got != deliveryOutcomeApplied {
@@ -220,19 +233,27 @@ func TestPublishPRTwiceKeepsOnePRWithLatestBody(t *testing.T) {
 		t.Fatalf("PR = %+v, %v; want ready", pr, err)
 	}
 	body := h.gh.Body(1)
-	for _, want := range []string{"## Summary\n\nErrors were swallowed.", "Fixes ENG-7", delivery.PRBodyMarker} {
+	for _, want := range []string{
+		"## Summary\n\nErrors were swallowed.",
+		"## Ticket\n\n- **Issue:** [ENG-7: Show login errors](https://linear.app/acme/issue/ENG-7)",
+		"\nhttps://github.com/user-attachments/assets/fake-1\n",
+		`<img src="https://github.com/user-attachments/assets/fake-2" alt="Error state on the branch" width="184" height="400">`,
+		"https://github.com/" + fakeGitHubRepo + "/pull/1/commits/abcdef1234567",
+		delivery.PRBodyMarker,
+	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body lacks %q:\n%s", want, body)
 		}
 	}
-	if strings.Contains(body, video.File) || strings.Contains(body, shot.File) {
-		t.Fatalf("body still references local files:\n%s", body)
+	if strings.Contains(body, video.File) || strings.Contains(body, shot.File) || strings.Contains(body, "Fixes ENG-7") {
+		t.Fatalf("body references local files or has a footer:\n%s", body)
 	}
 	if callIndex(h.gh.Calls(), "EditPR[1 ") < 0 {
 		t.Fatalf("calls = %q, want EditPR on PR #1", h.gh.Calls())
 	}
 
-	// New proof, then publish again: same PR, body reflects the manifest.
+	// New proof, then publish again: same PR, body reflects the manifest,
+	// and media already uploaded are not uploaded again.
 	h.addProof(t, proof.KindTests, "Unit tests", ".json", "{}", t0.Add(time.Minute))
 	result = h.effects.publishPR(ctx, publishEffect(t))
 	if got := mustComplete(t, result); got != deliveryOutcomeApplied {
@@ -241,8 +262,18 @@ func TestPublishPRTwiceKeepsOnePRWithLatestBody(t *testing.T) {
 	if h.gh.PRCount() != 1 {
 		t.Fatalf("PRs = %d, want 1", h.gh.PRCount())
 	}
-	if body := h.gh.Body(1); !strings.Contains(body, "## Tests") || !strings.Contains(body, "**Unit tests**") {
-		t.Fatalf("second body lacks the new tests item:\n%s", body)
+	if body := h.gh.Body(1); !strings.Contains(body, "## Tests") || !strings.Contains(body, "<td>Unit tests</td>") ||
+		!strings.Contains(body, "assets/fake-1\n") {
+		t.Fatalf("second body lacks the new tests item or the first uploads:\n%s", body)
+	}
+	uploads := 0
+	for _, call := range h.gh.Calls() {
+		if strings.HasPrefix(call, "EditPR[1 ") && !strings.HasSuffix(call, " 0]") {
+			uploads++
+		}
+	}
+	if uploads != 1 {
+		t.Fatalf("calls = %q, want the media uploaded once", h.gh.Calls())
 	}
 	if n := slices.Index(h.gh.Calls(), "MarkReady[1]"); n < 0 || slices.Index(h.gh.Calls()[n+1:], "MarkReady[1]") >= 0 {
 		t.Fatalf("calls = %q, want exactly one MarkReady", h.gh.Calls())
@@ -260,8 +291,16 @@ func TestPublishPRCreatesMissingPR(t *testing.T) {
 	if published.PRNumber != 1 || published.PRURL == "" || published.ProofLinks == nil || len(*published.ProofLinks) != 1 {
 		t.Fatalf("pr_published = %+v", published)
 	}
-	if want := "CreatePR[" + pubBranch + " ENG-7: Show login errors false]"; !slices.Contains(h.gh.Calls(), want) {
-		t.Fatalf("calls = %q, want %s", h.gh.Calls(), want)
+	// Opened as a draft, so nobody reviews the staging body, and marked
+	// ready once its body is written.
+	calls := h.gh.Calls()
+	created := slices.Index(calls, "CreatePR["+pubBranch+" ENG-7: Show login errors true]")
+	ready := slices.Index(calls, "MarkReady[1]")
+	if created < 0 || ready < created || callIndex(calls[created:ready], "EditPR[1 ") < 0 {
+		t.Fatalf("calls = %q, want a draft created, its body written, then marked ready", calls)
+	}
+	if body := h.gh.Body(1); strings.Contains(body, "Polaris is publishing") {
+		t.Fatalf("the staging body was left:\n%s", body)
 	}
 }
 
@@ -291,57 +330,53 @@ func TestPublishPRUsesProjectTemplate(t *testing.T) {
 	}
 	mustComplete(t, h.effects.publishPR(context.Background(), publishEffect(t)))
 	if body := h.gh.Body(1); !strings.HasPrefix(body, "# Custom\n\n## Summary") || !strings.Contains(body, delivery.PRBodyMarker) {
-		t.Fatalf("body = %q, want the template layout with the footer", body)
+		t.Fatalf("body = %q, want the template layout with the marker", body)
 	}
 }
 
 // TestPublishPRFitsALongQualityNote is ALE-10: a quality note listing
 // every violation made a body GitHub refuses. The published body fits the
-// limit, and the cut note says where its full text is: the proof file,
-// repo-relative, and the issue's page in Polaris.
+// limit, and the cut note says it was cut, without naming Polaris's own
+// files or pages.
 func TestPublishPRFitsALongQualityNote(t *testing.T) {
 	h := newDeliveryHarness(t)
-	h.effects.uiPort = 3000
 	note := "Findings: 412 minor.\n\n" + strings.Repeat("Sources/Reader/Zoom.swift:12: comment explains what, not why\n", 2000)
-	item := h.addProof(t, proof.KindQuality, "Quality review", ".md", note, time.Now())
+	h.addProof(t, proof.KindQuality, "Quality review", ".md", note, time.Now())
 	mustComplete(t, h.effects.publishPR(context.Background(), publishEffect(t)))
 	body := h.gh.Body(1)
 	if len(body) > delivery.MaxPRBodyBytes {
 		t.Fatalf("published body is %d bytes, want at most %d", len(body), delivery.MaxPRBodyBytes)
 	}
-	for _, want := range []string{"Findings: 412 minor.", ".polaris/state/proof/" + pubOrder + "/" + item.File, "http://localhost:3000/issues/" + pubOrder} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("body lacks %q:\n%s", want, body[len(body)-800:])
-		}
+	if !strings.Contains(body, "Findings: 412 minor.") || !strings.Contains(body, "were cut to fit GitHub's limit") ||
+		strings.Contains(body, ".polaris") || strings.Contains(body, "localhost") {
+		t.Fatalf("body does not show the cut note as it should:\n%s", body[len(body)-800:])
 	}
 }
 
-// TestPublishPRRefitsAfterLongUploadLinks re-checks the body GitHub
-// stores, its attachment links rewritten to upload URLs: when those came
-// out longer than the renderer allowed for, pushing the body past the
-// limit, publish_pr renders it again for the growth it measured and edits
-// the PR, so the stored body fits.
-func TestPublishPRRefitsAfterLongUploadLinks(t *testing.T) {
+// TestPublishPRUploadsInBatches uploads more media than gh takes in one
+// command in batches of maxAttachments, each through the staging body, and
+// the published body shows every upload and no local file.
+func TestPublishPRUploadsInBatches(t *testing.T) {
 	h := newDeliveryHarness(t)
-	h.gh.uploadURLPad = 120
 	for i := range 60 {
 		h.addProof(t, proof.KindScreenshot, fmt.Sprintf("Screen %d", i), ".png", "png", time.Now())
 	}
-	note := strings.Repeat("Sources/Reader/Zoom.swift:12: warning: sort imports\n", 2500)
-	h.addProof(t, proof.KindQuality, "Lint listing", ".md", note, time.Now())
-
 	mustComplete(t, h.effects.publishPR(context.Background(), publishEffect(t)))
+	var batches []string
+	for _, call := range h.gh.Calls() {
+		if strings.HasPrefix(call, "CreatePR[") || (strings.HasPrefix(call, "EditPR[1 ") && strings.Contains(call, stagingBodyFile)) {
+			batches = append(batches, call)
+		}
+	}
+	if len(batches) != 2 || !strings.HasSuffix(batches[1], " 10]") {
+		t.Fatalf("upload calls = %q, want a batch of 50, then one of 10", batches)
+	}
 	body := h.gh.Body(1)
-	if len(body) > delivery.MaxPRBodyBytes {
-		t.Fatalf("stored body is %d bytes, want at most %d", len(body), delivery.MaxPRBodyBytes)
+	if n := strings.Count(body, `<img src="https://github.com/user-attachments/assets/fake-`); n != 60 {
+		t.Fatalf("body shows %d uploads, want all 60:\n%s", n, body)
 	}
-	calls := h.gh.Calls()
-	created := slices.IndexFunc(calls, func(c string) bool { return strings.HasPrefix(c, "CreatePR[") })
-	if created < 0 || slices.IndexFunc(calls[created:], func(c string) bool { return strings.HasPrefix(c, "EditPR[1 ") }) < 0 {
-		t.Fatalf("calls = %q, want the PR edited after its create, to refit", calls)
-	}
-	if n := strings.Count(body, "](https://github.com/user-attachments/assets/"); n != 60 {
-		t.Fatalf("stored body links %d uploads, want all 60", n)
+	if strings.Contains(body, ".png") {
+		t.Fatalf("body references a local file:\n%s", body)
 	}
 }
 
@@ -367,7 +402,7 @@ func TestPublishPRQuotesQualityReview(t *testing.T) {
 	h := newDeliveryHarness(t)
 	h.addProof(t, proof.KindQuality, "Quality review", ".md", "No blocking issues.", time.Now())
 	mustComplete(t, h.effects.publishPR(context.Background(), publishEffect(t)))
-	if body := h.gh.Body(1); !strings.Contains(body, "## Quality review") || !strings.Contains(body, "No blocking issues.") {
+	if body := h.gh.Body(1); !strings.Contains(body, "## Notes\n\n**Quality review**\n\nNo blocking issues.") {
 		t.Fatalf("body lacks the quality review:\n%s", body)
 	}
 }

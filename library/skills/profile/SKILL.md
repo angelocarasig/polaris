@@ -25,9 +25,12 @@ Each metric is one `bench.sh` run, as a job:
 ```sh
 S=$POLARIS_SKILL_DIR/scripts
 polaris job run --name bench-<metric> -- "$S/bench.sh" --name "<metric>" --unit <unit> --better lower --threshold <pct> \
+  --label "<plain name>" --statistic "<what each number is>" \
   --setup "<build command>" -- "<command that prints one number>"
 polaris job wait bench-<metric>
 ```
+
+- `--label` is the metric's name as the PR body shows it, in plain words for a reader of the repository: "Reader first page", not "reader_first_page_p95 (ms)". `--statistic` says once, in plain words, what each run's number is, such as "Slowest 5% of frames (p95)"; the PR body prints it under its performance table.
 
 - It checks out the base commit in a throwaway worktree, runs `--setup` once in each checkout, then the command 7 times a side (`--runs`, at least 5), **interleaved** in alternating pairs (base then head, head then base), so contention hits both sides alike. Never measure one side's runs and then the other's. It stops on a run that fails or prints no number.
 - It appends the metric to the perf meta (`"$S/bench.sh" --path`): each side's runs, median, interquartile range and full range. Beside it, in `raw/<metric>.json`, it keeps the run order and **each sample's 1-minute load**, and flags each sample taken with the load over the core count (`high_load`), warning `N of M samples ran with the 1-minute load over ...`. **A flagged sample means a contended machine:** find what ran, wait until it is quiet and measure again. Report the flagged count with the metric when you cannot.

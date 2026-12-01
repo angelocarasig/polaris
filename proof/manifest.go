@@ -84,12 +84,15 @@ type Manifest struct {
 // ProofItem is one piece of registered proof.
 //
 // Meta schemas read by the UI and the PR body:
+//   - screenshot: ShotMeta, {screen, group, side | step, result, note,
+//     commit}, all optional together
 //   - tests: {passed, failed, skipped, duration_s, coverage_pct,
-//     coverage_delta_pct?, failures: [{name, message, file, line}]}
-//   - perf: PerfMeta, {base_sha, regressions, metrics: [{name, unit,
-//     better, runs, threshold_pct, base_runs, head_runs, base, head,
-//     base_iqr, head_iqr, base_range, head_range, change_pct, verdict}]};
-//     Add fills change_pct, verdict and regressions
+//     coverage_delta_pct?, failures: [{name, message, file, line}]}, and
+//     TestsRow, {group, name, check, note}
+//   - perf: PerfMeta, {base_sha, statistic, regressions, metrics: [{name,
+//     label, unit, better, runs, threshold_pct, base_runs, head_runs, base,
+//     head, base_iqr, head_iqr, base_range, head_range, change_pct,
+//     verdict}]}; Add fills change_pct, verdict and regressions
 //   - docs: {files: [{path, summary}]}
 //   - any kind: dirty (true when the worktree had uncommitted changes)
 type ProofItem struct {
@@ -183,12 +186,26 @@ func Add(req AddRequest) (ProofItem, error) {
 	if req.Dir == "" {
 		return ProofItem{}, errors.New("proof directory is required")
 	}
-	if req.Kind == KindPerf {
+	meta, err := normalizeMeta(req.Meta)
+	if err != nil {
+		return ProofItem{}, fmt.Errorf("proof meta: %w", err)
+	}
+	req.Meta = meta
+	switch req.Kind {
+	case KindPerf:
 		meta, err := NormalizePerfMeta(req.Meta)
 		if err != nil {
 			return ProofItem{}, err
 		}
 		req.Meta = meta
+	case KindScreenshot:
+		if err := CheckShotMeta(req.Meta); err != nil {
+			return ProofItem{}, err
+		}
+	case KindTests:
+		if err := CheckTestsMeta(req.Meta); err != nil {
+			return ProofItem{}, err
+		}
 	}
 	if err := os.MkdirAll(req.Dir, 0o755); err != nil {
 		return ProofItem{}, fmt.Errorf("create proof directory: %w", err)

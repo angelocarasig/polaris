@@ -829,9 +829,14 @@ func (l *Loop) controlAgentMerge(ctx context.Context, cmd ControlCommand) (any, 
 		return nil, fmt.Errorf("agent %s works on the order branch and has no sub-branch to merge", agent.ID)
 	}
 	path := l.worktreePath(orderWorktreeName(order.OrderID))
-	// The message keeps to the commit rules, which polaris enforce commits
-	// checks.
-	outcome, err := worktree.MergeBranch(ctx, path, agent.Branch, "chore: merge "+agent.ID+" work")
+	// The merge commit shows in the PR's commit list, so it is named after
+	// the change, never the agent. Its message keeps to the commit rules,
+	// which polaris enforce commits checks.
+	subjects, err := worktree.BranchSubjects(ctx, path, agent.Branch)
+	if err != nil {
+		return nil, fmt.Errorf("read %s's commits: %w", agent.Branch, err)
+	}
+	outcome, err := worktree.MergeBranch(ctx, path, agent.Branch, agentMergeMessage(subjects))
 	var conflict *worktree.MergeConflictError
 	if errors.As(err, &conflict) {
 		return outcome, fmt.Errorf("merge conflict merging %s into %s in %s; resolve it, then merge again", agent.Branch, orderBranch, strings.Join(outcome.Conflicts, ", "))

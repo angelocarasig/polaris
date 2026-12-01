@@ -99,7 +99,11 @@ polaris proof add <file> [flags]
 
 Videos and screenshots must be 10 MB or less. `docs`, `quality` and `perf` take a markdown file.
 
-A `perf` item's meta is what the profiler measured at the base commit and at head: `{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_iqr, head_iqr, base_range, head_range, base_runs, head_runs}]}`. `better` is `lower` or `higher`, `base` and `head` are medians, each `_iqr` is `[q1, q3]` and each range is `[min, max]`. `base_runs` and `head_runs` are the runs themselves (the profiler's `bench.sh` writes them), and the medians, quartiles and ranges must be theirs. Polaris refuses a metric with fewer than 5 runs, missing runs, a name used twice, no threshold or one over 50%, or figures that don't nest, and judges each one: `change_pct` against the base, and a `verdict`, by the interquartile ranges, so one outlier run cannot hide a change:
+A `screenshot` item's meta places it in the PR body's screenshot tables: `{screen, group, side | step, result, note, commit}`. `screen` is the row in plain words and `group` its section. A shot is one side of a pair, `side` `main` or `branch`, shown in the Main and Branch columns, or one frame of a sequence, `step` 1 to 8, shown in a table of its own. `result` is the row's badge: `identical`, `minor-difference`, `existing-bug`, `works`, `changed` or `broken`; `note` is one short sentence under it. `commit` is the commit the shot's build came from when it isn't the one the item is stamped with, such as a main shot's base. All are optional together, but a shot that sets any must name its `screen` and one of `side` and `step`. A shot with none is shown on a row of its own, its caption as the note.
+
+A `tests` item's meta also places it in the tests table: `group` (`unit`, `ui` or `app`), `name` (the row), `note`, and for one check with no counts, `check` (`pass` or `fail`).
+
+A `perf` item's meta is what the profiler measured at the base commit and at head: `{base_sha, statistic, metrics: [{name, label, unit, better, runs, threshold_pct, base, head, base_iqr, head_iqr, base_range, head_range, base_runs, head_runs}]}`. `better` is `lower` or `higher`, `base` and `head` are medians, each `_iqr` is `[q1, q3]` and each range is `[min, max]`. `base_runs` and `head_runs` are the runs themselves (the profiler's `bench.sh` writes them), and the medians, quartiles and ranges must be theirs. Polaris refuses a metric with fewer than 5 runs, missing runs, a name used twice, no threshold or one over 50%, or figures that don't nest, and judges each one: `change_pct` against the base, and a `verdict`, by the interquartile ranges, so one outlier run cannot hide a change:
 
 - `no measurable difference`: the ranges overlap and the change is within the threshold, or both sides are 0
 - `regressed`: head is worse by more than the threshold, or worse at all from a base of 0
@@ -107,7 +111,7 @@ A `perf` item's meta is what the profiler measured at the base commit and at hea
 - `inconclusive`: better past the threshold, but the ranges overlap
 - `improved`: better, with the ranges apart
 
-`regressions` counts the regressed metrics; the PR body and the review page list items with a regression first.
+`regressions` counts the regressed metrics; the review page lists items with a regression first. The PR body shows each metric's last measurement in one table, under its `label` (a plain name; derived from `name` when empty), with `statistic` (what each number is, such as "Slowest 5% of frames (p95)") in the line under it.
 
 ### `polaris proof list`
 

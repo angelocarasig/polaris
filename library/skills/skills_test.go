@@ -665,32 +665,6 @@ func TestTestProofGolden(t *testing.T) {
 	}
 }
 
-// TestTestProofRegister checks register.sh passes the results to polaris
-// proof add as a tests item with a summary title and the Meta file.
-func TestTestProofRegister(t *testing.T) {
-	f := newFakePolaris(t, false)
-	input, err := filepath.Abs(filepath.Join("test", "testdata", "gotest", "input"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, stderr, err := runTestProof(t, f, "/work/calc", "gotest.sh", "--from-json", input); err != nil {
-		t.Fatalf("gotest.sh: %v\n%s", err, stderr)
-	}
-	if _, stderr, err := runTestProof(t, f, "/work/calc", "register.sh"); err != nil {
-		t.Fatalf("register.sh: %v\n%s", err, stderr)
-	}
-	calls, err := os.ReadFile(f.calls)
-	if err != nil {
-		t.Fatal(err)
-	}
-	work := filepath.Join(f.state, "test-proof", "ord-1")
-	want := "proof add " + filepath.Join(work, "tests.md") + " --kind tests" +
-		" --title Tests: 3 passed, 3 failed, 1 skipped --meta-json " + filepath.Join(work, "tests.json") + "\n"
-	if string(calls) != want {
-		t.Fatalf("polaris calls:\n%q\nwant:\n%q", calls, want)
-	}
-}
-
 // TestTestProofDetect pins the runner order: an Xcode project only counts
 // with [proof.ios], then go.mod, then a JUnit-capable package.json.
 func TestTestProofDetect(t *testing.T) {

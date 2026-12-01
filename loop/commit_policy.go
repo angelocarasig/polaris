@@ -3,7 +3,9 @@ package loop
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/angelocarasig/polaris/internal/commitmsg"
 	"github.com/angelocarasig/polaris/internal/state"
@@ -20,6 +22,64 @@ func stageCommitMessage(orderID, taskKey string) string {
 	}
 	line := strings.ToLower(fmt.Sprintf("chore: %s stage for %s", stage, strings.TrimSpace(orderID)))
 	return commitmsg.Truncate(line)
+}
+
+// agentMergeMessage names the commit that merges an agent's sub-branch
+// after the change it brings, from its commits' subjects, oldest first:
+// one commit's subject as it is, or the first one's and how many more. The
+// type is the commits' shared type, else chore. A subject outside the
+// "<type>: <subject>" form is used lower-cased, as a chore.
+func agentMergeMessage(subjects []string) string {
+	kinds := map[string]bool{}
+	var texts []string
+	for _, subject := range subjects {
+		kind, text := "chore", strings.TrimSpace(subject)
+		if k, t, ok := strings.Cut(text, ": "); ok && slices.Contains(commitmsg.Types, k) {
+			kind, text = k, strings.TrimSpace(t)
+		}
+		text = strings.TrimRight(strings.Join(strings.Fields(text), " "), ". ")
+		if text == "" {
+			continue
+		}
+		kinds[kind] = true
+		texts = append(texts, strings.ToLower(text[:1])+text[1:])
+	}
+	if len(texts) == 0 {
+		return "chore: merge changes"
+	}
+	kind := "chore"
+	if len(kinds) == 1 {
+		for k := range kinds {
+			kind = k
+		}
+	}
+	suffix := ""
+	if more := len(texts) - 1; more > 0 {
+		suffix = fmt.Sprintf(", and %d more", more)
+	}
+	head := kind + ": " + texts[0]
+	if budget := commitmsg.MaxLen - utf8.RuneCountInString(suffix); utf8.RuneCountInString(head) > budget {
+		head = strings.TrimRight(cutAtWord(head, budget), " ,.;:")
+	}
+	message := head + suffix
+	if commitmsg.Check(message) != nil {
+		return "chore: merge changes"
+	}
+	return message
+}
+
+// cutAtWord cuts s to at most n characters, at the last space when there
+// is one.
+func cutAtWord(s string, n int) string {
+	runes := []rune(s)
+	if len(runes) <= n {
+		return s
+	}
+	cut := string(runes[:n])
+	if i := strings.LastIndex(cut, " "); i > 0 {
+		return cut[:i]
+	}
+	return cut
 }
 
 // sanitizeOrderBranch strips attribution from the delivery order's own

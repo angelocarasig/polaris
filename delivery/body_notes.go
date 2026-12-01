@@ -4,142 +4,157 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
-	"text/template"
 	"unicode/utf8"
 
 	"github.com/angelocarasig/polaris/proof"
 )
 
-// MaxPRBodyBytes is the most a PR body may be once GitHub stores it, its
-// attachment links rewritten to upload URLs. GitHub refuses a body over
+// MaxPRBodyBytes is the most a PR body may be. GitHub refuses a body over
 // 65,536 characters; a byte count is never smaller than the character or
 // UTF-16 count, so a body within it always fits.
 const MaxPRBodyBytes = 60_000
 
-// UploadLinkBytes is how long the renderer allows an attachment's upload
-// link to be. gh replaces each attachment's file name in the body with its
-// upload URL (https://github.com/user-attachments/assets/<uuid>, 79
-// bytes), so the body grows by this less the name.
+// UploadLinkBytes is how long an upload link may be when a body is sized
+// before its media are uploaded. GitHub's links
+// (https://github.com/user-attachments/assets/<uuid>) are 79 bytes.
 const UploadLinkBytes = 120
 
 // maxFitRounds bounds how often the notes are cut again when a cut body
 // is still over the limit, as the truncation lines it adds may make it.
 const maxFitRounds = 8
 
+// fitSlack is how many bytes past the excess each further round cuts.
+const fitSlack = 256
+
 // ErrPRBodyTooLong means the body passes MaxPRBodyBytes even with every
-// note cut: the parts that are never cut (the summary, tests and perf
-// tables, attachments) are too long on their own.
+// note cut: the parts that are never cut (the summary, ticket, media,
+// tests and perf tables) are too long on their own.
 var ErrPRBodyTooLong = errors.New("PR body is over GitHub's limit")
 
-// The note sections, docs and quality, hold markdown agents wrote, of any
-// length; fitNotes cuts the notes to fit the body.
+// The note sections, docs and notes, hold markdown agents wrote, of any
+// length; fitNotes cuts them to fit the body.
 
+// boldLine matches a line that is all bold: a note's title.
+var boldLine = regexp.MustCompile(`^\*\*[^\n]*\*\*$`)
+
+// splitTitle splits a note into its bold first line, when it starts with
+// one, and the rest.
+func splitTitle(text string) (title, rest string) {
+	text = strings.TrimSpace(text)
+	first, after, _ := strings.Cut(text, "\n")
+	if boldLine.MatchString(strings.TrimSpace(first)) {
+		return strings.TrimSpace(first), strings.TrimSpace(after)
+	}
+	return "", text
+}
+
+// docsSection is what each current docs item says: its files and what
+// changed in each, else its text without the title line. "No docs
+// impact: <reason>" reads as the reason alone.
 func docsSection(current []proof.ProofItem, texts map[string]string) string {
-	var b strings.Builder
+	var parts []string
 	for _, item := range ofKind(current, proof.KindDocs) {
-		b.WriteString(itemLine(item) + "\n\n")
-		files := metaDocFiles(item.Meta)
-		for _, f := range files {
-			if f.summary != "" {
-				fmt.Fprintf(&b, "- `%s`: %s\n", code(f.path), inline(f.summary))
-			} else {
-				fmt.Fprintf(&b, "- `%s`\n", code(f.path))
+		if files := metaDocFiles(item.Meta); len(files) > 0 {
+			var b strings.Builder
+			for _, f := range files {
+				if f.summary != "" {
+					fmt.Fprintf(&b, "- `%s`: %s\n", code(f.path), inline(Clean(f.summary)))
+				} else {
+					fmt.Fprintf(&b, "- `%s`\n", code(f.path))
+				}
 			}
+			parts = append(parts, strings.TrimSpace(b.String()))
+			continue
 		}
-		if len(files) == 0 {
-			if text := strings.TrimSpace(texts[item.ID]); text != "" {
-				b.WriteString(text + "\n")
-			}
+		_, text := splitTitle(texts[item.ID])
+		if text == "" {
+			text = inline(Clean(item.Caption))
 		}
-		b.WriteString("\n")
+		if text = withoutLabel(text, item.Title); text != "" {
+			parts = append(parts, text)
+		}
 	}
-	return section("Docs", b.String())
+	return section("Docs", strings.Join(parts, "\n\n"))
 }
 
-func qualitySection(current []proof.ProofItem, texts map[string]string) string {
-	var b strings.Builder
+// withoutLabel drops a leading "<title>:" from text, such as "No docs
+// impact: ", keeping what follows with a capital.
+func withoutLabel(text, title string) string {
+	text = strings.TrimSpace(text)
+	for _, label := range []string{inline(title), "No docs impact"} {
+		if label == "" || len(text) <= len(label) || !strings.EqualFold(text[:len(label)], label) {
+			continue
+		}
+		rest := strings.TrimLeft(text[len(label):], " ")
+		if !strings.HasPrefix(rest, ":") {
+			continue
+		}
+		rest = strings.TrimSpace(rest[1:])
+		if rest != "" {
+			return strings.ToUpper(rest[:1]) + rest[1:]
+		}
+	}
+	return text
+}
+
+// notesSection shows each current quality note: a bold one-line title, its
+// own when it starts with one, then its points.
+func notesSection(current []proof.ProofItem, texts map[string]string) string {
+	var parts []string
 	for _, item := range ofKind(current, proof.KindQuality) {
-		b.WriteString(itemLine(item) + "\n\n")
-		if text := strings.TrimSpace(texts[item.ID]); text != "" {
-			b.WriteString(text + "\n\n")
+		title, text := splitTitle(texts[item.ID])
+		if title == "" {
+			title = bold(itemTitle(item))
 		}
+		parts = append(parts, strings.TrimSpace(title+"\n\n"+text))
 	}
-	return section("Quality review", b.String())
+	return section("Notes", strings.Join(parts, "\n\n"))
 }
 
-// execute renders sections with tmpl into the final markdown, the footer
-// appended when the template leaves it out.
-func execute(tmpl *template.Template, sections PRBodySections) (string, error) {
-	var b strings.Builder
-	if err := tmpl.Execute(&b, sections); err != nil {
-		return "", fmt.Errorf("render PR body template: %w", err)
-	}
-	markdown := strings.TrimSpace(b.String())
-	if !strings.Contains(markdown, PRBodyMarker) {
-		markdown = strings.TrimSpace(markdown + "\n\n" + sections.Footer)
-	}
-	return markdown + "\n", nil
-}
-
-// linkGrowth is how many bytes the body grows when gh rewrites its
-// attachments' links: as measured, else UploadLinkBytes a link less its
-// file name.
-func linkGrowth(in PRBodyInput, attachments []string) int {
-	if in.LinkGrowth > 0 {
-		return in.LinkGrowth
-	}
-	growth := 0
-	for _, name := range attachments {
-		growth += max(0, UploadLinkBytes-len(name))
-	}
-	return growth
-}
-
-// shownNote is a note the body shows as text: a quality item, or a docs
-// item without a file list. text is its whole text; where names its file
-// and the order's page.
-type shownNote struct {
-	id, text, where string
-}
-
-// shownNotes lists the current notes whose text the body shows.
-func shownNotes(current []proof.ProofItem, texts map[string]string, in PRBodyInput) []shownNote {
-	var notes []shownNote
-	for _, item := range current {
-		shown := item.Kind == proof.KindQuality || (item.Kind == proof.KindDocs && len(metaDocFiles(item.Meta)) == 0)
-		if text := texts[item.ID]; shown && strings.TrimSpace(text) != "" {
-			notes = append(notes, shownNote{id: item.ID, text: text, where: noteWhere(item, in)})
-		}
-	}
-	return notes
-}
-
-// closedTexts copies texts, closing in each the fences and <details> it
-// leaves open, so nothing after a note falls inside one.
-func closedTexts(texts map[string]string) map[string]string {
+// noteTexts prepares the notes' markdown for the body: plain ASCII, so
+// what fitNotes cuts is what the body holds, internal wording removed,
+// headings demoted to bold lines, and the fences and <details> a note
+// leaves open closed, so nothing after it falls inside one.
+func noteTexts(texts map[string]string) map[string]string {
 	out := maps.Clone(texts)
 	if out == nil {
 		out = map[string]string{}
 	}
 	for id, text := range out {
+		text = DemoteHeadings(Clean(ASCII(strings.TrimSpace(text))))
 		out[id] = strings.TrimRight(text, "\n") + closers(text)
 	}
 	return out
+}
+
+// shownNote is a note the body shows as text: a quality item, or a docs
+// item without a file list. text is its whole text.
+type shownNote struct {
+	id, text string
+}
+
+// shownNotes lists the current notes whose text the body shows.
+func shownNotes(current []proof.ProofItem, texts map[string]string) []shownNote {
+	var notes []shownNote
+	for _, item := range current {
+		shown := item.Kind == proof.KindQuality || (item.Kind == proof.KindDocs && len(metaDocFiles(item.Meta)) == 0)
+		if text := texts[item.ID]; shown && strings.TrimSpace(text) != "" {
+			notes = append(notes, shownNote{id: item.ID, text: text})
+		}
+	}
+	return notes
 }
 
 // fitNotes cuts the notes by over bytes in all, sharing what is left
 // fairly: notes are given equal shares, a note within its share keeps all
 // of it, and what it leaves goes to the longer ones, so a short verdict is
 // never cut while a long listing survives. A note over its share keeps its
-// head and ends with its own truncation line naming its file. Each round
-// cuts from the whole texts again. It reports false when no note can give
-// up more.
+// head and ends with a line saying it was cut. Each round cuts from the
+// whole texts again. It reports false when no note can give up more.
 func fitNotes(texts map[string]string, notes []shownNote, over int) bool {
 	shown := 0
 	for _, n := range notes {
@@ -152,7 +167,7 @@ func fitNotes(texts map[string]string, notes []shownNote, over int) bool {
 	after := 0
 	for i, n := range order {
 		share := max(0, left/(len(order)-i))
-		texts[n.id] = cutNote(n.text, share, n.where)
+		texts[n.id] = cutNote(n.text, share)
 		left -= len(texts[n.id])
 		after += len(texts[n.id])
 	}
@@ -162,15 +177,14 @@ func fitNotes(texts map[string]string, notes []shownNote, over int) bool {
 // cutNote cuts text, a note, to share bytes when it is longer: its head,
 // cut at the share (at the last newline only when that keeps most of it,
 // else at a character), the fences and <details> it leaves open closed,
-// then a line saying how many characters were cut and where the full note
-// is. A share too small for the line keeps the line alone.
-func cutNote(text string, share int, where string) string {
+// then a line saying how many characters were cut. A share too small for
+// the line keeps the line alone.
+func cutNote(text string, share int) string {
 	if len(text) <= share {
 		return text
 	}
 	notice := func(cut int) string {
-		return fmt.Sprintf("\n\n_%s characters of this note were cut to fit GitHub's limit. The full note: %s._",
-			thousands(cut), where)
+		return fmt.Sprintf("\n\n_%s characters of this note were cut to fit GitHub's limit._", thousands(cut))
 	}
 	budget := share - len(notice(utf8.RuneCountInString(text)))
 	var out string
@@ -258,26 +272,6 @@ func closesFence(line, fence string) bool {
 	return run != "" && run[0] == fence[0] && len(run) >= len(fence) && strings.TrimSpace(line[len(run):]) == ""
 }
 
-// noteWhere names where a note's full text is: its file in the proof
-// directory, and the order's page in Polaris.
-func noteWhere(item proof.ProofItem, in PRBodyInput) string {
-	var places []string
-	if attachable(item.File) {
-		file := item.File
-		if dir := strings.TrimSpace(in.NotesDir); dir != "" {
-			file = path.Join(filepath.ToSlash(dir), file)
-		}
-		places = append(places, "`"+code(file)+"`")
-	}
-	if page := strings.TrimSpace(in.IssuePage); page != "" {
-		places = append(places, "the issue's page in Polaris, "+page)
-	}
-	if len(places) == 0 {
-		return "the order's proof in Polaris"
-	}
-	return strings.Join(places, ", and ")
-}
-
 // thousands formats n with comma separators: 109412 is "109,412".
 func thousands(n int) string {
 	s := strconv.Itoa(n)
@@ -285,4 +279,21 @@ func thousands(n int) string {
 		s = s[:i] + "," + s[i:]
 	}
 	return s
+}
+
+type docFile struct{ path, summary string }
+
+func metaDocFiles(meta map[string]any) []docFile {
+	raw, _ := meta["files"].([]any)
+	out := make([]docFile, 0, len(raw))
+	for _, entry := range raw {
+		m, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		if path := metaString(m, "path"); path != "" {
+			out = append(out, docFile{path: path, summary: metaString(m, "summary")})
+		}
+	}
+	return out
 }

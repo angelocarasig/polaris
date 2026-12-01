@@ -1,0 +1,105 @@
+package proof
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func jsonMeta(t *testing.T, raw string) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatalf("decode meta: %v", err)
+	}
+	return m
+}
+
+func TestCheckShotMeta(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, meta, wantErr string
+	}{
+		{"none", `{}`, ""},
+		{"dirty only", `{"dirty":true}`, ""},
+		{"main side", `{"screen":"Loading","group":"Reader","side":"main","commit":"65f2c6d1b29192673d8070a1b096c1503351b583"}`, ""},
+		{"branch side with verdict", `{"screen":"Loading","group":"Reader","side":"branch","result":"minor-difference","note":"The shimmer is at another point."}`, ""},
+		{"sequence step", `{"screen":"Chapter 8 to 9","group":"Long strip","step":2}`, ""},
+		{"no screen", `{"side":"main"}`, "no screen"},
+		{"neither side nor step", `{"screen":"Loading"}`, "neither side nor step"},
+		{"bad side", `{"screen":"Loading","side":"left"}`, `side "left"`},
+		{"step zero", `{"screen":"Strip","step":0}`, "whole number"},
+		{"fractional step", `{"screen":"Strip","step":1.5}`, "whole number"},
+		{"step as text", `{"screen":"Strip","step":"1"}`, "whole number"},
+		{"bad result", `{"screen":"Loading","side":"branch","result":"same"}`, `result "same"`},
+		{"two-line note", `{"screen":"Loading","side":"branch","note":"one\ntwo"}`, "more than one line"},
+		{"long note", `{"screen":"Loading","side":"branch","note":"` + strings.Repeat("x", MaxShotNote+1) + `"}`, "one short sentence"},
+		{"short commit", `{"screen":"Loading","side":"main","commit":"65f2"}`, "not a commit SHA"},
+		{"screen not text", `{"screen":3,"side":"main"}`, "not a string"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := CheckShotMeta(jsonMeta(t, tt.meta))
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("CheckShotMeta = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("CheckShotMeta = %v, want an error saying %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestCheckTestsMeta(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, meta, wantErr string
+	}{
+		{"counts only", `{"passed":3,"failed":0}`, ""},
+		{"ui row", `{"group":"ui","name":"ScreenMapReader*","passed":52,"failed":0,"note":"Compared with main"}`, ""},
+		{"app check", `{"group":"app","name":"Add a Note save","check":"fail","note":"Note is lost after Save."}`, ""},
+		{"bad group", `{"group":"integration"}`, `group "integration"`},
+		{"bad check", `{"check":"ok"}`, `check "ok"`},
+		{"name not text", `{"name":1}`, "not a string"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := CheckTestsMeta(jsonMeta(t, tt.meta))
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("CheckTestsMeta = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("CheckTestsMeta = %v, want an error saying %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestAddChecksShotAndTestsMeta(t *testing.T) {
+	t.Parallel()
+	png := writeFile(t, filepath.Join(t.TempDir(), "shot.png"), "png")
+	md := writeFile(t, filepath.Join(t.TempDir(), "tests.md"), "# Tests\n")
+	dir := t.TempDir()
+	if _, err := Add(AddRequest{Dir: dir, Source: png, Kind: KindScreenshot, Title: "Loading", Meta: map[string]any{"screen": "Loading"}}); err == nil ||
+		!strings.Contains(err.Error(), "neither side nor step") {
+		t.Fatalf("Add with a half-made shot = %v, want a refusal", err)
+	}
+	if _, err := Add(AddRequest{Dir: dir, Source: md, Kind: KindTests, Title: "Tests", Meta: map[string]any{"group": "e2e"}}); err == nil {
+		t.Fatal("Add with an unknown test group succeeded")
+	}
+	item, err := Add(AddRequest{Dir: dir, Source: png, Kind: KindScreenshot, Title: "Loading",
+		Meta: map[string]any{"screen": "Loading", "group": "Reader", "step": 2}})
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if got := ReadShotMeta(item.Meta); got.Step != 2 || got.Screen != "Loading" || got.Group != "Reader" {
+		t.Fatalf("stored shot meta = %#v, want step 2 of Loading in Reader", got)
+	}
+}

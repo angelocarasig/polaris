@@ -19,7 +19,6 @@ import (
 	"github.com/angelocarasig/polaris/internal/paths"
 	"github.com/angelocarasig/polaris/internal/reducer"
 	"github.com/angelocarasig/polaris/internal/state"
-	"github.com/angelocarasig/polaris/proof"
 	"github.com/angelocarasig/polaris/worktree"
 )
 
@@ -68,9 +67,6 @@ type deliveryEffects struct {
 	draftOnStart bool
 	base         string     // the branch PRs target; rebases fetch it
 	fetchMu      sync.Mutex // rebases of different orders fetch in turn
-	// uiPort is the port of the Polaris web UI, whose issue pages a PR
-	// body links to; 0 when the server is off.
-	uiPort int
 }
 
 // registerDeliveryEffects registers the GitHub effect handlers. They are
@@ -83,9 +79,6 @@ func (l *Loop) registerDeliveryEffects() {
 		layout:       paths.New(l.projectDir),
 		draftOnStart: l.config.GitHub.DraftPROnStart,
 		base:         l.config.GitHub.Base,
-	}
-	if enabled := l.config.Server.Enabled; enabled == nil || *enabled {
-		d.uiPort = l.config.Server.Port
 	}
 	handlers := map[reducer.EffectType]EffectHandler{
 		reducer.EffectOpenDraftPR:     d.openDraftPR,
@@ -167,11 +160,12 @@ func (d *deliveryEffects) pushBranch(ctx context.Context, effect reducer.Effect)
 	return effectDone(deliveryOutcomeApplied, nil)
 }
 
-// publishPR pushes the branch, replaces the PR body with one rendered from
-// the proof manifest, uploads its media and marks the PR ready. It opens the
-// PR when there is none yet. Running it again edits the same PR. Success,
-// and the no-GitHub case, follow up with pr_published, which moves the issue
-// to In Review; a failed publish never does.
+// publishPR pushes the branch, uploads the proof media, replaces the PR body
+// with one rendered from the proof manifest and marks the PR ready. It opens
+// the PR, as a draft until its body is written, when there is none yet.
+// Running it again edits the same PR. Success, and the no-GitHub case,
+// follow up with pr_published, which moves the issue to In Review; a failed
+// publish never does.
 func (d *deliveryEffects) publishPR(ctx context.Context, effect reducer.Effect) EffectResult {
 	var payload reducer.PublishPRPayload
 	if err := decodeEffect(effect, &payload); err != nil {
@@ -186,20 +180,16 @@ func (d *deliveryEffects) publishPR(ctx context.Context, effect reducer.Effect) 
 	if err := d.github.Push(ctx, payload.Branch); err != nil {
 		return effectFailed(fmt.Errorf("push %s: %w", payload.Branch, err))
 	}
-	body, manifest, err := d.renderBody(payload, 0)
-	if errors.Is(err, delivery.ErrPRBodyTooLong) {
+	p, err := d.readProofBody(payload)
+	if err != nil {
+		return effectFailed(err)
+	}
+	if err := d.checkBodyFits(payload, p); errors.Is(err, delivery.ErrPRBodyTooLong) {
 		// GitHub would refuse it on every attempt.
 		return effectFailedForGood(err)
-	}
-	if err != nil {
+	} else if err != nil {
 		return effectFailed(err)
 	}
-	bodyFile, err := d.writeBody(payload.OrderID, body.Markdown)
-	if err != nil {
-		return effectFailed(err)
-	}
-	proofDir := filepath.Dir(bodyFile)
-	attachments, titles := attachmentsFor(proofDir, body.Attachments, manifest)
 
 	existing, found, err := d.github.PRForBranch(ctx, payload.Branch)
 	if err != nil {
@@ -208,37 +198,23 @@ func (d *deliveryEffects) publishPR(ctx context.Context, effect reducer.Effect) 
 	if found && existing.State != github.PRStatusOpen {
 		return effectDone(deliveryOutcomePRNotOpen, nil)
 	}
+	number, url, draft := existing.Number, existing.URL, existing.Draft
+	urls, ref, err := d.uploadMedia(ctx, payload, p, number)
+	if err != nil {
+		return effectFailed(err)
+	}
 	if !found {
-		ref, err := d.github.CreatePR(ctx, github.CreatePRInput{
-			Branch:      payload.Branch,
-			Title:       prTitle(payload.TrackerKey, payload.Title, payload.OrderID),
-			BodyFile:    bodyFile,
-			Attachments: attachments,
-		})
-		if err != nil {
-			// A PR created with failed uploads is found and edited on retry.
-			return effectFailed(fmt.Errorf("create PR for %s: %w", payload.Branch, err))
-		}
-		if result, failed := d.refitStoredBody(ctx, payload, ref.Number, body.Markdown, attachments); failed {
-			return result
-		}
-		links := d.uploadedLinks(ctx, ref.Number, titles)
-		return effectDone(deliveryOutcomeApplied, prPublishedEvent(payload.OrderID, ref.Number, ref.URL, links))
+		number, url, draft = ref.Number, ref.URL, true
 	}
-
-	if err := d.github.EditPR(ctx, existing.Number, bodyFile, attachments); err != nil {
-		return effectFailed(fmt.Errorf("edit PR #%d: %w", existing.Number, err))
-	}
-	if result, failed := d.refitStoredBody(ctx, payload, existing.Number, body.Markdown, attachments); failed {
+	if result := d.publishBody(ctx, payload, p, number, urls); result.Status != "" {
 		return result
 	}
-	if existing.Draft {
-		if err := d.github.MarkReady(ctx, existing.Number); err != nil {
-			return effectFailed(fmt.Errorf("mark PR #%d ready: %w", existing.Number, err))
+	if draft {
+		if err := d.github.MarkReady(ctx, number); err != nil {
+			return effectFailed(fmt.Errorf("mark PR #%d ready: %w", number, err))
 		}
 	}
-	links := d.uploadedLinks(ctx, existing.Number, titles)
-	return effectDone(deliveryOutcomeApplied, prPublishedEvent(payload.OrderID, existing.Number, existing.URL, links))
+	return effectDone(deliveryOutcomeApplied, prPublishedEvent(payload.OrderID, number, url, proofLinks(p.media, urls)))
 }
 
 // commentPR posts the reviewer's own comment from the Polaris review page.
@@ -340,37 +316,6 @@ func (d *deliveryEffects) writeBody(orderID, markdown string) (string, error) {
 		return "", fmt.Errorf("write PR body for %s: %w", orderID, err)
 	}
 	return path, nil
-}
-
-// uploadedLinks reads the published body back for the attachments' GitHub
-// URLs. A failed read only leaves the workpad's links as they were.
-func (d *deliveryEffects) uploadedLinks(ctx context.Context, number int, titles []string) *[]state.ProofLink {
-	body, err := d.github.PRBody(ctx, number)
-	if err != nil {
-		return nil
-	}
-	found := delivery.UploadedLinks(body, titles)
-	links := make([]state.ProofLink, 0, len(found))
-	for _, link := range found {
-		links = append(links, state.ProofLink{Title: link.Title, URL: link.URL})
-	}
-	return &links
-}
-
-// attachmentsFor maps the body's attachment names to upload arguments and
-// the titles their links get.
-func attachmentsFor(dir string, names []string, manifest proof.Manifest) ([]github.Attachment, []string) {
-	titles := make(map[string]string, len(manifest.Items))
-	for _, item := range manifest.Items {
-		titles[item.File] = item.Title
-	}
-	attachments := make([]github.Attachment, 0, len(names))
-	linkTitles := make([]string, 0, len(names))
-	for _, name := range names {
-		attachments = append(attachments, github.Attachment{Path: filepath.Join(dir, name), Alt: titles[name]})
-		linkTitles = append(linkTitles, titles[name])
-	}
-	return attachments, linkTitles
 }
 
 // readProofText reads a docs or quality item's markdown, capped at

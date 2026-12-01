@@ -34,8 +34,11 @@ const MaxPerfThresholdPct = 50
 // and Verdict, and Regressions.
 type PerfMeta struct {
 	// BaseSHA is the commit the base side was measured at.
-	BaseSHA string       `json:"base_sha"`
-	Metrics []PerfMetric `json:"metrics"`
+	BaseSHA string `json:"base_sha"`
+	// Statistic says in plain words what each run's number is, such as
+	// "Slowest 5% of frames (p95)"; empty when the metric names say it.
+	Statistic string       `json:"statistic"`
+	Metrics   []PerfMetric `json:"metrics"`
 	// Regressions counts the metrics whose verdict is PerfRegressed.
 	Regressions int `json:"regressions"`
 }
@@ -44,7 +47,10 @@ type PerfMeta struct {
 // full range of Runs runs on each side.
 type PerfMetric struct {
 	Name string `json:"name"`
-	Unit string `json:"unit"`
+	// Label is the metric's name for a reader, such as "Reader first
+	// page"; empty derives one from Name.
+	Label string `json:"label"`
+	Unit  string `json:"unit"`
 	// Better is "lower" or "higher": which way is an improvement.
 	Better string `json:"better"`
 	Runs   int    `json:"runs"`
@@ -93,6 +99,9 @@ func NormalizePerfMeta(meta map[string]any) (map[string]any, error) {
 	if len(perf.Metrics) == 0 {
 		return nil, errors.New("perf meta has no metrics")
 	}
+	if err := checkLabel("statistic", perf.Statistic, false); err != nil {
+		return nil, fmt.Errorf("perf %w", err)
+	}
 	perf.Regressions = 0
 	seen := map[string]bool{}
 	for i := range perf.Metrics {
@@ -129,6 +138,8 @@ func (m *PerfMetric) check() error {
 	switch {
 	case strings.TrimSpace(m.Name) == "":
 		return errors.New("no name")
+	case checkLabel("label", m.Label, false) != nil:
+		return checkLabel("label", m.Label, false)
 	case strings.TrimSpace(m.Unit) == "":
 		return errors.New("no unit")
 	case m.Better != "lower" && m.Better != "higher":

@@ -42,8 +42,12 @@ type PublishPRPayload struct {
 	Rationale   string            `json:"rationale"`
 	Plan        []string          `json:"plan"`
 	TrackerKey  string            `json:"tracker_key"`
+	TrackerURL  string            `json:"tracker_url"`
 	ReviewRound int               `json:"review_round"`
 	StageStarts proof.StageStarts `json:"stage_starts"`
+	// BaseSHA is the order's base commit, which main-side screenshots were
+	// taken at.
+	BaseSHA string `json:"base_sha"`
 }
 
 // GitHubClosePRPayload is the payload of a github_close_pr effect.
@@ -73,6 +77,14 @@ type DeleteBranchPayload struct {
 func trackerKey(order state.OrderNode) string {
 	if ref, ok := orderTrackerRef(order); ok {
 		return ref.Key
+	}
+	return ""
+}
+
+// trackerURL is the order's tracker issue's web page, or "".
+func trackerURL(order state.OrderNode) string {
+	if ref, ok := orderTrackerRef(order); ok {
+		return ref.URL
 	}
 	return ""
 }
@@ -111,8 +123,10 @@ func (b *effectBatch) publishPR(order state.OrderNode) error {
 		Rationale:   order.Rationale,
 		Plan:        append([]string(nil), order.Plan...),
 		TrackerKey:  trackerKey(order),
+		TrackerURL:  trackerURL(order),
 		ReviewRound: order.Delivery.ReviewRound,
 		StageStarts: starts,
+		BaseSHA:     order.Delivery.BaseSHA,
 	})
 }
 

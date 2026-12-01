@@ -245,11 +245,13 @@ scheme = "App"
 Every simulator is a leased clone, and `simulators` caps how many exist at once across every order. Keep it at 2 on one Mac: on a 32 GB machine, 4 pushed swap up by 6 GB and 6 failed.
 :::
 
-An optional `.polaris/proof/pr-body.md` replaces the PR description's section layout. It's a Go template over the sections `Summary`, `Demo`, `Screenshots`, `Tests`, `Perf`, `Docs`, `Quality` and `Footer`. Polaris appends the footer if you leave it out. The default layout is:
+An optional `.polaris/proof/pr-body.md` replaces the PR description's section layout. It's a Go template over the sections `Summary`, `Ticket`, `Demo`, `Screenshots`, `Tests`, `Perf`, `Docs` and `Notes`. Polaris always ends the body with its hidden `<!-- polaris:pr-body -->` marker. The default layout is:
 
 ```
-{{.Summary}}{{.Demo}}{{.Screenshots}}{{.Tests}}{{.Perf}}{{.Docs}}{{.Quality}}{{.Footer}}
+{{.Summary}}{{.Ticket}}{{.Demo}}{{.Screenshots}}{{.Tests}}{{.Perf}}{{.Docs}}{{.Notes}}
 ```
+
+The body is plain ASCII, shows only the current proof, and links each commit inside the PR (or, for the base, on the base branch); a commit that is neither is left out. Polaris writes it once the PR exists and its media are uploaded, so the links can name the PR.
 
 ---
 

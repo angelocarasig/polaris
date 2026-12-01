@@ -180,6 +180,92 @@ func TestPilotDemoStartsFromLaunch(t *testing.T) {
 	}
 }
 
+// TestPilotRegisterShots runs pilot's register.sh: the demo with its title
+// and caption, then each main and branch shot and each sequence frame as a
+// screenshot of its own, with its row in --meta-json. A shots.json that is
+// wrong in any way registers nothing.
+func TestPilotRegisterShots(t *testing.T) {
+	for _, tool := range []string{"bash", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not installed", tool)
+		}
+	}
+	f := newFakePolaris(t, true)
+	work := filepath.Join(f.state, "pilot", "ord-1", "pilot-1")
+	if err := os.MkdirAll(filepath.Join(work, "screens"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(work, "demo.mp4"), "mp4")
+	writeFile(t, filepath.Join(work, "screens.txt"), "loading\nstrip-1\n")
+	writeFile(t, filepath.Join(work, "screens", "loading.png"), "png")
+	writeFile(t, filepath.Join(work, "screens", "strip-1.png"), "png")
+	mainShot := filepath.Join(t.TempDir(), "loading-main.png")
+	writeFile(t, mainShot, "png")
+	good := `{"demo": {"title": "Long strip on the branch", "caption": "Scrolls into chapter 9."},
+ "shots": [
+  {"file": "screens/loading.png", "screen": "Loading", "group": "Reader", "side": "branch", "result": "minor-difference", "note": "The shimmer moved.", "caption": "Loading on the branch"},
+  {"file": "` + mainShot + `", "screen": "Loading", "group": "Reader", "side": "main", "commit": "65f2c6d"},
+  {"file": "screens/strip-1.png", "screen": "Chapter 8 to 9", "group": "Long strip", "step": 1}]}`
+	script, err := filepath.Abs(filepath.Join("pilot", "scripts", "register.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(shots string) (string, error) {
+		writeFile(t, filepath.Join(work, "shots.json"), shots)
+		_ = os.Remove(f.calls)
+		cmd := exec.Command("bash", script)
+		cmd.Dir = t.TempDir()
+		cmd.Env = append(os.Environ(), "POLARIS_BIN="+f.bin, "POLARIS_ORDER_ID=ord-1", "POLARIS_AGENT_ID=pilot-1")
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := run(good); err != nil {
+		t.Fatalf("register.sh: %v\n%s", err, out)
+	}
+	calls, err := os.ReadFile(f.calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(calls)), "\n")
+	want := []string{
+		"proof add " + filepath.Join(work, "demo.mp4") + " --kind video --title Long strip on the branch --caption Scrolls into chapter 9.",
+		"proof add " + filepath.Join(work, "screens", "loading.png") + " --kind screenshot --title loading --caption Loading on the branch --meta-json " + filepath.Join(work, "meta", "1.json"),
+		"proof add " + mainShot + " --kind screenshot --title loading-main --caption  --meta-json " + filepath.Join(work, "meta", "2.json"),
+		"proof add " + filepath.Join(work, "screens", "strip-1.png") + " --kind screenshot --title strip-1 --caption  --meta-json " + filepath.Join(work, "meta", "3.json"),
+	}
+	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("polaris calls:\n%s\nwant:\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
+	}
+	for name, wantMeta := range map[string]string{
+		"1.json": `{"screen":"Loading","group":"Reader","side":"branch","result":"minor-difference","note":"The shimmer moved."}`,
+		"2.json": `{"screen":"Loading","group":"Reader","side":"main","commit":"65f2c6d"}`,
+		"3.json": `{"screen":"Chapter 8 to 9","group":"Long strip","step":1}`,
+	} {
+		out, err := exec.Command("jq", "-c", ".", filepath.Join(work, "meta", name)).Output()
+		if err != nil || strings.TrimSpace(string(out)) != wantMeta {
+			t.Errorf("meta %s = %s (%v), want %s", name, out, err, wantMeta)
+		}
+	}
+
+	for _, tt := range []struct{ name, shots, wantErr string }{
+		{"no demo caption", strings.Replace(good, `"caption": "Scrolls into chapter 9."`, `"caption": ""`, 1), "demo has no caption"},
+		{"side and step", strings.Replace(good, `"step": 1`, `"step": 1, "side": "branch"`, 1), "not both or neither"},
+		{"bad result", strings.Replace(good, "minor-difference", "same", 1), `result is "same"`},
+		{"shot not listed", strings.Replace(good, `"file": "screens/strip-1.png"`, `"file": "screens/loading.png"`, 1), "lists no shot for: strip-1"},
+		{"missing file", strings.Replace(good, mainShot, "/nope.png", 1), "/nope.png not found"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := run(tt.shots)
+			if err == nil || !strings.Contains(out, tt.wantErr) {
+				t.Fatalf("register.sh = %v, %q; want a refusal saying %q", err, out, tt.wantErr)
+			}
+			if data, _ := os.ReadFile(f.calls); strings.Contains(string(data), "proof add") {
+				t.Fatalf("a refused shots.json registered proof:\n%s", data)
+			}
+		})
+	}
+}
+
 // TestPilotReportCheck runs pilot's check-report.sh on a report in the G4
 // shape and on reports that break it: the build and baseline commits, the
 // environment, new findings apart from existing ones, each group sorted by
@@ -261,6 +347,10 @@ func TestPilotContract(t *testing.T) {
 			"**Exit 3 means still queued: run `sim.sh up` again**", "never use a simulator you did not lease",
 			"the project's own screen-map or screenshot scripts too",
 			`jq -r 'if .flows_tracked then ".polaris/proof/flows" else .flows_dir end'`, "never search the disk for one",
+			"**Main beside branch.**", "never one joined image", "one screenshot per frame, never a joined strip",
+			"To build another revision, never `git worktree` (Polaris refuses it): `git archive <sha> | tar -x -C \"$POLARIS_SCRATCH/src-<sha>\"`, then build that folder as a job.",
+			"`<work dir>/shots.json`", `"side": "main"`, `"step": 1`, "`minor-difference`", "`existing-bug`", "--meta-json",
+			`"group": "app"`, `"check": "pass" or "fail"`,
 		},
 		"pilot/references/axe.md":        {"--agent", "snapshotID", "60 seconds", "`--view full`", "batch --file"},
 		"pilot/references/playwright.md": {"playwright-cli open", "video-start", "getByRole", "snapshot", "--filename"},

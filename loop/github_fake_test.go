@@ -25,9 +25,9 @@ type fakeGitHub struct {
 	prs     map[int]*github.PRState
 	bodies  map[int]string // PR body as GitHub stores it, uploads replaced
 	uploads int
-	// uploadURLPad lengthens every upload link by this many bytes, as a
-	// longer-than-usual link GitHub might return.
-	uploadURLPad int
+	// baseCommits are the SHAs CommitRefs reports on the base; it reports
+	// every other SHA as a PR commit.
+	baseCommits  map[string]bool
 	lineComments map[int][]github.LineComment
 	branches     map[string]string // remote branch -> head SHA
 	nextNumber   int
@@ -155,9 +155,22 @@ func (f *fakeGitHub) storeBody(number int, bodyFile string, attachments []github
 			continue
 		}
 		body = strings.ReplaceAll(body, "]("+filepath.ToSlash(rel)+")",
-			fmt.Sprintf("](https://github.com/user-attachments/assets/fake-%d%s)", f.uploads, strings.Repeat("x", f.uploadURLPad)))
+			fmt.Sprintf("](https://github.com/user-attachments/assets/fake-%d)", f.uploads))
 	}
 	f.bodies[number] = body
+}
+
+func (f *fakeGitHub) CommitRefs(_ context.Context, number int, shas []string) (map[string]github.CommitRef, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record("CommitRefs", number, len(shas)); err != nil {
+		return nil, err
+	}
+	refs := make(map[string]github.CommitRef, len(shas))
+	for _, sha := range shas {
+		refs[sha] = github.CommitRef{SHA: sha, InPR: !f.baseCommits[sha]}
+	}
+	return refs, nil
 }
 
 func (f *fakeGitHub) PRBody(_ context.Context, number int) (string, error) {

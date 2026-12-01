@@ -97,6 +97,8 @@ mkdir -p "$OUT"
 
 If the rebase applied cleanly, say so in one line instead of the bullets.
 
+The note goes into the PR description under Notes, for a reader of the repository: simple dot points, no paragraphs, no Polaris names (agents, work units, rounds, `.polaris` paths) and no jargon a reader would have to look up.
+
 ```sh
 polaris proof add "$OUT/resolve.md" --kind quality --title "Resolve: rebased onto $BASE, <N> conflicts resolved"
 ```

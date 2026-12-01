@@ -63,6 +63,22 @@ func MergeBranch(ctx context.Context, worktreePath, branch, message string) (Mer
 	return MergeOutcome{Head: strings.TrimSpace(head), Conflicts: []string{}}, nil
 }
 
+// BranchSubjects lists the subjects of the commits branch would bring into
+// the branch checked out at worktreePath, oldest first, merges left out.
+func BranchSubjects(ctx context.Context, worktreePath, branch string) ([]string, error) {
+	out, err := mergeGit(ctx, worktreePath, "log", "--no-merges", "--reverse", "--format=%s", "HEAD.."+branch, "--")
+	if err != nil {
+		return nil, err
+	}
+	var subjects []string
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			subjects = append(subjects, line)
+		}
+	}
+	return subjects, nil
+}
+
 // porcelainPaths returns the paths of `git status --porcelain=v1 -z`
 // output: "XY path" entries separated by NULs, a rename or copy followed by
 // its source path as an entry of its own.

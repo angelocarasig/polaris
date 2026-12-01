@@ -77,7 +77,29 @@ Record on the simulator and build from step 3:
 
 `demo.sh` relaunches the app, so the recording starts at launch whatever exploring left on screen, records `raw.mp4` while it runs the flow, and saves `screens/<name>.png` at each marker; `compress.sh` writes `demo.mp4`, under 10 MB. A failed step: look at the last screenshot, fix the flow (usually a wrong `--id` or a missing `sleep`), and run the command again.
 
-Look at every PNG in `<work dir>/screens/`: each must show what its name promises, or it is not proof. Write `<work dir>/captions.tsv` (`"$S/register.sh" --path` prints its path), one `<name><TAB><caption>` line per output, `demo` first: what the reviewer sees and why it matters. `"$S/register.sh"` runs `polaris proof add` with `--kind video` for the demo and `--kind screenshot` for each screenshot, and refuses while a caption is missing. Then release the simulator: `"$S/sim.sh" down`.
+Look at every PNG in `<work dir>/screens/`: each must show what its name promises, or it is not proof.
+
+**Main beside branch.** The PR shows each touched screen on main and on the branch side by side, as two separate images, never one joined image. The main shot is the project's committed baseline of that screen, or one you capture from a build of the order's base. To build another revision, never `git worktree` (Polaris refuses it): `git archive <sha> | tar -x -C "$POLARIS_SCRATCH/src-<sha>"`, then build that folder as a job. A moment that has no main counterpart, such as a scroll caught at three points, is a sequence: one screenshot per frame, never a joined strip.
+
+Describe the proof in `<work dir>/shots.json` (`"$S/register.sh" --path` prints its path), for a reader of the repository, not of the order:
+
+```json
+{"demo": {"title": "Long strip on the branch", "caption": "Scrolls from chapter 8 into chapter 9."},
+ "shots": [
+  {"file": "screens/reader-loading.png", "screen": "Loading", "group": "Reader", "side": "branch",
+   "result": "minor-difference", "note": "The loading shimmer is at another point in its animation."},
+  {"file": "<path to the main shot>", "screen": "Loading", "group": "Reader", "side": "main"},
+  {"file": "screens/strip-1.png", "screen": "Chapter 8 to 9", "group": "Long strip", "step": 1, "caption": "Chapter 8 to 9, settled"},
+  {"file": "screens/strip-2.png", "screen": "Chapter 8 to 9", "group": "Long strip", "step": 2, "caption": "After one drag",
+   "result": "works", "note": "One drag crosses into chapter 9 with the right separator."}]}
+```
+
+- `screen` is the row, in plain words ("Overlay shown", not `reader.main.overlay-shown`); `group` is the section it sits in ("Reader", "Chapter separator"), or for a sequence the table's name.
+- Each shot is one side of a pair (`side`: `main` or `branch`) or one frame of a sequence (`step`: 1, 2, 3). A main shot's `commit` defaults to the order's base; set it when you built another.
+- One shot of each row carries its verdict: `result` is `identical`, `minor-difference`, `existing-bug`, `works`, `changed` (a real difference the change meant) or `broken`; `note` is at most one short sentence, left out for `identical`.
+- `caption` is the image's alt text; list every screenshot `demo.sh` took.
+
+`"$S/register.sh"` checks the whole file, then runs `polaris proof add` with `--kind video` for the demo and `--kind screenshot` with `--meta-json` for each shot. A check in the app with a pass or fail outcome and no screenshot, such as a saved row read back from the database, is registered as a test row: write one line of what it checked to a markdown file and run `polaris proof add <file> --kind tests --title "<check>" --meta-json -` with `{"group": "app", "name": "<check>", "check": "pass" or "fail", "note": "<what it found>"}` on stdin. Then release the simulator: `"$S/sim.sh" down`.
 
 ## 7. Web
 
@@ -87,7 +109,7 @@ Read [references/playwright.md](references/playwright.md). Work in `W="$(dirname
 - Drive by accessible name, not CSS: refs from `$P snapshot`, or `$P click "getByRole('button', { name: 'Save' })"`. The same route, journey and evidence rules as steps 2 and 4.
 - Record: `$P video-start "$W/raw.webm"`, the journey, `$P video-stop`, then `"$S/compress.sh" "$W/raw.webm" "$W/demo.mp4"`. Screenshots: `$P screenshot --filename="$W/<name>.png"`.
 - Accessibility pass: in `$P snapshot`, a button, link, textbox, checkbox or other control with no name in quotes is a finding, `a11y:<screen>:<role>#<n>`.
-- Register: `polaris proof add "$W/demo.mp4" --kind video --title "Demo: <feature>" --caption "<what it shows>"`, and each screenshot with `--kind screenshot`.
+- Register: `polaris proof add "$W/demo.mp4" --kind video --title "<what it shows>" --caption "<one line>"`, and each screenshot with `--kind screenshot` and `--meta-json` holding its row, as step 6 describes (`screen`, `group`, `side` or `step`, `result`, `note`).
 - Finish with `$P close`, and stop the app if you started it.
 
 ## 8. Report

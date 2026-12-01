@@ -54,6 +54,7 @@
 - [[codebase/order-timeline-reads-the-runtime-dir]]
 - [[codebase/orders-lifecycle-defaults-on-promotion]]
 - [[codebase/persistent-scheduler-wakes-on-backlog-change]]
+- [[codebase/pr-body-is-rendered-after-uploads]]
 - [[codebase/pre-tool-use-hook-enforces-roles-worktrees-and-leases]]
 - [[codebase/projection-owns-snapshot-active-order-ids]]
 - [[codebase/provider-routing-must-fail-loudly]]
