@@ -19,7 +19,7 @@ func TestImageSize(t *testing.T) {
 		{"phone shot to 400 tall", 440, 956, ImageColumn, ImageHeight, 184, 400},
 		{"retina phone shot", 1179, 2556, ImageColumn, ImageHeight, 185, 400},
 		{"wide strip across two columns", 1092, 782, 2 * ImageColumn, ImageHeight, 400, 286},
-		{"Instruments window", 1600, 1000, TraceColumn, TraceHeight, 360, 225},
+		{"Instruments window", 1600, 1000, 360, 300, 360, 225},
 		{"square in a phone column", 800, 800, ImageColumn, ImageHeight, 200, 200},
 		{"unknown size", 0, 0, ImageColumn, ImageHeight, 0, 0},
 	}
@@ -44,9 +44,9 @@ func TestImageSize(t *testing.T) {
 		{"a taller window", []Media{{Width: 1600, Height: 1000}, {Width: 1600, Height: 1200}}, 225},
 		{"a narrower window", []Media{{Width: 1200, Height: 1000}, {Width: 1600, Height: 1000}}, 225},
 		{"one unknown", []Media{{}, {Width: 1600, Height: 800}}, 180},
-		{"none known", []Media{{}, {}}, TraceHeight},
+		{"none known", []Media{{}, {}}, 300},
 	} {
-		if got := rowHeight(traceBox, tt.media...); got != tt.want {
+		if got := rowHeight(imageBox{360, 300}, tt.media...); got != tt.want {
 			t.Errorf("rowHeight %s = %d, want %d", tt.name, got, tt.want)
 		}
 	}
@@ -57,9 +57,9 @@ func TestBadges(t *testing.T) {
 		{badge("Minor difference", colorBlue, "Minor difference"), `<img src="https://img.shields.io/badge/Minor%20difference-0969da" alt="Minor difference">`},
 		{badge("1519", colorGreen, "1519 passed"), `<img src="https://img.shields.io/badge/1519-2ea043" alt="1519 passed">`},
 		{badgeURL("Long-strip_ok", colorGrey), "https://img.shields.io/badge/Long--strip__ok-6e7781"},
-		{resultCell(proof.ResultIdentical, ""), `<img src="https://img.shields.io/badge/Identical-2ea043" alt="Identical">`},
-		{resultCell(proof.ResultBroken, "The <b> tag & `code`"), `<img src="https://img.shields.io/badge/Broken-cf222e" alt="Broken"><br><br>The &lt;b&gt; tag &amp; <code>code</code>`},
-		{resultCell("", "Only a note."), "Only a note."},
+		{PRBodyInput{}.resultCell(proof.ResultIdentical, ""), `<img src="https://img.shields.io/badge/Identical-2ea043" alt="Identical">`},
+		{PRBodyInput{}.resultCell(proof.ResultBroken, "The <b> tag & `code`"), `<img src="https://img.shields.io/badge/Broken-cf222e" alt="Broken"><br><br>The &lt;b&gt; tag &amp; <code>code</code>`},
+		{PRBodyInput{}.resultCell("", "Only a note."), "Only a note."},
 		{countBadge(map[string]any{"skipped": 0.0}, "skipped", colorGrey, true), ""},
 		{countBadge(map[string]any{"failed": 0.0}, "failed", colorRed, false), `<img src="https://img.shields.io/badge/0-cf222e" alt="0 failed">`},
 		{countBadge(map[string]any{}, "passed", colorGreen, false), ""},
@@ -150,6 +150,12 @@ func TestMetricLabel(t *testing.T) {
 		"reader_scroll_p95_ms":                        "Reader scroll",
 		"cold launch":                                 "Cold launch",
 		"UI hang rate %":                              "UI hang rate",
+		// ALE-4's names, registered without labels.
+		"idle-cpu-home-rebase":                  "Idle CPU home",
+		"idle-cpu-src-hero":                     "Idle CPU source hero",
+		"mem-footprint-src-hero":                "Memory footprint source hero",
+		"idle-cpu-source-home-hero-vs-f70c54c6": "Idle CPU source home hero",
+		"scroll_fps_p50":                        "Scroll FPS",
 	} {
 		if got := metricLabel(proof.PerfMetric{Name: name}); got != want {
 			t.Errorf("metricLabel(%q) = %q, want %q", name, got, want)
@@ -204,23 +210,24 @@ func TestWideBranchShotSpansBothColumns(t *testing.T) {
 }
 
 // TestPerformanceTraces puts a profiler's Instruments pair in the
-// Performance section, never in Screenshots, sized two across at one
-// height, and shows the section for the pair alone when no metric was
-// registered.
+// Performance section, never in Screenshots, each capture on a row of its
+// own across the table so it can be read, and shows the section for the
+// pair alone when no metric was registered. Each side links the commit it
+// was taken at, as ALE-4's did not: its branch trace was taken at an
+// earlier head than the PR's, so the pair's two sides and the PR head are
+// three commits.
 func TestPerformanceTraces(t *testing.T) {
-	traces := func(branchW, branchH int) PRBodyInput {
-		items := []proof.ProofItem{
-			{ID: "t1", Kind: proof.KindScreenshot, Title: "hero-main", File: "t1.png", SHA: shaHead, Stage: "profile", CreatedAt: bodyT0,
-				Meta: meta(t, `{"screen":"Cover strip, idle 20 s","group":"Time Profiler","side":"main","section":"performance","commit":"`+shaBase+`"}`)},
-			{ID: "t2", Kind: proof.KindScreenshot, Title: "hero-branch", File: "t2.png", SHA: shaHead, Stage: "profile", CreatedAt: bodyT0,
-				Meta: meta(t, `{"screen":"Cover strip, idle 20 s","group":"Time Profiler","side":"branch","section":"performance","result":"changed","note":"CPU falls from 13 s to 0.2 s of the 20 s."}`)},
-		}
-		return PRBodyInput{Manifest: proof.Manifest{Items: items}, Repo: ale1Repo, PRNumber: ale1PR, BaseSHA: shaBase,
-			Commits: map[string]Commit{shaBase: {SHA: shaBase}, shaHead: {SHA: shaHead, InPR: true}},
-			Media: map[string]Media{"t1.png": {URL: "https://example.com/t1", Width: 1600, Height: 1000},
-				"t2.png": {URL: "https://example.com/t2", Width: branchW, Height: branchH}}}
+	items := []proof.ProofItem{
+		{ID: "t1", Kind: proof.KindScreenshot, Title: "hero-main", File: "t1.png", SHA: shaHead, Stage: "profile", CreatedAt: bodyT0,
+			Meta: meta(t, `{"screen":"Cover strip, idle 20 s","group":"Time Profiler","side":"main","section":"performance","commit":"`+shaBase+`"}`)},
+		{ID: "t2", Kind: proof.KindScreenshot, Title: "hero-branch", File: "t2.png", SHA: shaHead, Stage: "profile", CreatedAt: bodyT0,
+			Meta: meta(t, `{"screen":"Cover strip, idle 20 s","group":"Time Profiler","side":"branch","section":"performance","commit":"`+shaPilot+`","result":"changed","note":"CPU falls from 13 s to 0.2 s of the 20 s."}`)},
 	}
-	body, err := RenderPRBody(traces(1600, 1000))
+	in := PRBodyInput{Manifest: proof.Manifest{Items: items}, Repo: ale1Repo, PRNumber: ale1PR, BaseSHA: shaBase,
+		Commits: map[string]Commit{shaBase: {SHA: shaBase}, shaPilot: {SHA: shaPilot, InPR: true}, shaHead: {SHA: shaHead, InPR: true}},
+		Media: map[string]Media{"t1.png": {URL: "https://example.com/t1", Width: 1600, Height: 1000},
+			"t2.png": {URL: "https://example.com/t2", Width: 1600, Height: 1000}}}
+	body, err := RenderPRBody(in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,23 +235,53 @@ func TestPerformanceTraces(t *testing.T) {
 		t.Errorf("a performance pair reached Screenshots:\n%s", body)
 	}
 	want := "## Performance\n\n<details>\n<summary>Show the Instruments traces</summary>\n\n<table>\n" +
-		`<tr><th>Screen</th><th width="360">Main (<a href="https://github.com/aletheia-ios/aletheia/commit/` + shaBase + `"><code>65f2c6d</code></a>)</th>` +
-		`<th width="360">Branch (<a href="https://github.com/aletheia-ios/aletheia/pull/1/commits/` + shaHead + `"><code>c2d1d9d</code></a>)</th><th>Result</th></tr>` + "\n" +
-		`<tr><td colspan="4"><b>Time Profiler</b></td></tr>` + "\n" +
-		`<tr><td>Cover strip, idle 20 s</td><td><img src="https://example.com/t1" alt="Cover strip, idle 20 s on main" width="360" height="225"></td>` +
-		`<td><img src="https://example.com/t2" alt="Cover strip, idle 20 s on the branch" width="360" height="225"></td>` +
-		`<td><img src="https://img.shields.io/badge/Changed-cf222e" alt="Changed"><br><br>CPU falls from 13 s to 0.2 s of the 20 s.</td></tr>` + "\n" +
+		`<tr><th>Screen</th><th>Result</th></tr>` + "\n" +
+		`<tr><td colspan="2"><b>Time Profiler</b></td></tr>` + "\n" +
+		`<tr><td>Cover strip, idle 20 s</td><td><img src="https://img.shields.io/badge/Changed-cf222e" alt="Changed"><br><br>CPU falls from 13 s to 0.2 s of the 20 s.</td></tr>` + "\n" +
+		`<tr><td colspan="2"><b>Main</b> (<a href="https://github.com/aletheia-ios/aletheia/commit/` + shaBase + `"><code>65f2c6d</code></a>)<br>` +
+		`<img src="https://example.com/t1" alt="Cover strip, idle 20 s on main" width="800"></td></tr>` + "\n" +
+		`<tr><td colspan="2"><b>Branch</b> (<a href="https://github.com/aletheia-ios/aletheia/pull/1/commits/` + shaPilot + `"><code>0559032</code></a>)<br>` +
+		`<img src="https://example.com/t2" alt="Cover strip, idle 20 s on the branch" width="800"></td></tr>` + "\n" +
 		"</table>\n\n</details>\n\n"
 	if !strings.Contains(body, want) {
 		t.Errorf("Performance section:\n%s\nwant it to hold:\n%s", body, want)
 	}
-	// A taller branch window is shrunk to the main one's height.
-	body, err = RenderPRBody(traces(1600, 1400))
+	if strings.Contains(body, "c2d1d9d") {
+		t.Errorf("the PR head, at which no trace was taken, is linked:\n%s", body)
+	}
+	if got := strings.Join(ReferencedSHAs(in.Manifest, nil, nil, shaBase), " "); !strings.Contains(got, shaPilot) {
+		t.Errorf("ReferencedSHAs lacks the branch trace's commit: %s", got)
+	}
+}
+
+// TestScreenshotColumnsOfMixedCommits links each image's own commit under
+// it when a column's shots were taken at different commits, and keeps the
+// column header to "Branch" alone.
+func TestScreenshotColumnsOfMixedCommits(t *testing.T) {
+	in := ale1Input(t)
+	for i, item := range in.Manifest.Items {
+		if item.Kind == proof.KindScreenshot && item.Title == "separator.loading" && proof.ReadShotMeta(item.Meta).Side == proof.SideBranch {
+			// Taken at another commit than the pilot's other shots.
+			in.Manifest.Items[i].Meta["commit"] = shaHead
+		}
+	}
+	body, err := RenderPRBody(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(body, `alt="Cover strip, idle 20 s on the branch" width="257" height="225"`) {
-		t.Errorf("the pair's images differ in height:\n%s", body)
+	if !strings.Contains(body, `<th width="200">Branch</th>`) {
+		t.Errorf("the Branch header names a commit its shots do not share:\n%s", body)
+	}
+	if !strings.Contains(body, `<th width="200">Main (<a href="https://github.com/aletheia-ios/aletheia/commit/`+shaBase+`"><code>65f2c6d</code></a>)</th>`) {
+		t.Errorf("the Main header lost its shared commit:\n%s", body)
+	}
+	for _, want := range []string{
+		`alt="Loading on the branch" width="184" height="400"><br><sub><a href="https://github.com/aletheia-ios/aletheia/pull/1/commits/` + shaHead + `"><code>c2d1d9d</code></a></sub>`,
+		`alt="Up next on the branch" width="184" height="400"><br><sub><a href="https://github.com/aletheia-ios/aletheia/pull/1/commits/` + shaPilot + `"><code>0559032</code></a></sub>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body lacks %s", want)
+		}
 	}
 }
 
@@ -459,5 +496,67 @@ func TestRenderPRBodyRefusesWhatCannotBeCut(t *testing.T) {
 	in.Rationale = strings.Repeat("A very long summary. ", 4000)
 	if _, err := RenderPRBody(in); !errors.Is(err, ErrPRBodyTooLong) {
 		t.Fatalf("render = %v, want ErrPRBodyTooLong", err)
+	}
+}
+
+// TestNoteSHAsAreLinked links the commit SHAs a note names, bare or in a
+// code span, by where each is: on the base, or in the PR. A SHA naming no
+// known commit, a hex word with no digit, and SHAs inside a URL, a link or
+// a fenced block stay as written.
+func TestNoteSHAsAreLinked(t *testing.T) {
+	note := "Base `65f2c6d1` and fix 05590320 landed.\n" +
+		"Dropped: `040b1264` in the rebase; the word `deadbeef` and cafebabe stay.\n" +
+		"See https://example.com/c2d1d9d9e7b93a7b52983631f82ce39d1e43e72d and [c2d1d9d](https://example.com/x).\n" +
+		"```\n05590320\n```\n"
+	in := PRBodyInput{Repo: ale1Repo, PRNumber: ale1PR, BaseSHA: shaBase,
+		Manifest: proof.Manifest{Items: []proof.ProofItem{{ID: "q", Kind: proof.KindQuality, Title: "Rebase", SHA: shaHead, CreatedAt: bodyT0}}},
+		Texts:    map[string]string{"q": note},
+		Commits:  map[string]Commit{shaBase: {SHA: shaBase}, shaPilot: {SHA: shaPilot, InPR: true}, shaHead: {SHA: shaHead, InPR: true}}}
+	body, err := RenderPRBody(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Base [`65f2c6d`](https://github.com/aletheia-ios/aletheia/commit/" + shaBase + ") and fix " +
+		"[`0559032`](https://github.com/aletheia-ios/aletheia/pull/1/commits/" + shaPilot + ") landed.\n" +
+		"Dropped: `040b1264` in the rebase; the word `deadbeef` and cafebabe stay.\n" +
+		"See https://example.com/c2d1d9d9e7b93a7b52983631f82ce39d1e43e72d and [c2d1d9d](https://example.com/x).\n" +
+		"```\n05590320\n```"
+	if !strings.Contains(body, want) {
+		t.Errorf("note:\n%s\nwant:\n%s", body, want)
+	}
+	// The SHA in a result note is linked inside its HTML cell.
+	if got := in.resultCell(proof.ResultWorks, "Trace taken at 05590320."); !strings.Contains(got,
+		`Trace taken at <a href="https://github.com/aletheia-ios/aletheia/pull/1/commits/`+shaPilot+`"><code>0559032</code></a>.`) {
+		t.Errorf("result cell = %s", got)
+	}
+}
+
+// TestDocsAsDotPoints shows a docs note as the scribe wrote it: its dot
+// points kept and its headings demoted, its title line dropped; a lone
+// paragraph as it is; and a file list as one dot point per file.
+func TestDocsAsDotPoints(t *testing.T) {
+	docs := func(text string, files string) string {
+		item := proof.ProofItem{ID: "d", Kind: proof.KindDocs, Title: "Docs", SHA: shaHead, CreatedAt: bodyT0}
+		if files != "" {
+			item.Meta = meta(t, files)
+		}
+		body, err := RenderPRBody(PRBodyInput{Manifest: proof.Manifest{Items: []proof.ProofItem{item}}, Texts: map[string]string{"d": text}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, after, _ := strings.Cut(body, "## Docs\n\n")
+		before, _, _ := strings.Cut(after, "\n\n"+PRBodyMarker)
+		return before
+	}
+	if got, want := docs("# No docs impact\n\n- No docs mention the changed code.\n\n## README\n\n- README.md covers user features only, so it is still right.\n", ""),
+		"- No docs mention the changed code.\n\n**README**\n\n- README.md covers user features only, so it is still right."; got != want {
+		t.Errorf("docs dot points = %q, want %q", got, want)
+	}
+	if got, want := docs("README.md holds no prose on the cover wall.", ""), "README.md holds no prose on the cover wall."; got != want {
+		t.Errorf("docs paragraph = %q, want %q", got, want)
+	}
+	if got, want := docs("", `{"files":[{"path":"README.md","summary":"Adds the cover wall."},{"path":"docs/perf.md"}]}`),
+		"- `README.md`: Adds the cover wall.\n- `docs/perf.md`"; got != want {
+		t.Errorf("docs files = %q, want %q", got, want)
 	}
 }

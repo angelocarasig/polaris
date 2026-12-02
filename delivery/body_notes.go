@@ -52,17 +52,19 @@ func splitTitle(text string) (title, rest string) {
 	return "", text
 }
 
-// docsSection is what each current docs item says: its files and what
-// changed in each, else its text without the title line. "No docs
-// impact: <reason>" reads as the reason alone.
-func docsSection(current []proof.ProofItem, texts map[string]string) string {
+// docsSection is what each current docs item says: one dot point per
+// file it changed, with what changed, else its text without the title
+// line, as the scribe wrote it: its dot points kept, its headings demoted
+// (noteTexts), and a lone paragraph shown as it is. "No docs impact:
+// <reason>" reads as the reason alone.
+func (in PRBodyInput) docsSection(current []proof.ProofItem, texts map[string]string) string {
 	var parts []string
 	for _, item := range ofKind(current, proof.KindDocs) {
 		if files := metaDocFiles(item.Meta); len(files) > 0 {
 			var b strings.Builder
 			for _, f := range files {
 				if f.summary != "" {
-					fmt.Fprintf(&b, "- `%s`: %s\n", code(f.path), inline(Clean(f.summary)))
+					fmt.Fprintf(&b, "- `%s`: %s\n", code(f.path), in.linkSHAs(inline(Clean(f.summary))))
 				} else {
 					fmt.Fprintf(&b, "- `%s`\n", code(f.path))
 				}
@@ -72,7 +74,7 @@ func docsSection(current []proof.ProofItem, texts map[string]string) string {
 		}
 		_, text := splitTitle(texts[item.ID])
 		if text == "" {
-			text = inline(Clean(item.Caption))
+			text = in.linkSHAs(inline(Clean(item.Caption)))
 		}
 		if text = withoutLabel(text, item.Title); text != "" {
 			parts = append(parts, text)
@@ -118,14 +120,15 @@ func notesSection(current []proof.ProofItem, texts map[string]string) string {
 // noteTexts prepares the notes' markdown for the body: plain ASCII, so
 // what fitNotes cuts is what the body holds, internal wording removed,
 // headings demoted to bold lines, and the fences and <details> a note
-// leaves open closed, so nothing after it falls inside one.
-func noteTexts(texts map[string]string) map[string]string {
-	out := maps.Clone(texts)
+// leaves open closed, so nothing after it falls inside one. Commit SHAs
+// in them are linked (see linkSHAs).
+func (in PRBodyInput) noteTexts() map[string]string {
+	out := maps.Clone(in.Texts)
 	if out == nil {
 		out = map[string]string{}
 	}
 	for id, text := range out {
-		text = DemoteHeadings(Clean(ASCII(strings.TrimSpace(text))))
+		text = in.linkSHAs(DemoteHeadings(Clean(ASCII(strings.TrimSpace(text)))))
 		out[id] = strings.TrimRight(text, "\n") + closers(text)
 	}
 	return out

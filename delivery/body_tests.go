@@ -3,6 +3,8 @@ package delivery
 import (
 	"fmt"
 	"math"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/angelocarasig/polaris/proof"
@@ -69,12 +71,36 @@ func testRow(in PRBodyInput, item proof.ProofItem) string {
 	case proof.CheckFail:
 		failed = badge("Fail", colorRed, "Fail")
 	default:
-		passed = countBadge(item.Meta, "passed", colorGreen, false)
-		failed = countBadge(item.Meta, "failed", colorRed, false)
-		skipped = countBadge(item.Meta, "skipped", colorGrey, true)
+		counts := testCounts(item)
+		passed = countBadge(counts, "passed", colorGreen, false)
+		failed = countBadge(counts, "failed", colorRed, false)
+		skipped = countBadge(counts, "skipped", colorGrey, true)
 	}
 	return fmt.Sprintf("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>\n",
-		htmlText(testName(item, row)), passed, failed, skipped, htmlText(testNotes(item.Meta, row)), in.commitHTML(item.SHA))
+		htmlText(testName(item, row)), passed, failed, skipped, in.cellText(testNotes(item.Meta, row)), in.commitHTML(evidenceSHA(item)))
+}
+
+// titleCounts matches the counts a tests title gives, "Tests: 1550 passed,
+// 0 failed, 9 skipped", the skipped part optional.
+var titleCounts = regexp.MustCompile(`(?i)\b(\d+) passed, (\d+) failed(?:, (\d+) skipped)?\b`)
+
+// testCounts is a run's passed, failed and skipped counts: its meta's,
+// else the ones its title gives, for a run registered without them.
+func testCounts(item proof.ProofItem) map[string]any {
+	if !math.IsNaN(metaNumber(item.Meta, "passed")) || !math.IsNaN(metaNumber(item.Meta, "failed")) {
+		return item.Meta
+	}
+	m := titleCounts.FindStringSubmatch(item.Title)
+	if m == nil {
+		return item.Meta
+	}
+	counts := map[string]any{}
+	for i, key := range []string{"passed", "failed", "skipped"} {
+		if n, err := strconv.Atoi(m[i+1]); err == nil {
+			counts[key] = float64(n)
+		}
+	}
+	return counts
 }
 
 // testName is a row's name: its name, else its title, unless the title only

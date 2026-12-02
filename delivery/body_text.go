@@ -11,6 +11,8 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/angelocarasig/polaris/proof"
 )
 
 // The PR body is written for a reader of the repository, not of the order:
@@ -388,4 +390,84 @@ func shortSHA(sha string) string {
 		return sha[:shortSHALen]
 	}
 	return sha
+}
+
+// Commit SHAs in agent text. A token is a commit SHA when it is 7 to 40
+// lowercase hex digits, at least one a digit, standing alone or alone in a
+// code span. What a link, URL, tag or fenced block holds is never touched.
+var (
+	shaToken = `\b[0-9a-f]{7,40}\b`
+	// markdownSHAs matches, in order of precedence, what markdown text
+	// keeps as it is (fenced blocks, links, <a> elements, tags, URLs), a
+	// code span, and a bare token.
+	markdownSHAs = regexp.MustCompile("(?s)```.*?```|~~~.*?~~~|\\[[^\\]\\n]*\\]\\([^)\\n]*\\)|<a\\b.*?</a>|<[^>\\n]*>|https?://[^\\s)<>\\]]+|`[^`\\n]*`|" + shaToken)
+	// htmlSHAs is the same for escaped HTML text, where a code span is a
+	// <code> element.
+	htmlSHAs = regexp.MustCompile(`(?s)<a\b.*?</a>|<code>[^<]*</code>|<[^>]*>|https?://[^\s<>"]+|` + shaToken)
+	wholeSHA = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+)
+
+// shaIn is the SHA a matched token holds, bare or alone in a code span,
+// or "".
+func shaIn(match string) string {
+	inner := match
+	switch {
+	case strings.HasPrefix(match, "<code>"):
+		inner = strings.TrimSuffix(strings.TrimPrefix(match, "<code>"), "</code>")
+	case strings.HasPrefix(match, "`"):
+		inner = strings.Trim(match, "`")
+	}
+	if wholeSHA.MatchString(inner) && strings.ContainsAny(inner, "0123456789") {
+		return inner
+	}
+	return ""
+}
+
+// linkSHAs links each commit SHA in markdown text to the commit it names
+// in the PR or on its base (see commitLink), as [`abc1234`](url). A SHA
+// that names neither stays as written.
+func (in PRBodyInput) linkSHAs(text string) string {
+	return markdownSHAs.ReplaceAllStringFunc(text, func(m string) string {
+		if link := in.commitMarkdown(shaIn(m)); link != "" {
+			return link
+		}
+		return m
+	})
+}
+
+// linkSHAsHTML is linkSHAs for escaped HTML text, as htmlText makes it.
+func (in PRBodyInput) linkSHAsHTML(text string) string {
+	return htmlSHAs.ReplaceAllStringFunc(text, func(m string) string {
+		if link := in.commitHTML(shaIn(m)); link != "" {
+			return link
+		}
+		return m
+	})
+}
+
+// cellText is one line of agent text for an HTML table cell, its commit
+// SHAs linked.
+func (in PRBodyInput) cellText(s string) string {
+	return in.linkSHAsHTML(htmlText(s))
+}
+
+// textSHAs lists the SHA-looking tokens in the text the body shows: the
+// notes' and docs' texts, and the current items' titles, captions and
+// notes.
+func textSHAs(manifest proof.Manifest, starts proof.StageStarts, texts map[string]string) []string {
+	var out []string
+	scan := func(text string) {
+		for _, m := range markdownSHAs.FindAllString(text, -1) {
+			if sha := shaIn(m); sha != "" {
+				out = append(out, sha)
+			}
+		}
+	}
+	for _, item := range currentItems(manifest.Items, starts) {
+		scan(item.Title)
+		scan(item.Caption)
+		scan(metaString(item.Meta, "note"))
+		scan(texts[item.ID])
+	}
+	return out
 }

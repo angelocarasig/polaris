@@ -117,7 +117,7 @@ func (d *deliveryEffects) checkBodyFits(payload reducer.PublishPRPayload, p proo
 		media[f.File] = delivery.Media{URL: "https://github.com/user-attachments/assets/" + strings.Repeat("0", delivery.UploadLinkBytes-43), Width: 1, Height: 2}
 	}
 	commits := map[string]delivery.Commit{}
-	for _, sha := range delivery.ReferencedSHAs(p.manifest, payload.StageStarts, payload.BaseSHA) {
+	for _, sha := range delivery.ReferencedSHAs(p.manifest, payload.StageStarts, p.texts, payload.BaseSHA) {
 		commits[sha] = delivery.Commit{SHA: strings.Repeat("0", 40), InPR: true}
 	}
 	_, err := delivery.RenderPRBody(d.bodyInput(payload, p, placeholderPR, commits, media))
@@ -265,7 +265,7 @@ func imageSize(path string) (int, int) {
 // which on its base. A failed lookup links no commit rather than fail the
 // publish.
 func (d *deliveryEffects) bodyCommits(ctx context.Context, payload reducer.PublishPRPayload, p proofBody, number int) map[string]delivery.Commit {
-	shas := delivery.ReferencedSHAs(p.manifest, payload.StageStarts, payload.BaseSHA)
+	shas := delivery.ReferencedSHAs(p.manifest, payload.StageStarts, p.texts, payload.BaseSHA)
 	if len(shas) == 0 {
 		return nil
 	}

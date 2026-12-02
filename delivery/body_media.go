@@ -14,11 +14,11 @@ import (
 const (
 	ImageHeight = 400
 	ImageColumn = 200
-	// TraceColumn and TraceHeight box a tool window's capture, such as
-	// Instruments at 1600 by 1000, so a main and branch pair fits two
-	// across the PR page.
-	TraceColumn = 360
-	TraceHeight = 300
+	// TraceWidth is how wide a tool window's capture, such as Instruments
+	// at 1600 by 1000, is shown: one to a row across the whole table, so
+	// its text can be read. Only its width is set, so a narrower page
+	// scales it down whole.
+	TraceWidth = 800
 )
 
 // imageBox is the most an image in a table's image column may take.
@@ -26,10 +26,7 @@ type imageBox struct {
 	column, height int
 }
 
-var (
-	screenBox = imageBox{ImageColumn, ImageHeight}
-	traceBox  = imageBox{TraceColumn, TraceHeight}
-)
+var screenBox = imageBox{ImageColumn, ImageHeight}
 
 // imageSize fits an image of w by h pixels into a box maxW by maxH, keeping
 // its shape. An unknown size is 0, 0.
@@ -95,9 +92,9 @@ func demoSection(in PRBodyInput, current []proof.ProofItem) string {
 	}
 	line := "**" + escapeEmphasis(itemTitle(video)) + "**"
 	if caption := inline(Clean(video.Caption)); caption != "" {
-		line += ": " + caption
+		line += ": " + in.linkSHAs(caption)
 	}
-	line += in.commitRef(video.SHA)
+	line += in.commitRef(evidenceSHA(video))
 	return section("Demo", fmt.Sprintf("<details>\n<summary>Show the demo</summary>\n\n%s\n\n%s\n\n</details>", strings.TrimSpace(media.URL), line))
 }
 
@@ -117,7 +114,8 @@ type shotRow struct {
 	alone *shot
 }
 
-// verdict is the row's result and note: from its branch shot, else any.
+// verdict is the row's result and note: from its branch shot, else any;
+// of a sequence, from its last step that carries one.
 func (r *shotRow) verdict() (result, note string) {
 	for _, s := range r.shots() {
 		if s.meta.Result != "" || s.meta.Note != "" {
@@ -127,6 +125,8 @@ func (r *shotRow) verdict() (result, note string) {
 	return "", ""
 }
 
+// shots is the row's shots in the order its verdict is looked for: the
+// branch, a loose shot, main, then the steps from the last.
 func (r *shotRow) shots() []*shot {
 	var out []*shot
 	for _, s := range []*shot{r.branch, r.alone, r.main} {
@@ -134,12 +134,63 @@ func (r *shotRow) shots() []*shot {
 			out = append(out, s)
 		}
 	}
-	for step := 1; step <= proof.MaxShotStep; step++ {
+	for step := proof.MaxShotStep; step >= 1; step-- {
 		if s := r.steps[step]; s != nil {
 			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// branchShot is the row's branch shot, or its loose shot.
+func (r *shotRow) branchShot() *shot {
+	if r.branch != nil {
+		return r.branch
+	}
+	return r.alone
+}
+
+// shotSHA is the commit a shot was taken at: its commit meta, else for a
+// main shot the order's base, else the commit it was registered at.
+func (in PRBodyInput) shotSHA(s *shot) string {
+	switch {
+	case s.meta.Commit != "":
+		return s.meta.Commit
+	case s.meta.Side == proof.SideMain && in.BaseSHA != "":
+		return in.BaseSHA
+	}
+	return s.item.SHA
+}
+
+// sharedSHA is the one commit every shot was taken at, and true; or ""
+// and false when they were taken at more than one. Two SHAs that the body
+// links to the same commit count as one.
+func (in PRBodyInput) sharedSHA(shots []*shot) (string, bool) {
+	sha, key := "", ""
+	for _, s := range shots {
+		this := in.shotSHA(s)
+		thisKey := strings.ToLower(this)
+		if c, ok := in.commit(this); ok {
+			thisKey = c.SHA
+		}
+		switch {
+		case key == "":
+			sha, key = this, thisKey
+		case thisKey != key:
+			return "", false
+		}
+	}
+	return sha, true
+}
+
+// rowResult is a row's Result cell: its verdict, else a loose shot's
+// caption as the note.
+func (in PRBodyInput) rowResult(r *shotRow) string {
+	result, note := r.verdict()
+	if r.alone != nil && result == "" && note == "" {
+		note = inline(Clean(r.alone.item.Caption))
+	}
+	return in.resultCell(result, note)
 }
 
 // shotGroup is a section of the pairs table, or one sequence table.
@@ -295,13 +346,13 @@ var shotBadges = map[string][2]string{
 	proof.ResultBroken:          {"Broken", colorRed},
 }
 
-// resultCell is a badge, then the note under it.
-func resultCell(result, note string) string {
+// resultCell is a badge, then the note under it, its commit SHAs linked.
+func (in PRBodyInput) resultCell(result, note string) string {
 	var parts []string
 	if b, ok := shotBadges[result]; ok {
 		parts = append(parts, badge(b[0], b[1], b[0]))
 	}
-	if note = htmlText(note); note != "" {
+	if note = in.cellText(note); note != "" {
 		parts = append(parts, note)
 	}
 	return strings.Join(parts, "<br><br>")
@@ -313,6 +364,9 @@ func shotAlt(s *shot, screen string) string {
 		return caption
 	}
 	switch {
+	case s.meta.Step > 0 && s.meta.Screen != "" && s.meta.Screen != screen:
+		// A step of a sequence whose steps each name their moment.
+		return s.meta.Screen
 	case s.meta.Step > 0:
 		return fmt.Sprintf("%s, step %d", screen, s.meta.Step)
 	case s.meta.Side == proof.SideMain:
@@ -332,8 +386,8 @@ func screenshotsSection(in PRBodyInput, shots []*shot) string {
 		tables = append(tables, t)
 		count += n
 	}
-	for _, g := range sequences {
-		t, n := sequenceTable(g)
+	for _, g := range sequenceTables(sequences) {
+		t, n := in.sequenceTable(g)
 		tables = append(tables, t)
 		count += n
 	}
@@ -353,29 +407,21 @@ func screenshotsSection(in PRBodyInput, shots []*shot) string {
 // fits box, and a pair's two images take the same height. It returns the
 // table and how many images it holds.
 func pairsTable(in PRBodyInput, groups []*shotGroup, box imageBox) (string, int) {
-	var mainSHA, branchSHA string
 	hasMain := false
+	var mains, branches []*shot
 	for _, g := range groups {
 		for _, r := range g.rows {
 			if r.main != nil {
 				hasMain = true
-				if mainSHA == "" {
-					mainSHA = r.main.meta.Commit
-					if mainSHA == "" {
-						mainSHA = in.BaseSHA
-					}
-				}
+				mains = append(mains, r.main)
 			}
-			for _, s := range []*shot{r.branch, r.alone} {
-				if s != nil && branchSHA == "" {
-					branchSHA = s.meta.Commit
-					if branchSHA == "" {
-						branchSHA = s.item.SHA
-					}
-				}
+			if b := r.branchShot(); b != nil {
+				branches = append(branches, b)
 			}
 		}
 	}
+	mainSHA, mainShared := in.sharedSHA(mains)
+	branchSHA, branchShared := in.sharedSHA(branches)
 	columns := 3
 	if hasMain {
 		columns = 4
@@ -385,6 +431,17 @@ func pairsTable(in PRBodyInput, groups []*shotGroup, box imageBox) (string, int)
 			name += " (" + link + ")"
 		}
 		return fmt.Sprintf(`<th width="%d">%s</th>`, box.column, name)
+	}
+	// image is a shot's <img>, with its own commit under it when its
+	// column's shots were not all taken at one commit.
+	image := func(s *shot, alt string, maxW, maxH int, shared bool) string {
+		tag := img(s.media, alt, maxW, maxH)
+		if !shared {
+			if link := in.commitHTML(in.shotSHA(s)); link != "" {
+				tag += "<br><sub>" + link + "</sub>"
+			}
+		}
+		return tag
 	}
 	var b strings.Builder
 	b.WriteString("<table>\n<tr><th>Screen</th>")
@@ -401,14 +458,11 @@ func pairsTable(in PRBodyInput, groups []*shotGroup, box imageBox) (string, int)
 			fmt.Fprintf(&b, "<tr><td colspan=\"%d\"><b>%s</b></td></tr>\n", columns, htmlText(g.name))
 		}
 		for _, r := range g.rows {
-			branch := r.branch
-			if branch == nil {
-				branch = r.alone
-			}
+			branch := r.branchShot()
 			fmt.Fprintf(&b, "<tr><td>%s</td>", htmlText(r.screen))
 			switch {
 			case hasMain && r.main == nil && branch != nil && isWide(branch.media, box):
-				fmt.Fprintf(&b, `<td colspan="2" align="center">%s</td>`, img(branch.media, shotAlt(branch, r.screen), 2*box.column, box.height))
+				fmt.Fprintf(&b, `<td colspan="2" align="center">%s</td>`, image(branch, shotAlt(branch, r.screen), 2*box.column, box.height, branchShared))
 				count++
 			default:
 				var media []Media
@@ -421,69 +475,20 @@ func pairsTable(in PRBodyInput, groups []*shotGroup, box imageBox) (string, int)
 				if hasMain {
 					b.WriteString("<td>")
 					if r.main != nil {
-						b.WriteString(img(r.main.media, shotAlt(r.main, r.screen), box.column, height))
+						b.WriteString(image(r.main, shotAlt(r.main, r.screen), box.column, height, mainShared))
 						count++
 					}
 					b.WriteString("</td>")
 				}
 				b.WriteString("<td>")
 				if branch != nil {
-					b.WriteString(img(branch.media, shotAlt(branch, r.screen), box.column, height))
+					b.WriteString(image(branch, shotAlt(branch, r.screen), box.column, height, branchShared))
 					count++
 				}
 				b.WriteString("</td>")
 			}
-			result, note := r.verdict()
-			if r.alone != nil && result == "" && note == "" {
-				note = inline(Clean(r.alone.item.Caption))
-			}
-			fmt.Fprintf(&b, "<td>%s</td></tr>\n", resultCell(result, note))
+			fmt.Fprintf(&b, "<td>%s</td></tr>\n", in.rowResult(r))
 		}
-	}
-	b.WriteString("</table>")
-	return b.String(), count
-}
-
-// sequenceTable is <Group> (<side>) | Step 1 | ... | Step N | Result: frames
-// of one moment after another, which have no main and branch pair.
-func sequenceTable(g *shotGroup) (string, int) {
-	steps := 0
-	allMain := true
-	for _, r := range g.rows {
-		for step, s := range r.steps {
-			steps = max(steps, step)
-			if s.meta.Side != proof.SideMain {
-				allMain = false
-			}
-		}
-	}
-	name := g.name
-	if name == "" {
-		name = "Sequence"
-	}
-	side := "branch"
-	if allMain {
-		side = "main"
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "<table>\n<tr><th>%s (%s)</th>", htmlText(name), side)
-	for step := 1; step <= steps; step++ {
-		fmt.Fprintf(&b, `<th width="%d">Step %d</th>`, ImageColumn, step)
-	}
-	b.WriteString("<th>Result</th></tr>\n")
-	count := 0
-	for _, r := range g.rows {
-		fmt.Fprintf(&b, "<tr><td>%s</td>", htmlText(r.screen))
-		for step := 1; step <= steps; step++ {
-			b.WriteString("<td>")
-			if s := r.steps[step]; s != nil {
-				b.WriteString(img(s.media, shotAlt(s, r.screen), ImageColumn, ImageHeight))
-				count++
-			}
-			b.WriteString("</td>")
-		}
-		result, note := r.verdict()
-		fmt.Fprintf(&b, "<td>%s</td></tr>\n", resultCell(result, note))
 	}
 	b.WriteString("</table>")
 	return b.String(), count

@@ -29,30 +29,80 @@ type perfRow struct {
 	label  string
 }
 
-// finalMetrics is each metric's last measurement across the current perf
-// items, in the order the metrics were first measured.
-func finalMetrics(current []proof.ProofItem) []perfRow {
+// perfItems is the perf items whose metrics the body shows, in manifest
+// order. Perf is superseded per metric, not per item: an item is left out
+// only when a later item of the same stage measured one of its metrics
+// again (a rerun of the same benchmark). A later item that measured other
+// metrics, such as a check across a rebase, leaves it in, so a metric
+// measured once stays.
+func perfItems(items []proof.ProofItem) []proof.ProofItem {
+	perf := ofKind(items, proof.KindPerf)
+	names := make([]map[string]bool, len(perf))
+	for i, item := range perf {
+		names[i] = map[string]bool{}
+		for _, m := range metaPerf(item.Meta).Metrics {
+			names[i][m.Name] = true
+		}
+	}
+	var out []proof.ProofItem
+	for i, item := range perf {
+		rerun := false
+		for j := i + 1; j < len(perf) && !rerun; j++ {
+			if perf[j].Stage != item.Stage {
+				continue
+			}
+			for name := range names[j] {
+				if names[i][name] {
+					rerun = true
+					break
+				}
+			}
+		}
+		if !rerun {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// finalMetrics is each metric's last measurement across perfItems, in the
+// order the metrics were first measured. Two metrics whose derived labels
+// would read the same keep the run words their names carry, so "Idle CPU
+// home" and "Idle CPU home (rebase)" stay apart.
+func finalMetrics(items []proof.ProofItem) []perfRow {
 	var order []string
 	rows := map[string]perfRow{}
-	for _, item := range ofKind(current, proof.KindPerf) {
+	runWords := map[string]string{}
+	for _, item := range perfItems(items) {
 		perf := metaPerf(item.Meta)
 		for _, m := range perf.Metrics {
 			if _, seen := rows[m.Name]; !seen {
 				order = append(order, m.Name)
 			}
-			rows[m.Name] = perfRow{metric: m, item: item, perf: perf, label: metricLabel(m)}
+			label, run := metricLabelWords(m)
+			rows[m.Name] = perfRow{metric: m, item: item, perf: perf, label: label}
+			runWords[m.Name] = run
 		}
+	}
+	count := map[string]int{}
+	for _, name := range order {
+		count[strings.ToLower(rows[name].label)]++
 	}
 	out := make([]perfRow, 0, len(order))
 	for _, name := range order {
-		out = append(out, rows[name])
+		r := rows[name]
+		if count[strings.ToLower(r.label)] > 1 && runWords[name] != "" {
+			r.label += " (" + runWords[name] + ")"
+		}
+		out = append(out, r)
 	}
 	return out
 }
 
 // perfSection is one table of each metric's final number: Measure |
 // Before | After | Change | Result, with how it was measured in one small
-// line under it, then the profiler's trace captures, folded.
+// line under it, then the profiler's trace captures, folded. Its metrics
+// come from the whole manifest (see perfItems), its notes from current.
 func perfSection(in PRBodyInput, current []proof.ProofItem, texts map[string]string, traces []*shot) string {
 	body := perfTable(in, current, texts)
 	if details := tracesDetails(in, traces); details != "" {
@@ -62,21 +112,59 @@ func perfSection(in PRBodyInput, current []proof.ProofItem, texts map[string]str
 }
 
 // tracesDetails is the profiler's captures of a measuring tool, such as
-// the Instruments window on the base and on head, in a folded pairs table
-// sized for wide windows.
+// the Instruments window on the base and on head, in a folded table.
 func tracesDetails(in PRBodyInput, traces []*shot) string {
 	pairs, _ := shotTables(traces)
-	table, n := pairsTable(in, pairs, traceBox)
+	table, n := in.tracesTable(pairs)
 	if n == 0 {
 		return ""
 	}
 	return "<details>\n<summary>Show the Instruments traces</summary>\n\n" + table + "\n\n</details>\n"
 }
 
+// tracesTable is Screen | Result, sectioned by group, with each capture
+// on a row of its own under its screen's row, across the whole table at
+// TraceWidth so its text can be read: "Main" then "Branch", each with the
+// commit it was taken at. It returns the table and how many images it
+// holds.
+func (in PRBodyInput) tracesTable(groups []*shotGroup) (string, int) {
+	var b strings.Builder
+	b.WriteString("<table>\n<tr><th>Screen</th><th>Result</th></tr>\n")
+	count := 0
+	for _, g := range groups {
+		if len(g.rows) == 0 {
+			continue
+		}
+		if g.name != "" {
+			fmt.Fprintf(&b, "<tr><td colspan=\"2\"><b>%s</b></td></tr>\n", htmlText(g.name))
+		}
+		for _, r := range g.rows {
+			fmt.Fprintf(&b, "<tr><td>%s</td><td>%s</td></tr>\n", htmlText(r.screen), in.rowResult(r))
+			for _, side := range []struct {
+				name string
+				s    *shot
+			}{{"Main", r.main}, {"Branch", r.branchShot()}} {
+				if side.s == nil {
+					continue
+				}
+				label := "<b>" + side.name + "</b>"
+				if link := in.commitHTML(in.shotSHA(side.s)); link != "" {
+					label += " (" + link + ")"
+				}
+				fmt.Fprintf(&b, "<tr><td colspan=\"2\">%s<br>%s</td></tr>\n", label,
+					fmt.Sprintf(`<img src="%s" alt="%s" width="%d">`, attr(side.s.media.URL), attr(shotAlt(side.s, r.screen)), TraceWidth))
+				count++
+			}
+		}
+	}
+	b.WriteString("</table>")
+	return b.String(), count
+}
+
 // perfTable is the metrics table and its footnote, or nothing without
 // metrics.
 func perfTable(in PRBodyInput, current []proof.ProofItem, texts map[string]string) string {
-	rows := finalMetrics(current)
+	rows := finalMetrics(in.Manifest.Items)
 	if len(rows) == 0 {
 		return ""
 	}
@@ -135,11 +223,17 @@ func perfChange(pct *float64) string {
 var timeUnits = []string{"ns", "us", "ms", "s", "sec", "secs", "second", "seconds", "millisecond", "milliseconds", "min", "minutes"}
 
 // perfResult is a metric's verdict in words, mentioning the notes when a
-// note talks about it.
+// note talks about it. A regression says plainly which way the number
+// went: "Slower" for a time, else "Higher" or "Lower".
 func perfResult(r perfRow, notes string) string {
 	better, worse := "Better", "Worse"
-	if r.metric.Better == "lower" && slices.Contains(timeUnits, strings.ToLower(inline(r.metric.Unit))) {
+	switch {
+	case r.metric.Better == "lower" && slices.Contains(timeUnits, strings.ToLower(inline(r.metric.Unit))):
 		better, worse = "Faster", "Slower"
+	case r.metric.Better == "lower":
+		worse = "Higher"
+	case r.metric.Better == "higher":
+		worse = "Lower"
 	}
 	m := r.metric
 	overlap := len(m.BaseIQR) == 2 && len(m.HeadIQR) == 2 && m.BaseIQR[0] <= m.HeadIQR[1] && m.HeadIQR[0] <= m.BaseIQR[1]
@@ -176,26 +270,19 @@ func notesWords(current []proof.ProofItem, texts map[string]string) string {
 // perfFootnote is the line under the table: what each number is, the runs,
 // the commits compared, the threshold and the middle-half spreads.
 func perfFootnote(in PRBodyInput, rows []perfRow) string {
-	last := rows[len(rows)-1]
 	var first []string
 	if stat := perfStatistic(rows); stat != "" {
 		first = append(first, stat)
 	}
 	first = append(first, perfRuns(rows))
-	base := in.BaseBranch
-	if base == "" {
-		base = "main"
+	sources := perfSources(rows)
+	if len(sources) == 1 {
+		first = append(first, in.perfCompared(sources[0][0]))
 	}
-	compared := "`" + code(base) + "`"
-	if link := in.commitMarkdown(last.perf.BaseSHA); link != "" {
-		compared += " " + link
-	}
-	compared += " vs this branch"
-	if link := in.commitMarkdown(last.item.SHA); link != "" {
-		compared += " " + link
-	}
-	first = append(first, compared)
 	sentences := []string{strings.Join(first, ", ") + "."}
+	if len(sources) > 1 {
+		sentences = append(sentences, in.perfComparedEach(rows, sources))
+	}
 	if threshold := perfThreshold(rows); threshold != "" {
 		sentences = append(sentences, threshold)
 	}
@@ -203,6 +290,84 @@ func perfFootnote(in PRBodyInput, rows []perfRow) string {
 		sentences = append(sentences, spread)
 	}
 	return strings.Join(sentences, " ")
+}
+
+// perfSources groups rows by the item that measured them, in the order of
+// their first row.
+func perfSources(rows []perfRow) [][]perfRow {
+	var out [][]perfRow
+	at := map[string]int{}
+	for _, r := range rows {
+		i, ok := at[r.item.ID]
+		if !ok {
+			i = len(out)
+			at[r.item.ID] = i
+			out = append(out, nil)
+		}
+		out[i] = append(out[i], r)
+	}
+	return out
+}
+
+// perfCompared is the two commits r was measured at: "`main` [`abc1234`](url)
+// vs this branch [`def5678`](url)". A commit the PR body cannot link, such
+// as one a rebase replaced, reads as an earlier commit.
+func (in PRBodyInput) perfCompared(r perfRow) string {
+	base := in.BaseBranch
+	if base == "" {
+		base = "main"
+	}
+	before := "`" + code(base) + "`"
+	if sha := r.perf.BaseSHA; sha != "" {
+		c, ok := in.commit(sha)
+		link := in.commitMarkdown(sha)
+		switch {
+		case ok && link != "" && c.InPR:
+			before = "this branch at " + link
+		case ok && link != "":
+			before += " " + link
+		default:
+			before = "an earlier commit"
+		}
+	}
+	after := "an earlier commit of this branch"
+	if link := in.commitMarkdown(evidenceSHA(r.item)); link != "" {
+		after = "this branch " + link
+	}
+	return before + " vs " + after
+}
+
+// perfComparedEach names the commits of each item's rows, when the rows
+// come from more than one item: "Compared: <metrics>, <commits>; ...; the
+// rest, <commits>.", the largest group last as the rest.
+func (in PRBodyInput) perfComparedEach(rows []perfRow, sources [][]perfRow) string {
+	largest := 0
+	for i, s := range sources {
+		if len(s) > len(sources[largest]) {
+			largest = i
+		}
+	}
+	var parts []string
+	for i, s := range sources {
+		if i == largest {
+			continue
+		}
+		var labels []string
+		for _, r := range s {
+			labels = append(labels, shortLabel(rows, r))
+		}
+		parts = append(parts, joinWords(labels)+", "+in.perfCompared(s[0]))
+	}
+	parts = append(parts, "the rest, "+in.perfCompared(sources[largest][0]))
+	return "Compared: " + strings.Join(parts, "; ") + "."
+}
+
+// joinWords is "a", "a and b", or "a, b and c".
+func joinWords(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
 }
 
 var percentileToken = regexp.MustCompile(`(?i)\bp(\d{2})\b`)
@@ -240,27 +405,41 @@ func perfRuns(rows []perfRow) string {
 	return fmt.Sprintf("%d to %d runs each", lo, hi)
 }
 
+// perfThreshold says which change counts as no change: the threshold most
+// metrics share, then the metrics with another one.
 func perfThreshold(rows []perfRow) string {
-	var thresholds []string
-	same := true
+	var order []string
+	byThreshold := map[string][]string{}
 	for _, r := range rows {
 		if r.metric.ThresholdPct == nil {
 			continue
 		}
 		t := Round(*r.metric.ThresholdPct) + "%"
-		if len(thresholds) > 0 && !strings.HasPrefix(thresholds[0], t+" ") {
-			same = false
+		if _, ok := byThreshold[t]; !ok {
+			order = append(order, t)
 		}
-		thresholds = append(thresholds, t+" for "+shortLabel(rows, r))
+		byThreshold[t] = append(byThreshold[t], shortLabel(rows, r))
 	}
-	switch {
-	case len(thresholds) == 0:
+	if len(order) == 0 {
 		return ""
-	case same:
-		return "A change under " + strings.SplitN(thresholds[0], " ", 2)[0] + " counts as no change."
-	default:
-		return "A change under the threshold counts as no change: " + strings.Join(thresholds, ", ") + "."
 	}
+	common := order[0]
+	for _, t := range order {
+		if len(byThreshold[t]) > len(byThreshold[common]) {
+			common = t
+		}
+	}
+	line := "A change under " + common + " counts as no change"
+	var others []string
+	for _, t := range order {
+		if t != common {
+			others = append(others, t+" for "+joinWords(byThreshold[t]))
+		}
+	}
+	if len(others) > 0 {
+		line += " (" + strings.Join(others, "; ") + ")"
+	}
+	return line + "."
 }
 
 // perfSpread lists each metric's middle half of runs, before and after.
@@ -328,48 +507,6 @@ func lowerFirst(s string) string {
 
 func isAcronym(word string) bool {
 	return len(word) > 1 && strings.ToUpper(word) == word && strings.ToLower(word) != word
-}
-
-// labelNoise is what metric names carry that a reader's label does not:
-// statistics, units and directions.
-var labelNoise = regexp.MustCompile(`(?i)\b(?:p\d{2}|median|mean|avg|average|ms|msec|secs?|seconds|us|ns|mb|kb|gb|fps|lower is better|higher is better)\b|%`)
-
-// metricLabel is a metric's name for a reader: its label, else its name
-// without brackets, statistics, units or directions, in sentence case:
-// "Reader First Page p95 (ms, lower is better)" is "Reader first page".
-func metricLabel(m proof.PerfMetric) string {
-	if label := inline(Clean(m.Label)); label != "" {
-		return label
-	}
-	name := m.Name
-	for {
-		open := strings.IndexAny(name, "([")
-		if open < 0 {
-			break
-		}
-		end := strings.IndexAny(name[open:], ")]")
-		if end < 0 {
-			name = name[:open]
-			break
-		}
-		name = name[:open] + " " + name[open+end+1:]
-	}
-	name = strings.NewReplacer("_", " ", "-", " ", ".", " ", "/", " ").Replace(name)
-	name = labelNoise.ReplaceAllString(name, " ")
-	words := strings.Fields(name)
-	if len(words) == 0 {
-		return inline(m.Name)
-	}
-	for i, w := range words {
-		switch {
-		case isAcronym(w):
-		case i == 0:
-			words[i] = strings.ToUpper(w[:1]) + strings.ToLower(w[1:])
-		default:
-			words[i] = strings.ToLower(w)
-		}
-	}
-	return strings.Join(words, " ")
 }
 
 // code makes s safe inside an inline code span.

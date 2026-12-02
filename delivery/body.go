@@ -89,7 +89,7 @@ const defaultPRBodyTemplate = "{{.Summary}}{{.Ticket}}{{.Demo}}{{.Screenshots}}{
 // parts alone pass the limit.
 func RenderPRBody(in PRBodyInput) (string, error) {
 	current := currentItems(in.Manifest.Items, in.StageStarts)
-	texts := noteTexts(in.Texts)
+	texts := in.noteTexts()
 	screens, traces := bodyShots(in, current)
 	sections := PRBodySections{
 		Summary:     summarySection(in),
@@ -110,7 +110,7 @@ func RenderPRBody(in PRBodyInput) (string, error) {
 		return "", fmt.Errorf("parse PR body template: %w", err)
 	}
 	render := func() (string, error) {
-		sections.Docs = docsSection(current, texts)
+		sections.Docs = in.docsSection(current, texts)
 		sections.Notes = notesSection(current, texts)
 		return execute(tmpl, sections)
 	}
@@ -179,8 +179,11 @@ func MediaFiles(manifest proof.Manifest, starts proof.StageStarts) []MediaFile {
 
 // ReferencedSHAs lists the commits the current proof names, and baseSHA:
 // the ones a body may link, once the caller has found which are in the PR
-// and which on its base.
-func ReferencedSHAs(manifest proof.Manifest, starts proof.StageStarts, baseSHA string) []string {
+// and which on its base. Beside each item's evidence commit (evidenceSHA)
+// and the perf base commits, it lists the SHA-looking tokens of the text
+// the body shows, texts being the notes' and docs' files by item ID; a
+// token that names no commit is left out by the caller's lookup.
+func ReferencedSHAs(manifest proof.Manifest, starts proof.StageStarts, texts map[string]string, baseSHA string) []string {
 	seen := map[string]bool{}
 	var out []string
 	add := func(sha string) {
@@ -192,15 +195,32 @@ func ReferencedSHAs(manifest proof.Manifest, starts proof.StageStarts, baseSHA s
 	}
 	add(baseSHA)
 	for _, item := range currentItems(manifest.Items, starts) {
-		add(item.SHA)
-		switch item.Kind {
-		case proof.KindScreenshot:
-			add(proof.ReadShotMeta(item.Meta).Commit)
-		case proof.KindPerf:
-			add(metaPerf(item.Meta).BaseSHA)
+		if item.Kind != proof.KindPerf {
+			add(evidenceSHA(item))
 		}
 	}
+	for _, item := range perfItems(manifest.Items) {
+		add(evidenceSHA(item))
+		add(metaPerf(item.Meta).BaseSHA)
+	}
+	for _, sha := range textSHAs(manifest, starts, texts) {
+		add(sha)
+	}
 	return out
+}
+
+// evidenceSHA is the commit an item's evidence was taken at: its commit
+// meta when set (a main screenshot's base, a trace taken at an earlier
+// head), for perf the head_sha it measured, else the commit it was
+// registered at.
+func evidenceSHA(item proof.ProofItem) string {
+	if sha := metaString(item.Meta, "commit"); sha != "" {
+		return sha
+	}
+	if sha := metaString(item.Meta, "head_sha"); item.Kind == proof.KindPerf && sha != "" {
+		return sha
+	}
+	return item.SHA
 }
 
 func section(heading, body string) string {

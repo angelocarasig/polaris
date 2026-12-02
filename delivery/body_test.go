@@ -146,7 +146,7 @@ func ale1Input(t *testing.T) PRBodyInput {
 		Manifest:    proof.Manifest{OrderID: "ALE-1", Items: p.items},
 		StageStarts: proof.StageStarts{"pilot": bodyT0.Add(150 * time.Second)},
 		Texts: map[string]string{
-			docsID: "No docs impact: the README only describes the reader from a user's view, which hasn't changed, and no other docs or comments name the moved code.\n",
+			docsID: "# No docs impact\n\n- No docs or comments name the moved code.\n- README.md describes the reader from a user's view only, so it is still right.\n",
 			noteID: "# Reader first page is flagged as slower, but it's probably noise\n\n" +
 				"- It measured 11% slower than main \u2014 532.8499999999999 ms against WU3's baseline.\n" +
 				"- The before and after runs overlap, and the machine was busy at the time.\n" +
@@ -224,7 +224,7 @@ func TestRenderPRBodyFollowsTheApprovedShape(t *testing.T) {
 		"**What to do**",
 		"- It measured 11% slower than main - 533 ms against baseline.",
 		"</sub>\n\n<details>\n<summary>Show the Instruments traces</summary>\n\n<table>\n",
-		`<img src="` + assetBase + `00000025-0000-4000-8000-000000000025" alt="Time Profiler on main: steady CPU while scrolling" width="360" height="225">`,
+		`<img src="` + assetBase + `00000025-0000-4000-8000-000000000025" alt="Time Profiler on main: steady CPU while scrolling" width="800">`,
 	} {
 		if !strings.Contains(body, needle) {
 			t.Errorf("body lacks %q", needle)
@@ -364,7 +364,7 @@ func TestMediaFilesAreTheCurrentOnes(t *testing.T) {
 // superseded item's commit.
 func TestReferencedSHAsAreTheCurrentProofs(t *testing.T) {
 	in := ale1Input(t)
-	got := strings.Join(ReferencedSHAs(in.Manifest, in.StageStarts, in.BaseSHA), " ")
+	got := strings.Join(ReferencedSHAs(in.Manifest, in.StageStarts, in.Texts, in.BaseSHA), " ")
 	for _, sha := range []string{shaBase, shaPilot, shaHead, shaTests} {
 		if !strings.Contains(got, sha) {
 			t.Errorf("ReferencedSHAs lacks %s: %s", sha, got)
