@@ -67,9 +67,14 @@ func (h *deliveryHarness) addProof(t *testing.T, kind proof.Kind, title, ext, co
 	if err := os.WriteFile(src, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	var meta map[string]any
+	if kind == proof.KindTests {
+		// A tests run is registered with its counts.
+		meta = map[string]any{"passed": 3, "failed": 0}
+	}
 	item, err := proof.Add(proof.AddRequest{
 		Dir: h.proofDir(t), OrderID: pubOrder, Source: src, Kind: kind, Title: title,
-		Stage: "verify-ios", SHA: "abcdef1234567", Now: at,
+		Stage: "verify-ios", SHA: "abcdef1234567", Now: at, Meta: meta,
 	})
 	if err != nil {
 		t.Fatalf("add proof: %v", err)

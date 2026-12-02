@@ -100,11 +100,11 @@ func HasShotMeta(meta map[string]any) bool {
 // wrong type read as empty.
 func ReadShotMeta(meta map[string]any) ShotMeta {
 	shot := ShotMeta{
-		Screen: metaText(meta, "screen"),
-		Group:  metaText(meta, "group"),
-		Side:   metaText(meta, "side"),
-		Result: metaText(meta, "result"),
-		Note:   metaText(meta, "note"),
+		Screen:  metaText(meta, "screen"),
+		Group:   metaText(meta, "group"),
+		Side:    metaText(meta, "side"),
+		Result:  metaText(meta, "result"),
+		Note:    metaText(meta, "note"),
 		Commit:  metaText(meta, "commit"),
 		Section: metaText(meta, "section"),
 	}
@@ -193,9 +193,19 @@ func ReadTestsRow(meta map[string]any) TestsRow {
 	}
 }
 
-// CheckTestsMeta checks a tests item's row fields: group is one of
-// TestGroups, check is pass or fail, and name and note are one line.
+// CheckTestsMeta checks a tests item's meta: a run gives its passed and
+// failed counts as numbers (the PR body's tests table shows them), a
+// single check gives check instead; group is one of TestGroups, check is
+// pass or fail, and name and note are one line.
 func CheckTestsMeta(meta map[string]any) error {
+	if _, isCheck := meta["check"]; !isCheck {
+		for _, key := range []string{"passed", "failed"} {
+			n, isNumber := meta[key].(float64)
+			if !isNumber || n < 0 || n != math.Trunc(n) {
+				return fmt.Errorf(`tests meta has no %s count: give {"passed": <n>, "failed": <n>, "skipped": <n>} with --meta-json (the test skill's register.sh does), or {"check": "pass"|"fail"} for a single check`, key)
+			}
+		}
+	}
 	for _, key := range []string{"group", "name", "check", "note"} {
 		if v, ok := meta[key]; ok {
 			if _, isString := v.(string); !isString {

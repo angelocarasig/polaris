@@ -124,7 +124,7 @@ Run inside an agent session: these read `POLARIS_ORDER_ID` and write to the main
 
 Relative paths resolve from the directory you run the command in. Each item is stamped with the worktree's `HEAD` and gets `meta.dirty = true` when the worktree has uncommitted changes, so commit before registering proof. Videos and screenshots must be 10 MB or less; `docs`, `quality` and `perf` take a markdown file.
 
-Meta schemas: `tests` takes `{passed, failed, skipped, duration_s, coverage_pct, coverage_delta_pct?, failures: [{name, message, file, line}]}`; `perf` takes `{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_iqr, head_iqr, base_range, head_range, base_runs, head_runs}]}` (at least 5 runs a side, each run recorded; Polaris adds each metric's `change_pct` and `verdict`, and `regressions`); `docs` takes `{files: [{path, summary}]}`.
+Meta schemas: `tests` takes `{passed, failed, skipped, duration_s, coverage_pct, coverage_delta_pct?, failures: [{name, message, file, line}]}` and is refused without `passed` and `failed` counts, unless it is a single `{check: pass|fail}`; `perf` takes `{base_sha, metrics: [{name, unit, better, runs, threshold_pct, base, head, base_iqr, head_iqr, base_range, head_range, base_runs, head_runs}]}` (at least 5 runs a side, each run recorded; Polaris adds each metric's `change_pct` and `verdict`, and `regressions`); `docs` takes `{files: [{path, summary}]}`.
 
 ### Agents
 

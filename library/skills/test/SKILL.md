@@ -81,6 +81,8 @@ Read `tests.md`. Failures come first, with their location and the first line of 
 
 `"$S/register.sh"` runs `polaris proof add tests.md --kind tests --title "Tests: <n> passed, <m> failed" --meta-json tests.json`, placing the run in the PR body's tests table as the unit suite's "Full suite" row. For a UI test scheme or plan, run `"$S/register.sh" --group ui --name '`<test class or plan>`'` instead. Check it with `polaris proof list`.
 
+**Register every run through `register.sh`**, never with a bare `polaris proof add --kind tests`: Polaris refuses tests proof without its passed and failed counts, which the PR's tests table shows.
+
 **Register only the test results.** Other tool output your brief asks for, such as lint or comment-check listings and their counts, goes in your report, never in a proof note: proof notes go into the PR description, which GitHub caps.
 
 **The order's verification command.** Run `V="$(dirname "$POLARIS_BRIEF")/../../verify.sh"` too, exactly as it is, as a job (`polaris job run --name verify -- "$V"`). It leases its own simulator when it needs one; `polaris sim release` gives it back. The driver compares its total line with the order's last accepted total, so a test lost on the way shows.

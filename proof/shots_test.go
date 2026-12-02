@@ -67,9 +67,15 @@ func TestCheckTestsMeta(t *testing.T) {
 		{"counts only", `{"passed":3,"failed":0}`, ""},
 		{"ui row", `{"group":"ui","name":"ScreenMapReader*","passed":52,"failed":0,"note":"Compared with main"}`, ""},
 		{"app check", `{"group":"app","name":"Add a Note save","check":"fail","note":"Note is lost after Save."}`, ""},
-		{"bad group", `{"group":"integration"}`, `group "integration"`},
+		{"bad group", `{"group":"integration","passed":3,"failed":0}`, `group "integration"`},
 		{"bad check", `{"check":"ok"}`, `check "ok"`},
-		{"name not text", `{"name":1}`, "not a string"},
+		{"name not text", `{"name":1,"passed":3,"failed":0}`, "not a string"},
+		// tester-4 on ALE-4 registered a run with no meta, and its row
+		// in the PR body had no counts.
+		{"no counts", `{}`, "no passed count"},
+		{"no failed count", `{"passed":1550}`, "no failed count"},
+		{"count not a number", `{"passed":"1550","failed":0}`, "no passed count"},
+		{"count not whole", `{"passed":1.5,"failed":0}`, "no passed count"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

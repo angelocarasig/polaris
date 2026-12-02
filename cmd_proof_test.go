@@ -214,7 +214,7 @@ func TestProofAddMetaJSON(t *testing.T) {
 	if _, err := runProofCmd(t, "", "add", "results.json", "--kind", "tests", "--title", "T", "--meta-json", "meta.json"); err != nil {
 		t.Fatalf("proof add with meta file: %v", err)
 	}
-	if _, err := runProofCmd(t, `{"files":[{"path":"README.md","summary":"s"}]}`, "add", "results.json", "--kind", "tests", "--title", "T2", "--meta-json", "-"); err != nil {
+	if _, err := runProofCmd(t, `{"passed": 5, "failed": 0}`, "add", "results.json", "--kind", "tests", "--title", "T2", "--meta-json", "-"); err != nil {
 		t.Fatalf("proof add with meta stdin: %v", err)
 	}
 	items := readTestManifest(t, s.proofDir()).Items
@@ -224,12 +224,18 @@ func TestProofAddMetaJSON(t *testing.T) {
 	if items[0].Meta["passed"] != float64(3) || items[0].Meta["dirty"] != nil {
 		t.Fatalf("file meta = %v (meta file must not mark the tree dirty)", items[0].Meta)
 	}
-	if _, ok := items[1].Meta["files"]; !ok {
+	if items[1].Meta["passed"] != float64(5) {
 		t.Fatalf("stdin meta = %v", items[1].Meta)
 	}
 
 	if _, err := runProofCmd(t, "[1]", "add", "results.json", "--kind", "tests", "--title", "T3", "--meta-json", "-"); err == nil {
 		t.Fatal("non-object meta accepted")
+	}
+	// As tester-4 registered ALE-4's last run: a tests item with no
+	// counts, which left its PR row empty.
+	if _, err := runProofCmd(t, "", "add", "results.json", "--kind", "tests", "--title", "Tests: 1550 passed, 0 failed"); err == nil ||
+		!strings.Contains(err.Error(), "no passed count") {
+		t.Fatalf("tests proof without counts = %v, want a refusal", err)
 	}
 }
 
