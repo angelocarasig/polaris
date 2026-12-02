@@ -187,12 +187,37 @@ func perfTable(in PRBodyInput, current []proof.ProofItem, texts map[string]strin
 			name += " (" + r.metric.Better + " is better)"
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", cell(name), cell(perfValue(r.metric.Base, r.metric.Unit)),
-			cell(perfValue(r.metric.Head, r.metric.Unit)), perfChange(r.metric.ChangePct), cell(perfResult(r, notes)))
+			cell(perfValue(r.metric.Head, r.metric.Unit)), perfChange(r.metric.ChangePct), perfResultBadge(perfResult(r, notes)))
 	}
-	if line := perfFootnote(in, rows); line != "" {
-		b.WriteString("\n<sub>" + line + "</sub>\n")
+	if points := perfFootnote(in, rows); len(points) > 0 {
+		b.WriteString("\n")
+		for _, p := range points {
+			b.WriteString("- " + p + "\n")
+		}
 	}
 	return b.String()
+}
+
+// perfResultBadge is a result as a coloured badge, as the Tests and
+// Screenshots results are, with "(see Notes)" after it when a note covers
+// it: green when better, red when worse, amber when within noise, grey
+// when unchanged.
+func perfResultBadge(result string) string {
+	text, seeNotes := strings.CutSuffix(result, " (see Notes)")
+	color := colorRed
+	switch {
+	case text == "No change":
+		color = colorGrey
+	case strings.HasSuffix(text, ", but within noise"):
+		color = colorAmber
+	case text == "Better" || text == "Faster":
+		color = colorGreen
+	}
+	out := badge(text, color, text)
+	if seeNotes {
+		out += " (see Notes)"
+	}
+	return out
 }
 
 // perfValue is a rounded value with its unit: "484 ms", "12%".
@@ -267,29 +292,24 @@ func notesWords(current []proof.ProofItem, texts map[string]string) string {
 	return strings.ToLower(inline(b.String()))
 }
 
-// perfFootnote is the line under the table: what each number is, the runs,
-// the commits compared, the threshold and the middle-half spreads.
-func perfFootnote(in PRBodyInput, rows []perfRow) string {
-	var first []string
+// perfFootnote is the dot points under the table, in plain words: how each
+// number was measured, what was compared, and when a change counts as none.
+func perfFootnote(in PRBodyInput, rows []perfRow) []string {
+	how := "Each number comes from " + perfRuns(rows) + ", before and after taken in turn."
 	if stat := perfStatistic(rows); stat != "" {
-		first = append(first, stat)
+		how = "Each number is the " + lowerFirst(stat) + " of " + perfRuns(rows) + ", before and after taken in turn."
 	}
-	first = append(first, perfRuns(rows))
+	points := []string{how}
 	sources := perfSources(rows)
 	if len(sources) == 1 {
-		first = append(first, in.perfCompared(sources[0][0]))
-	}
-	sentences := []string{strings.Join(first, ", ") + "."}
-	if len(sources) > 1 {
-		sentences = append(sentences, in.perfComparedEach(rows, sources))
+		points = append(points, "Compared: "+in.perfCompared(sources[0][0])+".")
+	} else {
+		points = append(points, in.perfComparedEach(rows, sources)...)
 	}
 	if threshold := perfThreshold(rows); threshold != "" {
-		sentences = append(sentences, threshold)
+		points = append(points, threshold)
 	}
-	if spread := perfSpread(rows); spread != "" {
-		sentences = append(sentences, spread)
-	}
-	return strings.Join(sentences, " ")
+	return points
 }
 
 // perfSources groups rows by the item that measured them, in the order of
@@ -337,17 +357,17 @@ func (in PRBodyInput) perfCompared(r perfRow) string {
 	return before + " vs " + after
 }
 
-// perfComparedEach names the commits of each item's rows, when the rows
-// come from more than one item: "Compared: <metrics>, <commits>; ...; the
-// rest, <commits>.", the largest group last as the rest.
-func (in PRBodyInput) perfComparedEach(rows []perfRow, sources [][]perfRow) string {
+// perfComparedEach is one point per item the rows came from, when there is
+// more than one: "<Metrics> compare <commits>.", the largest group last as
+// "The rest compare <commits>.".
+func (in PRBodyInput) perfComparedEach(rows []perfRow, sources [][]perfRow) []string {
 	largest := 0
 	for i, s := range sources {
 		if len(s) > len(sources[largest]) {
 			largest = i
 		}
 	}
-	var parts []string
+	var points []string
 	for i, s := range sources {
 		if i == largest {
 			continue
@@ -356,10 +376,17 @@ func (in PRBodyInput) perfComparedEach(rows []perfRow, sources [][]perfRow) stri
 		for _, r := range s {
 			labels = append(labels, shortLabel(rows, r))
 		}
-		parts = append(parts, joinWords(labels)+", "+in.perfCompared(s[0]))
+		points = append(points, upperFirst(joinWords(labels))+" compare "+in.perfCompared(s[0])+".")
 	}
-	parts = append(parts, "the rest, "+in.perfCompared(sources[largest][0]))
-	return "Compared: " + strings.Join(parts, "; ") + "."
+	return append(points, "The rest compare "+in.perfCompared(sources[largest][0])+".")
+}
+
+// upperFirst capitalises a point's first letter.
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // joinWords is "a", "a and b", or "a, b and c".
@@ -400,9 +427,9 @@ func perfRuns(rows []perfRow) string {
 		lo, hi = min(lo, r.metric.Runs), max(hi, r.metric.Runs)
 	}
 	if lo == hi {
-		return fmt.Sprintf("%d runs each", lo)
+		return fmt.Sprintf("%d runs a side", lo)
 	}
-	return fmt.Sprintf("%d to %d runs each", lo, hi)
+	return fmt.Sprintf("%d to %d runs a side", lo, hi)
 }
 
 // perfThreshold says which change counts as no change: the threshold most
@@ -440,36 +467,6 @@ func perfThreshold(rows []perfRow) string {
 		line += " (" + strings.Join(others, "; ") + ")"
 	}
 	return line + "."
-}
-
-// perfSpread lists each metric's middle half of runs, before and after.
-func perfSpread(rows []perfRow) string {
-	var parts []string
-	for _, r := range rows {
-		m := r.metric
-		if len(m.BaseIQR) != 2 || len(m.HeadIQR) != 2 {
-			continue
-		}
-		before := perfRange(m.BaseIQR, m.Unit)
-		after := perfRange(m.HeadIQR, m.Unit)
-		spread := before + " before, " + after + " after"
-		if before == after {
-			spread = before + " before and after"
-		}
-		if len(rows) > 1 {
-			spread = shortLabel(rows, r) + " " + spread
-		}
-		parts = append(parts, spread)
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return "Middle-half spread: " + strings.Join(parts, "; ") + "."
-}
-
-// perfRange is "461 to 518 ms".
-func perfRange(span []float64, unit string) string {
-	return Round(span[0]) + " to " + perfValue(span[1], unit)
 }
 
 // shortLabel is a metric's label without the words every label starts

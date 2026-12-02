@@ -218,12 +218,12 @@ func TestRenderPRBodyFollowsTheApprovedShape(t *testing.T) {
 		}
 	}
 	for _, needle := range []string{
-		"| Reader first page | 484 ms | 536 ms | +11% | Slower, but within noise (see Notes) |",
-		"| Reader scroll | 533 ms | 533 ms | 0% | No change |",
+		"| Reader first page | 484 ms | 536 ms | +11% | " + badge("Slower, but within noise", colorAmber, "Slower, but within noise") + " (see Notes) |",
+		"| Reader scroll | 533 ms | 533 ms | 0% | " + badge("No change", colorGrey, "No change") + " |",
 		"**Reader first page is flagged as slower, but it's probably noise**",
 		"**What to do**",
 		"- It measured 11% slower than main - 533 ms against baseline.",
-		"</sub>\n\n<details>\n<summary>Show the Instruments traces</summary>\n\n<table>\n",
+		" counts as no change.\n\n<details>\n<summary>Show the Instruments traces</summary>\n\n<table>\n",
 		`<img src="` + assetBase + `00000025-0000-4000-8000-000000000025" alt="Time Profiler on main: steady CPU while scrolling" width="800">`,
 	} {
 		if !strings.Contains(body, needle) {

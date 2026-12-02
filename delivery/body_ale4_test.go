@@ -228,17 +228,19 @@ func TestALE4SequencesAreOneRowEach(t *testing.T) {
 // memory regression shows as one.
 func TestALE4PerformanceKeepsEveryMetric(t *testing.T) {
 	body := renderALE4(t)
+	better := badge("Better", colorGreen, "Better")
+	same := badge("No change", colorGrey, "No change")
 	for _, row := range []string{
-		"| Idle CPU source hero | 82.6% | 0.8% | -99% | Better |",
-		"| Idle CPU source scrolled | 5.54% | 0.75% | -86% | Better |",
-		"| Idle CPU home | 23.2% | 4.14% | -82% | Better |",
-		"| Idle CPU library | 4.39% | 0.55% | -87% | Better |",
-		"| Memory footprint source hero | 206 MB | 258 MB | +25% | Higher |",
-		"| Render path CPU source hero | 141% | 18.1% | -87% | Better |",
-		"| Idle CPU library pending shimmers | 11.9% | 7.53% | -37% | Better |",
-		"| Idle CPU source home hero | 79.7% | 0.7% | -99% | Better |",
-		"| Idle CPU home (rebase) | 4.35% | 4.54% | +4% | No change |",
-		"| Idle CPU library (rebase) | 0.5% | 0.4% | -20% | No change |",
+		"| Idle CPU source hero | 82.6% | 0.8% | -99% | " + better + " |",
+		"| Idle CPU source scrolled | 5.54% | 0.75% | -86% | " + better + " |",
+		"| Idle CPU home | 23.2% | 4.14% | -82% | " + better + " |",
+		"| Idle CPU library | 4.39% | 0.55% | -87% | " + better + " |",
+		"| Memory footprint source hero | 206 MB | 258 MB | +25% | " + badge("Higher", colorRed, "Higher") + " |",
+		"| Render path CPU source hero | 141% | 18.1% | -87% | " + better + " |",
+		"| Idle CPU library pending shimmers | 11.9% | 7.53% | -37% | " + better + " |",
+		"| Idle CPU source home hero | 79.7% | 0.7% | -99% | " + better + " |",
+		"| Idle CPU home (rebase) | 4.35% | 4.54% | +4% | " + same + " |",
+		"| Idle CPU library (rebase) | 0.5% | 0.4% | -20% | " + same + " |",
 	} {
 		if !strings.Contains(body, row) {
 			t.Errorf("performance lacks %q", row)
@@ -251,10 +253,11 @@ func TestALE4PerformanceKeepsEveryMetric(t *testing.T) {
 		t.Error("the first profile, which the full one measured again, is shown")
 	}
 	for _, want := range []string{
-		"<sub>5 runs each. Compared: idle CPU source home hero, `main` [`65f2c6d`](https://github.com/aletheia-ios/aletheia/commit/" + shaBase + ") vs an earlier commit of this branch; " +
-			"idle CPU home (rebase) and idle CPU library (rebase), an earlier commit vs this branch [`a9036fc`](https://github.com/aletheia-ios/aletheia/pull/2/commits/" + ale4Head + "); " +
-			"the rest, `main` [`65f2c6d`](https://github.com/aletheia-ios/aletheia/commit/" + shaBase + ") vs an earlier commit of this branch.",
-		"A change under 25% counts as no change (10% for idle CPU source home hero).",
+		"- Each number comes from 5 runs a side, before and after taken in turn.\n",
+		"- Idle CPU source home hero compare `main` [`65f2c6d`](https://github.com/aletheia-ios/aletheia/commit/" + shaBase + ") vs an earlier commit of this branch.\n",
+		"- Idle CPU home (rebase) and idle CPU library (rebase) compare an earlier commit vs this branch [`a9036fc`](https://github.com/aletheia-ios/aletheia/pull/2/commits/" + ale4Head + ").\n",
+		"- The rest compare `main` [`65f2c6d`](https://github.com/aletheia-ios/aletheia/commit/" + shaBase + ") vs an earlier commit of this branch.\n",
+		"- A change under 25% counts as no change (10% for idle CPU source home hero).\n",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("performance footnote lacks\n%s\nin\n%s", want, body)
