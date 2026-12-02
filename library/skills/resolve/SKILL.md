@@ -97,10 +97,10 @@ mkdir -p "$OUT"
 
 If the rebase applied cleanly, say so in one line instead of the bullets.
 
-The note goes into the PR description under Notes, for a reader of the repository: simple dot points, no paragraphs, no Polaris names (agents, work units, rounds, `.polaris` paths) and no jargon a reader would have to look up.
+**The PR is not told how the branch was rebased.** Replayed commits, merge commits gone, a commit dropped because the base already had it: that is history of the work, not something a reviewer checks, and your `stage_yield` message records it. Register a note only when a conflict changed how the code behaves, where both sides' logic had to be combined: then the note is that one point, for a reader of the repository, as a `# ` title and simple dot points saying what each side did and how they now work together, with no rebase mechanics, Polaris names or jargon.
 
 ```sh
-polaris proof add "$OUT/resolve.md" --kind quality --title "Resolve: rebased onto $BASE, <N> conflicts resolved"
+polaris proof add "$OUT/resolve.md" --kind quality --title "<what now works together, in plain words>"
 ```
 
 ## 6. Finish
