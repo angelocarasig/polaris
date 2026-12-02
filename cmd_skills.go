@@ -96,22 +96,22 @@ func runSkillsInstall(out io.Writer, src, dest string) error {
 	if err != nil {
 		return fmt.Errorf("resolve %s: %w", src, err)
 	}
-	entries, err := os.ReadDir(src)
+	targets, err := librarySkillDirs(src)
 	if err != nil {
-		return fmt.Errorf("read skills library: %w", err)
+		return err
 	}
 
 	var links []skillLink
 	var conflicts []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
+	seen := make(map[string]string)
+	for _, target := range targets {
+		name := filepath.Base(target)
+		if first, ok := seen[name]; ok {
+			conflicts = append(conflicts, fmt.Sprintf("%s and %s are both named %s", first, target, name))
 			continue
 		}
-		target := filepath.Join(src, entry.Name())
-		if info, err := os.Stat(filepath.Join(target, "SKILL.md")); err != nil || info.IsDir() {
-			continue
-		}
-		l := skillLink{name: entry.Name(), target: target, link: filepath.Join(dest, entry.Name())}
+		seen[name] = target
+		l := skillLink{name: name, target: target, link: filepath.Join(dest, name)}
 		info, err := os.Lstat(l.link)
 		switch {
 		case errors.Is(err, os.ErrNotExist):
@@ -162,6 +162,42 @@ func runSkillsInstall(out io.Writer, src, dest string) error {
 	return nil
 }
 
+// librarySkillDirs lists the skill folders in src, the library: each folder
+// holding a SKILL.md, and each such folder one level inside a group folder,
+// one without a SKILL.md, such as official.
+func librarySkillDirs(src string) ([]string, error) {
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return nil, fmt.Errorf("read skills library: %w", err)
+	}
+	var dirs []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(src, entry.Name())
+		if hasSkillMD(dir) {
+			dirs = append(dirs, dir)
+			continue
+		}
+		group, err := os.ReadDir(dir)
+		if err != nil {
+			return nil, fmt.Errorf("read skills group %s: %w", dir, err)
+		}
+		for _, member := range group {
+			if member.IsDir() && hasSkillMD(filepath.Join(dir, member.Name())) {
+				dirs = append(dirs, filepath.Join(dir, member.Name()))
+			}
+		}
+	}
+	return dirs, nil
+}
+
+func hasSkillMD(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, "SKILL.md"))
+	return err == nil && !info.IsDir()
+}
+
 // removeDeadSkillLinks removes the links in dest that an install made into
 // src, the library, whose skill folder is gone: deleted from the library
 // since. Each removal is reported. A link to anywhere else, dead or not,
@@ -181,7 +217,7 @@ func removeDeadSkillLinks(out io.Writer, src, dest string) (int, error) {
 		if err != nil {
 			return removed, fmt.Errorf("read link %s: %w", link, err)
 		}
-		if filepath.Dir(target) != src {
+		if parent := filepath.Dir(target); parent != src && filepath.Dir(parent) != src {
 			continue
 		}
 		if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {

@@ -181,6 +181,54 @@ func TestSkillsInstallRemovesLinksToDeletedSkills(t *testing.T) {
 	}
 }
 
+// TestSkillsInstallLinksGroupedSkills links the skills inside a group
+// folder, one without a SKILL.md such as official, under their own names,
+// and removes the link once a grouped skill is deleted.
+func TestSkillsInstallLinksGroupedSkills(t *testing.T) {
+	lib := writeLibrary(t, "schedule")
+	axe := filepath.Join(lib, "official", "axe")
+	mustMkdirAll(t, axe)
+	mustWriteFile(t, filepath.Join(axe, "SKILL.md"), "---\nname: axe\ndescription: test\n---\n")
+	dest := filepath.Join(t.TempDir(), ".polaris", "skills")
+
+	var out strings.Builder
+	if err := runSkillsInstall(&out, lib, dest); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	if target, err := os.Readlink(filepath.Join(dest, "axe")); err != nil || target != axe {
+		t.Fatalf("axe links to %q (%v), want %q", target, err, axe)
+	}
+	if _, err := os.Lstat(filepath.Join(dest, "official")); !os.IsNotExist(err) {
+		t.Fatalf("the official group was linked as a skill: %v", err)
+	}
+
+	if err := os.RemoveAll(axe); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := runSkillsInstall(&out, lib, dest); err != nil {
+		t.Fatalf("second install: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dest, "axe")); !os.IsNotExist(err) {
+		t.Fatalf("the link to the deleted axe skill is still there: %v", err)
+	}
+}
+
+// TestSkillsInstallRefusesDuplicateNames refuses a grouped skill named like
+// a top-level one: both would link to the same name.
+func TestSkillsInstallRefusesDuplicateNames(t *testing.T) {
+	lib := writeLibrary(t, "schedule")
+	dup := filepath.Join(lib, "official", "schedule")
+	mustMkdirAll(t, dup)
+	mustWriteFile(t, filepath.Join(dup, "SKILL.md"), "---\nname: schedule\ndescription: test\n---\n")
+
+	var out strings.Builder
+	err := runSkillsInstall(&out, lib, filepath.Join(t.TempDir(), "skills"))
+	if err == nil || !strings.Contains(err.Error(), "are both named schedule") {
+		t.Fatalf("install error = %v, want a duplicate name refusal", err)
+	}
+}
+
 func TestSkillsInstallRefusesConflicts(t *testing.T) {
 	cases := map[string]func(t *testing.T, link string){
 		"real folder": func(t *testing.T, link string) {

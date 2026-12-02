@@ -1,6 +1,10 @@
 # Notices
 
-Some skills here adapt skills from other projects.
+Some skills here adapt skills from other projects. Those in `official/` are copied unchanged from the projects that publish them.
+
+## AXe
+
+`official/axe` is the official AXe skill, written by Cameron Cooke and bundled with the AXe CLI v2.2.0 (https://github.com/cameroncooke/AXe). It was installed with `axe init --dest library/skills/official`; run that again with `--force` to update it after upgrading AXe. AXe is licensed under the GNU General Public License v3.0.
 
 ## pstack
 

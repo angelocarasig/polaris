@@ -21,33 +21,40 @@ import (
 
 // TestLibrarySkillsParse checks that every library skill has valid
 // frontmatter whose name matches its folder, so it resolves under that name
-// once linked.
+// once linked. official is a group: the skills inside it are linked under
+// their own names.
 func TestLibrarySkillsParse(t *testing.T) {
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatalf("read library: %v", err)
-	}
 	found := 0
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		found++
-		name := entry.Name()
-		meta, err := skill.Resolver{SearchPaths: []string{"."}}.ResolveWithMeta(name)
+	for _, dir := range []string{".", "official"} {
+		entries, err := os.ReadDir(dir)
 		if err != nil {
-			t.Errorf("%s: %v", name, err)
-			continue
+			t.Fatalf("read library: %v", err)
 		}
-		if meta.Frontmatter.Name != name {
-			t.Errorf("%s: frontmatter name = %q, want the folder name", name, meta.Frontmatter.Name)
-		}
-		if meta.Frontmatter.Description == "" {
-			t.Errorf("%s: missing description", name)
+		for _, entry := range entries {
+			if !entry.IsDir() || (dir == "." && entry.Name() == "official") {
+				continue
+			}
+			found++
+			checkLibrarySkill(t, dir, entry.Name())
 		}
 	}
 	if found == 0 {
 		t.Fatal("library has no skills")
+	}
+}
+
+func checkLibrarySkill(t *testing.T, dir, name string) {
+	t.Helper()
+	meta, err := skill.Resolver{SearchPaths: []string{dir}}.ResolveWithMeta(name)
+	if err != nil {
+		t.Errorf("%s: %v", name, err)
+		return
+	}
+	if meta.Frontmatter.Name != name {
+		t.Errorf("%s: frontmatter name = %q, want the folder name", name, meta.Frontmatter.Name)
+	}
+	if meta.Frontmatter.Description == "" {
+		t.Errorf("%s: missing description", name)
 	}
 }
 

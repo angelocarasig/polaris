@@ -1,6 +1,6 @@
 # AXe for the pilot
 
-AXe v2.2+. Every command needs `--udid <UDID>`; yours is what `sim.sh up` printed, also in `<work dir>/udid`. The official AXe skill holds the full agent-mode contract: `axe init --print`.
+AXe v2.2+. Every command needs `--udid <UDID>`; yours is what `sim.sh up` printed, also in `<work dir>/udid`. The official `axe` skill holds the full agent-mode contract.
 
 ## Agent mode: exploring
 
