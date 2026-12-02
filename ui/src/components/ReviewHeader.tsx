@@ -1,9 +1,11 @@
 import { useEffect, useId, useState } from "react";
+import { Github } from "lucide-react";
 import { formatCost, useSendControl } from "~/client";
 import type { ControlCommand, ReviewAction } from "~/client";
 import type { BoardOrder } from "~/lib/board";
 import { isReviewOrder, mergedUntestedHead } from "~/lib/reviews";
 import type { ReviewOrder } from "~/lib/reviews";
+import { LinearIcon } from "./BrandIcons";
 
 // How long a sent action may go unconfirmed by the snapshot before the
 // header stops waiting. The loop applies controls within a cycle (about a
@@ -388,18 +390,40 @@ export function RaisePRSwitch({ order }: { order: BoardOrder }) {
   );
 }
 
-// PRStatus shows the order's PR, or that it is held or not opened yet.
+// IssueKey links the tracker issue, marked with the tracker's icon when it
+// is Linear.
+function IssueKey({ issue }: { issue: NonNullable<BoardOrder["delivery"]["issue"]> }) {
+  const icon = issue.provider === "linear" && <LinearIcon className="review-header-key-icon" />;
+  if (!issue.url) {
+    return (
+      <span className="review-header-key">
+        {icon}
+        {issue.key}
+      </span>
+    );
+  }
+  return (
+    <a
+      className="review-header-key"
+      href={issue.url}
+      target="_blank"
+      rel="noreferrer"
+      title={issue.provider === "linear" ? "Open the issue in Linear" : undefined}
+    >
+      {icon}
+      {issue.key}
+    </a>
+  );
+}
+
+// PRStatus shows whether the order's PR is a draft or ready (the kicker
+// links the PR itself), or that it is held or not opened yet.
 function PRStatus({ pr, held }: { pr: BoardOrder["delivery"]["pr"]; held: boolean }) {
   if (pr) {
     return (
-      <>
-        <a href={pr.url} target="_blank" rel="noreferrer">
-          #{pr.number}
-        </a>
-        <span className={`review-pill ${pr.draft ? "review-pill-neutral" : "review-pill-green"}`}>
-          {pr.draft ? "Draft" : "Ready"}
-        </span>
-      </>
+      <span className={`review-pill ${pr.draft ? "review-pill-neutral" : "review-pill-green"}`}>
+        {pr.draft ? "Draft" : "Ready"}
+      </span>
     );
   }
   if (held) {
@@ -423,20 +447,34 @@ export function ReviewHeader({ order, cost }: { order: BoardOrder; cost: number 
       <div className="review-header-main">
         <div className="review-header-kicker">
           {issue ? (
-            <>
-              {issue.url ? (
-                <a className="review-header-key" href={issue.url} target="_blank" rel="noreferrer">
-                  {issue.key}
-                </a>
-              ) : (
-                <span className="review-header-key">{issue.key}</span>
-              )}
-              {issue.state && (
-                <span className={`review-pill review-pill-${tone}`}>{stateLabel(issue.state)}</span>
-              )}
-            </>
+            <IssueKey issue={issue} />
           ) : (
             <span className="review-header-key review-header-key-muted">No tracker issue</span>
+          )}
+          {pr && (
+            <>
+              <span className="review-header-sep" aria-hidden="true">
+                |
+              </span>
+              <a
+                className="review-header-key review-header-pr"
+                href={pr.url}
+                target="_blank"
+                rel="noreferrer"
+                title="Open the PR on GitHub"
+              >
+                <Github
+                  className="review-header-key-icon"
+                  size={14}
+                  strokeWidth={1.75}
+                  aria-hidden
+                />
+                #{pr.number}
+              </a>
+            </>
+          )}
+          {issue?.state && (
+            <span className={`review-pill review-pill-${tone}`}>{stateLabel(issue.state)}</span>
           )}
           {order.status === "failed" && (
             <span className="review-pill review-pill-red">Order failed</span>

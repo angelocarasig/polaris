@@ -238,7 +238,7 @@ func TestLoadSnapshotBuildsDeliveryProof(t *testing.T) {
 	if d.PR != nil {
 		t.Errorf("pr = %+v, want nil before the PR opens", d.PR)
 	}
-	wantIssue := &IssueView{Key: "POL-7", Title: "Add login", State: "in_review", URL: "https://linear.app/x/POL-7"}
+	wantIssue := &IssueView{Key: "POL-7", Title: "Add login", State: "in_review", URL: "https://linear.app/x/POL-7", Provider: "linear"}
 	if !reflect.DeepEqual(d.Issue, wantIssue) {
 		t.Errorf("issue = %+v, want %+v", d.Issue, wantIssue)
 	}

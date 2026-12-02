@@ -65,6 +65,39 @@ describe("ReviewHeader", () => {
     expect(screen.getByText("3f2a9c1")).toBeInTheDocument();
   });
 
+  it("marks a Linear issue and its PR in the kicker, split by a bar", () => {
+    const view = render(
+      <ReviewHeader
+        order={reviewOrder({
+          issue: {
+            key: "ENG-1",
+            title: "Show login errors",
+            state: "in_review",
+            url: "https://linear.app/x/issue/ENG-1",
+            provider: "linear",
+          },
+        })}
+        cost={0}
+      />,
+    );
+
+    const kicker = view.container.querySelector(".review-header-kicker");
+    expect(kicker?.querySelectorAll("svg")).toHaveLength(2);
+    expect(kicker).toHaveTextContent("ENG-1|#42");
+    expect(screen.getByRole("link", { name: "ENG-1" })).toHaveAttribute(
+      "title",
+      "Open the issue in Linear",
+    );
+  });
+
+  it("shows no Linear icon for another tracker", () => {
+    const view = render(<ReviewHeader order={reviewOrder()} cost={0} />);
+
+    const issueLink = screen.getByRole("link", { name: "ENG-1" });
+    expect(issueLink.querySelector("svg")).toBeNull();
+    expect(view.container.querySelector(".review-header-pr svg")).not.toBeNull();
+  });
+
   it("marks a draft PR", () => {
     render(
       <ReviewHeader

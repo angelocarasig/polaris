@@ -280,10 +280,13 @@ type PullRequestView struct {
 // falls back to the order title and the last tracker state the poller
 // observed.
 type IssueView struct {
-	Key       string   `json:"key"`
-	Title     string   `json:"title"`
-	State     string   `json:"state"`
-	URL       string   `json:"url,omitempty"`
+	Key   string `json:"key"`
+	Title string `json:"title"`
+	State string `json:"state"`
+	URL   string `json:"url,omitempty"`
+	// Provider is the tracker that holds the issue ("linear", "local"),
+	// from its order's tracker ref; empty for an issue with no order.
+	Provider  string   `json:"provider,omitempty"`
 	Labels    []string `json:"labels,omitempty"`
 	BlockedBy []string `json:"blocked_by,omitempty"`
 	// Priority is the tracker's priority; 0 means none.

@@ -580,7 +580,7 @@ func TestLoadSnapshotPassesDeliveryStateThrough(t *testing.T) {
 		BaseSHA:       "base111",
 		HeadSHA:       "head222",
 		PR:            &PullRequestView{Number: 42, URL: "https://github.com/example/repo/pull/42", Draft: true},
-		Issue:         &IssueView{Key: "POL-7", Title: "", State: "Rework", URL: "https://linear.app/x/POL-7"},
+		Issue:         &IssueView{Key: "POL-7", Title: "", State: "Rework", URL: "https://linear.app/x/POL-7", Provider: "linear"},
 		ReviewRound:   1,
 		LastLandError: "conflict",
 		Proof:         []ProofView{},

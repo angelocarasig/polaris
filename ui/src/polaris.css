@@ -2931,12 +2931,22 @@ a.workpad-link:hover {
 }
 
 .review-header-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
   color: var(--accent);
   text-decoration: none;
   font-variant-numeric: tabular-nums;
+}
+.review-header-key-icon {
+  flex-shrink: 0;
+}
+.review-header-sep {
+  color: var(--fg-subtle);
+  font-size: 12px;
 }
 a.review-header-key:hover {
   text-decoration: underline;

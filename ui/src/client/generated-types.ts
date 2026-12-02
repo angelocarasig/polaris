@@ -362,6 +362,11 @@ export interface IssueView {
   title: string;
   state: string;
   url?: string;
+  /**
+   * Provider is the tracker that holds the issue ("linear", "local"),
+   * from its order's tracker ref; empty for an issue with no order.
+   */
+  provider?: string;
   labels?: string[];
   blocked_by?: string[];
   /**

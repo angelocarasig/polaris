@@ -148,6 +148,7 @@ func issueView(orderID, orderTitle string, d *state.OrderDeliveryNode, backlog m
 	}
 	if issue, ok := backlog[key]; ok {
 		view := trackerIssueView(issue)
+		view.Provider = d.Tracker.Provider
 		if d.Tracker.URL != "" {
 			view.URL = d.Tracker.URL
 		}
@@ -156,7 +157,13 @@ func issueView(orderID, orderTitle string, d *state.OrderDeliveryNode, backlog m
 	if d.Tracker.Key == "" {
 		return nil
 	}
-	return &IssueView{Key: d.Tracker.Key, Title: orderTitle, State: d.LastExternalState, URL: d.Tracker.URL}
+	return &IssueView{
+		Key:      d.Tracker.Key,
+		Title:    orderTitle,
+		State:    d.LastExternalState,
+		URL:      d.Tracker.URL,
+		Provider: d.Tracker.Provider,
+	}
 }
 
 // proofViews reads the order's proof manifest and marks each item stale or
