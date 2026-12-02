@@ -225,7 +225,7 @@ func TestRenderPRBodyFollowsTheApprovedShape(t *testing.T) {
 		"- It measured 11% slower than main - 533 ms against baseline.",
 		"## Performance\n\n<details>\n<summary>Show the Instruments traces</summary>\n\n<table>\n",
 		"</details>\n\n| Measure (lower is better) |",
-		`<img src="` + assetBase + `00000025-0000-4000-8000-000000000025" alt="Time Profiler on main: steady CPU while scrolling" width="800">`,
+		`<img src="` + assetBase + `00000025-0000-4000-8000-000000000025" alt="Time Profiler on main: steady CPU while scrolling" width="400"`,
 	} {
 		if !strings.Contains(body, needle) {
 			t.Errorf("body lacks %q", needle)

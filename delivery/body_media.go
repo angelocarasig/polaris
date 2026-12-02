@@ -14,11 +14,10 @@ import (
 const (
 	ImageHeight = 400
 	ImageColumn = 200
-	// TraceWidth is how wide a tool window's capture, such as Instruments
-	// at 1600 by 1000, is shown: one to a row across the whole table, so
-	// its text can be read. Only its width is set, so a narrower page
-	// scales it down whole.
-	TraceWidth = 800
+	// TraceWidth is how wide a tool window's capture, such as the cropped
+	// Instruments timeline and stack trace, is shown in each of the Main and
+	// Branch columns.
+	TraceWidth = 400
 )
 
 // imageBox is the most an image in a table's image column may take.

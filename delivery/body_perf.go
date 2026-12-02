@@ -125,39 +125,37 @@ func tracesDetails(in PRBodyInput, traces []*shot) string {
 	return "<details>\n<summary>Show the Instruments traces</summary>\n\n" + table + "\n\n</details>\n"
 }
 
-// tracesTable is Screen | Result, sectioned by group, with each capture
-// on a row of its own under its screen's row, across the whole table at
-// TraceWidth so its text can be read: "Main" then "Branch", each with the
-// commit it was taken at. It returns the table and how many images it
-// holds.
+// tracesTable reads left to right as the Screenshots table does: Screen |
+// Main | Branch | Result, sectioned by group, each capture at TraceWidth
+// with the commit it was taken at under it. The profile skill crops a
+// capture to the timeline and the heaviest stack trace, so a pair fits
+// side by side. It returns the table and how many images it holds.
 func (in PRBodyInput) tracesTable(groups []*shotGroup) (string, int) {
 	var b strings.Builder
-	b.WriteString("<table>\n<tr><th>Screen</th><th>Result</th></tr>\n")
+	fmt.Fprintf(&b, "<table>\n<tr><th>Screen</th><th width=\"%d\">Main</th><th width=\"%d\">Branch</th><th>Result</th></tr>\n", TraceWidth, TraceWidth)
 	count := 0
 	for _, g := range groups {
 		if len(g.rows) == 0 {
 			continue
 		}
 		if g.name != "" {
-			fmt.Fprintf(&b, "<tr><td colspan=\"2\"><b>%s</b></td></tr>\n", htmlText(g.name))
+			fmt.Fprintf(&b, "<tr><td colspan=\"4\"><b>%s</b></td></tr>\n", htmlText(g.name))
 		}
 		for _, r := range g.rows {
-			fmt.Fprintf(&b, "<tr><td>%s</td><td>%s</td></tr>\n", htmlText(r.screen), in.rowResult(r))
-			for _, side := range []struct {
-				name string
-				s    *shot
-			}{{"Main", r.main}, {"Branch", r.branchShot()}} {
-				if side.s == nil {
+			cells := make([]string, 0, 2)
+			for _, s := range []*shot{r.main, r.branchShot()} {
+				if s == nil {
+					cells = append(cells, "")
 					continue
 				}
-				label := "<b>" + side.name + "</b>"
-				if link := in.commitHTML(in.shotSHA(side.s)); link != "" {
-					label += " (" + link + ")"
+				cell := img(s.media, shotAlt(s, r.screen), TraceWidth, TraceWidth)
+				if link := in.commitHTML(in.shotSHA(s)); link != "" {
+					cell += "<br>" + link
 				}
-				fmt.Fprintf(&b, "<tr><td colspan=\"2\">%s<br>%s</td></tr>\n", label,
-					fmt.Sprintf(`<img src="%s" alt="%s" width="%d">`, attr(side.s.media.URL), attr(shotAlt(side.s, r.screen)), TraceWidth))
+				cells = append(cells, cell)
 				count++
 			}
+			fmt.Fprintf(&b, "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>\n", htmlText(r.screen), cells[0], cells[1], in.rowResult(r))
 		}
 	}
 	b.WriteString("</table>")

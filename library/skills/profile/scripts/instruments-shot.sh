@@ -51,7 +51,7 @@ esac
 out_dir=$(dirname -- "$out")
 [ -d "$out_dir" ] || die "folder $out_dir not found: create it first"
 [ "$(uname -s)" = Darwin ] || die "Instruments runs only on macOS"
-for tool in open osascript screencapture swiftc ioreg; do
+for tool in open osascript screencapture swiftc ioreg sips; do
 	command -v "$tool" >/dev/null 2>&1 || die "$tool not found on PATH: install Xcode and its command line tools"
 done
 
@@ -283,4 +283,16 @@ if grep -q "could not create image" "$tmp/capture.log"; then
 	die "$capture_denied"
 fi
 [ -s "$out" ] || die "screencapture wrote no image to $out"
+
+# The PR shows base and head side by side, so keep what a reviewer reads
+# there: the timeline's tracks and the heaviest stack trace, the top band
+# of the 1600x1000 window. The whole window stays beside it as
+# <out>-full.png. INSTRUMENTS_SHOT_CROP=0 keeps the whole window as out.
+if [ "${INSTRUMENTS_SHOT_CROP:-1}" != 0 ]; then
+	full="${out%.png}-full.png"
+	cp "$out" "$full"
+	if ! sips -c 372 1364 --cropOffset 88 236 "$full" --out "$out" >"$tmp/crop.log" 2>&1; then
+		die "cropping the capture failed: $(cat "$tmp/crop.log")"
+	fi
+fi
 echo "$out"
