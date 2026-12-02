@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useSuspenseSnapshot } from "~/client";
+import { formatCost, useSuspenseSnapshot } from "~/client";
 import type { IssueView } from "~/client";
 import {
   BOARD_COLUMNS,
@@ -18,6 +18,7 @@ import { useNow } from "~/lib/clock";
 import { DRIVE_PHASES, cardProgress, driveHistory, formatDelta, formatSpan } from "~/lib/progress";
 import type { History, Indicator, PhaseState, Split } from "~/lib/progress";
 import { isReviewOrder, mergedUntestedHead } from "~/lib/reviews";
+import { orderCost } from "~/lib/topology";
 import { NewIssueButton } from "./NewIssueDialog";
 import { ReviewActions } from "./ReviewHeader";
 import { TickingText } from "./TickingText";
@@ -239,7 +240,17 @@ function Progress({ order, history }: { order: BoardOrder; history: History }) {
   );
 }
 
-function OrderCard({ order, history, now }: { order: BoardOrder; history: History; now: number }) {
+function OrderCard({
+  order,
+  history,
+  now,
+  cost,
+}: {
+  order: BoardOrder;
+  history: History;
+  now: number;
+  cost: number;
+}) {
   const { delivery } = order;
   const { issue, pr } = delivery;
   const shot = latestScreenshot(order);
@@ -295,6 +306,9 @@ function OrderCard({ order, history, now }: { order: BoardOrder; history: Histor
       <Progress order={order} history={history} />
 
       <div className="board-card-meta">
+        {cost > 0 && (
+          <span title="What every session of this order has cost">{formatCost(cost)}</span>
+        )}
         {delivery.review_round > 0 && <span>Round {delivery.review_round}</span>}
         {order.completed_at && order.status === "completed" && (
           <span>{timeAgo(order.completed_at, now)}</span>
@@ -323,11 +337,23 @@ function OrderCard({ order, history, now }: { order: BoardOrder; history: Histor
   );
 }
 
-function Card({ card, history, now }: { card: BoardCard; history: History; now: number }) {
+function Card({
+  card,
+  history,
+  now,
+  costs,
+}: {
+  card: BoardCard;
+  history: History;
+  now: number;
+  costs: Record<string, number>;
+}) {
   if (card.type === "issue") {
     return <IssueCard issue={card.issue} />;
   }
-  return <OrderCard order={card.order} history={history} now={now} />;
+  return (
+    <OrderCard order={card.order} history={history} now={now} cost={orderCost(card.order, costs)} />
+  );
 }
 
 // Board shows the tracker's workflow as columns, one card per issue. The
@@ -375,7 +401,12 @@ export function Board() {
                 <ol className="board-column-list">
                   {cards.map((card) => (
                     <li key={card.key}>
-                      <Card card={card} history={history} now={now} />
+                      <Card
+                        card={card}
+                        history={history}
+                        now={now}
+                        costs={snapshot.session_costs}
+                      />
                     </li>
                   ))}
                 </ol>

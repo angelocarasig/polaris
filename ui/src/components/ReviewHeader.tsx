@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { useSendControl } from "~/client";
+import { formatCost, useSendControl } from "~/client";
 import type { ControlCommand, ReviewAction } from "~/client";
 import type { BoardOrder } from "~/lib/board";
 import { isReviewOrder, mergedUntestedHead } from "~/lib/reviews";
@@ -410,8 +410,9 @@ function PRStatus({ pr, held }: { pr: BoardOrder["delivery"]["pr"]; held: boolea
 
 // ReviewHeader heads the review page and the issue page: the tracker
 // issue, the PR and where the order stands, plus the reviewer's actions
-// while the order is in review.
-export function ReviewHeader({ order }: { order: BoardOrder }) {
+// while the order is in review. cost is what every session of the order
+// has cost so far.
+export function ReviewHeader({ order, cost }: { order: BoardOrder; cost: number }) {
   const { delivery } = order;
   const { issue, pr } = delivery;
   const title = issue?.title || order.title || order.id;
@@ -471,6 +472,10 @@ export function ReviewHeader({ order }: { order: BoardOrder }) {
               </dd>
             </div>
           )}
+          <div>
+            <dt>Cost</dt>
+            <dd className="review-header-mono">{formatCost(cost)}</dd>
+          </div>
         </dl>
 
         {mergedUntestedHead(delivery) ? (

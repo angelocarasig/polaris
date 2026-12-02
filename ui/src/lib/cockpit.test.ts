@@ -71,6 +71,19 @@ describe("driverStatus", () => {
     expect(driverStatus(order)).toBe("waiting in review");
     expect(rosterTone(driverStatus(order))).toBe("blocked");
   });
+
+  it("is queued while its kept-open session waits for a slot for the next round", () => {
+    const order = buildOrder({
+      status: "active",
+      driver: { session_id: "d", status: "done", open: true },
+      stages: [
+        buildStage({ status: "completed", session_id: "d" }),
+        buildStage({ status: "pending" }),
+      ],
+    });
+    expect(driverStatus(order)).toBe("queued");
+    expect(rosterTone(driverStatus(order))).toBe("queued");
+  });
 });
 
 describe("rosterTone", () => {

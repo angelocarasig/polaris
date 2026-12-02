@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { useSuspenseSnapshot, useReviewDiff } from "~/client";
 import { reviewOrders } from "~/lib/reviews";
+import { orderCost } from "~/lib/topology";
 import type { ReviewOrder, ReviewTab } from "~/lib/reviews";
 import { parseDiff } from "~/lib/parseDiff";
 import type { DiffFile } from "~/lib/parseDiff";
@@ -47,14 +48,14 @@ function ReviewTabs({
   );
 }
 
-function ReviewReport({ order, tab }: { order: ReviewOrder; tab: ReviewTab }) {
+function ReviewReport({ order, tab, cost }: { order: ReviewOrder; tab: ReviewTab; cost: number }) {
   // Fetched on either tab, so Files changed can show its count.
   const { data, isLoading, error } = useReviewDiff(order.id, order.delivery);
   const files = data ? parseDiff(data.diff) : undefined;
 
   return (
     <main className="review-report">
-      <ReviewHeader order={order} />
+      <ReviewHeader order={order} cost={cost} />
       <ReviewTabs order={order} tab={tab} files={files} />
       <div id="review-tab-panel" role="tabpanel" aria-labelledby={`review-tab-${tab}`}>
         {tab === "conversation" ? (
@@ -124,7 +125,12 @@ export function ReviewList() {
         </div>
       )}
       {/* Keyed so a sent action's waiting state stays with its order. */}
-      <ReviewReport key={order.id} order={order} tab={tab} />
+      <ReviewReport
+        key={order.id}
+        order={order}
+        tab={tab}
+        cost={orderCost(order, snapshot.session_costs)}
+      />
     </div>
   );
 }

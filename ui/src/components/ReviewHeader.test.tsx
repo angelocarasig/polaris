@@ -48,7 +48,7 @@ describe("ReviewHeader", () => {
   });
 
   it("links the issue and a ready PR", () => {
-    render(<ReviewHeader order={reviewOrder()} />);
+    render(<ReviewHeader order={reviewOrder()} cost={0} />);
 
     expect(screen.getByRole("heading", { name: "Show login errors" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "ENG-1" })).toHaveAttribute(
@@ -71,6 +71,7 @@ describe("ReviewHeader", () => {
         order={reviewOrder({
           pr: { number: 42, url: "https://github.com/x/y/pull/42", draft: true },
         })}
+        cost={0}
       />,
     );
 
@@ -79,7 +80,7 @@ describe("ReviewHeader", () => {
   });
 
   it("shows the review round and sends it with each action", () => {
-    render(<ReviewHeader order={reviewOrder({ review_round: 2 })} />);
+    render(<ReviewHeader order={reviewOrder({ review_round: 2 })} cost={0} />);
 
     expect(screen.getByText("Round").nextSibling).toHaveTextContent("2");
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
@@ -90,14 +91,22 @@ describe("ReviewHeader", () => {
     );
   });
 
+  it("shows what the order has cost", () => {
+    render(<ReviewHeader order={reviewOrder()} cost={3.126} />);
+
+    expect(screen.getByText("Cost").nextSibling).toHaveTextContent("$3.13");
+  });
+
   it("shows the last land error", () => {
-    render(<ReviewHeader order={reviewOrder({ last_land_error: "ci_failed" })} />);
+    render(<ReviewHeader order={reviewOrder({ last_land_error: "ci_failed" })} cost={0} />);
 
     expect(screen.getByRole("alert")).toHaveTextContent("Landing failed: ci_failed");
   });
 
   it("explains a merge at an unproven head as a warning, not a land failure", () => {
-    render(<ReviewHeader order={reviewOrder({ last_land_error: "merged_untested_head" })} />);
+    render(
+      <ReviewHeader order={reviewOrder({ last_land_error: "merged_untested_head" })} cost={0} />,
+    );
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText(/Landing failed/)).not.toBeInTheDocument();
@@ -109,7 +118,7 @@ describe("ReviewHeader", () => {
 
   it("waits for sync between the click and the snapshot", () => {
     vi.useFakeTimers();
-    const view = render(<ReviewHeader order={reviewOrder()} />);
+    const view = render(<ReviewHeader order={reviewOrder()} cost={0} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(screen.getByRole("status")).toHaveTextContent("Sent to tracker, waiting for sync…");
@@ -117,7 +126,7 @@ describe("ReviewHeader", () => {
 
     // The loop recorded the action: the snapshot keeps the waiting state,
     // past the local timeout and across a reload.
-    view.rerender(<ReviewHeader order={reviewOrder({ review_action: "approve" })} />);
+    view.rerender(<ReviewHeader order={reviewOrder({ review_action: "approve" })} cost={0} />);
     act(() => {
       vi.advanceTimersByTime(UNCONFIRMED_AFTER_MS + 1);
     });
@@ -125,19 +134,20 @@ describe("ReviewHeader", () => {
   });
 
   it("stops waiting and shows the error when a review effect failed", () => {
-    const view = render(<ReviewHeader order={reviewOrder()} />);
+    const view = render(<ReviewHeader order={reviewOrder()} cost={0} />);
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     fireEvent.change(screen.getByLabelText("Comment posted on the PR"), {
       target: { value: "Rename the flag" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Send for rework" }));
-    view.rerender(<ReviewHeader order={reviewOrder({ review_action: "rework" })} />);
+    view.rerender(<ReviewHeader order={reviewOrder({ review_action: "rework" })} cost={0} />);
     expect(screen.getByRole("status")).toHaveTextContent("Request changes · round 1");
 
     // The comment failed for good: the loop released the round.
     view.rerender(
       <ReviewHeader
         order={reviewOrder({ review_action_error: "rework: comment on PR #42: HTTP 502" })}
+        cost={0}
       />,
     );
 
@@ -149,7 +159,7 @@ describe("ReviewHeader", () => {
   });
 
   it("restores the waiting state from the snapshot", () => {
-    render(<ReviewHeader order={reviewOrder({ review_action: "close" })} />);
+    render(<ReviewHeader order={reviewOrder({ review_action: "close" })} cost={0} />);
 
     expect(screen.getByRole("status")).toHaveTextContent("Sent to tracker, waiting for sync…");
     expect(screen.getByRole("status")).toHaveTextContent("Close · round 1");
@@ -157,7 +167,7 @@ describe("ReviewHeader", () => {
 
   it("stops waiting when the loop never confirms", () => {
     vi.useFakeTimers();
-    render(<ReviewHeader order={reviewOrder()} />);
+    render(<ReviewHeader order={reviewOrder()} cost={0} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     act(() => {
@@ -170,7 +180,7 @@ describe("ReviewHeader", () => {
   });
 
   it("requires a comment to request changes", () => {
-    render(<ReviewHeader order={reviewOrder()} />);
+    render(<ReviewHeader order={reviewOrder()} cost={0} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     const send = screen.getByRole("button", { name: "Send for rework" });
@@ -188,7 +198,7 @@ describe("ReviewHeader", () => {
   });
 
   it("confirms before closing", () => {
-    render(<ReviewHeader order={reviewOrder()} />);
+    render(<ReviewHeader order={reviewOrder()} cost={0} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(mockMutate).not.toHaveBeenCalled();
@@ -202,7 +212,7 @@ describe("ReviewHeader", () => {
   });
 
   it("disables actions the loop would refuse", () => {
-    render(<ReviewHeader order={reviewOrder({ issue: undefined, pr: undefined })} />);
+    render(<ReviewHeader order={reviewOrder({ issue: undefined, pr: undefined })} cost={0} />);
 
     expect(screen.getByText("No tracker issue")).toBeInTheDocument();
     expect(screen.getByText("Not opened")).toBeInTheDocument();
@@ -214,7 +224,7 @@ describe("ReviewHeader", () => {
   });
 
   it("sends changes on a held order to its driver", () => {
-    render(<ReviewHeader order={reviewOrder({ pr: undefined, hold_pr: true })} />);
+    render(<ReviewHeader order={reviewOrder({ pr: undefined, hold_pr: true })} cost={0} />);
     fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
     fireEvent.change(screen.getByPlaceholderText("What needs to change?"), {
       target: { value: "Zoom past 400% too" },
@@ -227,7 +237,7 @@ describe("ReviewHeader", () => {
   });
 
   it("offers a retry when publishing failed", () => {
-    render(<ReviewHeader order={reviewOrder({ last_publish_error: "gh: HTTP 502" })} />);
+    render(<ReviewHeader order={reviewOrder({ last_publish_error: "gh: HTTP 502" })} cost={0} />);
 
     expect(screen.getByRole("alert")).toHaveTextContent("Publishing the PR failed. gh: HTTP 502");
     fireEvent.click(screen.getByRole("button", { name: "Retry publish" }));
@@ -237,7 +247,7 @@ describe("ReviewHeader", () => {
   });
 
   it("holds a PR not yet raised, and raises it again", () => {
-    const { rerender } = render(<ReviewHeader order={reviewOrder({ pr: undefined })} />);
+    const { rerender } = render(<ReviewHeader order={reviewOrder({ pr: undefined })} cost={0} />);
     const toggle = screen.getByRole("switch", { name: "Raise PR" });
     expect(toggle).toBeChecked();
 
@@ -247,7 +257,7 @@ describe("ReviewHeader", () => {
       expect.anything(),
     );
 
-    rerender(<ReviewHeader order={reviewOrder({ pr: undefined, hold_pr: true })} />);
+    rerender(<ReviewHeader order={reviewOrder({ pr: undefined, hold_pr: true })} cost={0} />);
     expect(screen.getByText("Held, kept local")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
     fireEvent.click(screen.getByRole("switch", { name: "Raise PR" }));
@@ -258,7 +268,7 @@ describe("ReviewHeader", () => {
   });
 
   it("locks the switch once the PR is raised", () => {
-    render(<ReviewHeader order={reviewOrder()} />);
+    render(<ReviewHeader order={reviewOrder()} cost={0} />);
 
     expect(screen.getByRole("switch", { name: "Raise PR" })).toBeDisabled();
   });

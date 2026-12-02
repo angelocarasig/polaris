@@ -8,6 +8,7 @@ import type { BoardColumn, BoardOrder } from "~/lib/board";
 import { DRIVER, driverSessionId } from "~/lib/cockpit";
 import { findIssue } from "~/lib/issues";
 import { isReviewOrder } from "~/lib/reviews";
+import { orderCost } from "~/lib/topology";
 import { AgentRoster } from "./cockpit/AgentRoster";
 import { CockpitFeed } from "./cockpit/CockpitFeed";
 import { HandoverPanel, fileView } from "./cockpit/HandoverPanel";
@@ -205,7 +206,7 @@ export function IssuePage() {
         // order, and the feed's target and the tab picked reset per issue.
         // One key on the pair: two siblings sharing a key may be remounted.
         <Fragment key={card.order.id}>
-          <ReviewHeader order={card.order} />
+          <ReviewHeader order={card.order} cost={orderCost(card.order, snapshot.session_costs)} />
           <OrderBody
             order={card.order}
             sessions={snapshot.sessions}

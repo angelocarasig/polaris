@@ -18,7 +18,8 @@ export function driverSessionId(order: Order): string | undefined {
 export const WAITING_IN_REVIEW = "waiting in review";
 
 // driverStatus is how the driver stands: its live stage's status while one runs,
-// else waiting in review while its session is kept open, else what it said
+// else, while its session is kept open, queued when its next round waits for
+// a slot (a re-prove after a rebase) or waiting in review, else what it said
 // when it finished (order.driver is only set then), else how its last stage
 // ended. "not started" before any stage ran.
 export function driverStatus(order: Order): string {
@@ -27,7 +28,7 @@ export function driverStatus(order: Order): string {
     return live.status;
   }
   if (order.driver?.open && !order.done) {
-    return WAITING_IN_REVIEW;
+    return order.stages.some((stage) => stage.status === "pending") ? "queued" : WAITING_IN_REVIEW;
   }
   if (order.driver) {
     return order.driver.status;
