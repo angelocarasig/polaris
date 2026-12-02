@@ -170,6 +170,34 @@ func TestALE4ReregisteredProofReplacesTheOld(t *testing.T) {
 	}
 }
 
+// TestALE4ReplacedPerfLeavesTheTable drops a perf run a later item
+// replaces, and the earlier runs it re-ran, as PR #2's duplicate source
+// home row was.
+func TestALE4ReplacedPerfLeavesTheTable(t *testing.T) {
+	in := ale4Input(t)
+	var tutor []any
+	for _, item := range in.Manifest.Items {
+		if item.Kind == proof.KindPerf && item.Stage == "tutor" {
+			tutor = append(tutor, item.ID)
+		}
+	}
+	last := tutor[len(tutor)-1]
+	n := len(in.Manifest.Items)
+	in.Manifest.Items = append(in.Manifest.Items, proof.ProofItem{ID: fmt.Sprintf("p-%02d", n+1), Kind: proof.KindQuality, Title: "Note",
+		Stage: "drive", SHA: ale4Head, File: fmt.Sprintf("p-%02d.md", n+1), CreatedAt: bodyT0.Add(time.Hour),
+		Meta: map[string]any{"replaces": []any{last}}})
+	body, err := RenderPRBody(in)
+	if err != nil {
+		t.Fatalf("RenderPRBody: %v", err)
+	}
+	if strings.Contains(body, "| Idle CPU source home hero |") {
+		t.Errorf("a replaced run, or one it re-ran, is in the table:\n%s", body)
+	}
+	if !strings.Contains(body, "| Idle CPU source hero |") {
+		t.Error("the full profile's row is gone too")
+	}
+}
+
 // TestALE4SummaryNoteIsTheSummary takes the Summary from the driver's
 // summary note, not the rationale the order started from, and keeps that
 // note out of Notes.

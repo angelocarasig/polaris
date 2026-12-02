@@ -223,7 +223,8 @@ func TestRenderPRBodyFollowsTheApprovedShape(t *testing.T) {
 		"**Reader first page is flagged as slower, but it's probably noise**",
 		"**What to do**",
 		"- It measured 11% slower than main - 533 ms against baseline.",
-		" counts as no change.\n\n<details>\n<summary>Show the Instruments traces</summary>\n\n<table>\n",
+		"## Performance\n\n<details>\n<summary>Show the Instruments traces</summary>\n\n<table>\n",
+		"</details>\n\n| Measure (lower is better) |",
 		`<img src="` + assetBase + `00000025-0000-4000-8000-000000000025" alt="Time Profiler on main: steady CPU while scrolling" width="800">`,
 	} {
 		if !strings.Contains(body, needle) {

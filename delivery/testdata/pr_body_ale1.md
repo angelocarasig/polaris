@@ -59,15 +59,6 @@ https://github.com/user-attachments/assets/00000003-0000-4000-8000-000000000003
 
 ## Performance
 
-| Measure (lower is better) | Before | After | Change | Result |
-|---|---|---|---|---|
-| Reader scroll | 533 ms | 533 ms | 0% | <img src="https://img.shields.io/badge/No%20change-6e7781" alt="No change"> |
-| Reader first page | 484 ms | 536 ms | +11% | <img src="https://img.shields.io/badge/Slower%2C%20but%20within%20noise-d29922" alt="Slower, but within noise"> (see Notes) |
-
-- Each number is the slowest 5% of frames (p95) of 7 runs a side, before and after taken in turn.
-- Compared: `main` [`65f2c6d`](https://github.com/aletheia-ios/aletheia/commit/65f2c6d1b29192673d8070a1b096c1503351b583) vs this branch [`c2d1d9d`](https://github.com/aletheia-ios/aletheia/pull/1/commits/c2d1d9d9e7b93a7b52983631f82ce39d1e43e72d).
-- A change under 10% counts as no change.
-
 <details>
 <summary>Show the Instruments traces</summary>
 
@@ -80,6 +71,15 @@ https://github.com/user-attachments/assets/00000003-0000-4000-8000-000000000003
 </table>
 
 </details>
+
+| Measure (lower is better) | Before | After | Change | Result |
+|---|---|---|---|---|
+| Reader scroll | 533 ms | 533 ms | 0% | <img src="https://img.shields.io/badge/No%20change-6e7781" alt="No change"> |
+| Reader first page | 484 ms | 536 ms | +11% | <img src="https://img.shields.io/badge/Slower%2C%20but%20within%20noise-d29922" alt="Slower, but within noise"> (see Notes) |
+
+- Each number is the slowest 5% of frames (p95) of 7 runs a side, before and after taken in turn.
+- Compared: `main` [`65f2c6d`](https://github.com/aletheia-ios/aletheia/commit/65f2c6d1b29192673d8070a1b096c1503351b583) vs this branch [`c2d1d9d`](https://github.com/aletheia-ios/aletheia/pull/1/commits/c2d1d9d9e7b93a7b52983631f82ce39d1e43e72d).
+- A change under 10% counts as no change.
 
 ## Docs
 

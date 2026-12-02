@@ -44,9 +44,12 @@ func perfItems(items []proof.ProofItem) []proof.ProofItem {
 			names[i][m.Name] = true
 		}
 	}
+	// A replaced item still re-ran the earlier ones it measured again; it
+	// is left out itself, for what replaced it.
+	replaced := proof.Replaced(items)
 	var out []proof.ProofItem
 	for i, item := range perf {
-		rerun := false
+		rerun := replaced[item.ID]
 		for j := i + 1; j < len(perf) && !rerun; j++ {
 			if perf[j].Stage != item.Stage {
 				continue
@@ -99,14 +102,14 @@ func finalMetrics(items []proof.ProofItem) []perfRow {
 	return out
 }
 
-// perfSection is one table of each metric's final number: Measure |
-// Before | After | Change | Result, with how it was measured in one small
-// line under it, then the profiler's trace captures, folded. Its metrics
-// come from the whole manifest (see perfItems), its notes from current.
+// perfSection is the profiler's trace captures, folded, then one table of
+// each metric's final number: Measure | Before | After | Change | Result,
+// with how it was measured in dot points under it. Its metrics come from
+// the whole manifest (see perfItems), its notes from current.
 func perfSection(in PRBodyInput, current []proof.ProofItem, texts map[string]string, traces []*shot) string {
 	body := perfTable(in, current, texts)
 	if details := tracesDetails(in, traces); details != "" {
-		body += "\n" + details
+		body = strings.TrimRight(details, "\n") + "\n\n" + body
 	}
 	return section("Performance", body)
 }
