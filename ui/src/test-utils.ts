@@ -21,6 +21,7 @@ export function buildAgent(overrides?: Partial<AgentView>): AgentView {
     last_activity: "2026-12-01T09:00:00Z",
     criteria: [],
     resumes: 0,
+    visits: [],
     ...overrides,
   };
 }

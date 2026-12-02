@@ -135,6 +135,7 @@ func agentViews(agents []state.AgentNode) []AgentView {
 			LastActivity: a.LastActivity,
 			BlockedAt:    a.BlockedAt,
 			Attempts:     attempts,
+			Visits:       a.Visits(),
 		})
 	}
 	return out

@@ -22,7 +22,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          d3: ["d3"],
           router: ["@tanstack/react-router"],
         },
       },

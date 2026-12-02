@@ -114,6 +114,37 @@ type AgentNode struct {
 	Attempts []AttemptNode `json:"attempts"`
 }
 
+// NextAttemptKind is why an agent's session after prev started: "resume"
+// when prev ended without a report, "reopen" when prev finished and the
+// agent was reopened, "retry" when prev failed or was stopped.
+func NextAttemptKind(prev AttemptNode) string {
+	switch {
+	case strings.Contains(prev.Error, "without a report"):
+		return "resume"
+	case prev.Status == AttemptCompleted:
+		return "reopen"
+	default:
+		return "retry"
+	}
+}
+
+// Visits are when each of the agent's visits began, oldest first: its
+// first session, each session it was reopened for, and its request while
+// it waits for its first session or a reopened one. A resumed or retried
+// session continues the visit before it. Never nil.
+func (a AgentNode) Visits() []time.Time {
+	visits := []time.Time{}
+	for i, attempt := range a.Attempts {
+		if i == 0 || NextAttemptKind(a.Attempts[i-1]) == "reopen" {
+			visits = append(visits, attempt.StartedAt)
+		}
+	}
+	if a.Status == AgentQueued && (len(a.Attempts) == 0 || a.ReopenPrompt != "") {
+		visits = append(visits, a.RequestedAt)
+	}
+	return visits
+}
+
 // CloneDriver returns a copy of driver that shares nothing with it.
 func CloneDriver(driver *DriverNode) *DriverNode {
 	if driver == nil {

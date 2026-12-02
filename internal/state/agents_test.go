@@ -2,9 +2,38 @@ package state
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestAgentVisits(t *testing.T) {
+	at := func(minute int) time.Time { return time.Date(2026, 12, 2, 10, minute, 0, 0, time.UTC) }
+	resumed := AttemptNode{Status: AttemptFailed, Error: "exited without a report", StartedAt: at(0)}
+	finished := func(minute int) AttemptNode { return AttemptNode{Status: AttemptCompleted, StartedAt: at(minute)} }
+	tests := []struct {
+		name  string
+		agent AgentNode
+		want  []time.Time
+	}{
+		{"queued, never started", AgentNode{Status: AgentQueued, RequestedAt: at(1)}, []time.Time{at(1)}},
+		{"resumed within one visit", AgentNode{Status: AgentDone, Attempts: []AttemptNode{resumed, finished(5)}}, []time.Time{at(0)}},
+		{"reopened after finishing", AgentNode{Status: AgentDone, Attempts: []AttemptNode{finished(0), finished(9)}}, []time.Time{at(0), at(9)}},
+		{"retried after a crash", AgentNode{Status: AgentDone, Attempts: []AttemptNode{{Status: AttemptFailed, StartedAt: at(0)}, finished(3)}}, []time.Time{at(0)}},
+		{"reopened, waiting for its session", AgentNode{Status: AgentQueued, ReopenPrompt: "fix it", RequestedAt: at(20), Attempts: []AttemptNode{finished(0)}}, []time.Time{at(0), at(20)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.agent.Visits(); !slices.Equal(got, tt.want) {
+				t.Fatalf("Visits() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+	if got := (AgentNode{Status: AgentStopped}).Visits(); got == nil {
+		t.Fatal("Visits() is nil for an agent that never ran")
+	}
+}
 
 // agentState is a valid state with one active order running agent "a" in
 // session "s-a".

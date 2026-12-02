@@ -1290,152 +1290,421 @@
   white-space: nowrap;
 }
 
-/* Tree node cards (rendered via D3 innerHTML, not React) */
-.tree-node-card {
-  font-family: var(--font-sans);
-  font-size: 10px;
-  line-height: 1.3;
-  background: var(--surface-raised);
-  border: 1px solid;
-  border-radius: var(--radius-md);
-  box-shadow: var(--elev-1);
-  padding: 7px 9px;
-  width: 100px;
-  height: 80px;
-  box-sizing: border-box;
+/* ============================================================
+   TOPOLOGY — the scheduler on the left, one lane per ticket, each
+   a transit line through the drive pipeline's seven steps. The
+   lanes scroll in .topology-scroll; the page never does.
+   ============================================================ */
+.topology {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
   color: var(--fg);
+}
+.topology-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.topology-board {
+  --topo-sched: 168px;
+  --topo-gutter: 48px;
+  --topo-lane-pad: 14px;
+  --topo-driver: 96px;
+  position: relative;
+  min-width: 1180px;
+  padding: 0 24px 32px;
+  box-sizing: border-box;
+}
+.topo-edges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.topo-edge {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.4;
+}
+.topo-edge-running {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-dasharray: 6 5;
+  animation: topo-flow 1.2s linear infinite;
+}
+.topo-edge-waiting {
+  stroke: var(--fg-faint);
+  stroke-dasharray: 3 4;
+}
+.topo-edge-review {
+  stroke: var(--warning-line);
+}
+.topo-edge-done {
+  stroke: var(--success-line);
+}
+@keyframes topo-flow {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+.topo-steps {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0 -24px;
+  padding: 12px 0 8px
+    calc(24px + var(--topo-sched) + var(--topo-gutter) + var(--topo-lane-pad) + var(--topo-driver));
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.topo-steps-row {
+  position: relative;
+  height: 16px;
+}
+.topo-steps-row span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+.topo-columns {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--topo-sched) minmax(0, 1fr);
+  column-gap: var(--topo-gutter);
+  padding-top: 14px;
+}
+.topo-scheduler {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  overflow: hidden;
+  margin-top: 26px;
+  padding: 10px 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elev-1);
+  color: var(--fg);
+  text-decoration: none;
+  transition: border-color 0.15s var(--ease-out);
 }
-foreignObject.node.node-clickable .tree-node-card {
-  cursor: pointer;
-  transition:
-    border-color 0.15s var(--ease-out),
-    transform 0.12s var(--ease-out),
-    box-shadow 0.12s var(--ease-out);
+.topo-scheduler:hover {
+  border-color: var(--accent);
 }
-foreignObject.node.node-clickable .tree-node-card:hover {
-  border-color: var(--accent) !important;
-  transform: translateY(-1px);
-  box-shadow: var(--elev-2);
+.topo-scheduler:focus-visible,
+.topo-agent:focus-visible,
+.topo-stage:focus-visible,
+.topo-fold:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
-foreignObject.node.node-clickable .tree-node-card:active {
-  transform: translateY(0);
-  box-shadow: none;
-}
-.tree-node-header {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 1px;
-}
-.tree-node-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: 50%;
-}
-.tree-node-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-  font-size: 11px;
-}
-.tree-node-status {
-  font-size: 10px;
-  opacity: 0.85;
-}
-.tree-node-detail {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 9px;
-  opacity: 0.7;
-}
-.tree-node-cost {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-variant-numeric: tabular-nums;
-  color: var(--accent);
-  margin-top: auto;
-}
-
-/* Tree zoom controls */
-.tree-zoom-controls {
-  position: absolute;
-  bottom: 16px;
-  right: 16px;
+.topo-groups {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 18px;
+  min-width: 0;
 }
-.tree-zoom-controls button {
-  width: 36px;
-  height: 36px;
-  background: var(--surface-raised);
-  border: none;
-  border-radius: var(--radius-pill);
-  box-shadow: var(--elev-1);
-  color: var(--fg-muted);
-  font-family: var(--font-sans);
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
+.topo-empty {
+  margin: 26px 0 0;
+  color: var(--fg-subtle);
+  font-size: 13px;
+}
+.topo-group-head {
   display: flex;
   align-items: center;
-  justify-content: center;
-  transition:
-    box-shadow 0.15s var(--ease-out),
-    color 0.15s var(--ease-out),
-    transform 0.12s var(--ease-out);
+  gap: 8px;
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
 }
-.tree-zoom-controls button:hover {
-  box-shadow: var(--elev-2);
+.topo-group-count {
+  color: var(--fg-faint);
+}
+.topo-fold {
+  padding: 2px 10px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fg-muted);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+.topo-fold:hover {
+  color: var(--fg);
+  border-color: var(--fg-faint);
+}
+.topo-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.topo-lane {
+  position: relative;
+  padding: 10px var(--topo-lane-pad);
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  transition:
+    border-color 0.15s var(--ease-out),
+    background-color 0.15s var(--ease-out);
+}
+.topo-lane:hover {
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+}
+.topo-lane:has(.topo-lane-link:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.topo-lane-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.topo-lane-link {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  color: var(--fg);
+  text-decoration: none;
+}
+.topo-lane-link:focus-visible {
+  outline: none;
+}
+.topo-lane-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.topo-key {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.topo-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.topo-lane-meta {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.topo-lane-body {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 4px;
+}
+.topo-driver {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.topo-anchor {
+  display: inline-flex;
+}
+.topo-track {
+  position: relative;
+  flex-shrink: 0;
+}
+.topo-rail {
+  display: block;
+  overflow: visible;
+}
+.topo-rail-segment {
+  stroke: var(--line-strong);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.topo-rail-segment.reached {
+  stroke: var(--success-solid);
+  opacity: 0.6;
+}
+.topo-station circle {
+  fill: var(--surface-raised);
+  stroke: var(--fg-faint);
+  stroke-width: 1.5;
+}
+.topo-station.done circle {
+  fill: var(--success-solid);
+  stroke: none;
+}
+.topo-station.current circle {
+  fill: var(--accent);
+  stroke: var(--accent-soft);
+  stroke-width: 4;
+  paint-order: stroke;
+}
+.topo-station.revisited circle {
+  stroke: var(--success-solid);
+  stroke-width: 2;
+}
+.topo-count {
+  fill: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.topo-rework {
+  fill: none;
+  stroke: var(--warning);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 3;
+}
+.topo-agents {
+  position: relative;
+  height: 46px;
+}
+.topo-agent-group {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+}
+.topo-agent {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  box-sizing: border-box;
+  padding: 5px 10px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--elev-1);
+  color: var(--fg);
+  text-decoration: none;
+  transition: border-color 0.15s var(--ease-out);
+}
+.topo-agent-running {
+  border-color: var(--accent-line);
+}
+a.topo-agent:hover {
+  border-color: var(--accent);
+}
+.topo-agent-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.topo-agent-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.topo-agent-meta {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--fg-subtle);
+}
+.topo-stages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  max-width: 160px;
+  margin: 0 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.topo-stage {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg-muted);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+}
+a.topo-stage:hover {
+  border-color: var(--accent);
   color: var(--fg);
 }
-.tree-zoom-controls button:active {
-  transform: scale(0.92);
+.topo-lane-folded {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 7px;
+  padding-bottom: 7px;
 }
-
-/* Active node glow */
-.tree-node-card.node-active {
-  box-shadow:
-    0 0 0 3px var(--accent-soft),
-    var(--elev-1);
+.topo-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--fg-faint);
 }
-
-/* Active node dot pulse */
-.tree-node-dot-active {
+.topo-dot-running {
+  background: var(--success-solid);
+  box-shadow: 0 0 0 3px var(--success-soft);
   animation: pulse-dot 1.5s ease-in-out infinite;
 }
-
-/* Tree enter fade — CSS animation so D3 transitions can't interrupt it */
-@keyframes tree-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+.topo-dot-waiting {
+  background: var(--warning-solid);
 }
-.tree-enter {
-  animation: tree-fade-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+.topo-dot-done {
+  background: var(--success-solid);
 }
-
-/* Active edge flow animation */
-@keyframes edge-flow {
-  to {
-    stroke-dashoffset: -16;
+.topo-dot-failed {
+  background: var(--danger-solid);
+}
+.topo-dot-idle {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--fg-faint);
+}
+@media (prefers-reduced-motion: reduce) {
+  .topo-edge-running,
+  .topo-dot-running {
+    animation: none;
   }
-}
-.edge-active {
-  stroke-dasharray: 8 8;
-  animation: edge-flow 0.8s linear infinite;
-  filter: drop-shadow(0 0 2px var(--accent-line));
 }
 
 /* Output block (tool results, code) */

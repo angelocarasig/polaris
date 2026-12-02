@@ -345,7 +345,7 @@ func (b *builder) agents() {
 		for i, at := range a.Attempts {
 			kind := "first"
 			if i > 0 {
-				kind = attemptKind(a.Attempts[i-1])
+				kind = state.NextAttemptKind(a.Attempts[i-1])
 			}
 			switch kind {
 			case "resume":
@@ -371,18 +371,6 @@ func (b *builder) agents() {
 		agent.IdleSeconds = max(agent.WallSeconds-agent.ActiveSeconds, 0)
 		agent.Ended = agentEnded(a, agent.Report)
 		b.t.Agents = append(b.t.Agents, agent)
-	}
-}
-
-// attemptKind is why the session after prev started.
-func attemptKind(prev state.AttemptNode) string {
-	switch {
-	case strings.Contains(prev.Error, "without a report"):
-		return "resume"
-	case prev.Status == state.AttemptCompleted:
-		return "reopen"
-	default:
-		return "retry"
 	}
 }
 

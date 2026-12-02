@@ -79,6 +79,7 @@
 - [[codebase/stage-sessions-come-from-canonical-attempts]]
 - [[codebase/startup-auto-init-config-omits-backlog-adapter]]
 - [[codebase/tmux-shutdown-summary-buffer-race]]
+- [[codebase/topology-steps-come-from-agent-visits]]
 - [[codebase/ui-document-never-scrolls]]
 - [[codebase/unix-process-liveness-eperm]]
 - [[codebase/windows-cross-build-needs-os-specific-process-control]]

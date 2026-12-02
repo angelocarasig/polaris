@@ -230,6 +230,12 @@ type AgentView struct {
 	BlockedAt time.Time `json:"blocked_at,omitzero"`
 	// Attempts are the agent's sessions, oldest first.
 	Attempts []StageAttempt `json:"attempts,omitempty"`
+	// Visits are when each of the agent's visits began, oldest first: its
+	// first session, each session it was reopened for, and its request
+	// while it waits for its first or a reopened session. A resumed or
+	// retried session continues the visit before it. The topology orders
+	// an order's steps by them. Never nil.
+	Visits []time.Time `json:"visits"`
 }
 
 // DeliveryView is what the PR-style review and the workpad show for an
