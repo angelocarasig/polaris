@@ -33,12 +33,26 @@ type spawnOptions struct {
 	displayName string // preserved across retries; empty = compute from session ID
 }
 
+// atMaxConcurrency reports whether max_concurrency tickets are running. The
+// scheduler's own session is not a ticket and takes no slot.
 func (l *Loop) atMaxConcurrency() bool {
 	maxCooks := l.config.Concurrency.MaxConcurrency
 	if maxCooks <= 0 {
 		maxCooks = 1
 	}
-	return len(l.cooks.activeCooksByOrder)+len(l.cooks.adoptedTargets) >= maxCooks
+	return len(l.cooks.activeCooksByOrder)-l.loopControlCooks()+len(l.cooks.adoptedTargets) >= maxCooks
+}
+
+// loopControlCooks is how many running cooks are the loop's own orders
+// (the scheduler, its bootstrap), which max_concurrency does not count.
+func (l *Loop) loopControlCooks() int {
+	n := 0
+	for orderID := range l.cooks.activeCooksByOrder {
+		if isLoopControlOrder(orderID) {
+			n++
+		}
+	}
+	return n
 }
 
 func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Order, opts spawnOptions) error {

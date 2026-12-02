@@ -400,6 +400,13 @@ func (l *Loop) planCycleSpawns(brief mise.Brief, capacity int) ([]dispatchCandid
 		blockedOrders[targetID] = "ticketed"
 	}
 
+	// The scheduler's busy stage counts in canonical state like a ticket's,
+	// but max_concurrency is tickets only: give its slot back.
+	for orderID := range l.canonical.OrderBusyIndex() {
+		if isLoopControlOrder(orderID) {
+			capacity++
+		}
+	}
 	plan := dispatch.PlanDispatches(l.canonical, capacity, blockedOrders)
 	if len(plan.Candidates) == 0 {
 		return nil, nil
