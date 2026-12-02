@@ -210,39 +210,55 @@ func (g *shotGroup) row(screen string) *shotRow {
 }
 
 // shownScreenshots is the current screenshots the body shows, in manifest
-// order. Of each stage's, only the ones the stage's last registering agent
-// made: a later agent run at the same commit (a second pilot after a
-// restart) is not superseded by commit, and its shots replace the earlier
-// run's. And when any of them in the Screenshots section carries row meta,
-// the ones without it are left out: they are an older run's loose shots,
-// which would each take a row of their own.
+// order.
+//
+// A shot with row meta stays until something replaces it: a later shot of
+// the same place (section, group, screen, and side or step), or an item
+// naming it in proof.MetaReplaces, which currentItems already dropped. So
+// re-registering some pairs leaves the rest, such as a sequence, in place.
+//
+// Loose shots, without row meta, keep the older rule: of each stage's, only
+// the last registering agent's, since a later run at the same commit is not
+// superseded by commit; and none at all once any shot in the Screenshots
+// section carries row meta, as they would each take a row of their own.
 func shownScreenshots(current []proof.ProofItem) []proof.ProofItem {
 	shots := ofKind(current, proof.KindScreenshot)
-	latest := map[string]string{}
-	for _, item := range shots {
-		latest[item.Stage] = item.AgentID
-	}
-	var kept []proof.ProofItem
+	latestLoose := map[string]string{}
+	lastAt := map[string]int{}
 	rowMeta := false
-	for _, item := range shots {
-		if item.AgentID != latest[item.Stage] || !attachable(item.File) {
+	for i, item := range shots {
+		if !proof.HasShotMeta(item.Meta) {
+			latestLoose[item.Stage] = item.AgentID
 			continue
 		}
-		kept = append(kept, item)
-		if proof.HasShotMeta(item.Meta) && proof.ReadShotMeta(item.Meta).Section == "" {
+		lastAt[shotPlace(item)] = i
+		if proof.ReadShotMeta(item.Meta).Section == "" {
 			rowMeta = true
 		}
 	}
-	if !rowMeta {
-		return kept
-	}
 	var out []proof.ProofItem
-	for _, item := range kept {
+	for i, item := range shots {
+		if !attachable(item.File) {
+			continue
+		}
 		if proof.HasShotMeta(item.Meta) {
+			if lastAt[shotPlace(item)] == i {
+				out = append(out, item)
+			}
+			continue
+		}
+		if !rowMeta && item.AgentID == latestLoose[item.Stage] {
 			out = append(out, item)
 		}
 	}
 	return out
+}
+
+// shotPlace is where a shot with row meta sits in the body; a later shot
+// of the same place takes it.
+func shotPlace(item proof.ProofItem) string {
+	m := proof.ReadShotMeta(item.Meta)
+	return fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%d", m.Section, m.Group, m.Screen, m.Side, m.Step)
 }
 
 // bodyShots is the shown screenshots that were uploaded, with their row

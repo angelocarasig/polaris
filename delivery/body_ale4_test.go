@@ -198,6 +198,32 @@ func TestALE4ReplacedPerfLeavesTheTable(t *testing.T) {
 	}
 }
 
+// TestALE4RegroupedPairsKeepTheSequences shows pilot-4's sequences after a
+// later pilot re-registered only some pairs in a new group, as PR #2's
+// regrouping did: a later agent replaces just the shots it re-registers.
+func TestALE4RegroupedPairsKeepTheSequences(t *testing.T) {
+	in := ale4Input(t)
+	n := len(in.Manifest.Items)
+	for i, side := range []string{"main", "branch"} {
+		id := fmt.Sprintf("p-%02d", n+1+i)
+		file := id + ".png"
+		in.Manifest.Items = append(in.Manifest.Items, proof.ProofItem{ID: id, Kind: proof.KindScreenshot, Title: "shot", File: file,
+			SHA: ale4Head, Stage: "pilot", AgentID: "pilot-5", CreatedAt: bodyT0.Add(time.Hour),
+			Meta: meta(t, `{"group":"Home and Library","screen":"Library","side":"`+side+`","result":"identical"}`)})
+		in.Media[file] = Media{URL: assetBase + id, Width: 440, Height: 956}
+	}
+	body, err := RenderPRBody(in)
+	if err != nil {
+		t.Fatalf("RenderPRBody: %v", err)
+	}
+	if !strings.Contains(body, "<b>Home and Library</b>") {
+		t.Errorf("the re-registered pair is not shown:\n%s", body)
+	}
+	if !strings.Contains(body, "Push and pop, 2 s") {
+		t.Errorf("the earlier pilot's sequences are gone:\n%s", body)
+	}
+}
+
 // TestALE4SummaryNoteIsTheSummary takes the Summary from the driver's
 // summary note, not the rationale the order started from, and keeps that
 // note out of Notes.
