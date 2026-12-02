@@ -108,6 +108,9 @@ func withoutLabel(text, title string) string {
 func notesSection(current []proof.ProofItem, texts map[string]string) string {
 	var parts []string
 	for _, item := range ofKind(current, proof.KindQuality) {
+		if proof.IsSummary(item) {
+			continue
+		}
 		title, text := splitTitle(texts[item.ID])
 		if title == "" {
 			title = bold(itemTitle(item))
@@ -144,7 +147,8 @@ type shownNote struct {
 func shownNotes(current []proof.ProofItem, texts map[string]string) []shownNote {
 	var notes []shownNote
 	for _, item := range current {
-		shown := item.Kind == proof.KindQuality || (item.Kind == proof.KindDocs && len(metaDocFiles(item.Meta)) == 0)
+		// The summary is never cut, as the rest of the Summary section isn't.
+		shown := (item.Kind == proof.KindQuality && !proof.IsSummary(item)) || (item.Kind == proof.KindDocs && len(metaDocFiles(item.Meta)) == 0)
 		if text := texts[item.ID]; shown && strings.TrimSpace(text) != "" {
 			notes = append(notes, shownNote{id: item.ID, text: text})
 		}

@@ -120,6 +120,24 @@ func TestAddChecksReplaces(t *testing.T) {
 	}
 }
 
+// TestAddChecksQualitySection takes a summary note and refuses another
+// section on a note.
+func TestAddChecksQualitySection(t *testing.T) {
+	t.Parallel()
+	md := writeFile(t, filepath.Join(t.TempDir(), "summary.md"), "The wall now moves in the render server.\n")
+	dir := t.TempDir()
+	if _, err := Add(AddRequest{Dir: dir, Source: md, Kind: KindQuality, Title: "Summary", Meta: map[string]any{"section": "intro"}}); err == nil {
+		t.Fatal("Add of a note with an unknown section succeeded")
+	}
+	item, err := Add(AddRequest{Dir: dir, Source: md, Kind: KindQuality, Title: "Summary", Meta: map[string]any{"section": SectionSummary}})
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if !IsSummary(item) {
+		t.Fatalf("stored item %+v is not a summary note", item)
+	}
+}
+
 func TestAddChecksShotAndTestsMeta(t *testing.T) {
 	t.Parallel()
 	png := writeFile(t, filepath.Join(t.TempDir(), "shot.png"), "png")

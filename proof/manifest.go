@@ -206,6 +206,10 @@ func Add(req AddRequest) (ProofItem, error) {
 		if err := CheckTestsMeta(req.Meta); err != nil {
 			return ProofItem{}, err
 		}
+	case KindQuality:
+		if err := checkQualityMeta(req.Meta); err != nil {
+			return ProofItem{}, err
+		}
 	}
 	if err := os.MkdirAll(req.Dir, 0o755); err != nil {
 		return ProofItem{}, fmt.Errorf("create proof directory: %w", err)

@@ -52,6 +52,7 @@ func TestDriveContract(t *testing.T) {
 		"Polaris refuses a 7th live agent", "`polaris sim`",
 		"**\"It would be a larger change\" is a stop sign",
 		"`rework round N`", "`re-prove after rebase`", "`steer in review · round N`",
+		"**The PR's Summary is yours:**", `{"section":"summary"}`,
 		"Re-prove only what the rebase changed under it, never the whole of step 5 again", "**No overlap:** the tester's run is the whole re-prove",
 		"Start one teacher per work unit", "the teacher starts its own student", "A pair counts as 2 of your 6 agents",
 		"`polaris agent merge <student>`", "`polaris agent discard <id>`",

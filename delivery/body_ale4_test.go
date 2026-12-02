@@ -170,6 +170,32 @@ func TestALE4ReregisteredProofReplacesTheOld(t *testing.T) {
 	}
 }
 
+// TestALE4SummaryNoteIsTheSummary takes the Summary from the driver's
+// summary note, not the rationale the order started from, and keeps that
+// note out of Notes.
+func TestALE4SummaryNoteIsTheSummary(t *testing.T) {
+	in := ale4Input(t)
+	in.Rationale = "Investigates why the app runs hot on users' devices."
+	id := fmt.Sprintf("p-%02d", len(in.Manifest.Items)+1)
+	in.Manifest.Items = append(in.Manifest.Items, proof.ProofItem{ID: id, Kind: proof.KindQuality, Title: "Summary", SHA: ale4Head,
+		Stage: "drive", File: id + ".md", CreatedAt: bodyT0.Add(time.Hour), Meta: meta(t, `{"section":"summary"}`)})
+	in.Texts[id] = "**Summary**\n\nThe cover wall on a source's home screen redrew every frame. It now moves in the render server and pauses when unseen.\n"
+	body, err := RenderPRBody(in)
+	if err != nil {
+		t.Fatalf("RenderPRBody: %v", err)
+	}
+	want := "## Summary\n\nThe cover wall on a source's home screen redrew every frame. It now moves in the render server and pauses when unseen.\n"
+	if !strings.HasPrefix(body, want) {
+		t.Errorf("body starts\n%.200s\nwant\n%s", body, want)
+	}
+	if strings.Contains(body, "Investigates why") {
+		t.Error("the rationale is shown beside the summary note")
+	}
+	if strings.Contains(body, "**Summary**") {
+		t.Error("the summary note is also shown in Notes")
+	}
+}
+
 // TestALE4SequencesAreOneRowEach shows each sequence pilot-4 registered,
 // a group whose steps each named their moment as the screen, as one row:
 // the group as the label, every step's image in its column with its

@@ -92,7 +92,7 @@ func RenderPRBody(in PRBodyInput) (string, error) {
 	texts := in.noteTexts()
 	screens, traces := bodyShots(in, current)
 	sections := PRBodySections{
-		Summary:     summarySection(in),
+		Summary:     summarySection(in, current, texts),
 		Ticket:      ticketSection(in),
 		Demo:        demoSection(in, current),
 		Screenshots: screenshotsSection(in, screens),
@@ -236,7 +236,17 @@ func section(heading, body string) string {
 // summarySection is the order's rationale, which the schedule skill writes
 // as a reviewer-facing summary of what the order delivers and why. Without
 // one it lists the plan, then falls back to the title.
-func summarySection(in PRBodyInput) string {
+func summarySection(in PRBodyInput, current []proof.ProofItem, texts map[string]string) string {
+	// The driver's summary note, the latest one, outranks the rationale the
+	// order started from: it says what was done, not what was asked.
+	for i := len(current) - 1; i >= 0; i-- {
+		if !proof.IsSummary(current[i]) {
+			continue
+		}
+		if _, text := splitTitle(texts[current[i].ID]); strings.TrimSpace(text) != "" {
+			return section("Summary", text)
+		}
+	}
 	if rationale := strings.TrimSpace(Clean(in.Rationale)); rationale != "" {
 		return section("Summary", rationale)
 	}
