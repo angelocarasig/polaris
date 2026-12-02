@@ -5,6 +5,12 @@ import (
 	"io/fs"
 )
 
+// The CLI lives in internal/cli, but go:embed only reaches files at or below
+// the embedding package, so the root package embeds and hands them over.
+
+//go:embed VERSION
+var canonicalVersion string
+
 //go:embed all:ui/dist/client
 var uiDistClient embed.FS
 

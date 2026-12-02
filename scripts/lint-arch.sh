@@ -121,9 +121,9 @@ done <"$LEGACY_FIXTURES"
 # state, not unmet expectations.
 MIGRATED_BOUNDARY_FILES="$TMP_DIR/migrated-boundary-files.txt"
 cat >"$MIGRATED_BOUNDARY_FILES" <<'EOF'
-cmd_start.go
-main.go
-start_boundary.go
+internal/cli/cmd_start.go
+internal/cli/cli.go
+internal/cli/start_boundary.go
 server/server.go
 loop/control.go
 loop/control_review.go

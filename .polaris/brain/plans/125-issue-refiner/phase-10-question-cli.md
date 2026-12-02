@@ -8,7 +8,7 @@ Let reviewers act on questions through the CLI, and only reviewers.
 
 ## Changes
 
-- New `cmd_question.go`, with five subcommands:
+- New `internal/cli/cmd_question.go`, with five subcommands:
   - `polaris question list`
   - `polaris question answer <id> --text`
   - `polaris question add --text`

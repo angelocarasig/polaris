@@ -131,6 +131,8 @@ Approval is a tracker state, not a GitHub review (an author can't approve their 
 
 | Package | Responsibility |
 |---------|---------------|
+| `.` (root) | `main` only: embeds `VERSION` and `ui/dist/client` and hands them to `internal/cli` |
+| `internal/cli/` | The cobra command tree (`cmd_*.go`), `start` boundary checks and exit codes |
 | `loop/` | Main cycle, stage lifecycle, effect handlers, external poller |
 | `internal/reducer/` | Deterministic state transitions: PR lifecycle, review rounds, rebases; plans effects |
 | `internal/state/` | Canonical state model (`OrderNode`, `StageNode`, `OrderDeliveryNode`) |
