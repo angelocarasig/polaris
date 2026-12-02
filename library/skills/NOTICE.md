@@ -6,6 +6,10 @@ Some skills here adapt skills from other projects. Those in `official/` are copi
 
 `official/axe` is the official AXe skill, written by Cameron Cooke and bundled with the AXe CLI v2.2.0 (https://github.com/cameroncooke/AXe). It was installed with `axe init --dest library/skills/official`; run that again with `--force` to update it after upgrading AXe. AXe is licensed under the GNU General Public License v3.0.
 
+## Playwright CLI
+
+`official/playwright-cli` is the official Playwright CLI skill from Microsoft, bundled with `@playwright/cli` v0.1.24 (https://github.com/microsoft/playwright-cli). It was installed with `playwright-cli install --skills claude` and copied from `.claude/skills/playwright-cli`; do that again to update it after upgrading the CLI. The Playwright CLI is licensed under the Apache License 2.0.
+
 ## pstack
 
 pstack is at https://github.com/cursor/plugins/tree/main/pstack. Adapted from it:
