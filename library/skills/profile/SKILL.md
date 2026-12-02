@@ -54,7 +54,26 @@ Answer each question with evidence from a run, not a guess about the code:
 
 The verdict is `inconclusive` when you cannot name the limiter, a side ran untuned, more than one sample a side ran under high load, or you could not check questions 4 and 7. Say which gap.
 
-## 4. Register
+## 4. Show what Instruments showed
+
+**For each metric you measured with an Instruments template, capture one base/head pair** of the clearest screen: the trace at the base commit and the trace at head, of the same screen with the same template. The PR body's Performance section shows them side by side under its table. With **Time Profiler, record the same duration on both sides** (`xctrace record --time-limit 20s` each), so the timelines compare.
+
+Capture **after measuring, with the exclusive lease already released** (`sim.sh down`): capturing reads the saved traces and needs no simulator.
+
+```sh
+mkdir -p "$POLARIS_SCRATCH/traces"
+"$S/instruments-shot.sh" <base>.trace "$POLARIS_SCRATCH/traces/<screen>-main.png"
+"$S/instruments-shot.sh" <head>.trace "$POLARIS_SCRATCH/traces/<screen>-branch.png"
+"$S/register-traces.sh" --screen "<screen, in plain words>" --group "<template, such as Time Profiler>" \
+  --main "$POLARIS_SCRATCH/traces/<screen>-main.png" --branch "$POLARIS_SCRATCH/traces/<screen>-branch.png" \
+  --result <identical|minor-difference|changed|...> --note "<one sentence on what differs>"
+```
+
+- `instruments-shot.sh` opens the trace in Instruments in the background, sizes the window, zooms the timeline to fit and captures the window. Its trace's file name is the window's title in the shot, so name traces for what they hold (`hero-main.trace`, `hero-branch.trace`).
+- **A capture is optional proof.** When `instruments-shot.sh` exits non-zero (no Screen Recording permission, a locked session, a window that never appeared), say so in `perf.md` and go on without it. It warns, but still captures, when it could not zoom to fit.
+- `--main-commit` defaults to the order's base; set it when the base trace was recorded at another commit.
+
+## 5. Register
 
 Write your notes to `N="$(dirname "$POLARIS_BRIEF")/perf.md"`: the claim, the method (machine, setup, command, the load range over the samples and how many were flagged, and what else ran), the limiter, and the share of the end-to-end path. Then register them with the measurements:
 
@@ -64,6 +83,6 @@ polaris proof add "$N" --kind perf --title "Performance: <what>" --meta-json "$(
 
 Polaris refuses a metric with fewer than 5 runs, no threshold or one over 50%, or figures that are not its runs'. It judges each one against the base: `no measurable difference` (interquartile ranges overlap and the change is within the threshold), `regressed` (worse past the threshold), `worse, within threshold`, `inconclusive` (better past the threshold, but the ranges overlap), or `improved` (better, and the ranges apart). The PR body and the review page show them, regressions first.
 
-## 5. Report
+## 6. Report
 
 Write your report to `R="$(dirname "$POLARIS_BRIEF")/report.md"`, never inside your worktree. Lead with the verdict: faster, slower, no measurable difference, or `inconclusive`. Give the primary number with its unit, the runs, the range and the limiter ("p50 41 ms to 33 ms, median of 7 runs a side, 32 to 35 ms after, bound by JSON parsing on one core"), and each regression Polaris flagged. Register it with `polaris agent report --summary "$R"`. Report with `--blocked` when you could not measure at all, saying why.

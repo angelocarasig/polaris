@@ -213,6 +213,124 @@ func TestBenchRefusals(t *testing.T) {
 	}
 }
 
+// TestInstrumentsShotChecksItsArguments refuses what is not a trace and
+// a PNG path before it touches Instruments, so these run on any machine.
+func TestInstrumentsShotChecksItsArguments(t *testing.T) {
+	script, err := filepath.Abs(filepath.Join("profile", "scripts", "instruments-shot.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	trace := filepath.Join(dir, "hero-main.trace")
+	if err := os.Mkdir(trace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name string
+		args []string
+		code int
+		want string
+	}{
+		{"no arguments", nil, 2, "usage: instruments-shot.sh <trace> <out.png>"},
+		{"one argument", []string{trace}, 2, "usage:"},
+		{"not a trace", []string{filepath.Join(dir, "notes.txt"), filepath.Join(dir, "out.png")}, 1, "is not an Instruments trace"},
+		{"missing trace", []string{filepath.Join(dir, "gone.trace"), filepath.Join(dir, "out.png")}, 1, "gone.trace not found"},
+		{"not a png", []string{trace, filepath.Join(dir, "out.jpg")}, 1, "does not end in .png"},
+		{"missing folder", []string{trace, filepath.Join(dir, "shots", "out.png")}, 1, "shots not found"},
+	} {
+		cmd := exec.Command("sh", append([]string{script}, tt.args...)...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		if code := exitCode(err); code != tt.code || !strings.Contains(stderr.String(), tt.want) {
+			t.Errorf("%s: exit %d, %q; want %d saying %q", tt.name, code, stderr.String(), tt.code, tt.want)
+		}
+	}
+}
+
+// TestRegisterTracesRegistersAPerformancePair registers a main and branch
+// capture as screenshots for the Performance section, with meta polaris
+// proof add accepts, and refuses a bad argument before registering either.
+func TestRegisterTracesRegistersAPerformancePair(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq not installed")
+	}
+	f := newFakePolaris(t, false)
+	script, err := filepath.Abs(filepath.Join("profile", "scripts", "register-traces.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	mainShot, branchShot := filepath.Join(dir, "hero-main.png"), filepath.Join(dir, "hero-branch.png")
+	writeFile(t, mainShot, "png")
+	writeFile(t, branchShot, "png")
+	run := func(args ...string) (string, error) {
+		cmd := exec.Command("sh", append([]string{script}, args...)...)
+		cmd.Env = append(os.Environ(), "POLARIS_BIN="+f.bin, "POLARIS_ORDER_ID=ord-1", "POLARIS_AGENT_ID=profiler-1")
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		return stderr.String(), err
+	}
+	base := "65f2c6d1b29192673d8070a1b096c1503351b583"
+	for _, tt := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"no screen", []string{"--main", mainShot, "--branch", branchShot}, "no --screen"},
+		{"no branch", []string{"--screen", "Cover strip", "--main", mainShot}, "both --main and --branch"},
+		{"missing capture", []string{"--screen", "Cover strip", "--main", mainShot, "--branch", filepath.Join(dir, "gone.png")}, "gone.png not found"},
+		{"bad result", []string{"--screen", "Cover strip", "--main", mainShot, "--branch", branchShot, "--result", "faster"}, `result "faster"`},
+		{"bad commit", []string{"--screen", "Cover strip", "--main", mainShot, "--branch", branchShot, "--main-commit", "HEAD~1"}, "not a commit SHA"},
+	} {
+		if stderr, err := run(tt.args...); err == nil || !strings.Contains(stderr, tt.want) {
+			t.Errorf("%s: %v, %q; want a refusal saying %q", tt.name, err, stderr, tt.want)
+		}
+	}
+	if calls, _ := os.ReadFile(f.calls); strings.Contains(string(calls), "proof add") {
+		t.Fatalf("a refused pair registered proof:\n%s", calls)
+	}
+
+	if stderr, err := run("--screen", "Cover strip, idle 20 s", "--group", "Time Profiler", "--main", mainShot, "--branch", branchShot,
+		"--result", "changed", "--note", "CPU falls from 13 s to 0.2 s.", "--main-commit", base); err != nil {
+		t.Fatalf("register-traces.sh: %v\n%s", err, stderr)
+	}
+	calls, err := os.ReadFile(f.calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(calls)), "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], "proof add "+mainShot+" --kind screenshot") ||
+		!strings.HasPrefix(lines[1], "proof add "+branchShot+" --kind screenshot") {
+		t.Fatalf("calls = %q, want the main then the branch capture added as screenshots", lines)
+	}
+	traces := filepath.Join(f.state, "profile", "ord-1", "profiler-1", "traces")
+	for side, want := range map[string]proof.ShotMeta{
+		"main":   {Screen: "Cover strip, idle 20 s", Group: "Time Profiler", Side: "main", Section: proof.SectionPerformance, Commit: base},
+		"branch": {Screen: "Cover strip, idle 20 s", Group: "Time Profiler", Side: "branch", Section: proof.SectionPerformance, Result: "changed", Note: "CPU falls from 13 s to 0.2 s."},
+	} {
+		path := filepath.Join(traces, "cover-strip-idle-20-s-"+side+".json")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(data, &m); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		if err := proof.CheckShotMeta(m); err != nil {
+			t.Errorf("polaris proof add would refuse %s: %v", data, err)
+		}
+		if got := proof.ReadShotMeta(m); got != want {
+			t.Errorf("%s meta = %+v, want %+v", side, got, want)
+		}
+		if !strings.Contains(string(calls), "--meta-json "+path) {
+			t.Errorf("no proof add used %s", path)
+		}
+	}
+}
+
 // TestTestAndProfileContracts pins the tester and the profiler: the
 // tester writes behaviour tests that fail at the base, keeps the runners,
 // and runs heavier modes only when asked; the profiler measures base and
@@ -245,6 +363,10 @@ func TestTestAndProfileContracts(t *testing.T) {
 			"`SIM_EXCLUSIVE=1 sim.sh up`", "`polaris sim acquire --wait --exclusive`", "Build first, without a lease",
 			"release it (`sim.sh down`) the moment the samples are in",
 			`polaris job run --name bench-<metric> -- "$S/bench.sh"`, "polaris job wait bench-<metric>",
+			"**For each metric you measured with an Instruments template, capture one base/head pair** of the clearest screen",
+			"**Time Profiler, record the same duration on both sides**",
+			"after measuring, with the exclusive lease already released", "needs no simulator",
+			`"$S/instruments-shot.sh" <base>.trace`, `"$S/register-traces.sh" --screen`, "**A capture is optional proof.**",
 		},
 		"NOTICE.md": {
 			"`test`: `tdd` and `principle-test-behavior-not-implementation`", "`profile`: `benchmark-checklist`",

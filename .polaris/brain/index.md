@@ -45,6 +45,7 @@
 - [[codebase/drivers-stay-open-in-review]]
 - [[codebase/failed-target-auto-repair-for-requeued-orders]]
 - [[codebase/fixture-directories]]
+- [[codebase/instruments-capture-needs-screen-recording]]
 - [[codebase/ios-simulator-capacity]]
 - [[codebase/jobs-outlive-the-bash-call]]
 - [[codebase/linear-request-budget]]
