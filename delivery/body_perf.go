@@ -52,8 +52,30 @@ func finalMetrics(current []proof.ProofItem) []perfRow {
 
 // perfSection is one table of each metric's final number: Measure |
 // Before | After | Change | Result, with how it was measured in one small
-// line under it.
-func perfSection(in PRBodyInput, current []proof.ProofItem, texts map[string]string) string {
+// line under it, then the profiler's trace captures, folded.
+func perfSection(in PRBodyInput, current []proof.ProofItem, texts map[string]string, traces []*shot) string {
+	body := perfTable(in, current, texts)
+	if details := tracesDetails(in, traces); details != "" {
+		body += "\n" + details
+	}
+	return section("Performance", body)
+}
+
+// tracesDetails is the profiler's captures of a measuring tool, such as
+// the Instruments window on the base and on head, in a folded pairs table
+// sized for wide windows.
+func tracesDetails(in PRBodyInput, traces []*shot) string {
+	pairs, _ := shotTables(traces)
+	table, n := pairsTable(in, pairs, traceBox)
+	if n == 0 {
+		return ""
+	}
+	return "<details>\n<summary>Show the Instruments traces</summary>\n\n" + table + "\n\n</details>\n"
+}
+
+// perfTable is the metrics table and its footnote, or nothing without
+// metrics.
+func perfTable(in PRBodyInput, current []proof.ProofItem, texts map[string]string) string {
 	rows := finalMetrics(current)
 	if len(rows) == 0 {
 		return ""
@@ -82,7 +104,7 @@ func perfSection(in PRBodyInput, current []proof.ProofItem, texts map[string]str
 	if line := perfFootnote(in, rows); line != "" {
 		b.WriteString("\n<sub>" + line + "</sub>\n")
 	}
-	return section("Performance", b.String())
+	return b.String()
 }
 
 // perfValue is a rounded value with its unit: "484 ms", "12%".

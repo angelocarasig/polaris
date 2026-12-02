@@ -18,7 +18,8 @@ func TestImageSize(t *testing.T) {
 	}{
 		{"phone shot to 400 tall", 440, 956, ImageColumn, ImageHeight, 184, 400},
 		{"retina phone shot", 1179, 2556, ImageColumn, ImageHeight, 185, 400},
-		{"wide strip across two columns", 1092, 782, wideColumn, ImageHeight, 400, 286},
+		{"wide strip across two columns", 1092, 782, 2 * ImageColumn, ImageHeight, 400, 286},
+		{"Instruments window", 1600, 1000, TraceColumn, TraceHeight, 360, 225},
 		{"square in a phone column", 800, 800, ImageColumn, ImageHeight, 200, 200},
 		{"unknown size", 0, 0, ImageColumn, ImageHeight, 0, 0},
 	}
@@ -32,6 +33,22 @@ func TestImageSize(t *testing.T) {
 	}
 	if got := img(Media{URL: "u"}, "a", ImageColumn, ImageHeight); got != `<img src="u" alt="a" width="200">` {
 		t.Errorf("img of unknown size = %s", got)
+	}
+	// A pair's images take one height: the lower each fits the box at.
+	for _, tt := range []struct {
+		name  string
+		media []Media
+		want  int
+	}{
+		{"same shape", []Media{{Width: 1600, Height: 1000}, {Width: 1600, Height: 1000}}, 225},
+		{"a taller window", []Media{{Width: 1600, Height: 1000}, {Width: 1600, Height: 1200}}, 225},
+		{"a narrower window", []Media{{Width: 1200, Height: 1000}, {Width: 1600, Height: 1000}}, 225},
+		{"one unknown", []Media{{}, {Width: 1600, Height: 800}}, 180},
+		{"none known", []Media{{}, {}}, TraceHeight},
+	} {
+		if got := rowHeight(traceBox, tt.media...); got != tt.want {
+			t.Errorf("rowHeight %s = %d, want %d", tt.name, got, tt.want)
+		}
 	}
 }
 
@@ -144,28 +161,133 @@ func TestMetricLabel(t *testing.T) {
 }
 
 // TestScreenshotsWithoutMetadata shows shots registered without row
-// fields on rows of their own, in plain words, with the caption as the
-// result's note; a wide shot with no main counterpart spans both image
-// columns.
+// fields, when no shot has them, on rows of their own, in plain words,
+// with the caption as the result's note.
 func TestScreenshotsWithoutMetadata(t *testing.T) {
+	items := []proof.ProofItem{
+		{ID: "x1", Kind: proof.KindScreenshot, Title: "reader.main.page-failed", Caption: "The retry button shows.", File: "x1.png", SHA: shaPilot, Stage: "pilot", CreatedAt: bodyT0},
+		{ID: "x2", Kind: proof.KindScreenshot, Title: "Long strip, joined", File: "x2.png", SHA: shaPilot, Stage: "pilot", CreatedAt: bodyT0},
+	}
+	media := map[string]Media{
+		"x1.png": {URL: "https://example.com/x1", Width: 440, Height: 956},
+		"x2.png": {URL: "https://example.com/x2", Width: 1092, Height: 782},
+	}
+	body, err := RenderPRBody(PRBodyInput{Manifest: proof.Manifest{Items: items}, Media: media})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`<tr><td>Page failed</td><td><img src="https://example.com/x1" alt="The retry button shows." width="184" height="400"></td><td>The retry button shows.</td></tr>`,
+		`<tr><td>Long strip, joined</td><td><img src="https://example.com/x2" alt="Long strip, joined on the branch" width="200" height="143"></td><td></td></tr>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body lacks %s", want)
+		}
+	}
+}
+
+// TestWideBranchShotSpansBothColumns gives a wide branch shot with no main
+// counterpart both image columns.
+func TestWideBranchShotSpansBothColumns(t *testing.T) {
 	in := ale1Input(t)
-	in.Manifest.Items = append(in.Manifest.Items,
-		proof.ProofItem{ID: "x1", Kind: proof.KindScreenshot, Title: "reader.main.page-failed", Caption: "The retry button shows.", File: "x1.png", SHA: shaPilot, Stage: "pilot", CreatedAt: bodyT0.Add(time.Hour)},
-		proof.ProofItem{ID: "x2", Kind: proof.KindScreenshot, Title: "Long strip, joined", File: "x2.png", SHA: shaPilot, Stage: "pilot", CreatedAt: bodyT0.Add(time.Hour)},
-	)
-	in.Media["x1.png"] = Media{URL: "https://example.com/x1", Width: 440, Height: 956}
+	in.Manifest.Items = append(in.Manifest.Items, proof.ProofItem{ID: "x2", Kind: proof.KindScreenshot, Title: "strip-joined", File: "x2.png",
+		SHA: shaPilot, Stage: "pilot", CreatedAt: bodyT0.Add(time.Hour), Meta: meta(t, `{"screen":"Long strip, joined","group":"Reader","side":"branch"}`)})
 	in.Media["x2.png"] = Media{URL: "https://example.com/x2", Width: 1092, Height: 782}
 	body, err := RenderPRBody(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{
-		`<tr><td colspan="4"><b>Other screens</b></td></tr>`,
-		`<tr><td>Page failed</td><td></td><td><img src="https://example.com/x1" alt="The retry button shows." width="184" height="400"></td><td>The retry button shows.</td></tr>`,
-		`<tr><td>Long strip, joined</td><td colspan="2" align="center"><img src="https://example.com/x2" alt="Long strip, joined on the branch" width="400" height="286"></td><td></td></tr>`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("body lacks %s", want)
+	want := `<tr><td>Long strip, joined</td><td colspan="2" align="center"><img src="https://example.com/x2" alt="Long strip, joined on the branch" width="400" height="286"></td><td></td></tr>`
+	if !strings.Contains(body, want) {
+		t.Errorf("body lacks %s", want)
+	}
+}
+
+// TestPerformanceTraces puts a profiler's Instruments pair in the
+// Performance section, never in Screenshots, sized two across at one
+// height, and shows the section for the pair alone when no metric was
+// registered.
+func TestPerformanceTraces(t *testing.T) {
+	traces := func(branchW, branchH int) PRBodyInput {
+		items := []proof.ProofItem{
+			{ID: "t1", Kind: proof.KindScreenshot, Title: "hero-main", File: "t1.png", SHA: shaHead, Stage: "profile", CreatedAt: bodyT0,
+				Meta: meta(t, `{"screen":"Cover strip, idle 20 s","group":"Time Profiler","side":"main","section":"performance","commit":"`+shaBase+`"}`)},
+			{ID: "t2", Kind: proof.KindScreenshot, Title: "hero-branch", File: "t2.png", SHA: shaHead, Stage: "profile", CreatedAt: bodyT0,
+				Meta: meta(t, `{"screen":"Cover strip, idle 20 s","group":"Time Profiler","side":"branch","section":"performance","result":"changed","note":"CPU falls from 13 s to 0.2 s of the 20 s."}`)},
+		}
+		return PRBodyInput{Manifest: proof.Manifest{Items: items}, Repo: ale1Repo, PRNumber: ale1PR, BaseSHA: shaBase,
+			Commits: map[string]Commit{shaBase: {SHA: shaBase}, shaHead: {SHA: shaHead, InPR: true}},
+			Media: map[string]Media{"t1.png": {URL: "https://example.com/t1", Width: 1600, Height: 1000},
+				"t2.png": {URL: "https://example.com/t2", Width: branchW, Height: branchH}}}
+	}
+	body, err := RenderPRBody(traces(1600, 1000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(body, "## Screenshots") {
+		t.Errorf("a performance pair reached Screenshots:\n%s", body)
+	}
+	want := "## Performance\n\n<details>\n<summary>Show the Instruments traces</summary>\n\n<table>\n" +
+		`<tr><th>Screen</th><th width="360">Main (<a href="https://github.com/aletheia-ios/aletheia/commit/` + shaBase + `"><code>65f2c6d</code></a>)</th>` +
+		`<th width="360">Branch (<a href="https://github.com/aletheia-ios/aletheia/pull/1/commits/` + shaHead + `"><code>c2d1d9d</code></a>)</th><th>Result</th></tr>` + "\n" +
+		`<tr><td colspan="4"><b>Time Profiler</b></td></tr>` + "\n" +
+		`<tr><td>Cover strip, idle 20 s</td><td><img src="https://example.com/t1" alt="Cover strip, idle 20 s on main" width="360" height="225"></td>` +
+		`<td><img src="https://example.com/t2" alt="Cover strip, idle 20 s on the branch" width="360" height="225"></td>` +
+		`<td><img src="https://img.shields.io/badge/Changed-cf222e" alt="Changed"><br><br>CPU falls from 13 s to 0.2 s of the 20 s.</td></tr>` + "\n" +
+		"</table>\n\n</details>\n\n"
+	if !strings.Contains(body, want) {
+		t.Errorf("Performance section:\n%s\nwant it to hold:\n%s", body, want)
+	}
+	// A taller branch window is shrunk to the main one's height.
+	body, err = RenderPRBody(traces(1600, 1400))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, `alt="Cover strip, idle 20 s on the branch" width="257" height="225"`) {
+		t.Errorf("the pair's images differ in height:\n%s", body)
+	}
+}
+
+// TestScreenshotsShowOnlyTheLatestRun is ALE-4: a pilot run at the head
+// commit registered loose shots, a later pilot at the same commit
+// registered them again with row meta, and a tutor's loose shots sat
+// beside them. Only the latest pilot's shots are shown and uploaded; the
+// loose ones would each have taken a row of their own.
+func TestScreenshotsShowOnlyTheLatestRun(t *testing.T) {
+	in := ale1Input(t)
+	// Pilots are agents of the drive stage, not stages: nothing records
+	// when the last one started.
+	in.StageStarts = nil
+	for i := range in.Manifest.Items {
+		if in.Manifest.Items[i].Stage == "pilot" {
+			in.Manifest.Items[i].AgentID = "pilot-4"
+		}
+	}
+	at := bodyT0.Add(-time.Hour)
+	legacy := []proof.ProofItem{
+		{ID: "old1", Kind: proof.KindScreenshot, Title: "Branch: Home top", File: "old1.png", SHA: shaPilot, Stage: "pilot", AgentID: "pilot-3", CreatedAt: at},
+		{ID: "old2", Kind: proof.KindScreenshot, Title: "Main: Library", File: "old2.png", SHA: shaPilot, Stage: "pilot", AgentID: "pilot-3", CreatedAt: at},
+		{ID: "tut1", Kind: proof.KindScreenshot, Title: "Wall after 10 s", File: "tut1.png", SHA: shaPilot, Stage: "tutor", AgentID: "teacher-1", CreatedAt: at},
+	}
+	in.Manifest.Items = append(legacy, in.Manifest.Items...)
+	for _, item := range legacy {
+		in.Media[item.File] = Media{URL: "https://example.com/" + item.ID, Width: 440, Height: 956}
+	}
+	body, err := RenderPRBody(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{"example.com", "Other screens", "Home top"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("body shows an earlier run's shots (%q)", gone)
+		}
+	}
+	if !strings.Contains(body, "Show 15 screenshots") {
+		t.Errorf("body lost the latest run's screenshots")
+	}
+	for _, f := range MediaFiles(in.Manifest, in.StageStarts) {
+		if strings.HasPrefix(f.File, "old") || strings.HasPrefix(f.File, "tut") {
+			t.Errorf("MediaFiles uploads %s, an earlier run's shot", f.File)
 		}
 	}
 }

@@ -41,7 +41,8 @@ const (
 
 // ale1Proof builds proof shaped like ALE-1's: a demo, screenshot pairs in
 // two groups, a long-strip sequence, unit, UI and in-app tests, two perf
-// metrics, a docs note and a quality note, plus an interim round each
+// metrics with an Instruments pair, a docs note and a quality note, plus
+// an interim round each
 // later run superseded.
 type ale1Proof struct {
 	t     *testing.T
@@ -122,6 +123,15 @@ func ale1Input(t *testing.T) PRBodyInput {
 		Meta: meta(t, `{"base_sha":"`+shaBase+`","statistic":"Slowest 5% of frames (p95)","regressions":1,"metrics":[`+
 			`{"name":"Reader Scroll p95 (ms, lower is better)","unit":"ms","better":"lower","runs":7,"threshold_pct":10,"base":532.8499999999999,"head":533.1,"base_iqr":[532.6,533.2],"head_iqr":[532.8,533.4],"base_range":[531,535],"head_range":[531,536],"change_pct":0.05,"verdict":"no measurable difference"},`+
 			`{"name":"Reader First Page p95 (ms, lower is better)","unit":"ms","better":"lower","runs":7,"threshold_pct":10,"base":484.2,"head":536.4,"base_iqr":[461.3,518.4],"head_iqr":[497.1,551.2],"base_range":[450,530],"head_range":[480,560],"change_pct":10.78,"verdict":"regressed"}]}`)}, nil)
+
+	// The profiler's Instruments windows for one screen, base and head.
+	p.add(proof.ProofItem{Kind: proof.KindScreenshot, Title: "trace-scroll-main", Caption: "Time Profiler on main: steady CPU while scrolling",
+		File: fmt.Sprintf("p-%02d.png", p.n+1), SHA: shaHead, Stage: "profile",
+		Meta: meta(t, `{"screen":"Reader scroll, 20 s","group":"Time Profiler","side":"main","section":"performance","commit":"`+shaBase+`"}`)},
+		&Media{Width: 1600, Height: 1000})
+	p.add(proof.ProofItem{Kind: proof.KindScreenshot, Title: "trace-scroll-branch", File: fmt.Sprintf("p-%02d.png", p.n+1), SHA: shaHead, Stage: "profile",
+		Meta: meta(t, `{"screen":"Reader scroll, 20 s","group":"Time Profiler","side":"branch","section":"performance","result":"identical","note":"The same CPU shape, with image decoding on top on both."}`)},
+		&Media{Width: 1600, Height: 1000})
 
 	p.add(proof.ProofItem{Kind: proof.KindDocs, Title: "No docs impact", SHA: shaHead, Meta: meta(t, `{"files":[]}`)}, nil)
 	docsID := p.items[len(p.items)-1].ID
@@ -213,6 +223,8 @@ func TestRenderPRBodyFollowsTheApprovedShape(t *testing.T) {
 		"**Reader first page is flagged as slower, but it's probably noise**",
 		"**What to do**",
 		"- It measured 11% slower than main - 533 ms against baseline.",
+		"</sub>\n\n<details>\n<summary>Show the Instruments traces</summary>\n\n<table>\n",
+		`<img src="` + assetBase + `00000025-0000-4000-8000-000000000025" alt="Time Profiler on main: steady CPU while scrolling" width="360" height="225">`,
 	} {
 		if !strings.Contains(body, needle) {
 			t.Errorf("body lacks %q", needle)
@@ -342,7 +354,7 @@ func TestMediaFilesAreTheCurrentOnes(t *testing.T) {
 			t.Fatalf("MediaFiles lists the superseded demo: %v", files)
 		}
 	}
-	if got, want := len(files), 1+10+5; got != want {
+	if got, want := len(files), 1+10+5+2; got != want {
 		t.Fatalf("MediaFiles = %d files, want %d", got, want)
 	}
 }

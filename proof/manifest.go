@@ -85,7 +85,7 @@ type Manifest struct {
 //
 // Meta schemas read by the UI and the PR body:
 //   - screenshot: ShotMeta, {screen, group, side | step, result, note,
-//     commit}, all optional together
+//     commit, section}, all optional together
 //   - tests: {passed, failed, skipped, duration_s, coverage_pct,
 //     coverage_delta_pct?, failures: [{name, message, file, line}]}, and
 //     TestsRow, {group, name, check, note}

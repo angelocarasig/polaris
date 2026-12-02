@@ -37,6 +37,11 @@ func TestCheckShotMeta(t *testing.T) {
 		{"long note", `{"screen":"Loading","side":"branch","note":"` + strings.Repeat("x", MaxShotNote+1) + `"}`, "one short sentence"},
 		{"short commit", `{"screen":"Loading","side":"main","commit":"65f2"}`, "not a commit SHA"},
 		{"screen not text", `{"screen":3,"side":"main"}`, "not a string"},
+		{"performance pair", `{"screen":"Cover strip, idle 20 s","group":"Time Profiler","side":"branch","section":"performance","result":"changed","note":"CPU drops to thin ticks."}`, ""},
+		{"performance step", `{"screen":"Cover strip","step":1,"section":"performance"}`, "has no side"},
+		{"unknown section", `{"screen":"Loading","side":"main","section":"perf"}`, `section "perf" is not "performance"`},
+		{"section not text", `{"screen":"Loading","side":"main","section":true}`, "section is not a string"},
+		{"section alone", `{"section":"performance"}`, "no screen"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

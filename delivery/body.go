@@ -90,13 +90,14 @@ const defaultPRBodyTemplate = "{{.Summary}}{{.Ticket}}{{.Demo}}{{.Screenshots}}{
 func RenderPRBody(in PRBodyInput) (string, error) {
 	current := currentItems(in.Manifest.Items, in.StageStarts)
 	texts := noteTexts(in.Texts)
+	screens, traces := bodyShots(in, current)
 	sections := PRBodySections{
 		Summary:     summarySection(in),
 		Ticket:      ticketSection(in),
 		Demo:        demoSection(in, current),
-		Screenshots: screenshotsSection(in, current),
+		Screenshots: screenshotsSection(in, screens),
 		Tests:       testsSection(in, current),
-		Perf:        perfSection(in, current, texts),
+		Perf:        perfSection(in, current, texts, traces),
 	}
 	notes := shownNotes(current, texts)
 
@@ -161,18 +162,17 @@ type MediaFile struct {
 }
 
 // MediaFiles lists the current proof media the body can show: the newest
-// demo video, then every screenshot, in manifest order. Only files named as
-// the manifest names them are listed; see attachable.
+// demo video, then every screenshot it shows (see shownScreenshots), in
+// manifest order. Only files named as the manifest names them are listed;
+// see attachable.
 func MediaFiles(manifest proof.Manifest, starts proof.StageStarts) []MediaFile {
 	current := currentItems(manifest.Items, starts)
 	var out []MediaFile
 	if video, ok := demoVideo(current); ok {
 		out = append(out, MediaFile{File: video.File, Title: video.Title})
 	}
-	for _, shot := range ofKind(current, proof.KindScreenshot) {
-		if attachable(shot.File) {
-			out = append(out, MediaFile{File: shot.File, Title: shot.Title})
-		}
+	for _, shot := range shownScreenshots(current) {
+		out = append(out, MediaFile{File: shot.File, Title: shot.Title})
 	}
 	return out
 }

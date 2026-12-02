@@ -30,6 +30,11 @@ const (
 // ShotResults lists every screenshot result.
 var ShotResults = []string{ResultIdentical, ResultMinorDifference, ResultExistingBug, ResultWorks, ResultChanged, ResultBroken}
 
+// SectionPerformance puts a screenshot in the PR body's Performance
+// section, as a profiler's capture of a measuring tool such as Instruments.
+// A shot with no section is in the Screenshots section.
+const SectionPerformance = "performance"
+
 // Test groups, each a section of the PR body's tests table.
 const (
 	TestGroupUnit = "unit"
@@ -64,19 +69,22 @@ const (
 // sequence its own table. Result and Note are the row's verdict; one shot of
 // the row carries them. Commit is the commit the shot's build was made
 // from, when that is not the commit the item was registered at: a main
-// shot's base commit.
+// shot's base commit. Section is SectionPerformance for a pair the
+// Performance section shows, such as Instruments on the base and on head,
+// and empty for the Screenshots section.
 type ShotMeta struct {
-	Screen string `json:"screen"`
-	Group  string `json:"group"`
-	Side   string `json:"side"`
-	Step   int    `json:"step"`
-	Result string `json:"result"`
-	Note   string `json:"note"`
-	Commit string `json:"commit"`
+	Screen  string `json:"screen"`
+	Group   string `json:"group"`
+	Side    string `json:"side"`
+	Step    int    `json:"step"`
+	Result  string `json:"result"`
+	Note    string `json:"note"`
+	Commit  string `json:"commit"`
+	Section string `json:"section"`
 }
 
 // shotKeys are the meta keys ShotMeta reads.
-var shotKeys = []string{"screen", "group", "side", "step", "result", "note", "commit"}
+var shotKeys = []string{"screen", "group", "side", "step", "result", "note", "commit", "section"}
 
 // HasShotMeta reports whether meta sets any screenshot field.
 func HasShotMeta(meta map[string]any) bool {
@@ -97,7 +105,8 @@ func ReadShotMeta(meta map[string]any) ShotMeta {
 		Side:   metaText(meta, "side"),
 		Result: metaText(meta, "result"),
 		Note:   metaText(meta, "note"),
-		Commit: metaText(meta, "commit"),
+		Commit:  metaText(meta, "commit"),
+		Section: metaText(meta, "section"),
 	}
 	if step, ok := meta["step"].(float64); ok && step == math.Trunc(step) {
 		shot.Step = int(step)
@@ -114,7 +123,7 @@ func CheckShotMeta(meta map[string]any) error {
 	if !HasShotMeta(meta) {
 		return nil
 	}
-	for _, key := range []string{"screen", "group", "side", "result", "note", "commit"} {
+	for _, key := range []string{"screen", "group", "side", "result", "note", "commit", "section"} {
 		if v, ok := meta[key]; ok {
 			if _, isString := v.(string); !isString {
 				return fmt.Errorf("screenshot meta %s is not a string", key)
@@ -141,6 +150,15 @@ func CheckShotMeta(meta map[string]any) error {
 	}
 	if shot.Side == "" && shot.Step == 0 {
 		return errors.New(`screenshot meta has neither side nor step: give "side" ("main" or "branch") for one side of a pair, or "step" for a frame of a sequence`)
+	}
+	switch shot.Section {
+	case "":
+	case SectionPerformance:
+		if shot.Side == "" {
+			return fmt.Errorf(`screenshot meta section %q has no side: a performance shot is one side of a pair, "main" or "branch"`, shot.Section)
+		}
+	default:
+		return fmt.Errorf("screenshot meta section %q is not %q: leave it out for the Screenshots section", shot.Section, SectionPerformance)
 	}
 	if shot.Result != "" && !slices.Contains(ShotResults, shot.Result) {
 		return fmt.Errorf("screenshot meta result %q is not one of %s", shot.Result, strings.Join(ShotResults, ", "))

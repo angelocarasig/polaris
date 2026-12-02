@@ -66,6 +66,17 @@ https://github.com/user-attachments/assets/00000003-0000-4000-8000-000000000003
 
 <sub>Slowest 5% of frames (p95), 7 runs each, `main` [`65f2c6d`](https://github.com/aletheia-ios/aletheia/commit/65f2c6d1b29192673d8070a1b096c1503351b583) vs this branch [`c2d1d9d`](https://github.com/aletheia-ios/aletheia/pull/1/commits/c2d1d9d9e7b93a7b52983631f82ce39d1e43e72d). A change under 10% counts as no change. Middle-half spread: scroll 533 to 533 ms before and after; first page 461 to 518 ms before, 497 to 551 ms after.</sub>
 
+<details>
+<summary>Show the Instruments traces</summary>
+
+<table>
+<tr><th>Screen</th><th width="360">Main (<a href="https://github.com/aletheia-ios/aletheia/commit/65f2c6d1b29192673d8070a1b096c1503351b583"><code>65f2c6d</code></a>)</th><th width="360">Branch (<a href="https://github.com/aletheia-ios/aletheia/pull/1/commits/c2d1d9d9e7b93a7b52983631f82ce39d1e43e72d"><code>c2d1d9d</code></a>)</th><th>Result</th></tr>
+<tr><td colspan="4"><b>Time Profiler</b></td></tr>
+<tr><td>Reader scroll, 20 s</td><td><img src="https://github.com/user-attachments/assets/00000025-0000-4000-8000-000000000025" alt="Time Profiler on main: steady CPU while scrolling" width="360" height="225"></td><td><img src="https://github.com/user-attachments/assets/00000026-0000-4000-8000-000000000026" alt="Reader scroll, 20 s on the branch" width="360" height="225"></td><td><img src="https://img.shields.io/badge/Identical-2ea043" alt="Identical"><br><br>The same CPU shape, with image decoding on top on both.</td></tr>
+</table>
+
+</details>
+
 ## Docs
 
 The README only describes the reader from a user's view, which hasn't changed, and no other docs or comments name the moved code.
