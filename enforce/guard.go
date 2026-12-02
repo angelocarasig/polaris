@@ -20,6 +20,7 @@ const (
 	RuleGitWorktree = "git-worktree"
 	RuleSimulator   = "simulator"
 	RuleSleepPoll   = "sleep-poll"
+	RuleGitForceAdd = "git-force-add"
 )
 
 // sourceWriterRoles are the agent roles that write source files. Every
@@ -195,6 +196,12 @@ func (h Hook) checkBash(who caller, command string, leases func() ([]state.SimLe
 		}
 	}
 	for _, cmd := range parsed.commands {
+		if gitForceAdd(cmd.argv()) {
+			return &denial{RuleGitForceAdd, "git add --force", "git add --force refused: the project's .gitignore keeps those files out " +
+				"on purpose, so they never belong in a commit. Leave an ignored file uncommitted: Polaris keeps what it needs elsewhere " +
+				"(a pilot's flows in `polaris proof config --json`'s flows_dir when flows_tracked is false). " +
+				"Run `git check-ignore -v <path>` to see which rule ignores it."}
+		}
 		if sub := gitWorktreeChange(cmd.argv()); sub != "" {
 			return &denial{RuleGitWorktree, "git worktree " + sub, "git worktree " + sub + " refused: Polaris owns worktrees, " +
 				"and one it does not make is never cleaned up, leased a simulator or shown. Work in your own checkout ($POLARIS_WORKTREE). " +
@@ -522,6 +529,35 @@ func gitWorktreeChange(args []string) string {
 		return ""
 	}
 	return ""
+}
+
+// gitForceAdd reports whether args are a `git add` that forces in files the
+// project's .gitignore keeps out (-f, --force, or -f among short flags).
+func gitForceAdd(args []string) bool {
+	if len(args) < 2 || args[0] != "git" {
+		return false
+	}
+	i := 1
+	for i < len(args) && strings.HasPrefix(args[i], "-") {
+		if gitGlobalValueFlags[args[i]] {
+			i++
+		}
+		i++
+	}
+	if i >= len(args) || args[i] != "add" {
+		return false
+	}
+	for _, a := range args[i+1:] {
+		switch {
+		case a == "--":
+			return false
+		case a == "--force":
+			return true
+		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "f"):
+			return true
+		}
+	}
+	return false
 }
 
 var udidPattern = regexp.MustCompile(`[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}`)

@@ -278,6 +278,44 @@ func TestScratchHoldsHelperScripts(t *testing.T) {
 
 // TestGitWorktreeChangesAreRefused refuses making, moving or removing a
 // worktree to every session, and lets git worktree list through.
+// TestGitForceAddIsRefused refuses forcing an ignored file into a commit,
+// as pilot-2 did with ALE-4's flow, and leaves plain adds alone.
+func TestGitForceAddIsRefused(t *testing.T) {
+	tests := []struct {
+		command string
+		deny    bool
+	}{
+		{"git add -f .polaris/proof/flows/source-home-cover-wall.txt && git commit -qm 'test: add the flow'", true},
+		{"git add --force x.txt", true},
+		{"git -C /repo add -Af .", true},
+		{"git add -fv x", true},
+		{"git add .polaris/proof/flows/x.txt", false},
+		{"git add -A", false},
+		{"git add -p", false},
+		{"git add -- -f", false},
+		{"git commit -m 'fix: x' -f", false},
+		{`echo "git add -f x"`, false},
+	}
+	sessions := map[string]func(string) string{
+		"pilot":   agentEnv("pilot-2", "pilot"),
+		"student": agentEnv("student-1", "student"),
+		"driver":  envOf("POLARIS_ORDER_ID=42", "POLARIS_ROLE=driver", "POLARIS_TASK_KEY=drive"),
+	}
+	for _, tt := range tests {
+		for name, env := range sessions {
+			t.Run(name+"/"+tt.command, func(t *testing.T) {
+				reason := preDeny(t, Hook{Getenv: env}, bashInput(t, tt.command))
+				if tt.deny != (reason != "") {
+					t.Fatalf("reason = %q, want deny %v", reason, tt.deny)
+				}
+				if tt.deny && !strings.Contains(reason, "git check-ignore -v") {
+					t.Fatalf("reason = %q, want it to say how to see the rule", reason)
+				}
+			})
+		}
+	}
+}
+
 func TestSleepPollingLoopsAreRefused(t *testing.T) {
 	tests := []struct {
 		command string
