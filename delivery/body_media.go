@@ -347,10 +347,14 @@ var shotBadges = map[string][2]string{
 }
 
 // resultCell is a badge, then the note under it, its commit SHAs linked.
+// An Identical result is the badge alone: there is nothing to explain.
 func (in PRBodyInput) resultCell(result, note string) string {
 	var parts []string
 	if b, ok := shotBadges[result]; ok {
 		parts = append(parts, badge(b[0], b[1], b[0]))
+	}
+	if result == proof.ResultIdentical {
+		return strings.Join(parts, "")
 	}
 	if note = in.cellText(note); note != "" {
 		parts = append(parts, note)
