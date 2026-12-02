@@ -1,13 +1,14 @@
 #!/bin/sh
 # register-traces.sh --screen <screen> --main <main.png> --branch <branch.png> [--group <instrument>]
-#                    [--result <result>] [--note <one sentence>] [--main-commit <sha>]
+#                    [--result <result>] [--note <one sentence>] [--main-commit <sha>] [--branch-commit <sha>]
 #
 # Registers one pair of Instruments captures (instruments-shot.sh) as screenshot proof for the PR body's Performance
-# section: the same screen's trace at the base commit (--main) and at head (--branch), side by side in a folded
+# section: the same screen's trace at the base commit (--main) and at head (--branch), one under the other in a folded
 # "Show the Instruments traces" table. --screen names the row in plain words ("Cover strip, idle 20 s"), --group the
 # instrument template the rows sit under (default "Instruments"), and --result and --note the row's verdict: result is
 # identical, minor-difference, existing-bug, works, changed or broken, and note one short sentence on what differs.
-# --main-commit is the commit the base trace was recorded at, by default the order's base.
+# --main-commit is the commit the base trace was recorded at, by default the order's base; --branch-commit the commit
+# the branch trace was recorded at, by default the worktree's HEAD. The PR links each capture to its commit.
 #
 # Checks every argument first and registers nothing when one is wrong. The meta files go to
 # <state_dir>/profile/<order>/<holder>/traces/.
@@ -21,8 +22,8 @@ die() {
 	exit 1
 }
 
-usage="usage: register-traces.sh --screen <screen> --main <main.png> --branch <branch.png> [--group <instrument>] [--result <result>] [--note <one sentence>] [--main-commit <sha>]"
-screen="" main="" branch="" group="Instruments" result="" note="" commit=""
+usage="usage: register-traces.sh --screen <screen> --main <main.png> --branch <branch.png> [--group <instrument>] [--result <result>] [--note <one sentence>] [--main-commit <sha>] [--branch-commit <sha>]"
+screen="" main="" branch="" group="Instruments" result="" note="" commit="" branch_commit=""
 while [ $# -gt 0 ]; do
 	[ $# -ge 2 ] || die "$usage"
 	case "$1" in
@@ -33,6 +34,7 @@ while [ $# -gt 0 ]; do
 	--result) result=$2 ;;
 	--note) note=$2 ;;
 	--main-commit) commit=$2 ;;
+	--branch-commit) branch_commit=$2 ;;
 	*) die "$usage" ;;
 	esac
 	shift 2
@@ -53,6 +55,10 @@ esac
 case "$commit" in
 "") ;;
 *[!0-9a-f]*) die "--main-commit \"$commit\" is not a commit SHA" ;;
+esac
+case "$branch_commit" in
+"") ;;
+*[!0-9a-f]*) die "--branch-commit \"$branch_commit\" is not a commit SHA" ;;
 esac
 
 command -v jq >/dev/null 2>&1 || die "jq not found on PATH"
@@ -88,7 +94,7 @@ meta() {
 }
 
 main_meta=$(meta main "" "" "$commit")
-branch_meta=$(meta branch "$result" "$note" "")
+branch_meta=$(meta branch "$result" "$note" "$branch_commit")
 "$POLARIS_BIN" proof add "$main" --kind screenshot --title "$group: $screen on main" \
 	--caption "$group on main: $screen" --meta-json "$main_meta"
 "$POLARIS_BIN" proof add "$branch" --kind screenshot --title "$group: $screen on the branch" \

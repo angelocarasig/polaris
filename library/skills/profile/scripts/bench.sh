@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bench.sh --name <metric> --unit <unit> --better lower|higher --threshold <pct> [--label <plain name>]
+# bench.sh --name <metric> --label <plain name> --unit <unit> --better lower|higher --threshold <pct>
 #          [--statistic <what each number is>] [--runs <n>] [--base <sha>] [--setup <command>] -- <command>
 # bench.sh --path
 #
@@ -57,7 +57,7 @@ if [ "${1:-}" = --path ]; then
 	exit 0
 fi
 
-usage="usage: bench.sh --name <metric> --unit <unit> --better lower|higher --threshold <pct> [--label <plain name>] [--statistic <what each number is>] [--runs <n>] [--base <sha>] [--setup <command>] -- <command>"
+usage="usage: bench.sh --name <metric> --label <plain name> --unit <unit> --better lower|higher --threshold <pct> [--statistic <what each number is>] [--runs <n>] [--base <sha>] [--setup <command>] -- <command>"
 name="" unit="" better="" threshold="" runs=7 base="" setup="" label="" statistic=""
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -83,6 +83,8 @@ done
 command=$*
 [ -n "$name" ] && [ -n "$unit" ] && [ -n "$command" ] || die "$usage"
 [[ $name =~ [A-Za-z0-9] ]] || die "--name \"$name\" has no letters or digits to name the metric by"
+[[ $label =~ [A-Za-z] ]] ||
+	die "no --label: name the metric in plain words, as the PR body's performance table shows it, such as \"Reader first page\""
 case "$better" in
 lower | higher) ;;
 *) die "--better is \"$better\": want lower or higher" ;;

@@ -56,7 +56,7 @@ func runBench(t *testing.T, f fakePolaris, repo string, args ...string) (string,
 func TestBenchMeasuresBaseAndHeadAlike(t *testing.T) {
 	f := newFakePolaris(t, false)
 	repo, base := benchRepo(t)
-	args := []string{"--name", "value", "--unit", "ms", "--better", "lower", "--threshold", "5", "--runs", "5", "--base", base,
+	args := []string{"--name", "value", "--label", "Value", "--unit", "ms", "--better", "lower", "--threshold", "5", "--runs", "5", "--base", base,
 		"--setup", "printf built > built.txt", "--", "test -f built.txt && cat value.txt"}
 	if _, stderr, err := runBench(t, f, repo, args...); err != nil {
 		t.Fatalf("bench.sh: %v\n%s", err, stderr)
@@ -148,7 +148,7 @@ func TestBenchFlagsSamplesUnderLoad(t *testing.T) {
 		flagged bool
 	}{{"19.40", true}, {"2.10", false}} {
 		writeFile(t, loadFile, tt.load)
-		_, stderr, err := runBench(t, f, repo, "--name", "value", "--unit", "ms", "--better", "lower", "--threshold", "5",
+		_, stderr, err := runBench(t, f, repo, "--name", "value", "--label", "Value", "--unit", "ms", "--better", "lower", "--threshold", "5",
 			"--runs", "5", "--base", base, "--", "cat value.txt")
 		if err != nil {
 			t.Fatalf("bench.sh at load %s: %v\n%s", tt.load, err, stderr)
@@ -189,20 +189,22 @@ func TestBenchFlagsSamplesUnderLoad(t *testing.T) {
 	}
 }
 
-// TestBenchRefusals stops on a run that errors or prints no number, and
-// on too few runs, naming which.
+// TestBenchRefusals stops on a run that errors or prints no number, on
+// too few runs, and on a metric with no plain label (profiler-5's on
+// ALE-4 read "Idle cpu home rebase" in the PR), naming which.
 func TestBenchRefusals(t *testing.T) {
 	f := newFakePolaris(t, false)
 	repo, base := benchRepo(t)
 	for _, tt := range []struct {
-		name, metric, runs, command, want string
+		name, metric, label, runs, command, want string
 	}{
-		{"errors at head", "v", "5", `grep -q 100 value.txt && echo 1`, "run 1 at head failed"},
-		{"no number", "v", "5", `echo fast`, "not a number"},
-		{"too few runs", "v", "3", `cat value.txt`, "at least 5"},
-		{"nameless metric", "--- !", "5", `cat value.txt`, "letters or digits"},
+		{"errors at head", "v", "V", "5", `grep -q 100 value.txt && echo 1`, "run 1 at head failed"},
+		{"no number", "v", "V", "5", `echo fast`, "not a number"},
+		{"too few runs", "v", "V", "3", `cat value.txt`, "at least 5"},
+		{"nameless metric", "--- !", "V", "5", `cat value.txt`, "letters or digits"},
+		{"no label", "idle-cpu-home-rebase", "", "5", `cat value.txt`, "no --label"},
 	} {
-		_, stderr, err := runBench(t, f, repo, "--name", tt.metric, "--unit", "ms", "--better", "lower", "--threshold", "5",
+		_, stderr, err := runBench(t, f, repo, "--name", tt.metric, "--label", tt.label, "--unit", "ms", "--better", "lower", "--threshold", "5",
 			"--runs", tt.runs, "--base", base, "--", tt.command)
 		if err == nil || !strings.Contains(stderr, tt.want) {
 			t.Errorf("%s: %v, %q; want a refusal saying %q", tt.name, err, stderr, tt.want)
@@ -273,6 +275,9 @@ func TestRegisterTracesRegistersAPerformancePair(t *testing.T) {
 		return stderr.String(), err
 	}
 	base := "65f2c6d1b29192673d8070a1b096c1503351b583"
+	// The branch trace was recorded at an earlier head than the one the
+	// pair is registered at, as ALE-4's was.
+	earlier := "1b15f551fdd9b572a795aa0339ff6d5cd35e753d"
 	for _, tt := range []struct {
 		name string
 		args []string
@@ -283,6 +288,7 @@ func TestRegisterTracesRegistersAPerformancePair(t *testing.T) {
 		{"missing capture", []string{"--screen", "Cover strip", "--main", mainShot, "--branch", filepath.Join(dir, "gone.png")}, "gone.png not found"},
 		{"bad result", []string{"--screen", "Cover strip", "--main", mainShot, "--branch", branchShot, "--result", "faster"}, `result "faster"`},
 		{"bad commit", []string{"--screen", "Cover strip", "--main", mainShot, "--branch", branchShot, "--main-commit", "HEAD~1"}, "not a commit SHA"},
+		{"bad branch commit", []string{"--screen", "Cover strip", "--main", mainShot, "--branch", branchShot, "--branch-commit", "HEAD"}, "--branch-commit \"HEAD\" is not a commit SHA"},
 	} {
 		if stderr, err := run(tt.args...); err == nil || !strings.Contains(stderr, tt.want) {
 			t.Errorf("%s: %v, %q; want a refusal saying %q", tt.name, err, stderr, tt.want)
@@ -293,7 +299,7 @@ func TestRegisterTracesRegistersAPerformancePair(t *testing.T) {
 	}
 
 	if stderr, err := run("--screen", "Cover strip, idle 20 s", "--group", "Time Profiler", "--main", mainShot, "--branch", branchShot,
-		"--result", "changed", "--note", "CPU falls from 13 s to 0.2 s.", "--main-commit", base); err != nil {
+		"--result", "changed", "--note", "CPU falls from 13 s to 0.2 s.", "--main-commit", base, "--branch-commit", earlier); err != nil {
 		t.Fatalf("register-traces.sh: %v\n%s", err, stderr)
 	}
 	calls, err := os.ReadFile(f.calls)
@@ -308,7 +314,7 @@ func TestRegisterTracesRegistersAPerformancePair(t *testing.T) {
 	traces := filepath.Join(f.state, "profile", "ord-1", "profiler-1", "traces")
 	for side, want := range map[string]proof.ShotMeta{
 		"main":   {Screen: "Cover strip, idle 20 s", Group: "Time Profiler", Side: "main", Section: proof.SectionPerformance, Commit: base},
-		"branch": {Screen: "Cover strip, idle 20 s", Group: "Time Profiler", Side: "branch", Section: proof.SectionPerformance, Result: "changed", Note: "CPU falls from 13 s to 0.2 s."},
+		"branch": {Screen: "Cover strip, idle 20 s", Group: "Time Profiler", Side: "branch", Section: proof.SectionPerformance, Result: "changed", Note: "CPU falls from 13 s to 0.2 s.", Commit: earlier},
 	} {
 		path := filepath.Join(traces, "cover-strip-idle-20-s-"+side+".json")
 		data, err := os.ReadFile(path)
@@ -367,6 +373,8 @@ func TestTestAndProfileContracts(t *testing.T) {
 			"**Time Profiler, record the same duration on both sides**",
 			"after measuring, with the exclusive lease already released", "needs no simulator",
 			`"$S/instruments-shot.sh" <base>.trace`, `"$S/register-traces.sh" --screen`, "**A capture is optional proof.**",
+			"**Pass both `--main-commit` and `--branch-commit`**", "never name the commit only in the note",
+			"`--label` is required",
 		},
 		"NOTICE.md": {
 			"`test`: `tdd` and `principle-test-behavior-not-implementation`", "`profile`: `benchmark-checklist`",

@@ -30,7 +30,7 @@ polaris job run --name bench-<metric> -- "$S/bench.sh" --name "<metric>" --unit 
 polaris job wait bench-<metric>
 ```
 
-- `--label` is the metric's name as the PR body shows it, in plain words for a reader of the repository: "Reader first page", not "reader_first_page_p95 (ms)". `--statistic` says once, in plain words, what each run's number is, such as "Slowest 5% of frames (p95)"; the PR body prints it under its performance table.
+- `--label` is required: the metric's name as the PR body shows it, in plain words for a reader of the repository: "Reader first page", not "reader_first_page_p95 (ms)". `--statistic` says once, in plain words, what each run's number is, such as "Slowest 5% of frames (p95)"; the PR body prints it under its performance table.
 
 - It checks out the base commit in a throwaway worktree, runs `--setup` once in each checkout, then the command 7 times a side (`--runs`, at least 5), **interleaved** in alternating pairs (base then head, head then base), so contention hits both sides alike. Never measure one side's runs and then the other's. It stops on a run that fails or prints no number.
 - It appends the metric to the perf meta (`"$S/bench.sh" --path`): each side's runs, median, interquartile range and full range. Beside it, in `raw/<metric>.json`, it keeps the run order and **each sample's 1-minute load**, and flags each sample taken with the load over the core count (`high_load`), warning `N of M samples ran with the 1-minute load over ...`. **A flagged sample means a contended machine:** find what ran, wait until it is quiet and measure again. Report the flagged count with the metric when you cannot.
@@ -66,12 +66,13 @@ mkdir -p "$POLARIS_SCRATCH/traces"
 "$S/instruments-shot.sh" <head>.trace "$POLARIS_SCRATCH/traces/<screen>-branch.png"
 "$S/register-traces.sh" --screen "<screen, in plain words>" --group "<template, such as Time Profiler>" \
   --main "$POLARIS_SCRATCH/traces/<screen>-main.png" --branch "$POLARIS_SCRATCH/traces/<screen>-branch.png" \
-  --result <identical|minor-difference|changed|...> --note "<one sentence on what differs>"
+  --result <identical|minor-difference|changed|...> --note "<one sentence on what differs>" \
+  --main-commit <sha the base trace was recorded at> --branch-commit <sha the branch trace was recorded at>
 ```
 
 - `instruments-shot.sh` opens the trace in Instruments in the background, sizes the window, zooms the timeline to fit and captures the window. Its trace's file name is the window's title in the shot, so name traces for what they hold (`hero-main.trace`, `hero-branch.trace`).
 - **A capture is optional proof.** When `instruments-shot.sh` exits non-zero (no Screen Recording permission, a locked session, a window that never appeared), say so in `perf.md` and go on without it. It warns, but still captures, when it could not zoom to fit.
-- `--main-commit` defaults to the order's base; set it when the base trace was recorded at another commit.
+- **Pass both `--main-commit` and `--branch-commit`**: the commits each trace was recorded at, which the PR links beside each capture. `--main-commit` defaults to the order's base and `--branch-commit` to your worktree's HEAD, which is wrong for a trace you recorded at an earlier head; never leave it to the default then, and never name the commit only in the note.
 
 ## 5. Register
 
