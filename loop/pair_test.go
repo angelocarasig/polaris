@@ -11,12 +11,12 @@ import (
 	"github.com/angelocarasig/polaris/internal/state"
 )
 
-// TestThreePairsFillTheCap counts a teacher and its student as 2 of the
-// order's 6 live agents: three pairs fill it, and a seventh agent is
-// refused.
-func TestThreePairsFillTheCap(t *testing.T) {
+// TestPairsFillTheCap counts a teacher and its student as 2 of the order's
+// MaxLiveAgents live agents: once pairs and a lone teacher fill it, one
+// more agent is refused.
+func TestPairsFillTheCap(t *testing.T) {
 	env := newAgentEnv(t)
-	for i := 1; i <= 3; i++ {
+	for i := 1; i <= state.MaxLiveAgents/2; i++ {
 		tutor, student := fmt.Sprintf("tutor-%d", i), fmt.Sprintf("student-%d", i)
 		for _, cmd := range []ControlCommand{
 			{AgentID: tutor, Role: "teacher", Skill: "tutor", Branch: "order"},
@@ -28,10 +28,17 @@ func TestThreePairsFillTheCap(t *testing.T) {
 			}
 		}
 	}
-	ack := env.control(t, ControlCommand{ID: "spawn-tutor-4", Action: "agent-spawn", OrderID: "42", AgentID: "tutor-4",
+	if state.MaxLiveAgents%2 == 1 {
+		ack := env.control(t, ControlCommand{ID: "spawn-tutor-lone", Action: "agent-spawn", OrderID: "42", AgentID: "tutor-lone",
+			Role: "teacher", Skill: "tutor", Model: "m", Goal: "unit", Branch: "order"})
+		if ack.Status != "ok" {
+			t.Fatalf("spawn tutor-lone: %s", ack.Message)
+		}
+	}
+	ack := env.control(t, ControlCommand{ID: "spawn-tutor-over", Action: "agent-spawn", OrderID: "42", AgentID: "tutor-over",
 		Role: "teacher", Skill: "tutor", Model: "m", Goal: "unit", Branch: "order"})
-	if ack.Status != "error" || !strings.Contains(ack.Message, "6 live agents") {
-		t.Fatalf("a seventh agent: %+v, want the cap refusal", ack)
+	if ack.Status != "error" || !strings.Contains(ack.Message, fmt.Sprintf("%d live agents", state.MaxLiveAgents)) {
+		t.Fatalf("an agent past the cap: %+v, want the cap refusal", ack)
 	}
 }
 

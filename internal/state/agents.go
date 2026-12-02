@@ -23,7 +23,7 @@ const (
 
 // MaxLiveAgents is how many agents one order may have queued, running or
 // blocked at once.
-const MaxLiveAgents = 6
+const MaxLiveAgents = 5
 
 // IsLive reports whether an agent with this status holds one of its
 // order's agent places: queued, running or blocked.

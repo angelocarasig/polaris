@@ -132,7 +132,7 @@ A driver acts on its order's role agents only through these. They read `POLARIS_
 
 | Command | Description |
 |---------|-------------|
-| `polaris agent spawn --role <r> --skill <s> --goal <g>` | Queue an agent; Polaris writes its brief from `--goal`, `--criterion`, `--input`, `--constraint`, `--scope` (each repeatable; one `--input` may also list existing paths separated by commas, newlines or spaces), `--report-format` and `--brief <notes file>`. `--model` and `--effort` default to the role's (`[agents.roles.<role>]`, else gatherer, scribe, chronicler, tester and pilot on Sonnet, student on Haiku, the rest on Opus). Also `--id` (default `<role>-<n>`), `--branch sub` for a sub-branch worktree, `--allow-markdown`. At most 6 live agents per order, and one writer (student, tester, scribe, chronicler, pilot) on the order branch; spawn more writers with `--branch sub` |
+| `polaris agent spawn --role <r> --skill <s> --goal <g>` | Queue an agent; Polaris writes its brief from `--goal`, `--criterion`, `--input`, `--constraint`, `--scope` (each repeatable; one `--input` may also list existing paths separated by commas, newlines or spaces), `--report-format` and `--brief <notes file>`. `--model` and `--effort` default to the role's (`[agents.roles.<role>]`, else gatherer, scribe, chronicler, tester and pilot on Sonnet, student on Haiku, the rest on Opus). Also `--id` (default `<role>-<n>`), `--branch sub` for a sub-branch worktree, `--allow-markdown`. At most 5 live agents per order, and one writer (student, tester, scribe, chronicler, pilot) on the order branch; spawn more writers with `--branch sub` |
 | `polaris agent status [id]` | The agents with status, last activity, current action and report path |
 | `polaris agent steer <id> <message>` | Send a message into a running agent's session; a finished agent, or a failed or stopped one that never reported, is reopened with it, resuming its last conversation on its branch, and must report again. A sub-branch agent whose work is already merged is told where it now is |
 | `polaris agent stop <id> [--reason <text>]` | Stop an agent and its session |
@@ -170,7 +170,7 @@ A Bash call ends after 10 minutes. Run anything longer (a build, a full test run
 | Command | Description |
 |---------|-------------|
 | `polaris job run --name <n> [--timeout <d>] -- <command> [args...]` | Start the command detached, in the caller's directory with its whole environment; output goes to `$POLARIS_SCRATCH/jobs/<n>/output.log`. Prints `{name, status: running, log}`. Refuses a name still running. Use `sh -c '...'` for pipes. `--timeout` kills it after that long (exit 124) |
-| `polaris job wait <n> [--timeout 9m]` | Wait for it to end; prints `{name, status, exit_code, log, tail}` (the last 40 lines). Exit 0 done, 1 failed, 3 still running: call it again. Never kills the job |
+| `polaris job wait <n> [--timeout 5m]` | Wait for it to end; prints `{name, status, exit_code, log, tail}` (the last 40 lines). Exit 0 done, 1 failed, 3 still running: call it again. Never kills the job |
 | `polaris job status <n>`, `polaris job stop <n>`, `polaris job list` | Read a job, stop it and everything it started, list the caller's jobs |
 
 ### Enforcement

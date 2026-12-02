@@ -258,17 +258,17 @@ func TestEndToEndDriverPipeline(t *testing.T) {
 	w.report(cr, "# Code review, round 2\n\nApprove.\n")
 	w.finish(cr)
 
-	// 6. Ticket 2's driver meets the cap: six live agents, the seventh is
+	// 6. Ticket 2's driver meets the cap: MaxLiveAgents live agents, one more is
 	// refused until one finishes.
 	driver2 := w.driver("2")
 	var gatherers []string
-	for i := range 6 {
+	for i := range state.MaxLiveAgents {
 		gatherers = append(gatherers, w.spawn(driver2, "--role", "gatherer", "--skill", "gather", "--model", "claude-sonnet-5-5",
 			"--goal", fmt.Sprintf("Look at part %d", i+1)))
 	}
 	out, err = w.wait(w.start(driver2, "agent", "spawn", "--role", "gatherer", "--skill", "gather", "--model", "claude-sonnet-5-5", "--goal", "One more"))
-	if err == nil || !strings.Contains(out, "has 6 live agents, the most it may run") {
-		t.Fatalf("seventh spawn = %q, %v; want the cap", out, err)
+	if err == nil || !strings.Contains(out, fmt.Sprintf("has %d live agents, the most it may run", state.MaxLiveAgents)) {
+		t.Fatalf("spawn past the cap = %q, %v; want the cap", out, err)
 	}
 	first := w.agentSession("2", gatherers[0])
 	w.report(first, "# Part 1\n\nNothing to change.\n")

@@ -187,10 +187,10 @@ func TestAgentSpawnRefusals(t *testing.T) {
 	}
 	s := newAgentCLISession(t)
 	startFakeLoop(t, s.runtimeDir, func(loop.ControlCommand) loop.ControlAck {
-		return loop.ControlAck{Status: "error", Message: `order "42" has 6 live agents`}
+		return loop.ControlAck{Status: "error", Message: `order "42" has 5 live agents`}
 	})
 	out, err := runAgentCmd(t, "spawn", "--role", "student", "--skill", "learn", "--model", "m", "--goal", "g")
-	if err == nil || !strings.Contains(err.Error(), "6 live agents") || !strings.Contains(out, `"status":"error"`) {
+	if err == nil || !strings.Contains(err.Error(), "5 live agents") || !strings.Contains(out, `"status":"error"`) {
 		t.Fatalf("refused spawn: err %v, out %q; want the loop's refusal printed and returned", err, out)
 	}
 

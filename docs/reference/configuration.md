@@ -68,7 +68,7 @@ Controls parallel execution limits.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `max_concurrency` | int | `3` | How many tickets (orders) run at once. An order's role agents don't count toward it: each order runs at most 6 live agents |
+| `max_concurrency` | int | `3` | How many tickets (orders) run at once. An order's role agents don't count toward it: each order runs at most 5 live agents |
 
 ```toml
 [concurrency]
@@ -76,7 +76,7 @@ max_concurrency = 3
 ```
 
 ::: warning Cost
-Each session consumes tokens independently. `max_concurrency = 3` means up to three tickets at once, and each can run up to six agents besides its own session. Start with `max_concurrency = 1` or `2` while you're learning the system, then scale up once you've seen the cost per ticket on your workload.
+Each session consumes tokens independently. `max_concurrency = 3` means up to three tickets at once, and each can run up to five agents besides its own session. Start with `max_concurrency = 1` or `2` while you're learning the system, then scale up once you've seen the cost per ticket on your workload.
 :::
 
 ---
@@ -358,7 +358,7 @@ These keys are no longer read. Polaris warns and ignores them:
 | `[recovery]`, `[monitor]` | Fixed defaults |
 | `concurrency.max_cooks` | `concurrency.max_concurrency` |
 | `concurrency.max_completion_overflow`, `concurrency.merge_backpressure_threshold`, `concurrency.shutdown_timeout` | Fixed internal defaults |
-| `runtime.process.max_concurrent` | `concurrency.max_concurrency`: each ticket runs a driver and at most 6 agents |
+| `runtime.process.max_concurrent` | `concurrency.max_concurrency`: each ticket runs a driver and at most 5 agents |
 
 ## Common configurations
 

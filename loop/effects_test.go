@@ -316,7 +316,8 @@ func TestEffectExecutorRetriesWithBackoffAndStopsAtCap(t *testing.T) {
 	l.effectLedger.Record(noopTestEffect("e1", "o1"))
 	l.effectLedger.Record(noopTestEffect("e2", "o1"))
 
-	wantDelays := []time.Duration{30 * time.Second, 60 * time.Second, 120 * time.Second, 240 * time.Second}
+	// Each failed attempt but the last waits double the one before.
+	wantDelays := []time.Duration{30 * time.Second, 60 * time.Second, 120 * time.Second, 240 * time.Second}[:effectMaxAttempts-1]
 	for attempt, delay := range wantDelays {
 		pumpEffects(t, l, 2)
 		if got := calls.Load(); got != int32(attempt+1) {
@@ -447,6 +448,9 @@ func TestEffectRetryAt(t *testing.T) {
 		want     time.Duration
 	}{{1, 30 * time.Second}, {2, time.Minute}, {3, 2 * time.Minute}, {4, 4 * time.Minute}}
 	for _, tc := range cases {
+		if tc.attempts >= effectMaxAttempts {
+			continue
+		}
 		if got := effectRetryAt(tc.attempts, now); !got.Equal(now.Add(tc.want)) {
 			t.Fatalf("attempts=%d: retry at %s, want +%s", tc.attempts, got, tc.want)
 		}

@@ -47,7 +47,7 @@ polaris agent spawn --id "$S" --role student --skill learn --branch sub \
   --goal "<the unit's goal>" --criterion "<each acceptance criterion>" --brief "$I" --scope <files>
 ```
 
-It counts against the driver's 6 agents. When the spawn is refused for the cap, report with `--blocked` saying so.
+It counts against the driver's 5 agents. When the spawn is refused for the cap, report with `--blocked` saying so.
 
 ## 4. Watch and check each round
 

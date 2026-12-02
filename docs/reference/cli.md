@@ -213,7 +213,7 @@ Print the order's agents as a JSON list, or one agent with `polaris agent status
 
 ### `polaris agent steer`
 
-Send a message into a running agent's session. Steering a finished (`done`) agent reopens it instead: it is queued again, counting against the order's 6 agents, and its next session resumes its conversation on the same branch with the message as its prompt. Its report no longer counts, so it must report again. A teacher sends its student corrections this way. Only the agent's spawner (an agent that runs `polaris agent spawn` is recorded as its new agent's `spawned_by`) or the driver may reopen it. A discarded agent cannot be reopened. A failed or stopped agent that ran but never reported is reopened the same way, resuming its last Claude session (once that session has ended); one that reported, or never started, is spawned again instead. A sub-branch agent whose work is already merged into the order branch (its worktree removed with it) gets its message prefixed with "Your earlier work is merged into the order branch at <short head>; start from there." The caller is read from `POLARIS_AGENT_ID`, which any session can set, so this check guards cooperating agents against mistakes; it is not security.
+Send a message into a running agent's session. Steering a finished (`done`) agent reopens it instead: it is queued again, counting against the order's 5 agents, and its next session resumes its conversation on the same branch with the message as its prompt. Its report no longer counts, so it must report again. A teacher sends its student corrections this way. Only the agent's spawner (an agent that runs `polaris agent spawn` is recorded as its new agent's `spawned_by`) or the driver may reopen it. A discarded agent cannot be reopened. A failed or stopped agent that ran but never reported is reopened the same way, resuming its last Claude session (once that session has ended); one that reported, or never started, is spawned again instead. A sub-branch agent whose work is already merged into the order branch (its worktree removed with it) gets its message prefixed with "Your earlier work is merged into the order branch at <short head>; start from there." The caller is read from `POLARIS_AGENT_ID`, which any session can set, so this check guards cooperating agents against mistakes; it is not security.
 
 ```
 polaris agent steer <id> <message>
@@ -312,10 +312,10 @@ polaris job run --name <name> [--timeout <duration>] -- <command> [args...]
 
 ### `polaris job wait`
 
-Wait until the job ends, at most `--timeout` (default 9m, so it fits one Bash call), and print `{"name", "status", "exit_code", "log", "tail"}` with the last 40 lines of output. It exits 0 when the job is done with exit code 0, 1 when it failed (a non-zero exit, a timeout or a stop), and 3 when it is still running: call it again. It never stops the job.
+Wait until the job ends, at most `--timeout` (default 5m, so it fits one Bash call), and print `{"name", "status", "exit_code", "log", "tail"}` with the last 40 lines of output. It exits 0 when the job is done with exit code 0, 1 when it failed (a non-zero exit, a timeout or a stop), and 3 when it is still running: call it again. It never stops the job.
 
 ```
-polaris job wait <name> [--timeout 9m]
+polaris job wait <name> [--timeout 5m]
 ```
 
 ### `polaris job status`, `polaris job stop`, `polaris job list`

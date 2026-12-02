@@ -19,10 +19,10 @@ import (
 
 const (
 	// effectMaxConcurrent caps effects running at once across all orders.
-	effectMaxConcurrent = 4
+	effectMaxConcurrent = 5
 	// effectMaxAttempts is the attempt count after which a failing effect
 	// stays failed.
-	effectMaxAttempts = 5
+	effectMaxAttempts = 3
 	// effectRetryBase is the delay before the first retry; each later retry
 	// doubles it.
 	effectRetryBase = 30 * time.Second

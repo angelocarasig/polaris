@@ -37,7 +37,7 @@ mode = "supervised"
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `max_concurrency` | int | `3` | Tickets (orders) run at once; an order's role agents don't count, each order runs at most 6 live agents |
+| `max_concurrency` | int | `3` | Tickets (orders) run at once; an order's role agents don't count, each order runs at most 5 live agents |
 
 ## `[agents.claude]`
 

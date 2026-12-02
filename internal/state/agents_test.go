@@ -80,7 +80,7 @@ func TestValidateAgents(t *testing.T) {
 				o.Agents = append(o.Agents, AgentNode{ID: fmt.Sprintf("q%d", i), Role: "student", Skill: "learn", Model: "m", Status: AgentQueued})
 			}
 			s.Orders["o"] = o
-		}, `order "o" has 7 live agents, more than 6`},
+		}, fmt.Sprintf(`order "o" has %d live agents, more than %d`, MaxLiveAgents+1, MaxLiveAgents)},
 		{"unknown driver status", func(s *State) {
 			o := s.Orders["o"]
 			o.Driver = &DriverNode{SessionID: "s-driver", Status: "idle"}

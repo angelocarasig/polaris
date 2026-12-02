@@ -15,7 +15,7 @@ import (
 
 // jobWaitDefault is how long `job wait` waits: under one 10-minute Bash
 // call.
-const jobWaitDefault = 9 * time.Minute
+const jobWaitDefault = 5 * time.Minute
 
 // Exit codes of `polaris job wait`.
 const (

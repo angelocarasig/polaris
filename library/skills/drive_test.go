@@ -54,7 +54,7 @@ func TestDriveContract(t *testing.T) {
 		"`rework round N`", "`re-prove after rebase`", "`steer in review · round N`",
 		"**The PR's Summary is yours:**", `{"section":"summary"}`,
 		"Re-prove only what the rebase changed under it, never the whole of step 5 again", "**No overlap:** the tester's run is the whole re-prove",
-		"Start one teacher per work unit", "the teacher starts its own student", "A pair counts as 2 of your 6 agents",
+		"Start one teacher per work unit", "the teacher starts its own student", "A pair counts as 2 of your 5 agents",
 		"`polaris agent merge <student>`", "`polaris agent discard <id>`",
 		"**If `plan.md` or `log.md` already exist, carry on from them**", "`polaris agent status`",
 		"run step 6, then step 7", "`polaris order ready`",

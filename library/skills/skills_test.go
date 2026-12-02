@@ -213,7 +213,7 @@ func TestTutorAndLearnContracts(t *testing.T) {
 			"`gather.md`", "`design-review.md`",
 			"polaris agent spawn --id \"$S\" --role student --skill learn --branch sub",
 			`--brief "$I"`, "--criterion",
-			"counts against the driver's 6",
+			"counts against the driver's 5",
 			`polaris agent watch --agent "$S"`, "as one Bash call with `timeout: 600000`",
 			"Run every check yourself", `git diff "$ORDER_BRANCH...$STUDENT_BRANCH"`,
 			"Reject quick fixes", "justification comment",

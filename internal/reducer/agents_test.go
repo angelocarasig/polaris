@@ -139,8 +139,8 @@ func TestAgentRequestedIsIdempotentByID(t *testing.T) {
 	}
 }
 
-// TestAgentRequestedCapsLiveAgents allows six live agents per order. The
-// seventh is refused with the cap and the live agents named; a finished
+// TestAgentRequestedCapsLiveAgents allows MaxLiveAgents live agents per order.
+// One more is refused with the cap and the live agents named; a finished
 // agent frees its place.
 func TestAgentRequestedCapsLiveAgents(t *testing.T) {
 	current := agentOrder()
@@ -151,20 +151,25 @@ func TestAgentRequestedCapsLiveAgents(t *testing.T) {
 		agentEvent(20, ingest.EventAgentStarted, map[string]any{"order_id": agentOrderID, "agent_id": "student-1", "session_id": "s1"}),
 	)
 
-	_, _, err := Reduce(current, agentEvent(21, ingest.EventAgentRequested, requestAgent("student-7", subBranch)))
+	_, _, err := Reduce(current, agentEvent(21, ingest.EventAgentRequested, requestAgent(fmt.Sprintf("student-%d", state.MaxLiveAgents+1), subBranch)))
 	if err == nil {
-		t.Fatal("seventh live agent accepted")
+		t.Fatal("live agent past the cap accepted")
 	}
-	for _, want := range []string{"6 live agents", "student-1 (student, running)", "student-6 (student, queued)"} {
+	for _, want := range []string{
+		fmt.Sprintf("%d live agents", state.MaxLiveAgents),
+		"student-1 (student, running)",
+		fmt.Sprintf("student-%d (student, queued)", state.MaxLiveAgents),
+	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("err = %q, want it to contain %q", err, want)
 		}
 	}
 
 	current = reduceAll(t, current, agentEvent(22, ingest.EventAgentFinished, map[string]any{"order_id": agentOrderID, "agent_id": "student-1"}))
-	next := reduceAll(t, current, agentEvent(23, ingest.EventAgentRequested, requestAgent("student-7", subBranch)))
-	if got := agentByID(t, next, "student-7").Status; got != state.AgentQueued {
-		t.Fatalf("student-7 status = %q, want queued once a place is free", got)
+	extra := fmt.Sprintf("student-%d", state.MaxLiveAgents+1)
+	next := reduceAll(t, current, agentEvent(23, ingest.EventAgentRequested, requestAgent(extra, subBranch)))
+	if got := agentByID(t, next, extra).Status; got != state.AgentQueued {
+		t.Fatalf("%s status = %q, want queued once a place is free", extra, got)
 	}
 }
 
