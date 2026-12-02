@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useSuspenseSnapshot } from "~/client";
-import type { IssueView, StageKind, StageStatus } from "~/client";
+import type { IssueView } from "~/client";
 import {
   BOARD_COLUMNS,
   BOARD_COLUMN_LABEL,
@@ -8,36 +8,19 @@ import {
   buildBoard,
   cardKey,
   cardTitle,
-  currentStage,
   isBlocked,
   latestScreenshot,
   priorityLabel,
   timeAgo,
 } from "~/lib/board";
 import type { BoardCard, BoardColumn, BoardOrder } from "~/lib/board";
+import { useNow } from "~/lib/clock";
+import { DRIVE_PHASES, cardProgress, driveHistory, formatDelta, formatSpan } from "~/lib/progress";
+import type { History, Indicator, PhaseState, Split } from "~/lib/progress";
 import { isReviewOrder, mergedUntestedHead } from "~/lib/reviews";
-import { stageName } from "~/lib/stages";
 import { NewIssueButton } from "./NewIssueDialog";
 import { ReviewActions } from "./ReviewHeader";
-
-const STAGE_STATUS: Record<StageStatus, { label: string; tone: string }> = {
-  pending: { label: "Up next", tone: "pending" },
-  dispatching: { label: "Starting", tone: "live" },
-  running: { label: "Running", tone: "live" },
-  review: { label: "Parked", tone: "parked" },
-  completed: { label: "Done", tone: "done" },
-  failed: { label: "Failed", tone: "failed" },
-  skipped: { label: "Skipped", tone: "muted" },
-  cancelled: { label: "Cancelled", tone: "muted" },
-};
-
-const KIND_LABEL: Record<StageKind, string> = {
-  work: "Work",
-  proof: "Proof",
-  drive: "Drive",
-  land: "Land",
-  resolve: "Resolve",
-};
+import { TickingText } from "./TickingText";
 
 const COLUMN_EMPTY: Record<BoardColumn, string> = {
   todo: "No issues waiting",
@@ -140,26 +123,123 @@ function CardLinks({ order }: { order: BoardOrder }) {
   );
 }
 
-function StageLine({ order }: { order: BoardOrder }) {
-  const stage = currentStage(order);
-  if (!stage) {
-    return null;
+const INDICATOR_LABEL: Record<Indicator, string> = {
+  spinner: "Running",
+  blocked: "Blocked",
+  failed: "Failed",
+  queued: "Queued",
+  done: "Done",
+};
+
+function StatusIcon({ indicator }: { indicator: Indicator }) {
+  const label = INDICATOR_LABEL[indicator];
+  if (indicator === "done") {
+    return (
+      <svg
+        className="board-status board-status-done"
+        viewBox="0 0 12 12"
+        role="img"
+        aria-label={label}
+      >
+        <path d="M2.5 6.25 5 8.5l4.5-5" />
+      </svg>
+    );
   }
-  const status = STAGE_STATUS[stage.status];
-  const kind = stage.kind ?? "work";
   return (
-    <div className={`board-card-stage board-card-stage-${status.tone}`}>
-      <span className={`board-dot board-dot-${status.tone}`} aria-hidden="true" />
-      <span className="board-card-stage-name" title={stageName(stage)}>
-        {stageName(stage)}
-      </span>
-      {kind !== "work" && <span className="board-card-kind">{KIND_LABEL[kind]}</span>}
-      <span className="board-card-stage-status">{status.label}</span>
+    <span className={`board-status board-status-${indicator}`} role="img" aria-label={label} />
+  );
+}
+
+const PHASE_STATE_LABEL: Record<PhaseState, string> = {
+  done: "done",
+  active: "running",
+  blocked: "blocked",
+  upcoming: "to come",
+};
+
+// PhaseBar is the drive pipeline, one segment a phase.
+function PhaseBar({ phases }: { phases: PhaseState[] }) {
+  return (
+    <ol className="board-phases" aria-hidden="true">
+      {phases.map((state, index) => {
+        const phase = DRIVE_PHASES[index];
+        return (
+          <li
+            key={phase.id}
+            className={`board-phase board-phase-${state}`}
+            title={`${phase.label}: ${PHASE_STATE_LABEL[state]}`}
+          />
+        );
+      })}
+    </ol>
+  );
+}
+
+// SplitChip compares the run with other orders' average at the same
+// point, as a speedrun split: green ahead of par, red behind.
+function SplitChip({ split }: { split: Split }) {
+  const ahead = split.deltaMs < 0;
+  const runs = `${split.samples} ${split.samples === 1 ? "order" : "orders"}`;
+  const title = split.live
+    ? `${split.label} still running, ${formatSpan(split.deltaMs)} past the average of ${runs}`
+    : `${split.label} reached in ${formatSpan(split.actualMs)}, average ${formatSpan(split.parMs)} over ${runs}`;
+  return (
+    <span
+      className={`board-split board-split-${ahead ? "ahead" : "behind"} ${split.live ? "board-split-live" : ""} board-card-raised`}
+      title={title}
+    >
+      <span aria-hidden="true">{ahead ? "▼" : "▲"}</span>
+      <span className="sr-only">{ahead ? "Ahead of average by" : "Behind average by"}</span>
+      {formatDelta(split.deltaMs)}
+    </span>
+  );
+}
+
+// Progress says where the order is: a status icon, the drive phase or
+// stage and who works on it, then the pipeline, how far along it is and
+// how that compares with other orders. Live times move with the clock.
+function Progress({ order, history }: { order: BoardOrder; history: History }) {
+  const now = useNow();
+  const progress = cardProgress(order, history, now);
+  const live = progress.indicator === "spinner" || progress.indicator === "blocked";
+  return (
+    <div className={`board-progress board-progress-${progress.indicator}`}>
+      <div className="board-progress-head">
+        <StatusIcon indicator={progress.indicator} />
+        <span className="board-progress-label" title={progress.note || undefined}>
+          {progress.label}
+        </span>
+        {progress.detail && <span className="board-progress-detail">{progress.detail}</span>}
+        {progress.elapsedMs !== undefined &&
+          (live ? (
+            <TickingText className="board-progress-time" text={formatSpan(progress.elapsedMs)} />
+          ) : (
+            <span className="board-progress-time">{formatSpan(progress.elapsedMs)}</span>
+          ))}
+      </div>
+      {progress.phases && (
+        <div className="board-progress-track">
+          <PhaseBar phases={progress.phases} />
+          {progress.percent !== undefined && (
+            <span
+              className="board-progress-percent"
+              role="progressbar"
+              aria-label="Pipeline progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress.percent}
+            >
+              {progress.percent}%
+            </span>
+          )}
+          {progress.split && <SplitChip split={progress.split} />}
+        </div>
+      )}
     </div>
   );
 }
 
-function OrderCard({ order, now }: { order: BoardOrder; now: number }) {
+function OrderCard({ order, history, now }: { order: BoardOrder; history: History; now: number }) {
   const { delivery } = order;
   const { issue, pr } = delivery;
   const shot = latestScreenshot(order);
@@ -182,9 +262,6 @@ function OrderCard({ order, now }: { order: BoardOrder; now: number }) {
           </a>
         ) : (
           <span className="board-card-key">{cardKey(order)}</span>
-        )}
-        {order.status === "failed" && (
-          <span className="board-badge board-badge-failed">Failed</span>
         )}
         {issue && isBlocked(issue) && <BlockedBadge issue={issue} />}
         {pr && (
@@ -215,7 +292,7 @@ function OrderCard({ order, now }: { order: BoardOrder; now: number }) {
         />
       )}
 
-      <StageLine order={order} />
+      <Progress order={order} history={history} />
 
       <div className="board-card-meta">
         {delivery.review_round > 0 && <span>Round {delivery.review_round}</span>}
@@ -246,11 +323,11 @@ function OrderCard({ order, now }: { order: BoardOrder; now: number }) {
   );
 }
 
-function Card({ card, now }: { card: BoardCard; now: number }) {
+function Card({ card, history, now }: { card: BoardCard; history: History; now: number }) {
   if (card.type === "issue") {
     return <IssueCard issue={card.issue} />;
   }
-  return <OrderCard order={card.order} now={now} />;
+  return <OrderCard order={card.order} history={history} now={now} />;
 }
 
 // Board shows the tracker's workflow as columns, one card per issue. The
@@ -261,6 +338,7 @@ export function Board() {
   const { data: snapshot } = useSuspenseSnapshot();
   const now = Date.parse(snapshot.updated_at);
   const board = buildBoard(snapshot, now);
+  const history = driveHistory(snapshot.orders);
   const total = BOARD_COLUMNS.reduce((sum, column) => sum + board[column].length, 0);
 
   return (
@@ -297,7 +375,7 @@ export function Board() {
                 <ol className="board-column-list">
                   {cards.map((card) => (
                     <li key={card.key}>
-                      <Card card={card} now={now} />
+                      <Card card={card} history={history} now={now} />
                     </li>
                   ))}
                 </ol>

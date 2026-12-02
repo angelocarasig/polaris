@@ -11,7 +11,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Board } from "./Board";
 import { NewIssueProvider } from "./NewIssueDialog";
 import { validateReviewSearch } from "~/lib/reviews";
-import { buildDelivery, buildOrder, buildProofItem, buildSnapshot, buildStage } from "~/test-utils";
+import {
+  buildAgent,
+  buildDelivery,
+  buildOrder,
+  buildProofItem,
+  buildSnapshot,
+  buildStage,
+} from "~/test-utils";
 import type { Snapshot } from "~/client";
 
 const mockMutate = vi.fn();
@@ -181,8 +188,7 @@ describe("Board", () => {
 
     const active = card(/ENG-7/);
     expect(active.getByText("verify-ios")).toBeInTheDocument();
-    expect(active.getByText("Proof")).toBeInTheDocument();
-    expect(active.getByText("Running")).toBeInTheDocument();
+    expect(active.getByRole("img", { name: "Running" })).toHaveClass("board-status-spinner");
     expect(active.getByRole("link", { name: /#42/ })).toHaveAttribute(
       "href",
       "https://github.com/x/y/pull/42",
@@ -204,7 +210,8 @@ describe("Board", () => {
     expect(card(/ENG-6/).queryByRole("link", { name: "Feed" })).not.toBeInTheDocument();
 
     expect(card(/ENG-8/).getByText("Round 2")).toBeInTheDocument();
-    expect(card(/ENG-6/).getByText("Failed", { selector: ".board-badge" })).toBeInTheDocument();
+    expect(card(/ENG-6/).getByText("Failed")).toHaveClass("board-progress-label");
+    expect(card(/ENG-6/).getByRole("img", { name: "Failed" })).toBeInTheDocument();
     expect(card(/ENG-5/).getByText("5h ago")).toBeInTheDocument();
 
     const todo = card(/ENG-10/);
@@ -213,6 +220,70 @@ describe("Board", () => {
     expect(todo.getByText("Blocked")).toHaveClass("board-card-raised");
     expect(todo.getByText("High")).toBeInTheDocument();
     expect(todo.getByText("ui")).toBeInTheDocument();
+  });
+
+  it("shows a driven order's phase, progress and split against earlier orders", async () => {
+    const snapshot = boardSnapshot();
+    const earlier = buildOrder({
+      id: "ENG-1",
+      status: "completed",
+      completed_at: "2026-11-20T10:00:00Z",
+      stages: [
+        buildStage({
+          kind: "drive",
+          status: "completed",
+          started_at: "2026-11-20T09:00:00Z",
+          completed_at: "2026-11-20T10:00:00Z",
+        }),
+      ],
+      agents: [
+        buildAgent({
+          skill: "gather",
+          status: "done",
+          requested_at: "2026-11-20T09:00:00Z",
+          last_activity: "2026-11-20T09:20:00Z",
+        }),
+      ],
+      delivery: buildDelivery({ issue: { key: "ENG-1", title: "Earlier", state: "done" } }),
+    });
+    const driving = buildOrder({
+      id: "ENG-11",
+      status: "active",
+      stages: [
+        buildStage({ kind: "drive", status: "running", started_at: "2026-11-29T08:00:00Z" }),
+      ],
+      agents: [
+        buildAgent({
+          skill: "gather",
+          role: "gatherer",
+          status: "done",
+          requested_at: "2026-11-29T08:00:00Z",
+          last_activity: "2026-11-29T08:05:00Z",
+        }),
+        buildAgent({
+          skill: "review-design",
+          role: "reviewer",
+          status: "running",
+          requested_at: "2026-11-29T08:06:00Z",
+        }),
+      ],
+      delivery: buildDelivery({ issue: { key: "ENG-11", title: "Driven", state: "in_progress" } }),
+    });
+    snapshot.orders = [...snapshot.orders, earlier, driving];
+    await renderBoard(snapshot);
+
+    const active = card(/ENG-11/);
+    expect(active.getByText("Design")).toHaveClass("board-progress-label");
+    expect(active.getByText("reviewer")).toBeInTheDocument();
+    expect(active.getByRole("img", { name: "Running" })).toBeInTheDocument();
+    expect(active.getByRole("progressbar", { name: "Pipeline progress" })).toBeInTheDocument();
+    // Gather ended 5m in against the 20m it took before.
+    expect(active.getByText("Ahead of average by").parentElement).toHaveAttribute(
+      "title",
+      "Gather reached in 5m, average 20m over 1 order",
+    );
+    // No Drive pill or stage name repeats on the card.
+    expect(active.queryByText("Drive")).not.toBeInTheDocument();
   });
 
   it("shows Land failed only on orders that have not merged", async () => {
