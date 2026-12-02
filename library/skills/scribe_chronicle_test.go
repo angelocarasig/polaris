@@ -22,7 +22,10 @@ func TestScribeAndChronicleContracts(t *testing.T) {
 		"scribe/SKILL.md": {
 			"made wrong or incomplete", "where they already live",
 			"**Never create a doc file the ticket did not ask for.**",
-			"--kind docs", "--meta-json", "No docs impact: ",
+			"--kind docs", "--meta-json", "## No docs impact",
+			"**Write it as short plain dot points**", "never one dense sentence", "never a list of paths run together",
+			"- No docs mention the changed code.", "- README.md covers user features only, so it is still right.",
+			"one bullet per file (`path`: what changed and why)",
 			`R="$(dirname "$POLARIS_BRIEF")/report.md"`, `polaris agent report --summary "$R"`,
 			`polaris order timeline --order "$POLARIS_ORDER_ID"`, "log.md", "End it with `## Polaris`", "Evidence:", "Fix:",
 		},

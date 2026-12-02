@@ -47,6 +47,8 @@ git commit -m "docs: <what the docs now cover, lowercase, no period>"
 
 Write the summary and its metadata beside your brief, outside the worktree, then register it. Every run registers exactly one docs item. The summary is quoted in the PR body, so it mentions no AI tool.
 
+**Write it as short plain dot points**, one fact each, for a reader of the repository: never one dense sentence, and never a list of paths run together ("README.md, perf/, Demos/ hold no prose on ..."). Say what the docs say now, not every place you looked.
+
 ```sh
 OUT=$(dirname "$POLARIS_BRIEF")
 ```
@@ -61,7 +63,17 @@ OUT=$(dirname "$POLARIS_BRIEF")
 polaris proof add "$OUT/docs.md" --kind docs --title "Docs: <N> files updated" --meta-json "$OUT/meta.json"
 ```
 
-**No docs needed:** write `$OUT/docs.md` with one line, `No docs impact: <reason>`, naming what you checked (for example "internal refactor of loop/cook_spawn.go; no flags, config or public API changed"). Then:
+**No docs needed:** write `$OUT/docs.md` as a `## No docs impact` heading and a few dot points on why, for example:
+
+```markdown
+## No docs impact
+
+- No docs mention the changed code.
+- README.md covers user features only, so it is still right.
+- No flags, config or public API changed.
+```
+
+Then:
 
 ```sh
 echo '{"files": []}' > "$OUT/meta.json"
