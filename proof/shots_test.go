@@ -93,6 +93,33 @@ func TestCheckTestsMeta(t *testing.T) {
 	}
 }
 
+// TestAddChecksReplaces accepts replaces naming earlier items of the order
+// and refuses one naming an item it lacks.
+func TestAddChecksReplaces(t *testing.T) {
+	t.Parallel()
+	md := writeFile(t, filepath.Join(t.TempDir(), "note.md"), "**Note**\n\n- a point\n")
+	dir := t.TempDir()
+	first, err := Add(AddRequest{Dir: dir, Source: md, Kind: KindQuality, Title: "Note"})
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if _, err := Add(AddRequest{Dir: dir, Source: md, Kind: KindQuality, Title: "Note", Meta: map[string]any{"replaces": "p-missing"}}); err == nil ||
+		!strings.Contains(err.Error(), `no item "p-missing"`) {
+		t.Fatalf("Add replacing a missing item = %v, want a refusal naming it", err)
+	}
+	second, err := Add(AddRequest{Dir: dir, Source: md, Kind: KindQuality, Title: "Note", Meta: map[string]any{"replaces": []any{first.ID}}})
+	if err != nil {
+		t.Fatalf("Add replacing %s: %v", first.ID, err)
+	}
+	m, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replaced := Replaced(m.Items); !replaced[first.ID] || replaced[second.ID] {
+		t.Fatalf("Replaced = %v, want %s alone", replaced, first.ID)
+	}
+}
+
 func TestAddChecksShotAndTestsMeta(t *testing.T) {
 	t.Parallel()
 	png := writeFile(t, filepath.Join(t.TempDir(), "shot.png"), "png")

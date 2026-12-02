@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -28,10 +29,16 @@ func testsSection(in PRBodyInput, current []proof.ProofItem) string {
 	if len(items) == 0 {
 		return ""
 	}
+	// A row is a test's latest run: a later item of the same group and name
+	// takes its predecessor's place.
 	byGroup := map[string][]proof.ProofItem{}
 	for _, item := range items {
 		group := testGroup(item.Meta)
-		byGroup[group] = append(byGroup[group], item)
+		name := testName(item, proof.ReadTestsRow(item.Meta))
+		rows := slices.DeleteFunc(byGroup[group], func(prev proof.ProofItem) bool {
+			return testName(prev, proof.ReadTestsRow(prev.Meta)) == name
+		})
+		byGroup[group] = append(rows, item)
 	}
 	var b strings.Builder
 	b.WriteString("<table>\n<tr><th>Test</th><th>Passed</th><th>Failed</th><th>Skipped</th><th>Notes</th><th>Commit</th></tr>\n")

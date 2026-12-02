@@ -133,12 +133,14 @@ func RenderPRBody(in PRBodyInput) (string, error) {
 	return markdown, nil
 }
 
-// currentItems drops superseded items, keeping manifest order.
+// currentItems drops superseded items and those a later item replaces
+// (proof.MetaReplaces), keeping manifest order.
 func currentItems(items []proof.ProofItem, starts proof.StageStarts) []proof.ProofItem {
 	superseded := proof.Superseded(items, starts)
+	replaced := proof.Replaced(items)
 	out := make([]proof.ProofItem, 0, len(items))
 	for i, item := range items {
-		if !superseded[i] {
+		if !superseded[i] && !replaced[item.ID] {
 			out = append(out, item)
 		}
 	}

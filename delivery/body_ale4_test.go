@@ -131,6 +131,45 @@ func TestALE4TestsCountsFromTitle(t *testing.T) {
 	}
 }
 
+// TestALE4ReregisteredProofReplacesTheOld shows one Full suite row and one
+// rebase note after both were registered again, as PR #2's refresh did:
+// a test's latest run takes its row, and a note that names the one it
+// replaces (proof.MetaReplaces) takes its place.
+func TestALE4ReregisteredProofReplacesTheOld(t *testing.T) {
+	in := ale4Input(t)
+	var noteID string
+	for _, item := range in.Manifest.Items {
+		if item.Kind == proof.KindQuality {
+			noteID = item.ID
+		}
+	}
+	n := len(in.Manifest.Items)
+	in.Manifest.Items = append(in.Manifest.Items,
+		proof.ProofItem{ID: fmt.Sprintf("p-%02d", n+1), Kind: proof.KindQuality, Title: "Rebase onto main", SHA: ale4Head, Stage: "scribe",
+			File: fmt.Sprintf("p-%02d.md", n+1), CreatedAt: bodyT0.Add(time.Duration(n) * time.Minute),
+			Meta: meta(t, `{"replaces":"`+noteID+`"}`)},
+		proof.ProofItem{ID: fmt.Sprintf("p-%02d", n+2), Kind: proof.KindTests, Title: "Tests: 1550 passed, 0 failed, 9 skipped", SHA: ale4Head, Stage: "test",
+			CreatedAt: bodyT0.Add(time.Duration(n+1) * time.Minute),
+			Meta:      meta(t, `{"group":"unit","name":"Full suite","passed":1550,"failed":0,"skipped":9}`)})
+	in.Texts[fmt.Sprintf("p-%02d", n+1)] = "**Rebase onto main**\n\n- Base is `f043eea7`.\n"
+	body, err := RenderPRBody(in)
+	if err != nil {
+		t.Fatalf("RenderPRBody: %v", err)
+	}
+	if got := strings.Count(body, "<td>Full suite</td>"); got != 1 {
+		t.Errorf("Full suite rows = %d, want the latest run's alone", got)
+	}
+	if !strings.Contains(body, `alt="9 skipped"`) {
+		t.Error("the Full suite row is not the latest run's")
+	}
+	if got := strings.Count(body, "**Rebase onto main**"); got != 1 {
+		t.Errorf("rebase notes shown = %d, want the rewrite alone", got)
+	}
+	if strings.Contains(body, "Skipped: ") {
+		t.Error("the replaced note's text is shown")
+	}
+}
+
 // TestALE4SequencesAreOneRowEach shows each sequence pilot-4 registered,
 // a group whose steps each named their moment as the screen, as one row:
 // the group as the label, every step's image in its column with its

@@ -224,6 +224,9 @@ func Add(req AddRequest) (ProofItem, error) {
 	if m.OrderID == "" {
 		m.OrderID = req.OrderID
 	}
+	if err := checkReplaces(req.Meta, m.Items); err != nil {
+		return ProofItem{}, err
+	}
 
 	id, err := newItemID(m.Items)
 	if err != nil {
